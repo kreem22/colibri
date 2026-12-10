@@ -171,7 +171,7 @@ The following are retained as the approved E1 observation profile:
 
 ### Q1: Is E1 ready for scoped independent qualification?
 
-**E1 is ready for submission to independent architectural review for scoped qualification, but is not itself qualified.** All executable workstreams (V5, P2, R1a, R1b, R2/R3a V3 recovery, R3b) are complete and accepted within their tested scopes. Ten valid arms and 32 equal comparisons are accepted. No repetition is authorized. The remaining items are scope limitations and exclusions, not missing execution.
+**E1 is qualified within the approved ordinary pinned CPU/Metal observation profile by independent architectural review.** All executable workstreams (V5, P2, R1a, R1b, R2/R3a V3 recovery, R3b) are complete and accepted within their tested scopes. Ten valid arms and 32 equal comparisons are accepted. No repetition is authorized. The remaining items are scope limitations and exclusions, not missing execution. Rows 3 and 4 (shared safety obligations) have received independent scoped acceptance. Row 6 (slots) is classified as off-profile with applicable shared safety satisfied; refill concurrency untested; ordinary GGUF IQ2 does not invoke qpack affine-slot dispatch.
 
 ### Q2: Are any mandatory reachable obligations still unresolved?
 

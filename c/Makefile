@@ -687,6 +687,20 @@ endif
 endif
 endif
 
+# CCTV Observer (E2) — disabled-by-default unified execution observer.
+# Adds per-thread ring buffers, completion queue, clock calibration, privacy filtering,
+# and JSONL/ledger export. Requires macOS for uuid/uuid.h and mach/mach_time.h.
+CCTV      ?= 0
+CCTV_OBJ   =
+ifeq ($(CCTV),1)
+ifeq (,$(DARWIN))
+$(error CCTV=1 is supported only on macOS)
+endif
+CFLAGS   += -DC30E_CCTV_ENABLED
+LDFLAGS  += -lc++
+CCTV_OBJ = c30e_cctv_observer.o
+endif
+
 # METAL=1 adds an opt-in Apple-GPU backend (macOS only). The shader is compiled at
 # runtime, so no Xcode / offline metal compiler is required. Default build unchanged.
 METAL     ?= 0
@@ -924,8 +938,12 @@ endif
 endif
 .build-config: ;
 
-colibri$(EXE): colibri.c $(CUDA_OBJ) $(METAL_OBJ) $(VK_OBJ) $(VK_SPV) $(XDNA_OBJ) .build-config
-	$(CC) $(CFLAGS) colibri.c $(CUDA_OBJ) $(METAL_OBJ) $(VK_OBJ) $(XDNA_OBJ) -o colibri$(EXE) $(LDFLAGS)
+# CCTV Observer object (C + pthreads, uuid, mach). Disabled by default.
+c30e_cctv_observer.o: c30e_cctv_observer.c c30e_cctv_observer.h .build-config
+	$(CC) $(CFLAGS) -c c30e_cctv_observer.c -o $@
+
+colibri$(EXE): colibri.c $(CUDA_OBJ) $(METAL_OBJ) $(VK_OBJ) $(VK_SPV) $(XDNA_OBJ) $(CCTV_OBJ) .build-config
+	$(CC) $(CFLAGS) colibri.c $(CUDA_OBJ) $(METAL_OBJ) $(VK_OBJ) $(XDNA_OBJ) $(CCTV_OBJ) -o colibri$(EXE) $(LDFLAGS)
 
 # Vulkan backend object (plain C + vulkan headers) and its SPIR-V shaders.
 backend_vulkan.o: backend_vulkan.c .build-config

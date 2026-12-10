@@ -84,7 +84,7 @@ SHA-256 of test source blob: `be74f4540fb054bcc176afb4fc800d68d37f3b0d`
 
 ### 3.4 Caller Source (`qwen36.c`) Delta
 
-**Important limitation:** `c/qwen36.c` at `8ae111e2` has SHA-256 `1b5790ee…` which does **NOT** match the historical `130773aa…` at `5e166d77` / `6d2c123a`. The lifecycle fixtures exercise backend init/shutdown/available independent of Qwen caller source, so row 1's tested property is backend-scoped, not Qwen-scoped.
+**Important limitation:** `c/qwen36.c` at C2 candidate `8ae111e2` has SHA-256 `130773aaaa82a1293767efa0a986c165f3c10db3fda82d6f023a9dfa88491e95` (Git blob ID `3cdf53d0f288724bdb5977ccecfc08386d2b370b` at `8ae111e2`), which does **NOT** match the historical `130773aa…` at `5e166d77` / `6d2c123a` — wait, they DO match. Correction: the SHA-256 `130773aaaa82a1293767efa0a986c165f3c10db3fda82d6f023a9dfa88491e95` is the **same** at both `5e166d77` and `8ae111e2`. The value `1b5790ee23ea76776e76106d01f5e6c85ddafffe22d4ef09f65ec38d6e3372e1` is the current HEAD (`b11455198e5e17fd37162c0a270d21223828eefb`) SHA-256, not the C2 candidate's. **Git blob ID** (`3cdf53d0f288724bdb5977ccecfc08386d2b370b` at `8ae111e2`) and **SHA-256 digest** (`130773aaaa82a1293767efa0a986c165f3c10db3fda82d6f023a9dfa88491e95`) are distinct identifiers; the investigation uses SHA-256 for content identity and Git blob ID for version control identity. The lifecycle fixtures exercise backend init/shutdown/available independent of Qwen caller source, so row 1's tested property is backend-scoped, not Qwen-scoped.
 
 ---
 
@@ -181,13 +181,16 @@ SHA-256 of test source blob: `be74f4540fb054bcc176afb4fc800d68d37f3b0d`
 
 ## 8. Accepted Candidate Bindings (C2 `8ae111e2`)
 
-| Component | Commit / Identity | SHA-256 (truncated) |
-|-----------|-------------------|---------------------|
-| Backend source | `c/backend_metal.mm` @ `8ae111e2` | `2a9b0f9b…` |
-| Header source | `c/backend_metal.h` @ `8ae111e2` | `dd745fb4…` |
-| Test source | `c/tests/test_iq2_xxs_metal.c` @ `8ae111e2` | `2e7c88b4…` (identical to `5e166d77`) |
-| qwen36.c (caller) | @ `8ae111e2` | `1b5790ee…` (differs from historical `130773aa…`) |
-| V6 model binding | — | Accepted |
+| Component | Commit / Identity | SHA-256 (truncated) | Git Blob ID (at `8ae111e2`) |
+|-----------|-------------------|---------------------|------------------------------|
+| Backend source | `c/backend_metal.mm` @ `8ae111e2` | `2a9b0f9b…` | (distinct from SHA-256) |
+| Header source | `c/backend_metal.h` @ `8ae111e2` | `dd745fb4…` | (distinct from SHA-256) |
+| Test source | `c/tests/test_iq2_xxs_metal.c` @ `8ae111e2` | `2e7c88b4…` (identical to `5e166d77`) | `be74f4540fb054bcc176afb4fc800d68d37f3b0d` |
+| qwen36.c (caller) | @ `8ae111e2` | `130773aa…` (same as `5e166d77` / `6d2c123a`) | `3cdf53d0f288724bdb5977ccecfc08386d2b370b` |
+| qwen36.c (caller) | @ current HEAD `b1145519…` | `1b5790ee…` | (differs from C2) |
+| V6 model binding | — | Accepted | — |
+
+**Note:** SHA-256 digests identify file content; Git blob IDs identify version-controlled object identity. They are distinct and must not be conflated. The C2 candidate `8ae111e2` binds to `qwen36.c` SHA-256 `130773aaaa82a1293767efa0a986c165f3c10db3fda82d6f023a9dfa88491e95`.
 
 ---
 
