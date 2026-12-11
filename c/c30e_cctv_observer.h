@@ -2,7 +2,7 @@
 #define C30E_CCTV_OBSERVER_H
 
 /*
- * C30e E2.1c — Minimal Standalone Event Recorder (final source hardening)
+ * C30e E2.1d — Minimal Standalone Event Recorder (targeted correctness closure)
  *
  * Accepted foundation (preserved): fixed preallocated producer-ring registry,
  * one producer per ring, one designated collector, exactly one ring->sink
@@ -15,7 +15,21 @@
  *   collector_bind / collector_unbind are serialized by one lifecycle mutex.
  *   Reservation, commit, collection and discard use a non-blocking atomic
  *   in-flight gate (NO mutex in the event publication hot path) so destruction
- *   cannot proceed while any of them can still touch recorder memory.
+ *   cannot proceed while any of them can still touch recorder memory. The
+ *   gate is a single-total-order (seq_cst) admission protocol: increment the
+ *   in-flight count, then read the lifecycle; shutdown stores SHUTTING_DOWN,
+ *   then reads the same count. All four operations are seq_cst so no operation
+ *   can observe ACTIVE while shutdown observes zero in-flight operations.
+ *
+ * Synchronized diagnostic access:
+ *   c30e_cctv_get_stats uses the same admission gate (or, when the recorder is
+ *   not admitting, reports only global counters) and reads only atomics, so it
+ *   cannot race with destruction. A snapshot taken while producers are active
+ *   is individually coherent but may straddle concurrent updates; conservation
+ *   holds exactly at quiescence. c30e_cctv_get_manifest and
+ *   c30e_cctv_get_final_stats copy under the lifecycle mutex. The final snapshot
+ *   is taken immediately before successful destruction; later OFF-state event
+ *   attempts are counted in live stats only.
  *
  * Ownership:
  *   Producer ownership is bound to an explicit id and enforced by a per-ring
@@ -137,7 +151,9 @@ typedef struct {
     uint8_t observation_grade;
     uint8_t validity_flags;
     /* Saturating 8-bit view of the full-width epoch. 255 means ">= 255";
-     * the exact value is always available in c30e_cctv_stats.drop_epoch. */
+     * the exact value is always available in c30e_cctv_stats.drop_epoch.
+     * Coverage: one increment per event lost to capacity, retired access,
+     * ownership conflict, shutdown admission refusal, or explicit discard. */
     uint8_t drop_epoch;
     uint8_t run_id[C30E_CCTV_RUN_ID_BYTES];
     uint8_t request_id[C30E_CCTV_REQUEST_ID_BYTES];
@@ -261,9 +277,6 @@ typedef struct {
     uint64_t byte_budget;
     uint32_t ring_capacity;          /* power of two */
     uint32_t max_producers;          /* LIFETIME registration limit, not concurrent */
-    /* Fixture-only injection: makes the first recorder calloc fail so the real
-     * allocation-failure path (not the budget-rejection path) is exercised. */
-    bool inject_alloc_failure;
 } c30e_cctv_config;
 
 /* ---- Exact accounting ---- */
@@ -286,9 +299,13 @@ typedef struct {
     uint64_t registrations;          /* successful lifetime registrations */
     uint64_t registrations_attempted;/* successful + admission failures */
     uint64_t drop_epoch;             /* full-width epoch (no 8-bit truncation) */
-    /* API-misuse refusals (wrong collector, unauthorized unbind/discard).
-     * Out-of-band: not part of the event-conservation equations. */
+    /* Out-of-band control/miscounts: NOT part of the event-conservation equations. */
+    /* API-misuse refusals (wrong producer/collector, unauthorized commit,
+     * unbind or discard). No recorder-owned ring state is modified. */
     uint64_t owner_violations;
+    /* Shutdown calls that returned BUSY/INCOMPLETE and restored ACTIVE. An
+     * OFF/non-initialized shutdown is a successful no-op and is NOT counted. */
+    uint64_t shutdown_refusals;
 } c30e_cctv_stats;
 
 /*
@@ -302,6 +319,21 @@ typedef struct {
  *   8-bit view, so a saturated field cannot silently hide additional loss.
  * Allocation failure is an init-level event, not an attempted emission; it is
  * recorded separately in dropped_allocation.
+ *
+ * Loss-epoch coverage/saturation:
+ *   The epoch advances once per event lost to dropped_capacity,
+ *   dropped_retired, dropped_conflict, dropped_shutdown or explicit discard
+ *   (lost). It does NOT advance for invalid producer ids, registration
+ *   admission/allocation failures, or API-misuse refusals (owner_violations),
+ *   because no recorder-owned event was lost. Stats carry the exact 64-bit
+ *   count; the 8-bit header view saturates at 255 and is never interpreted as
+ *   an exact count.
+ *
+ * Reservation cursor invariant (all abandonment paths):
+ *   With no open reservation reserve_next == head; with one open reservation
+ *   reserve_next == head + 1 (mod mask). Retire-with-reservation and the
+ *   defensive commit-after-retire path roll the cursor back, so an abandoned
+ *   slot can never be republished as a live event.
  */
 
 /* ---- Independent event sink (caller-owned memory) ---- */
@@ -335,7 +367,11 @@ c30e_cctv_tier c30e_cctv_get_tier(void);
 uint64_t c30e_cctv_now_ns(void);
 void c30e_cctv_new_run_id(uint8_t *out_run_id);
 void c30e_cctv_new_request_id(uint8_t *out_request_id);
-const c30e_cctv_run_manifest *c30e_cctv_get_manifest(void);
+/* Synchronized accessors: copy under the lifecycle mutex.
+ * OFF-state shutdown is a successful no-op; a refused shutdown increments
+ * stats.shutdown_refusals. An event attempt while not admitting is counted in
+ * stats.attempted and stats.dropped_shutdown (explicit OFF semantics). */
+int c30e_cctv_get_manifest(c30e_cctv_run_manifest *out);
 void c30e_cctv_get_stats(c30e_cctv_stats *out);
 /* Snapshot taken immediately before successful resource destruction. */
 void c30e_cctv_get_final_stats(c30e_cctv_stats *out);
@@ -357,8 +393,13 @@ bool c30e_cctv_collector_is_owner(void);
 uint32_t c30e_cctv_collect(c30e_cctv_sink *sink);
 int c30e_cctv_ring_discard_pending(uint32_t producer_id);
 
-/* ---- Fixture-only allocation-failure injection ---- */
-void c30e_cctv_test_inject_alloc_failure(bool fail);
+/* ---- Fixture-only allocation-failure injection (compile-gated) ----
+ * Available only when the observer is compiled with C30E_CCTV_TEST_HOOKS.
+ * allocation_index: 1 = first calloc (ring descriptors), 2 = second calloc
+ * (event store), 0 = no injection. Never linked into production machinery. */
+#ifdef C30E_CCTV_TEST_HOOKS
+void c30e_cctv_test_inject_alloc_failure(unsigned allocation_index);
+#endif
 
 /* ---- Compile-/runtime-gated emission macro ---- */
 #if defined(C30E_CCTV_ENABLED) && (C30E_CCTV_ENABLED != 0)

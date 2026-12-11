@@ -1,5 +1,5 @@
 /*
- * C30e E2.1c — Minimal Standalone Event Recorder (final source hardening)
+ * C30e E2.1d — Minimal Standalone Event Recorder (targeted correctness closure)
  *
  * Preserved architecture: fixed preallocated ring registry, one producer per
  * ring, one designated collector, exactly one ring->sink transfer path.
@@ -11,6 +11,12 @@
  * then verifies outstanding==0, all rings retired, no pending events and no
  * bound collector before freeing. On any failed precondition it restores
  * ACTIVE and returns BUSY/INCOMPLETE without destroying resources.
+ *
+ * Admission memory ordering (see docs/.../C30E_E2_1D_SOURCE_CLOSURE.md):
+ * ops_enter/ops_leave and shutdown's life store / inflight load are all
+ * seq_cst, giving one total order over the admission protocol. This is what
+ * makes "admitted before shutdown" and "shutdown observed zero in flight"
+ * mutually exclusive; acquire/release on two different atomics would not.
  */
 
 #define _GNU_SOURCE
@@ -41,7 +47,9 @@ static _Atomic(bool) g_collector_bound = ATOMIC_VAR_INIT(false);
 static _Atomic(uint64_t) g_collector_token = ATOMIC_VAR_INIT(0);   /* 0 = unbound */
 static _Atomic(uint64_t) g_drop_epoch = ATOMIC_VAR_INIT(0);
 static _Atomic(uint64_t) g_next_id = ATOMIC_VAR_INIT(0);
-static _Atomic(bool) g_inject_alloc_fail = ATOMIC_VAR_INIT(false);
+#ifdef C30E_CCTV_TEST_HOOKS
+static _Atomic(unsigned) g_inject_alloc_index = ATOMIC_VAR_INIT(0);
+#endif
 
 static pthread_mutex_t g_life_lock = PTHREAD_MUTEX_INITIALIZER;
 static c30e_cctv_config g_config = {0};
@@ -58,6 +66,7 @@ static _Atomic(uint64_t) g_dropped_shutdown = ATOMIC_VAR_INIT(0);
 static _Atomic(uint64_t) g_dropped_invalid = ATOMIC_VAR_INIT(0);
 static _Atomic(uint64_t) g_attempted_external = ATOMIC_VAR_INIT(0);
 static _Atomic(uint64_t) g_owner_violations = ATOMIC_VAR_INIT(0);
+static _Atomic(uint64_t) g_shutdown_refusals = ATOMIC_VAR_INIT(0);
 
 /* ---- Ring ---- */
 typedef struct {
@@ -73,10 +82,12 @@ typedef struct {
     pthread_t owner;                         /* guarded by g_life_lock only */
     _Atomic(uint64_t) owner_token;           /* lock-free hot-path ownership check */
     _Atomic(bool) occupied;
-    bool retired;
-    uint64_t attempted, accepted, committed, abandoned;
-    uint64_t dropped_capacity, dropped_retired, dropped_conflict;
-    uint64_t collected, lost;
+    _Atomic(bool) retired;
+    /* All counters are atomic: producer/collector own them exclusively on the
+     * write side, but diagnostics may read them concurrently. */
+    _Atomic(uint64_t) attempted, accepted, committed, abandoned;
+    _Atomic(uint64_t) dropped_capacity, dropped_retired, dropped_conflict;
+    _Atomic(uint64_t) collected, lost;
 } c30e_cctv_ring;
 
 static c30e_cctv_ring *g_rings = NULL;
@@ -100,21 +111,44 @@ static uint64_t token_of(pthread_t t) {
     return v ? v : 1;
 }
 static uint64_t thread_token(void) { return token_of(pthread_self()); }
-static void *cctv_calloc(size_t n, size_t sz) {
-    if (atomic_load(&g_inject_alloc_fail)) return NULL;
+/* allocation_index is compile-gated out of non-test builds. */
+static void *cctv_calloc(size_t n, size_t sz, unsigned allocation_index) {
+#ifdef C30E_CCTV_TEST_HOOKS
+    if (atomic_load(&g_inject_alloc_index) == allocation_index) return NULL;
+#else
+    (void)allocation_index;
+#endif
     return calloc(n, sz);
 }
 
-/* Non-blocking hot-path admission gate. */
+/*
+ * Non-blocking hot-path admission gate.
+ *
+ * All four operations below (this increment, this life load, shutdown's life
+ * store and shutdown's inflight load) are seq_cst. They therefore participate
+ * in a single total order S. Consequences used in the proof:
+ *   - If ops_enter observes ACTIVE, its increment precedes shutdown's
+ *     SHUTTING_DOWN store in S, hence precedes shutdown's inflight load; the
+ *     load cannot miss this operation, so destruction cannot start.
+ *   - If shutdown stores SHUTTING_DOWN first, a later ops_enter observes it
+ *     (or the subsequent OFF) and refuses without touching recorder storage.
+ *   - ops_leave is a seq_cst release, so a shutdown load that reads zero
+ *     synchronizes with the last in-flight leave; prior ring accesses happen
+ *     before the subsequent free.
+ * No mutex is taken on the publication path; shutdown remains bounded.
+ */
 static bool ops_enter(void) {
-    atomic_fetch_add_explicit(&g_ops_inflight, 1, memory_order_acquire);
-    if (atomic_load_explicit(&g_life, memory_order_acquire) == LIFE_ACTIVE) return true;
-    atomic_fetch_sub_explicit(&g_ops_inflight, 1, memory_order_release);
+    atomic_fetch_add_explicit(&g_ops_inflight, 1, memory_order_seq_cst);
+    if (atomic_load_explicit(&g_life, memory_order_seq_cst) == LIFE_ACTIVE) return true;
+    atomic_fetch_sub_explicit(&g_ops_inflight, 1, memory_order_seq_cst);
     return false;
 }
 static void ops_leave(void) {
-    atomic_fetch_sub_explicit(&g_ops_inflight, 1, memory_order_release);
+    atomic_fetch_sub_explicit(&g_ops_inflight, 1, memory_order_seq_cst);
 }
+
+/* Forward declaration: shutdown snapshots accounting before freeing rings. */
+static void collect_stats(c30e_cctv_stats *out);
 
 static c30e_cctv_ring *ring_for(uint32_t producer_id) {
     if (!g_rings) return NULL;
@@ -166,14 +200,14 @@ int c30e_cctv_init(const c30e_cctv_config *config) {
         return C30E_CCTV_NOMEM;
     }
 
-    c30e_cctv_ring *rings = cctv_calloc(slots, sizeof(*rings));
+    c30e_cctv_ring *rings = cctv_calloc(slots, sizeof(*rings), 1);
     if (!rings) {
         atomic_fetch_add(&g_dropped_allocation, 1);
         atomic_store(&g_tier, C30E_CCTV_TIER_OFF);
         pthread_mutex_unlock(&g_life_lock);
         return C30E_CCTV_NOMEM;
     }
-    c30e_cctv_event *events = cctv_calloc((size_t)slots * cfg.ring_capacity, sizeof(*events));
+    c30e_cctv_event *events = cctv_calloc((size_t)slots * cfg.ring_capacity, sizeof(*events), 2);
     if (!events) {
         free(rings);
         atomic_fetch_add(&g_dropped_allocation, 1);
@@ -196,10 +230,12 @@ int c30e_cctv_init(const c30e_cctv_config *config) {
         memset(&r->owner, 0, sizeof(r->owner));
         atomic_init(&r->owner_token, 0);
         atomic_init(&r->occupied, false);
-        r->retired = false;
-        r->attempted = r->accepted = r->committed = r->abandoned = 0;
-        r->dropped_capacity = r->dropped_retired = r->dropped_conflict = 0;
-        r->collected = r->lost = 0;
+        atomic_init(&r->retired, false);
+        atomic_init(&r->attempted, 0);   atomic_init(&r->accepted, 0);
+        atomic_init(&r->committed, 0);   atomic_init(&r->abandoned, 0);
+        atomic_init(&r->dropped_capacity, 0); atomic_init(&r->dropped_retired, 0);
+        atomic_init(&r->dropped_conflict, 0);
+        atomic_init(&r->collected, 0);   atomic_init(&r->lost, 0);
     }
 
     atomic_store(&g_next_id, 0);
@@ -213,6 +249,7 @@ int c30e_cctv_init(const c30e_cctv_config *config) {
     atomic_store(&g_dropped_invalid, 0);
     atomic_store(&g_attempted_external, 0);
     atomic_store(&g_owner_violations, 0);
+    atomic_store(&g_shutdown_refusals, 0);
     atomic_store(&g_collector_bound, false);
     atomic_store(&g_collector_token, 0);
     g_final_valid = false;
@@ -244,6 +281,7 @@ int c30e_cctv_shutdown(void) {
         return C30E_CCTV_OK;               /* OFF / never-initialized safe no-op */
     }
     if (atomic_load(&g_life) == LIFE_SHUTTING_DOWN) {
+        atomic_fetch_add(&g_shutdown_refusals, 1);
         pthread_mutex_unlock(&g_life_lock);
         return C30E_CCTV_BUSY;
     }
@@ -259,13 +297,15 @@ int c30e_cctv_shutdown(void) {
     if (atomic_load(&g_ops_inflight) != 0 ||
         atomic_load(&g_outstanding) != 0 ||
         atomic_load(&g_collector_bound)) {
+        atomic_fetch_add(&g_shutdown_refusals, 1);
         atomic_store(&g_life, LIFE_ACTIVE);
         pthread_mutex_unlock(&g_life_lock);
         return C30E_CCTV_BUSY;
     }
     for (uint32_t i = 0; i < g_registry_slots; i++) {
         c30e_cctv_ring *r = &g_rings[i];
-        if (atomic_load(&r->occupied) && !r->retired) {
+        if (atomic_load(&r->occupied) && atomic_load(&r->retired) == false) {
+            atomic_fetch_add(&g_shutdown_refusals, 1);
             atomic_store(&g_life, LIFE_ACTIVE);
             pthread_mutex_unlock(&g_life_lock);
             return C30E_CCTV_BUSY;
@@ -274,14 +314,17 @@ int c30e_cctv_shutdown(void) {
     for (uint32_t i = 0; i < g_registry_slots; i++) {
         c30e_cctv_ring *r = &g_rings[i];
         if (atomic_load(&r->head) != atomic_load(&r->tail)) {
+            atomic_fetch_add(&g_shutdown_refusals, 1);
             atomic_store(&g_life, LIFE_ACTIVE);
             pthread_mutex_unlock(&g_life_lock);
             return C30E_CCTV_INCOMPLETE;
         }
     }
 
-    /* Preserve final accounting before destroying the storage it describes. */
-    c30e_cctv_get_stats(&g_final_stats);
+    /* Preserve final accounting before destroying the storage it describes.
+     * g_life_lock is held and zero hot-path operations are in flight, so the
+     * ring view is stable without re-entering the admission gate. */
+    collect_stats(&g_final_stats);
     g_final_valid = true;
 
     free(g_events); free(g_rings);
@@ -303,14 +346,24 @@ c30e_cctv_tier c30e_cctv_get_tier(void) {
 uint64_t c30e_cctv_now_ns(void) { return now_ns(); }
 void c30e_cctv_new_run_id(uint8_t *out) { uuid_t u; uuid_generate_random(u); memcpy(out, u, C30E_CCTV_RUN_ID_BYTES); }
 void c30e_cctv_new_request_id(uint8_t *out) { uuid_t u; uuid_generate_random(u); memcpy(out, u, C30E_CCTV_REQUEST_ID_BYTES); }
-const c30e_cctv_run_manifest *c30e_cctv_get_manifest(void) { return &g_manifest; }
+int c30e_cctv_get_manifest(c30e_cctv_run_manifest *out) {
+    if (!out) return C30E_CCTV_INVALID;
+    pthread_mutex_lock(&g_life_lock);
+    *out = g_manifest;
+    pthread_mutex_unlock(&g_life_lock);
+    return C30E_CCTV_OK;
+}
 
-void c30e_cctv_test_inject_alloc_failure(bool fail) { atomic_store(&g_inject_alloc_fail, fail); }
+#ifdef C30E_CCTV_TEST_HOOKS
+void c30e_cctv_test_inject_alloc_failure(unsigned allocation_index) {
+    atomic_store(&g_inject_alloc_index, allocation_index);
+}
+#endif
 
 /* ---- Accounting ---- */
 
-void c30e_cctv_get_stats(c30e_cctv_stats *out) {
-    if (!out) return;
+/* Global counters are safe to read in every lifecycle state. */
+static void collect_globals(c30e_cctv_stats *out) {
     memset(out, 0, sizeof(*out));
     out->attempted = atomic_load(&g_attempted_external);
     out->dropped_shutdown = atomic_load(&g_dropped_shutdown);
@@ -321,18 +374,25 @@ void c30e_cctv_get_stats(c30e_cctv_stats *out) {
     out->registrations_attempted = atomic_load(&g_registrations_attempted);
     out->drop_epoch = atomic_load(&g_drop_epoch);
     out->owner_violations = atomic_load(&g_owner_violations);
+    out->shutdown_refusals = atomic_load(&g_shutdown_refusals);
+}
+
+/* Caller must hold a valid ring view: either admitted via ops_enter(), or
+ * g_life_lock with shutdown having verified zero in-flight operations. */
+static void collect_stats(c30e_cctv_stats *out) {
+    collect_globals(out);
     if (!g_rings) return;
     for (uint32_t i = 0; i < g_registry_slots; i++) {
         const c30e_cctv_ring *r = &g_rings[i];
-        out->attempted += r->attempted;
-        out->accepted += r->accepted;
-        out->committed += r->committed;
-        out->abandoned += r->abandoned;
-        out->dropped_capacity += r->dropped_capacity;
-        out->dropped_retired += r->dropped_retired;
-        out->dropped_conflict += r->dropped_conflict;
-        out->collected += r->collected;
-        out->lost += r->lost;
+        out->attempted += atomic_load(&r->attempted);
+        out->accepted += atomic_load(&r->accepted);
+        out->committed += atomic_load(&r->committed);
+        out->abandoned += atomic_load(&r->abandoned);
+        out->dropped_capacity += atomic_load(&r->dropped_capacity);
+        out->dropped_retired += atomic_load(&r->dropped_retired);
+        out->dropped_conflict += atomic_load(&r->dropped_conflict);
+        out->collected += atomic_load(&r->collected);
+        out->lost += atomic_load(&r->lost);
         if (atomic_load(&r->open_reservation) != NULL) out->outstanding++;
         /* Pending derived from ACTUAL ring occupancy, not from counters. */
         uint32_t h = atomic_load(&r->head), t = atomic_load(&r->tail);
@@ -340,10 +400,23 @@ void c30e_cctv_get_stats(c30e_cctv_stats *out) {
     }
 }
 
+void c30e_cctv_get_stats(c30e_cctv_stats *out) {
+    if (!out) return;
+    if (!ops_enter()) {
+        /* Not admitting: ring storage may be torn down concurrently. */
+        collect_globals(out);
+        return;
+    }
+    collect_stats(out);
+    ops_leave();
+}
+
 void c30e_cctv_get_final_stats(c30e_cctv_stats *out) {
     if (!out) return;
+    pthread_mutex_lock(&g_life_lock);
     if (g_final_valid) *out = g_final_stats;
     else memset(out, 0, sizeof(*out));
+    pthread_mutex_unlock(&g_life_lock);
 }
 
 /* ---- Producer ownership ---- */
@@ -357,7 +430,7 @@ int c30e_cctv_producer_register(uint32_t *out_id) {
         if (!atomic_load(&g_rings[i].occupied)) {
             c30e_cctv_ring *r = &g_rings[i];
             uint32_t id = atomic_fetch_add(&g_next_id, 1);
-            r->retired = false;
+            atomic_store(&r->retired, false);
             r->producer_id = id;
             r->owner = pthread_self();
             atomic_store(&r->owner_token, thread_token());
@@ -365,9 +438,11 @@ int c30e_cctv_producer_register(uint32_t *out_id) {
             atomic_store(&r->open_reservation, NULL);
             atomic_store(&r->producer_busy, false);
             atomic_store(&r->head, 0); atomic_store(&r->tail, 0);
-            r->attempted = r->accepted = r->committed = r->abandoned = 0;
-            r->dropped_capacity = r->dropped_retired = r->dropped_conflict = 0;
-            r->collected = r->lost = 0;
+            atomic_store(&r->attempted, 0);   atomic_store(&r->accepted, 0);
+            atomic_store(&r->committed, 0);   atomic_store(&r->abandoned, 0);
+            atomic_store(&r->dropped_capacity, 0); atomic_store(&r->dropped_retired, 0);
+            atomic_store(&r->dropped_conflict, 0);
+            atomic_store(&r->collected, 0);   atomic_store(&r->lost, 0);
             atomic_store(&r->occupied, true);
             atomic_fetch_add(&g_registrations, 1);
             pthread_mutex_unlock(&g_life_lock);
@@ -384,7 +459,7 @@ int c30e_cctv_producer_transfer(uint32_t producer_id, pthread_t new_owner) {
     pthread_mutex_lock(&g_life_lock);
     if (atomic_load(&g_life) != LIFE_ACTIVE) { pthread_mutex_unlock(&g_life_lock); return C30E_CCTV_BUSY; }
     c30e_cctv_ring *r = ring_for(producer_id);
-    if (!r || !pthread_equal(r->owner, pthread_self()) || r->retired ||
+    if (!r || !pthread_equal(r->owner, pthread_self()) || atomic_load(&r->retired) ||
         atomic_load(&r->producer_busy) || atomic_load(&r->open_reservation) != NULL) {
         pthread_mutex_unlock(&g_life_lock);
         return C30E_CCTV_INVALID;
@@ -402,14 +477,17 @@ int c30e_cctv_producer_retire(uint32_t producer_id) {
     }
     c30e_cctv_ring *r = ring_for(producer_id);
     if (!r || !pthread_equal(r->owner, pthread_self())) { pthread_mutex_unlock(&g_life_lock); return C30E_CCTV_INVALID; }
-    if (!r->retired) {
+    if (atomic_load(&r->retired) == false) {
         if (atomic_load(&r->open_reservation) != NULL) {
-            r->abandoned++;
+            /* Supported abandonment path: roll the reservation cursor back so
+             * the abandoned slot is never republished as a live event. */
+            r->reserve_next = (r->reserve_next - 1) & r->mask;
+            atomic_fetch_add(&r->abandoned, 1);
             atomic_store(&r->open_reservation, NULL);
             atomic_store(&r->producer_busy, false);
             atomic_fetch_sub(&g_outstanding, 1);
         }
-        r->retired = true;                 /* ring stays readable; no free here */
+        atomic_store(&r->retired, true);   /* ring stays readable; no free here */
     }
     pthread_mutex_unlock(&g_life_lock);
     return C30E_CCTV_OK;
@@ -418,7 +496,14 @@ int c30e_cctv_producer_retire(uint32_t producer_id) {
 /* ---- Hot path: reserve / commit (no mutex) ---- */
 
 c30e_cctv_event *c30e_cctv_reserve_event(uint32_t producer_id, c30e_event_family family) {
-    if (!ops_enter()) return NULL;
+    if (!ops_enter()) {
+        /* Explicit OFF/shutdown semantics: the attempt is counted, but no
+         * recorder-owned ring is touched because destruction may be underway. */
+        atomic_fetch_add(&g_attempted_external, 1);
+        atomic_fetch_add(&g_dropped_shutdown, 1);
+        atomic_fetch_add(&g_drop_epoch, 1);
+        return NULL;
+    }
     c30e_cctv_ring *r = ring_for(producer_id);
     if (!r) {
         atomic_fetch_add(&g_attempted_external, 1);
@@ -426,20 +511,36 @@ c30e_cctv_event *c30e_cctv_reserve_event(uint32_t producer_id, c30e_event_family
         ops_leave();
         return NULL;
     }
-    r->attempted++;
-    if (r->retired) { r->dropped_retired++; atomic_fetch_add(&g_drop_epoch, 1); ops_leave(); return NULL; }
+    /* Ownership is validated BEFORE any producer-owned counter or cursor is
+     * touched. An unauthorized caller cannot mutate a legitimate producer's
+     * ring state, even atomically. */
     if (atomic_load(&r->owner_token) != thread_token()) {
-        r->dropped_conflict++; atomic_fetch_add(&g_drop_epoch, 1); ops_leave(); return NULL;
+        atomic_fetch_add(&g_owner_violations, 1);
+        ops_leave();
+        return NULL;
+    }
+    atomic_fetch_add(&r->attempted, 1);
+    if (atomic_load(&r->retired)) {
+        atomic_fetch_add(&r->dropped_retired, 1);
+        atomic_fetch_add(&g_drop_epoch, 1);
+        ops_leave();
+        return NULL;
     }
     bool expected = false;
     if (!atomic_compare_exchange_strong(&r->producer_busy, &expected, true)) {
-        r->dropped_conflict++; atomic_fetch_add(&g_drop_epoch, 1); ops_leave(); return NULL;
+        atomic_fetch_add(&r->dropped_conflict, 1);
+        atomic_fetch_add(&g_drop_epoch, 1);
+        ops_leave();
+        return NULL;
     }
     uint32_t tail = atomic_load_explicit(&r->tail, memory_order_acquire);
     uint32_t next = (r->reserve_next + 1) & r->mask;
     if (next == tail) {
         atomic_store(&r->producer_busy, false);
-        r->dropped_capacity++; atomic_fetch_add(&g_drop_epoch, 1); ops_leave(); return NULL;
+        atomic_fetch_add(&r->dropped_capacity, 1);
+        atomic_fetch_add(&g_drop_epoch, 1);
+        ops_leave();
+        return NULL;
     }
     c30e_cctv_event *e = &r->slots[r->reserve_next];
     memset(e, 0, sizeof(*e));
@@ -453,10 +554,10 @@ c30e_cctv_event *c30e_cctv_reserve_event(uint32_t producer_id, c30e_event_family
     e->hdr.drop_epoch = (epoch >= UINT8_MAX) ? UINT8_MAX : (uint8_t)epoch;  /* saturating */
     memcpy(e->hdr.run_id, g_manifest.run_id, C30E_CCTV_RUN_ID_BYTES);
     e->hdr.producer_id = producer_id;
-    e->hdr.producer_sequence = (uint32_t)r->accepted;
+    e->hdr.producer_sequence = (uint32_t)atomic_load(&r->accepted);
     r->reserve_next = next;
     atomic_store(&r->open_reservation, e);
-    r->accepted++;
+    atomic_fetch_add(&r->accepted, 1);
     atomic_fetch_add(&g_outstanding, 1);
     ops_leave();
     return e;
@@ -465,24 +566,39 @@ c30e_cctv_event *c30e_cctv_reserve_event(uint32_t producer_id, c30e_event_family
 int c30e_cctv_commit_event(uint32_t producer_id, c30e_cctv_event *event) {
     if (!ops_enter()) return C30E_CCTV_BUSY;
     c30e_cctv_ring *r = ring_for(producer_id);
-    if (!r || !event || event->hdr.producer_id != producer_id ||
-        atomic_load(&r->owner_token) != thread_token() ||
-        atomic_load(&r->open_reservation) != event || !atomic_load(&r->producer_busy)) {
-        /* Refused commit of an already-accounted reservation; no new event
-         * attempt is introduced, so the conservation equations are unchanged. */
-        if (r) {
-            atomic_store(&r->producer_busy, false);
-            if (atomic_load(&r->open_reservation) == event) {
-                r->abandoned++;
-                atomic_store(&r->open_reservation, NULL);
-                atomic_fetch_sub(&g_outstanding, 1);
-            }
-        }
+    if (!r) {
+        atomic_fetch_add(&g_owner_violations, 1);
         ops_leave();
         return C30E_CCTV_INVALID;
     }
-    if (r->retired) {
-        r->abandoned++;
+    /* Validate ownership and reservation identity BEFORE dereferencing the
+     * caller-supplied event. No rejected path below may clear another
+     * producer's busy gate, abandon its reservation, decrement outstanding,
+     * or otherwise mutate its ring. */
+    if (atomic_load(&r->owner_token) != thread_token()) {
+        atomic_fetch_add(&g_owner_violations, 1);
+        ops_leave();
+        return C30E_CCTV_INVALID;
+    }
+    if (!event || atomic_load(&r->open_reservation) != event) {
+        /* NULL commit or a pointer that is not this ring's open reservation.
+         * The legitimate reservation (if any) is left untouched, so there is
+         * no underflow and the real owner can still commit it. */
+        atomic_fetch_add(&g_owner_violations, 1);
+        ops_leave();
+        return C30E_CCTV_INVALID;
+    }
+    if (event->hdr.producer_id != producer_id || !atomic_load(&r->producer_busy)) {
+        atomic_fetch_add(&g_owner_violations, 1);
+        ops_leave();
+        return C30E_CCTV_INVALID;
+    }
+    if (atomic_load(&r->retired)) {
+        /* Defensive only: retirement already abandoned the reservation above,
+         * so this is normally unreachable. If reached, abandon ONLY our own
+         * reservation and restore the cursor invariant. */
+        r->reserve_next = (r->reserve_next - 1) & r->mask;
+        atomic_fetch_add(&r->abandoned, 1);
         atomic_store(&r->open_reservation, NULL);
         atomic_store(&r->producer_busy, false);
         atomic_fetch_sub(&g_outstanding, 1);
@@ -495,7 +611,7 @@ int c30e_cctv_commit_event(uint32_t producer_id, c30e_cctv_event *event) {
     atomic_store_explicit(&r->head, (head + 1) & r->mask, memory_order_release);
     atomic_store(&r->open_reservation, NULL);
     atomic_store(&r->producer_busy, false);
-    r->committed++;
+    atomic_fetch_add(&r->committed, 1);
     atomic_fetch_sub(&g_outstanding, 1);
     ops_leave();
     return C30E_CCTV_OK;
@@ -559,7 +675,7 @@ uint32_t c30e_cctv_collect(c30e_cctv_sink *sink) {
                 return total;              /* retry after caller makes room */
             }
             tail = (tail + 1) & r->mask;
-            r->collected++;
+            atomic_fetch_add(&r->collected, 1);
             total++;
         }
         atomic_store_explicit(&r->tail, tail, memory_order_release);
@@ -575,11 +691,12 @@ int c30e_cctv_ring_discard_pending(uint32_t producer_id) {
         ops_leave(); return C30E_CCTV_INVALID;
     }
     c30e_cctv_ring *r = ring_for(producer_id);
-    if (!r || !r->retired) { ops_leave(); return C30E_CCTV_INVALID; }
+    if (!r || atomic_load(&r->retired) == false) { ops_leave(); return C30E_CCTV_INVALID; }
     uint32_t head = atomic_load_explicit(&r->head, memory_order_acquire);
     uint32_t tail = atomic_load_explicit(&r->tail, memory_order_relaxed);
     while (tail != head) {
-        r->lost++;
+        atomic_fetch_add(&r->lost, 1);
+        atomic_fetch_add(&g_drop_epoch, 1);  /* explicit loss advances the epoch */
         tail = (tail + 1) & r->mask;
     }
     atomic_store_explicit(&r->tail, tail, memory_order_release);

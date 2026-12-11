@@ -81,6 +81,8 @@ static int t02_runtime_disabled_non_eval(void) {
     CHECK_EQ(side_id, 0, "producer-id argument not evaluated while OFF");
     CHECK_EQ(side_tag, 0, "tag argument not evaluated while OFF");
     CHECK_EQ(c30e_cctv_shutdown(), C30E_CCTV_OK, "OFF shutdown no-op");
+    c30e_cctv_stats off_stats; c30e_cctv_get_stats(&off_stats);
+    CHECK_EQ(off_stats.shutdown_refusals, 0, "OFF shutdown is not counted as a refusal");
     OK("runtime-disabled arguments not evaluated");
     return 0;
 }
@@ -336,7 +338,11 @@ static int t10_turnover(void) {
         CHECK_EQ(c30e_cctv_producer_register(&ids[i]), C30E_CCTV_OK, "register");
     uint32_t over = 1;
     CHECK_EQ(c30e_cctv_producer_register(&over), C30E_CCTV_EXHAUSTED, "257th refused");
-    CHECK_EQ(c30e_cctv_get_manifest()->registry_slots, C30E_CCTV_MAX_PRODUCERS_HARD, "256 slots");
+    c30e_cctv_run_manifest manifest;
+    CHECK_EQ(c30e_cctv_get_manifest(&manifest), C30E_CCTV_OK, "manifest copy");
+    CHECK_EQ(manifest.registry_slots, C30E_CCTV_MAX_PRODUCERS_HARD, "256 slots");
+    CHECK_EQ(manifest.buffer_capacity_events,
+             (uint64_t)C30E_CCTV_MAX_PRODUCERS_HARD * cfg.ring_capacity, "capacity events");
     for (int i = 0; i < C30E_CCTV_MAX_PRODUCERS_HARD; i++) {
         CHECK_EQ(ids[i], (uint32_t)i, "monotonic non-reused id");
         CHECK_EQ(c30e_cctv_producer_retire(ids[i]), C30E_CCTV_OK, "retire");
@@ -407,9 +413,13 @@ static int t13_busy_shutdown(void) {
     CHECK_EQ(c30e_cctv_producer_register(&p), C30E_CCTV_OK, "register");
     CHECK_EQ(c30e_cctv_emit_tag(p, 1), C30E_CCTV_OK, "emit");
     CHECK_EQ(c30e_cctv_shutdown(), C30E_CCTV_BUSY, "active producer -> BUSY");
+    c30e_cctv_stats refused; c30e_cctv_get_stats(&refused);
+    CHECK_EQ(refused.shutdown_refusals, 1, "BUSY refusal accounted");
     CHECK(c30e_cctv_active(C30E_CCTV_TIER_DETAILED), "still active after refusal");
     CHECK_EQ(c30e_cctv_producer_retire(p), C30E_CCTV_OK, "retire");
     CHECK_EQ(c30e_cctv_shutdown(), C30E_CCTV_INCOMPLETE, "pending -> INCOMPLETE");
+    c30e_cctv_get_stats(&refused);
+    CHECK_EQ(refused.shutdown_refusals, 2, "INCOMPLETE refusal accounted");
     CHECK_EQ(c30e_cctv_collector_bind(), C30E_CCTV_OK, "bind collector for discard");
     CHECK_EQ(c30e_cctv_ring_discard_pending(p), C30E_CCTV_OK, "explicitly lose pending");
     CHECK_EQ(c30e_cctv_collector_unbind(), C30E_CCTV_OK, "unbind");
