@@ -34,6 +34,12 @@ static int g_pass = 0, g_fail = 0;
                             (msg), _a, _b, __LINE__); g_fail++; return -1; } \
 } while (0)
 
+/* Once a fixture fails, do not run later fixtures on possibly dirty recorder
+ * state; report them as skipped instead of contaminating the results. */
+#define RUN_FIXTURE(fn) do { \
+    if (g_fail || r) { fprintf(stderr, "  SKIP: %s (prior failure)\n", #fn); } \
+    else { r |= (fn)(); } \
+} while (0)
 #define OK(msg) do { fprintf(stderr, "  PASS: %s\n", (msg)); g_pass++; } while (0)
 
 static void begin(const char *name) { fprintf(stderr, "\n=== %s ===\n", name); }
@@ -136,22 +142,34 @@ typedef struct {
     unsigned generation;
     unsigned arrived;
     unsigned parties;
+    bool aborted;                 /* set by bar_abort on a create/register failure */
 } test_barrier;
 
 static void bar_init(test_barrier *b, unsigned parties) {
     pthread_mutex_init(&b->m, NULL);
     pthread_cond_init(&b->cv, NULL);
-    b->generation = 0; b->arrived = 0; b->parties = parties;
+    b->generation = 0; b->arrived = 0; b->parties = parties; b->aborted = false;
 }
-static void bar_wait(test_barrier *b) {
+/* Returns false if aborted; callers must then stop and unwind. */
+static bool bar_wait(test_barrier *b) {
     pthread_mutex_lock(&b->m);
+    if (b->aborted) { pthread_mutex_unlock(&b->m); return false; }
     unsigned gen = b->generation;
     if (++b->arrived == b->parties) {
         b->arrived = 0; b->generation++;
         pthread_cond_broadcast(&b->cv);
     } else {
-        while (b->generation == gen) pthread_cond_wait(&b->cv, &b->m);
+        while (b->generation == gen && !b->aborted)
+            pthread_cond_wait(&b->cv, &b->m);
     }
+    bool ok = !b->aborted;
+    pthread_mutex_unlock(&b->m);
+    return ok;
+}
+static void bar_abort(test_barrier *b) {
+    pthread_mutex_lock(&b->m);
+    b->aborted = true;
+    pthread_cond_broadcast(&b->cv);
     pthread_mutex_unlock(&b->m);
 }
 static void bar_free(test_barrier *b) {
@@ -162,12 +180,17 @@ static void bar_free(test_barrier *b) {
 typedef struct { uint32_t pid; test_barrier *bar; uint64_t tag1, tag2; } inter_arg;
 static void *inter_thread(void *p) {
     inter_arg *a = (inter_arg *)p;
-    /* Producer ownership is bound to the registering thread. */
-    if (c30e_cctv_producer_register(&a->pid) != C30E_CCTV_OK) return NULL;
+    /* Producer ownership is bound to the registering thread. Even on a
+     * registration failure the worker participates in both generations so a
+     * healthy main thread is never left waiting at the barrier. */
+    if (c30e_cctv_producer_register(&a->pid) != C30E_CCTV_OK) {
+        bar_wait(a->bar); bar_wait(a->bar);
+        return NULL;
+    }
     c30e_cctv_emit_tag(a->pid, a->tag1);
-    bar_wait(a->bar);   /* all producers emit tag1 first */
+    if (!bar_wait(a->bar)) { c30e_cctv_producer_retire(a->pid); return NULL; }
     c30e_cctv_emit_tag(a->pid, a->tag2);
-    bar_wait(a->bar);   /* all producers emit tag2 */
+    if (!bar_wait(a->bar)) { c30e_cctv_producer_retire(a->pid); return NULL; }
     c30e_cctv_producer_retire(a->pid);
     return NULL;
 }
@@ -179,13 +202,24 @@ static int t05_interleaved(void) {
     test_barrier bar;
     bar_init(&bar, 3);
     pthread_t th[3]; inter_arg arg[3];
+    int created = 0;
+    bool create_failed = false;
     for (int i = 0; i < 3; i++) {
         arg[i].pid = UINT32_MAX; arg[i].bar = &bar;
         arg[i].tag1 = 1000 + i; arg[i].tag2 = 2000 + i;
-        CHECK_EQ(pthread_create(&th[i], NULL, inter_thread, &arg[i]), 0, "create");
+        if (pthread_create(&th[i], NULL, inter_thread, &arg[i]) != 0) {
+            fprintf(stderr, "  FAIL: create (line %d)\n", __LINE__);
+            g_fail++; create_failed = true; break;
+        }
+        created++;
     }
-    for (int i = 0; i < 3; i++) pthread_join(th[i], NULL);
+    /* A short thread set can never satisfy parties=3: release every waiter,
+     * then join only the threads that actually exist before the stack barrier
+     * goes out of scope. */
+    if (create_failed) bar_abort(&bar);
+    for (int i = 0; i < created; i++) pthread_join(th[i], NULL);
     bar_free(&bar);
+    if (create_failed) return -1;
 
     c30e_cctv_sink sink;
     CHECK_EQ(c30e_cctv_sink_init(&sink, 32), C30E_CCTV_OK, "sink");
@@ -476,20 +510,20 @@ static int t15_repeated(void) {
 int main(void) {
     fprintf(stderr, "C30e E2.1b Minimal Recorder — deterministic fixtures (2-15)\n");
     int r = 0;
-    r |= t02_runtime_disabled_non_eval();
-    r |= t03_off_then_enabled();
-    r |= t04_one_event();
-    r |= t05_interleaved();
-    r |= t06_exact_identity();
-    r |= t07_repeated_collect();
-    r |= t08_overflow();
-    r |= t09_admission();
-    r |= t10_turnover();
-    r |= t11_retire_pending();
-    r |= t12_budget();
-    r |= t13_busy_shutdown();
-    r |= t14_quiescent_shutdown();
-    r |= t15_repeated();
+    RUN_FIXTURE(t02_runtime_disabled_non_eval);
+    RUN_FIXTURE(t03_off_then_enabled);
+    RUN_FIXTURE(t04_one_event);
+    RUN_FIXTURE(t05_interleaved);
+    RUN_FIXTURE(t06_exact_identity);
+    RUN_FIXTURE(t07_repeated_collect);
+    RUN_FIXTURE(t08_overflow);
+    RUN_FIXTURE(t09_admission);
+    RUN_FIXTURE(t10_turnover);
+    RUN_FIXTURE(t11_retire_pending);
+    RUN_FIXTURE(t12_budget);
+    RUN_FIXTURE(t13_busy_shutdown);
+    RUN_FIXTURE(t14_quiescent_shutdown);
+    RUN_FIXTURE(t15_repeated);
     fprintf(stderr, "\nResults: %d passed, %d failed\n", g_pass, g_fail);
     if (g_fail || r) { fprintf(stderr, "OVERALL: FAIL\n"); return 1; }
     fprintf(stderr, "OVERALL: PASS\n");

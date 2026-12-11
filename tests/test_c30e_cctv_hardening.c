@@ -36,6 +36,12 @@ static int g_pass = 0, g_fail = 0;
  * the worker be joined, so no thread can access an expired stack barrier. */
 #define CHECK_SOFT(cond, msg) do { if (!(cond)) { \
     fprintf(stderr, "  FAIL: %s (line %d)\n", (msg), __LINE__); g_fail++; } } while (0)
+/* Once a fixture fails, do not run later fixtures on possibly dirty recorder
+ * state; report them as skipped instead of contaminating the results. */
+#define RUN_FIXTURE(fn) do { \
+    if (g_fail || r) { fprintf(stderr, "  SKIP: %s (prior failure)\n", #fn); } \
+    else { r |= (fn)(); } \
+} while (0)
 #define OK(msg) do { fprintf(stderr, "  PASS: %s\n", (msg)); g_pass++; } while (0)
 static void begin(const char *n) { fprintf(stderr, "\n=== %s ===\n", n); }
 
@@ -767,22 +773,22 @@ static int t31_emit_tag_shutdown_interleaving(void) {
 int main(void) {
     fprintf(stderr, "C30e E2.1e hardening fixtures (16-31)\n");
     int r = 0;
-    r |= t16_concurrent_publish();
-    r |= t17_wraparound();
-    r |= t18_abandon();
-    r |= t19_collector_contention();
-    r |= t20_lifecycle_boundaries();
-    r |= t21_sink_full_retry();
-    r |= t22_sink_detection();
-    r |= t23_discard_accounting();
-    r |= t24_alloc_injection();
-    r |= t25_final_accounting();
-    r |= t26_unauthorized_reserve();
-    r |= t27_commit_misuse();
-    r |= t28_transfer();
-    r |= t29_shutdown_accounting();
-    r |= t30_epoch();
-    r |= t31_emit_tag_shutdown_interleaving();
+    RUN_FIXTURE(t16_concurrent_publish);
+    RUN_FIXTURE(t17_wraparound);
+    RUN_FIXTURE(t18_abandon);
+    RUN_FIXTURE(t19_collector_contention);
+    RUN_FIXTURE(t20_lifecycle_boundaries);
+    RUN_FIXTURE(t21_sink_full_retry);
+    RUN_FIXTURE(t22_sink_detection);
+    RUN_FIXTURE(t23_discard_accounting);
+    RUN_FIXTURE(t24_alloc_injection);
+    RUN_FIXTURE(t25_final_accounting);
+    RUN_FIXTURE(t26_unauthorized_reserve);
+    RUN_FIXTURE(t27_commit_misuse);
+    RUN_FIXTURE(t28_transfer);
+    RUN_FIXTURE(t29_shutdown_accounting);
+    RUN_FIXTURE(t30_epoch);
+    RUN_FIXTURE(t31_emit_tag_shutdown_interleaving);
     fprintf(stderr, "\nResults: %d passed, %d failed\n", g_pass, g_fail);
     if (g_fail || r) { fprintf(stderr, "OVERALL: FAIL\n"); return 1; }
     fprintf(stderr, "OVERALL: PASS\n");
