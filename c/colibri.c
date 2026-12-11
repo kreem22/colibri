@@ -137,9 +137,6 @@ static inline int xt_cuda(void) { return 0; }
  * prepared-host state, and XRT lives only behind an optional helper DLL. */
 #include "backend_xdna.h"
 #endif
-#ifdef C30E_CCTV_ENABLED
-#include "c30e_cctv_observer.h"
-#endif
 /* Declared unconditionally (not just under COLI_METAL): on a non-Metal build they just sit
  * at 0 forever, which is the correct value there (no Metal backend => never enabled, and
  * COLI_METAL_MOE_EXACT is only parsed under COLI_METAL). Kept outside the #ifdef so
@@ -14252,21 +14249,6 @@ int main(int argc, char **argv){
         } } }
     if(g_mmap) fprintf(stderr,"[MMAP] expert = viste zero-copy nei file (page cache = cache)\n");
     numa_init();                                       /* COLI_NUMA=1: expert-slab interleave (#82) */
-#ifdef C30E_CCTV_ENABLED
-    /* Initialize CCTV observer early so it can capture model initialization events */
-    c30e_cctv_config cctv_cfg = {0};
-    cctv_cfg.tier = getenv("C30E_CCTV_TIER") ? atoi(getenv("C30E_CCTV_TIER")) : C30E_CCTV_TIER_BASELINE;
-    cctv_cfg.enable_privacy_filter = !getenv("C30E_CCTV_NO_PRIVACY");
-    cctv_cfg.enable_clock_calibration = !getenv("C30E_CCTV_NO_CLOCK_CAL");
-    cctv_cfg.drop_on_full = true;
-    cctv_cfg.resource_sample_interval_ns = getenv("C30E_CCTV_RESOURCE_INTERVAL_NS") ? 
-        (uint32_t)atoll(getenv("C30E_CCTV_RESOURCE_INTERVAL_NS")) : 10000000;
-    if (c30e_cctv_init(&cctv_cfg) != 0) {
-        fprintf(stderr, "[CCTV] Failed to initialize observer; continuing without observation\n");
-    } else {
-        fprintf(stderr, "[CCTV] Observer initialized at tier %d\n", cctv_cfg.tier);
-    }
-#endif
     g_topk = getenv("TOPK")?atoi(getenv("TOPK")):0;
     g_topp = getenv("TOPP")?atof(getenv("TOPP")):0;
     /* EXPERT_BUDGET e' sotto quarantena: la finestra operativa e' misurata VUOTA.
@@ -15034,21 +15016,13 @@ int main(int argc, char **argv){
     }
 
     /* modo scoring per benchmark: SCORE=<requests.txt> -> log-likelihood per riga */
-    if(getenv("SCORE")){ run_score(&m, snap, getenv("SCORE")); if(stats) stats_dump(&m,stats); 
-#ifdef C30E_CCTV_ENABLED
-        c30e_cctv_shutdown();
-#endif
-        return 0; }
+    if(getenv("SCORE")){ run_score(&m, snap, getenv("SCORE")); if(stats) stats_dump(&m,stats); return 0; }
 
     /* modo serve persistente per la CLI 'coli': SERVE=1 */
     if(getenv("SERVE")){
         if(getenv("SERVE_BATCH") && atoi(getenv("SERVE_BATCH"))) run_serve_mux(&m,snap);
         else run_serve(&m,snap);
-        if(stats) stats_dump(&m,stats); 
-#ifdef C30E_CCTV_ENABLED
-        c30e_cctv_shutdown();
-#endif
-        return 0;
+        if(stats) stats_dump(&m,stats); return 0;
     }
 
     /* modo testo reale: PROMPT="..." [NGEN=n] -> tokenizza, genera, detokenizza */
@@ -15058,9 +15032,6 @@ int main(int argc, char **argv){
     if(user_prompt && getenv("CONSIST")){
         run_consist_prompt(&m, snap, user_prompt);
         if(stats) stats_dump(&m,stats);
-#ifdef C30E_CCTV_ENABLED
-        c30e_cctv_shutdown();
-#endif
         return 0;
     }
 
@@ -15068,9 +15039,6 @@ int main(int argc, char **argv){
         int ngen=getenv("NGEN")?atoi(getenv("NGEN")):64;
         run_text(&m, snap, user_prompt, ngen);
         if(stats) stats_dump(&m,stats);
-#ifdef C30E_CCTV_ENABLED
-        c30e_cctv_shutdown();
-#endif
         return 0;
     }
 
@@ -15091,9 +15059,6 @@ int main(int argc, char **argv){
     int valid=oracle_ref_parse(b,m.c.vocab,teacher_forcing,&ref);
     free(b);
     if(!valid) {
-#ifdef C30E_CCTV_ENABLED
-        c30e_cctv_shutdown();
-#endif
         return 1;
     }
     int np=ref.np,nfull=ref.nfull; int *prompt=ref.prompt,*full=ref.full;
@@ -15103,9 +15068,6 @@ int main(int argc, char **argv){
        !oracle_tf_allowance(getenv("ORACLE_TF_MAX_MISMATCHES"),nfull,&tf_allowed)){
         fprintf(stderr,"[ORACLE] ORACLE_TF_MAX_MISMATCHES must be an integer in [0,%d)\n",nfull);
         oracle_ref_free(&ref);
-#ifdef C30E_CCTV_ENABLED
-        c30e_cctv_shutdown();
-#endif
         return 1;
     }
     /* L'oracolo (ref_glm.json in repo) e' del modello TINY: contro il 744B da' 0/20
@@ -15135,9 +15097,6 @@ int main(int argc, char **argv){
         run_replay(&m,full,nfull,np);
         if(stats) stats_dump(&m,stats);
         oracle_ref_free(&ref);
-#ifdef C30E_CCTV_ENABLED
-        c30e_cctv_shutdown();
-#endif
         return 0;
     }
 
@@ -15145,9 +15104,6 @@ int main(int argc, char **argv){
         run_consist(&m,full,nfull,np);
         if(stats) stats_dump(&m,stats);
         oracle_ref_free(&ref);
-#ifdef C30E_CCTV_ENABLED
-        c30e_cctv_shutdown();
-#endif
         return 0;
     }
 
@@ -15172,9 +15128,6 @@ int main(int argc, char **argv){
         if(g_cuda_enabled) cuda_stats_print();
 #endif
         free(pred); oracle_ref_free(&ref);
-#ifdef C30E_CCTV_ENABLED
-        c30e_cctv_shutdown();
-#endif
         return strict && (!finite || nfull-ok>tf_allowed);
     }
     int *out=malloc((size_t)nfull*sizeof(int));
@@ -15220,10 +15173,6 @@ int main(int argc, char **argv){
     }
     if(stats) stats_dump(&m,stats);
     free(out); oracle_ref_free(&ref);
-#ifdef C30E_CCTV_ENABLED
-    c30e_cctv_shutdown();
-    fprintf(stderr, "[CCTV] Observer shutdown complete\n");
-#endif
     return strict && (match!=n_new || emitted!=n_new || !finite);
 }
 #endif /* COLIBRI_NO_MAIN */

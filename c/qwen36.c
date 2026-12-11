@@ -43,10 +43,6 @@
 #ifdef COLI_METAL
 #include "c30e_e1_iq2_result.h"
 #endif
-/* C30e E2 CCTV Observer Integration */
-#ifdef C30E_CCTV_ENABLED
-#include "c30e_cctv_integration.h"
-#endif
 
 #ifdef C30E_FIRST_DIVERGENCE
 #include <unistd.h>
@@ -131,11 +127,6 @@ static int g_iq2_metal_ready;
 #endif
 /* E1 phase is independent of the optional C30d performance recorder. */
 static e1_phase g_q36_e1_phase = E1_PHASE_PREFILL;
-/* C30e E2 CCTV: Thread-local forward/request IDs for cross-function instrumentation */
-#ifdef C30E_CCTV_ENABLED
-static _Thread_local uint32_t g_cctv_forward_id = 0;
-static _Thread_local uint8_t g_cctv_request_id[C30E_CCTV_REQUEST_ID_BYTES] = {0};
-#endif
 typedef struct {
     uint64_t matrices, S, O, gpu_completed_rows;
     int eligible;
@@ -6756,26 +6747,11 @@ static void attention(Model *m, Layer *l, int layer, float *x, int S, int pos_ba
             void *Kl = mr ? mr[s].seq->K[layer] : m->K[layer], *Vl = mr ? mr[s].seq->V[layer] : m->V[layer];
             q36_kv_put(Kl, q36_kv_at(m, layer, kvh, t), k + (int64_t)s*KV*kvd + kvh*kvd, kvd);
             q36_kv_put(Vl, q36_kv_at(m, layer, kvh, t), vv + (int64_t)s*KV*kvd + kvh*kvd, kvd);
-
-            /* C30e E2 CCTV: Attention KV put */
-#ifdef C30E_CCTV_ENABLED
-            if (c30e_cctv_active(C30E_CCTV_TIER_DETAILED)) {
-                c30e_cctv_attention_kv_put(layer, kvh, t, 1, false, g_cctv_forward_id,
-                    (S > 1) ? C30E_PHASE_PREFILL : C30E_PHASE_DECODE, g_cctv_request_id);
-            }
-#endif
         }
 
     else
         for (int s = 0; s < (mr ? S : 1); s++) {   /* the rows before the step's: still in the ring */
             int p = mr ? mr[s].pos : pos_base;
-            /* C30e E2 CCTV: Attention ring guard */
-#ifdef C30E_CCTV_ENABLED
-            if (c30e_cctv_active(C30E_CCTV_TIER_DETAILED)) {
-                c30e_cctv_attention_ring_guard(layer, p, win, true, g_cctv_forward_id,
-                    (S > 1) ? C30E_PHASE_PREFILL : C30E_PHASE_DECODE, g_cctv_request_id);
-            }
-#endif
             if (!q36_ring_holds(mr ? mr[s].seq->ring_pos : m->ring_pos, ring, p - win + 1, p)) {
                 fprintf(stderr, "[qwen36] layer %d: the KV ring no longer holds the window before position %d "
                                 "(a rewind past its %d spare rows)\n", layer, p, ring - win);
@@ -7602,13 +7578,6 @@ static int moe_gq_decode(Model *m, int layer, const float *x, float *out, const 
     Slot *sl[64]; int ids[64]; float w[64]; int n = 0;
     for (int k = 0; k < K; k++) if (idx[k] >= 0) { ids[n] = idx[k]; w[n] = val[k]; n++; }
 
-    /* C30e E2 CCTV: Expert routing selection */
-#ifdef C30E_CCTV_ENABLED
-    if (c30e_cctv_active(C30E_CCTV_TIER_DETAILED)) {
-        c30e_cctv_moe_router_selection(layer, ids, n, w, g_cctv_forward_id,
-            C30E_PHASE_DECODE, g_cctv_request_id);
-    }
-#endif
 #ifdef C30E_FIRST_DIVERGENCE
     {
         const char *path = getenv("C30E_ROUTE_TRACE");
@@ -8676,14 +8645,6 @@ static void deltanet(Model *m, Layer *l, int layer, float *x, int S, int pos_bas
                 float *Sh = rec + (int64_t)h * kdim * vdim;
                 const int vk_idx = g_dn_tiled ? h % vk : h / rep;
                 for (int r = 0; r < rows; r++) {
-
-                    /* C30e E2 CCTV: DeltaNet recurrence */
-#ifdef C30E_CCTV_ENABLED
-                    if (c30e_cctv_active(C30E_CCTV_TIER_DETAILED)) {
-                        c30e_cctv_deltanet_recurrence(layer, base + r, vdim, g_cctv_forward_id,
-                            (S > 1) ? C30E_PHASE_PREFILL : C30E_PHASE_DECODE, g_cctv_request_id);
-                    }
-#endif
                     const float *cv = conv_all + (int64_t)r * conv_dim;
                     const float *b = bb + (int64_t)r * vh, *a = ab + (int64_t)r * vh;
                     const float bet = 1.f / (1.f + expf(-b[h]));
@@ -9066,17 +9027,6 @@ static int layers_forward_control(Model *m, float *x, int S, int pos_base,
     const int dump_row = S-1;
 #endif
     for (int i = layer_begin; i < layer_end; i++) {
-
-        /* C30e E2 CCTV: Layer/task envelope - begin */
-#ifdef C30E_CCTV_ENABLED
-        if (c30e_cctv_active(C30E_CCTV_TIER_DETAILED)) {
-            uint64_t layer_task_id = ((uint64_t)i << 32) | g_cctv_forward_id;
-            c30e_cctv_layer_task_begin(layer_task_id, g_cctv_forward_id, i, g_cctv_forward_id,
-                (S > 1) ? C30E_PHASE_PREFILL : C30E_PHASE_DECODE, "layer_forward", S, g_cctv_request_id);
-            c30e_cctv_layer_task_ready(layer_task_id, 0, i, g_cctv_forward_id,
-                (S > 1) ? C30E_PHASE_PREFILL : C30E_PHASE_DECODE, g_cctv_request_id, true);
-        }
-#endif
         if (control && (control->result = control->poll(control->ctx))) break;
         Layer *l = &m->L[i];
         for (int s = 0; s < S; s++) rmsnorm_row(nrm + (int64_t)s*D, x + (int64_t)s*D, l->in_ln, D, c->eps);
@@ -9133,15 +9083,6 @@ static int layers_forward_control(Model *m, float *x, int S, int pos_base,
             pilot_prefetch(m, i + 2, x, S);
         if (allow_prefetch && g_pilot >= 3 && S <= 8 && i + 3 < c->n_layers)
             pilot_prefetch(m, i + 3, x, S);
-
-        /* C30e E2 CCTV: Layer/task envelope - completed */
-#ifdef C30E_CCTV_ENABLED
-        if (c30e_cctv_active(C30E_CCTV_TIER_DETAILED)) {
-            uint64_t layer_task_id = ((uint64_t)i << 32) | g_cctv_forward_id;
-            c30e_cctv_layer_task_completed(layer_task_id, i, g_cctv_forward_id,
-                (S > 1) ? C30E_PHASE_PREFILL : C30E_PHASE_DECODE, g_cctv_request_id);
-        }
-#endif
     }
     /* The last layer also has a boundary, before logits and prefix recording. */
     if (control && !control->result) control->result = control->poll(control->ctx);
@@ -9509,13 +9450,6 @@ static float *step_ex_control(Model *m, const int *ids, int S, int pos_base, int
         pthread_mutex_unlock(&g_pilot_mx);
     }
 
-    /* C30e E2 CCTV: Forward lifecycle - begin */
-#ifdef C30E_CCTV_ENABLED
-    g_cctv_forward_id++;
-    if (c30e_cctv_active(C30E_CCTV_TIER_DETAILED)) {
-        c30e_cctv_forward_begin(g_cctv_forward_id, 0, C30E_PHASE_PREFILL, S, 0, S-1, 0, g_cctv_request_id);
-    }
-#endif
     float *x = falloc((int64_t)S*D);
     for (int s = 0; s < S; s++) {
         /* The gather indexes embed by token id, so an id outside the vocabulary
@@ -9600,22 +9534,9 @@ static float *step_ex_control(Model *m, const int *ids, int S, int pos_base, int
         q36_prefill_abort(m);
         free(x);
         if (lf) fclose(lf);
-
-        /* C30e E2 CCTV: Forward lifecycle - abort */
-#ifdef C30E_CCTV_ENABLED
-        if (c30e_cctv_active(C30E_CCTV_TIER_DETAILED)) {
-            c30e_cctv_forward_abort(g_cctv_forward_id, 0, C30E_PHASE_PREFILL, g_cctv_request_id);
-        }
-#endif
         return NULL;
     }
 
-            /* C30e E2 CCTV: Forward lifecycle - abort */
-#ifdef C30E_CCTV_ENABLED
-            if (c30e_cctv_active(C30E_CCTV_TIER_DETAILED)) {
-                c30e_cctv_forward_abort(g_cctv_forward_id, 0, C30E_PHASE_PREFILL, g_cctv_request_id);
-            }
-#endif
     if (!chain_logit) {
         double chunk_started = now_s();
         if (layers_forward_control(m, x, S, pos_base, chain_n,
@@ -9714,13 +9635,6 @@ static float *step_ex_control(Model *m, const int *ids, int S, int pos_base, int
             /* mode 2: keep collecting through decode for incremental pin */
         }
     }
-
-    /* C30e E2 CCTV: Forward lifecycle - end */
-#ifdef C30E_CCTV_ENABLED
-    if (c30e_cctv_active(C30E_CCTV_TIER_DETAILED)) {
-        c30e_cctv_forward_end(g_cctv_forward_id, 0, C30E_PHASE_PREFILL, g_cctv_request_id);
-    }
-#endif
     return logit;
 }
 
@@ -10999,17 +10913,6 @@ static void q36_spec_rollback(Model *m, int len, int keep) {
         float *t = m->DN_rec[i]; m->DN_rec[i] = m->snap_rec[slot][i]; m->snap_rec[slot][i] = t;
         t = m->DN_conv[i]; m->DN_conv[i] = m->snap_conv[slot][i]; m->snap_conv[slot][i] = t;
     }
-
-    /* C30e E2 CCTV: DeltaNet snapshot (rollback) */
-#ifdef C30E_CCTV_ENABLED
-    if (c30e_cctv_active(C30E_CCTV_TIER_DETAILED)) {
-        for (int i = 0; i < c->n_layers; i++) {
-            if (c->is_attn[i]) continue;
-            c30e_cctv_deltanet_snapshot(i, slot, g_cctv_forward_id,
-                C30E_PHASE_VERIFY, g_cctv_request_id);
-        }
-    }
-#endif
     m->kv_len = len;
     if (m->kvp.len > len) m->kvp.len = len;
 }
@@ -11878,13 +11781,6 @@ static int q36_serve_start(Model *m, ServeReq *q, int **ids_out, int *np_out, fl
      * workers would combine independent conversations into one trace. */
     if (g_q36_mux_slots == 1) q36_exec_reset();
 
-    /* C30e E2 CCTV: Request lifecycle - enter */
-#ifdef C30E_CCTV_ENABLED
-    if (c30e_cctv_active(C30E_CCTV_TIER_BASELINE)) {
-        c30e_cctv_new_request_id(g_cctv_request_id);
-        c30e_cctv_request_enter(0, 0, 0, g_cctv_request_id);
-    }
-#endif
     clk->snapshot_store_s = 0.0;
     double tokenize_started = now_s();
     encode_text(q->payload, &ids, &np);          /* payload is raw prompt text; qwen36 adds no BOS */
@@ -12070,12 +11966,6 @@ static int q36_serve_start(Model *m, ServeReq *q, int **ids_out, int *np_out, fl
     }
     g_q36_prefill_timing = NULL;
 
-    /* C30e E2 CCTV: Phase transition - prefill to decode */
-#ifdef C30E_CCTV_ENABLED
-    if (c30e_cctv_active(C30E_CCTV_TIER_BASELINE)) {
-        c30e_cctv_emit_phase(C30E_PHASE_DECODE, 1, g_cctv_forward_id, 0, g_cctv_request_id);
-    }
-#endif
     double prefill_s = now_s() - prefill_started;
     clk->prefill_deltanet_s = (g_tm_pre[0] - prefill_tm_start[0]) / 1000.0;
     clk->prefill_attention_s = (g_tm_pre[1] - prefill_tm_start[1]) / 1000.0;
@@ -12157,21 +12047,7 @@ static void serve_one_turn(Model *m, ServeReq *q){
     Q36Spec spec; q36_spec_begin(m, &spec, ids, np);   /* COLI_LOOKUP=1: drafts, every token still sampled from the exact logits */
     for(int s=0;s<q->max_tok;s++){
         double sample_started=now_s();
-
-        /* C30e E2 CCTV: Logits ready */
-#ifdef C30E_CCTV_ENABLED
-        if (c30e_cctv_active(C30E_CCTV_TIER_BASELINE)) {
-            c30e_cctv_logits_ready(g_cctv_forward_id, m->c.n_layers - 1, C30E_PHASE_DECODE, g_cctv_request_id);
-        }
-#endif
         int tk = serve_sample(lo, m->c.vocab, q->temp, q->top_p);
-
-        /* C30e E2 CCTV: Sample emission */
-#ifdef C30E_CCTV_ENABLED
-        if (c30e_cctv_active(C30E_CCTV_TIER_BASELINE)) {
-            c30e_cctv_sample_emission(g_cctv_forward_id, tk, (uint64_t)((now_s() - sample_started) * 1e9), g_cctv_request_id);
-        }
-#endif
         if(gen==0) clk.first_sample_s=now_s()-sample_started;
         /* La coda si calcola PRIMA della free: dopo, lo non c'e piu. */
         char lptail[1024]; lptail[0]=0;
@@ -12300,12 +12176,6 @@ static void serve_one_turn(Model *m, ServeReq *q){
     if (clk.first_emit_after_prefill_s >= 0)
         printf(" first_emit_after_prefill_s=%.6f", clk.first_emit_after_prefill_s);
 
-    /* C30e E2 CCTV: Request terminal */
-#ifdef C30E_CCTV_ENABLED
-    if (c30e_cctv_active(C30E_CCTV_TIER_BASELINE)) {
-        c30e_cctv_request_terminal(g_cctv_forward_id, 1, g_cctv_request_id);
-    }
-#endif
     q36_exec_emit();
     /* stderr only; live serve_loop does not reach the CLI end-of-run report. */
     q36_e1_iq2_report();

@@ -5,9 +5,6 @@
 #include "backend_metal.h"
 #include "c30e_e1_iq2_result.h"
 #include "ggml_grids.h"
-#ifdef C30E_CCTV_ENABLED
-#include "c30e_cctv_observer.h"
-#endif
 #include <cstring>
 #include <vector>
 #include <mutex>
@@ -2777,61 +2774,6 @@ extern "C" int coli_iq2_gemv_outcome(ColiMetalTensor **tp, float *y,
   [e setBytes:&ui length:sizeof ui atIndex:6]; [e setBytes:&uo length:sizeof uo atIndex:7];
   [e dispatchThreadgroups:MTLSizeMake(((size_t)O+3)/4,1,1) threadsPerThreadgroup:MTLSizeMake(128,1,1)];
   [e endEncoding];
-
-#ifdef C30E_CCTV_ENABLED
-    if (c30e_cctv_active(C30E_CCTV_TIER_DETAILED)) {
-        uint64_t host_encode_ns = c30e_cctv_now_ns();
-
-#ifdef C30E_CCTV_ENABLED
-    if (c30e_cctv_active(C30E_CCTV_TIER_DETAILED)) {
-
-#ifdef C30E_CCTV_ENABLED
-    if (c30e_cctv_active(C30E_CCTV_TIER_DETAILED)) {
-        uint64_t host_completed_ns = c30e_cctv_now_ns();
-        double gpu_start = [cb GPUStartTime];
-        double gpu_end = [cb GPUEndTime];
-        c30e_cctv_emit_gpu(C30E_GPU_COMPLETED, (uint64_t)cb, (uint64_t)e, 0,
-            (uint64_t)g_dev, (uint64_t)g_queue, "iq2_xxs_gemv", 0,
-            (O+3)/4, 1, 1, 128, 1, 1,
-            0, 0, 0,
-            gpu_start, gpu_end,
-            host_completed_ns, 0,
-            (uint64_t)O, C30E_GPU_REFUSAL_NONE,
-            C30E_PHASE_DECODE, 0, NULL, C30E_GRADE_DIRECT);
-    }
-#endif
-
-#ifdef C30E_CCTV_ENABLED
-    if (c30e_cctv_active(C30E_CCTV_TIER_DETAILED)) {
-        uint64_t host_consumed_ns = c30e_cctv_now_ns();
-        c30e_cctv_emit_gpu(C30E_GPU_PUBLISHED, (uint64_t)cb, (uint64_t)e, 0,
-            (uint64_t)g_dev, (uint64_t)g_queue, "iq2_xxs_gemv", 0,
-            (O+3)/4, 1, 1, 128, 1, 1,
-            0, 0, 0,
-            0, 0,
-            0, host_consumed_ns,
-            (uint64_t)O, C30E_GPU_REFUSAL_NONE,
-            C30E_PHASE_DECODE, 0, NULL, C30E_GRADE_DIRECT);
-    }
-#endif
-        uint64_t host_commit_ns = c30e_cctv_now_ns();
-        c30e_cctv_emit_gpu(C30E_GPU_COMMIT, (uint64_t)cb, (uint64_t)e, 0,
-            (uint64_t)g_dev, (uint64_t)g_queue, "iq2_xxs_gemv", 0,
-            (O+3)/4, 1, 1, 128, 1, 1,
-            0, host_commit_ns, 0,
-            0, 0, 0, 0,
-            (uint64_t)O, C30E_GPU_REFUSAL_NONE,
-            C30E_PHASE_DECODE, 0, NULL, C30E_GRADE_DIRECT);
-    }
-#endif
-        c30e_cctv_emit_gpu(C30E_GPU_ENCODE, (uint64_t)cb, (uint64_t)e, 0,
-            (uint64_t)g_dev, (uint64_t)g_queue, "iq2_xxs_gemv", 0,
-            (O+3)/4, 1, 1, 128, 1, 1,
-            host_encode_ns, 0, 0, 0, 0, 0, 0,
-            (uint64_t)O, C30E_GPU_REFUSAL_NONE,
-            C30E_PHASE_DECODE, 0, NULL, C30E_GRADE_DIRECT);
-    }
-#endif
 #ifdef COLI_METAL_LIFETIME_TEST
   MTLCommandBufferStatus status = iq2_terminal_test_submit(cb, &lease_scope.bag, gate, result);
 #else
