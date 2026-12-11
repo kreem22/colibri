@@ -950,6 +950,18 @@ static int t33_shutdown_between_reserve_and_commit(void) {
         pthread_join(shutdown_thread, NULL);
         CHECK_SOFT(shutdown_rc == C30E_CCTV_BUSY, "actual shutdown refused active producer");
     }
+    /* Step 7, checked before any further publication: the real shutdown
+     * restored ACTIVE, and the refused reservation was abandoned with no
+     * outstanding reservation stranded. The producer is still gated at
+     * stage 1, so these counters are stable at this point. */
+    CHECK_SOFT(c30e_cctv_active(C30E_CCTV_TIER_DETAILED),
+               "ACTIVE restored after actual shutdown refusal");
+    {
+        c30e_cctv_stats mid; c30e_cctv_get_stats(&mid);
+        CHECK_SOFT(mid.outstanding == 0 && mid.abandoned == 1 &&
+                   mid.committed == 0 && mid.shutdown_refusals == 1,
+                   "zero outstanding, exact abandonment after refusal");
+    }
     atomic_store(&arg.allow_second, 1);
     if (worker_created) pthread_join(worker, NULL);
     c30e_cctv_test_reset_hooks();
