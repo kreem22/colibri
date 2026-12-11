@@ -2,31 +2,52 @@
 #define C30E_CCTV_OBSERVER_H
 
 /*
- * C30e E2.1b — Minimal Standalone Event Recorder
+ * C30e E2.1c — Minimal Standalone Event Recorder (final source hardening)
  *
- * Scope (complete):
- *   Bounded preallocated producer-ring registry, one producer per ring,
- *   one designated collector, exactly one ring->sink transfer path,
- *   explicit admission/retirement, stable non-reused identities,
- *   enforced aggregate allocation bounds, exact capacity/overflow accounting,
- *   explicit reserve/commit ownership, safe shutdown after quiescence,
- *   independently inspectable event sink with identity/content verification.
+ * Accepted foundation (preserved): fixed preallocated producer-ring registry,
+ * one producer per ring, one designated collector, exactly one ring->sink
+ * transfer path, explicit admission/retirement, stable non-reused identities,
+ * enforced aggregate allocation bound, explicit reserve/commit ownership,
+ * independently inspectable event sink.
  *
- * Deferred (explicitly incomplete — NOT implemented here):
- *   - separate completion queue (E2 obligation)
- *   - clock calibration / Metal time conversion
- *   - Perfetto/protobuf trace conversion
- *   - privacy filtering beyond field-name allowlist storage
- *   - trace critical-path validation
- *   - production instrumentation, automatic collector thread
- *   - advanced analysis, hardware counters
+ * Lifecycle serialization:
+ *   init / shutdown / producer_register / producer_retire / producer_transfer /
+ *   collector_bind / collector_unbind are serialized by one lifecycle mutex.
+ *   Reservation, commit, collection and discard use a non-blocking atomic
+ *   in-flight gate (NO mutex in the event publication hot path) so destruction
+ *   cannot proceed while any of them can still touch recorder memory.
  *
- * No producer blocks because a buffer is full: overflow is dropped and counted.
+ * Ownership:
+ *   Producer ownership is bound to an explicit id and enforced by a per-ring
+ *   atomic "busy" gate held from reserve to commit/abandon. A synchronized
+ *   transfer is only accepted while no reservation is outstanding; two threads
+ *   racing on one id cannot both publish. Collector ownership is bound to the
+ *   thread that called collector_bind; only that thread may collect, discard,
+ *   or unbind. Concurrent misuse is refused, not silently serialized.
+ *
+ * Producer limit:
+ *   config.max_producers is a LIFETIME REGISTRATION limit, not a concurrent
+ *   producer limit. A retired slot is never reused for a new identity within a
+ *   run. Turnover beyond the configured limit is NOT supported; production-
+ *   compatible producer turnover is a deferred obligation.
+ *
+ * Memory ownership:
+ *   Recorder-owned: the ring descriptor array and the contiguous event store,
+ *   both allocated by c30e_cctv_init and freed only by c30e_cctv_shutdown after
+ *   quiescence. Caller-owned: the sink and its event copies, allocated by
+ *   c30e_cctv_sink_init and released by c30e_cctv_sink_free; the recorder never
+ *   frees or retains sink memory.
+ *
+ * Deferred (explicitly incomplete — NOT implemented here): completion queue,
+ * clock calibration / Metal time conversion, Perfetto/protobuf conversion,
+ * privacy filtering, trace validation, production instrumentation, automatic
+ * collector thread, advanced analysis / hardware counters, producer turnover.
  */
 
 #include <stdint.h>
 #include <stddef.h>
 #include <stdbool.h>
+#include <pthread.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -38,48 +59,30 @@ extern "C" {
 
 /* ---- Return codes ---- */
 #define C30E_CCTV_OK            0
-#define C30E_CCTV_BUSY         -1   /* producers or collector still active */
+#define C30E_CCTV_BUSY         -1   /* lifecycle active op / owner still present */
 #define C30E_CCTV_INCOMPLETE   -2   /* pending events not collected / not accounted */
-#define C30E_CCTV_EXHAUSTED    -3   /* registry capacity exhausted */
-#define C30E_CCTV_INVALID      -4   /* bad id, ownership, or argument */
+#define C30E_CCTV_EXHAUSTED    -3   /* lifetime registration limit reached */
+#define C30E_CCTV_INVALID      -4   /* bad id, owner, or argument */
 #define C30E_CCTV_NOMEM        -5   /* allocation failure / insufficient budget */
 #define C30E_CCTV_DUPLICATE    -6   /* sink saw an already-seen identity */
 #define C30E_CCTV_SINK_FULL    -7   /* sink capacity exhausted */
 
-/* ---- Tiers (opt-in, OFF by default) ---- */
+/* ---- Tiers ---- */
 typedef enum {
     C30E_CCTV_TIER_OFF = 0,
     C30E_CCTV_TIER_BASELINE = 1,
     C30E_CCTV_TIER_DETAILED = 2
 } c30e_cctv_tier;
 
-/* ---- Clock domains ---- */
-typedef enum {
-    C30E_CLOCK_HOST_MONOTONIC = 1,
-    C30E_CLOCK_UNAVAILABLE = 255
-} c30e_clock_domain;
+typedef enum { C30E_CLOCK_HOST_MONOTONIC = 1, C30E_CLOCK_UNAVAILABLE = 255 } c30e_clock_domain;
+typedef enum { C30E_GRADE_DIRECT = 1, C30E_GRADE_INFERRED = 2, C30E_GRADE_UNAVAILABLE = 3 } c30e_observation_grade;
 
-/* ---- Observation grades ---- */
 typedef enum {
-    C30E_GRADE_DIRECT = 1,
-    C30E_GRADE_INFERRED = 2,
-    C30E_GRADE_UNAVAILABLE = 3
-} c30e_observation_grade;
-
-/* ---- Event families ---- */
-typedef enum {
-    C30E_EV_TASK = 1,
-    C30E_EV_EDGE = 2,
-    C30E_EV_CPU = 3,
-    C30E_EV_SYNC = 4,
-    C30E_EV_GPU = 5,
-    C30E_EV_RESOURCE = 6,
-    C30E_EV_OBSERVER = 7,
-    C30E_EV_PHASE = 8,
-    C30E_EV_REQUEST = 9
+    C30E_EV_TASK = 1, C30E_EV_EDGE = 2, C30E_EV_CPU = 3, C30E_EV_SYNC = 4,
+    C30E_EV_GPU = 5, C30E_EV_RESOURCE = 6, C30E_EV_OBSERVER = 7,
+    C30E_EV_PHASE = 8, C30E_EV_REQUEST = 9
 } c30e_event_family;
 
-/* ---- States / types retained from the approved schema ---- */
 typedef enum {
     C30E_TASK_CREATED = 1, C30E_TASK_READY = 2, C30E_TASK_ASSIGNED = 3,
     C30E_TASK_BEGIN = 4, C30E_TASK_END = 5, C30E_TASK_COMPLETED = 6,
@@ -114,8 +117,8 @@ typedef enum {
 /* ---- Bounds ---- */
 #define C30E_CCTV_MAX_EVENT_SIZE 512
 #define C30E_CCTV_RING_CAPACITY 256
-#define C30E_CCTV_MAX_PRODUCERS 8             /* default registry slots */
-#define C30E_CCTV_MAX_PRODUCERS_HARD 256      /* hard ceiling, no identity reuse */
+#define C30E_CCTV_MAX_PRODUCERS 8             /* default lifetime registration limit */
+#define C30E_CCTV_MAX_PRODUCERS_HARD 256      /* hard lifetime ceiling */
 #define C30E_CCTV_RING_MIN_CAPACITY 2
 #define C30E_CCTV_RING_MAX_CAPACITY 65536
 #define C30E_CCTV_RUN_ID_BYTES 16
@@ -133,6 +136,8 @@ typedef struct {
     uint8_t clock_domain;
     uint8_t observation_grade;
     uint8_t validity_flags;
+    /* Saturating 8-bit view of the full-width epoch. 255 means ">= 255";
+     * the exact value is always available in c30e_cctv_stats.drop_epoch. */
     uint8_t drop_epoch;
     uint8_t run_id[C30E_CCTV_RUN_ID_BYTES];
     uint8_t request_id[C30E_CCTV_REQUEST_ID_BYTES];
@@ -145,7 +150,7 @@ typedef struct {
     uint32_t producer_sequence;
 } c30e_cctv_event_header;
 
-/* ---- Payloads (schema retained; only the minimal subset is exercised here) ---- */
+/* ---- Payloads (schema retained; minimal subset exercised here) ---- */
 typedef struct {
     c30e_cctv_event_header hdr;
     uint8_t task_state;
@@ -255,35 +260,51 @@ typedef struct {
     c30e_cctv_tier tier;
     uint64_t byte_budget;
     uint32_t ring_capacity;          /* power of two */
-    uint32_t max_producers;          /* registry slots, hard-capped at 256 */
+    uint32_t max_producers;          /* LIFETIME registration limit, not concurrent */
+    /* Fixture-only injection: makes the first recorder calloc fail so the real
+     * allocation-failure path (not the budget-rejection path) is exercised. */
+    bool inject_alloc_failure;
 } c30e_cctv_config;
 
 /* ---- Exact accounting ---- */
 typedef struct {
-    uint64_t attempted;              /* reserve_event calls */
-    uint64_t accepted;               /* slots successfully reserved */
-    uint64_t committed;              /* slots published by commit_event */
-    uint64_t abandoned;              /* reserved but not committed at retirement */
-    uint64_t dropped_admission;      /* registry full */
+    uint64_t attempted;              /* event emission attempts (reserve calls) */
+    uint64_t accepted;               /* slots reserved */
+    uint64_t committed;              /* slots published */
+    uint64_t abandoned;              /* reserved, then dropped at retire/conflict */
+    uint64_t outstanding;            /* reserved now, not yet committed */
+    uint64_t dropped_capacity;       /* ring full / second outstanding reservation */
+    uint64_t dropped_retired;        /* reserve on retired ring */
+    uint64_t dropped_shutdown;       /* hot-path op during shutdown */
+    uint64_t dropped_conflict;       /* ownership conflict / concurrent collector */
+    uint64_t dropped_invalid;        /* invalid producer id */
+    uint64_t dropped_admission;      /* lifetime registration limit reached */
     uint64_t dropped_allocation;     /* init allocation failure */
-    uint64_t dropped_capacity;       /* ring full */
-    uint64_t dropped_retired;        /* write to retired ring */
-    uint64_t dropped_shutdown;       /* write during shutdown */
-    uint64_t collected;              /* events moved to sink by collector */
+    uint64_t collected;              /* moved to sink by collector */
     uint64_t lost;                   /* pending explicitly discarded */
-    uint64_t pending;                /* committed - collected - lost */
-    uint64_t registrations;          /* lifetime registrations (never reused) */
+    uint64_t pending;                /* derived from ACTUAL ring occupancy */
+    uint64_t registrations;          /* successful lifetime registrations */
+    uint64_t registrations_attempted;/* successful + admission failures */
+    uint64_t drop_epoch;             /* full-width epoch (no 8-bit truncation) */
+    /* API-misuse refusals (wrong collector, unauthorized unbind/discard).
+     * Out-of-band: not part of the event-conservation equations. */
+    uint64_t owner_violations;
 } c30e_cctv_stats;
 
 /*
- * Conservation equations (verified by fixtures):
- *   attempted = accepted + dropped_admission + dropped_allocation
- *             + dropped_capacity + dropped_retired + dropped_shutdown
- *   accepted  = committed + abandoned
+ * Revised conservation equations (verified by fixtures):
+ *   attempted = accepted + dropped_capacity + dropped_retired + dropped_shutdown
+ *             + dropped_conflict + dropped_invalid
+ *   accepted  = committed + abandoned + outstanding
  *   committed = collected + lost + pending
+ *   registrations_attempted = registrations + dropped_admission
+ *   drop_epoch is reported full-width; the event header carries a saturating
+ *   8-bit view, so a saturated field cannot silently hide additional loss.
+ * Allocation failure is an init-level event, not an attempted emission; it is
+ * recorded separately in dropped_allocation.
  */
 
-/* ---- Independent event sink ---- */
+/* ---- Independent event sink (caller-owned memory) ---- */
 typedef struct {
     uint32_t producer_id;
     uint32_t producer_sequence;
@@ -296,7 +317,7 @@ typedef struct {
     uint64_t duplicates;
     uint64_t unexpected;
     uint64_t missing;
-    c30e_cctv_event *events;         /* owned copies, independently inspectable */
+    c30e_cctv_event *events;         /* caller-owned copies; recorder never frees */
 } c30e_cctv_sink;
 
 int c30e_cctv_sink_init(c30e_cctv_sink *sink, uint32_t capacity);
@@ -316,25 +337,30 @@ void c30e_cctv_new_run_id(uint8_t *out_run_id);
 void c30e_cctv_new_request_id(uint8_t *out_request_id);
 const c30e_cctv_run_manifest *c30e_cctv_get_manifest(void);
 void c30e_cctv_get_stats(c30e_cctv_stats *out);
+/* Snapshot taken immediately before successful resource destruction. */
+void c30e_cctv_get_final_stats(c30e_cctv_stats *out);
 
-/* ---- Producer (explicit ids; no thread-local ownership) ---- */
+/* ---- Producer ownership ---- */
 int c30e_cctv_producer_register(uint32_t *out_id);
 int c30e_cctv_producer_retire(uint32_t producer_id);
+/* Synchronized ownership transfer: accepted only while no reservation is
+ * outstanding on the ring. The caller must currently own the id. */
+int c30e_cctv_producer_transfer(uint32_t producer_id, pthread_t new_owner);
 c30e_cctv_event *c30e_cctv_reserve_event(uint32_t producer_id, c30e_event_family family);
 int c30e_cctv_commit_event(uint32_t producer_id, c30e_cctv_event *event);
 int c30e_cctv_emit_tag(uint32_t producer_id, uint64_t tag);
 
-/* ---- Collector (one designated collector) ---- */
+/* ---- Collector ownership ---- */
 int c30e_cctv_collector_bind(void);
 int c30e_cctv_collector_unbind(void);
+bool c30e_cctv_collector_is_owner(void);
 uint32_t c30e_cctv_collect(c30e_cctv_sink *sink);
 int c30e_cctv_ring_discard_pending(uint32_t producer_id);
 
-/* ---- Compile-/runtime-gated emission macro ----
- * Disabled (C30E_CCTV_ENABLED undefined or 0): expands to ((void)0), so
- * arguments are NOT evaluated. Enabled: tier gate first, arguments evaluated
- * only when the recorder is active at DETAILED tier.
- */
+/* ---- Fixture-only allocation-failure injection ---- */
+void c30e_cctv_test_inject_alloc_failure(bool fail);
+
+/* ---- Compile-/runtime-gated emission macro ---- */
 #if defined(C30E_CCTV_ENABLED) && (C30E_CCTV_ENABLED != 0)
 #define C30E_CCTV_COMPILE_ENABLED 1
 #define C30E_CCTV_EMIT_TAG(producer_id, tag)                                  \

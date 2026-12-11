@@ -38,16 +38,24 @@ static int g_pass = 0, g_fail = 0;
 
 static void begin(const char *name) { fprintf(stderr, "\n=== %s ===\n", name); }
 
-/* Conservation: attempted = accepted + every drop class;
- * accepted = committed + abandoned; committed = collected + lost + pending. */
+/* Revised conservation (E2.1c):
+ *   attempted = accepted + capacity + retired + shutdown + conflict + invalid
+ *   accepted  = committed + abandoned + outstanding
+ *   committed = collected + lost + pending   (pending from real occupancy)
+ *   registrations_attempted = registrations + dropped_admission
+ * Allocation failure is an init-level class, not an attempted emission. */
 static int verify_conservation(const char *where) {
     c30e_cctv_stats s;
     c30e_cctv_get_stats(&s);
-    uint64_t drops = s.dropped_admission + s.dropped_allocation + s.dropped_capacity +
-                     s.dropped_retired + s.dropped_shutdown;
-    CHECK_EQ(s.attempted, s.accepted + drops, "attempted = accepted + drops");
-    CHECK_EQ(s.accepted, s.committed + s.abandoned, "accepted = committed + abandoned");
-    CHECK_EQ(s.committed, s.collected + s.lost + s.pending, "committed = collected + lost + pending");
+    uint64_t drops = s.dropped_capacity + s.dropped_retired + s.dropped_shutdown +
+                     s.dropped_conflict + s.dropped_invalid;
+    CHECK_EQ(s.attempted, s.accepted + drops, "attempted = accepted + event drops");
+    CHECK_EQ(s.accepted, s.committed + s.abandoned + s.outstanding,
+             "accepted = committed + abandoned + outstanding");
+    CHECK_EQ(s.committed, s.collected + s.lost + s.pending,
+             "committed = collected + lost + pending");
+    CHECK_EQ(s.registrations_attempted, s.registrations + s.dropped_admission,
+             "registration attempts = registrations + admission failures");
     (void)where;
     return 0;
 }
@@ -152,10 +160,13 @@ static void bar_free(test_barrier *b) {
 typedef struct { uint32_t pid; test_barrier *bar; uint64_t tag1, tag2; } inter_arg;
 static void *inter_thread(void *p) {
     inter_arg *a = (inter_arg *)p;
+    /* Producer ownership is bound to the registering thread. */
+    if (c30e_cctv_producer_register(&a->pid) != C30E_CCTV_OK) return NULL;
     c30e_cctv_emit_tag(a->pid, a->tag1);
     bar_wait(a->bar);   /* all producers emit tag1 first */
     c30e_cctv_emit_tag(a->pid, a->tag2);
     bar_wait(a->bar);   /* all producers emit tag2 */
+    c30e_cctv_producer_retire(a->pid);
     return NULL;
 }
 
@@ -163,13 +174,11 @@ static int t05_interleaved(void) {
     begin("05 multiple producers, forced interleaving");
     c30e_cctv_config cfg = base_cfg();
     CHECK_EQ(c30e_cctv_init(&cfg), C30E_CCTV_OK, "init");
-    uint32_t pid[3];
-    for (int i = 0; i < 3; i++) CHECK_EQ(c30e_cctv_producer_register(&pid[i]), C30E_CCTV_OK, "register");
     test_barrier bar;
     bar_init(&bar, 3);
     pthread_t th[3]; inter_arg arg[3];
     for (int i = 0; i < 3; i++) {
-        arg[i].pid = pid[i]; arg[i].bar = &bar;
+        arg[i].pid = UINT32_MAX; arg[i].bar = &bar;
         arg[i].tag1 = 1000 + i; arg[i].tag2 = 2000 + i;
         CHECK_EQ(pthread_create(&th[i], NULL, inter_thread, &arg[i]), 0, "create");
     }
@@ -182,13 +191,13 @@ static int t05_interleaved(void) {
     CHECK_EQ(c30e_cctv_collect(&sink), 6, "six collected");
     c30e_cctv_expected_event exp[6];
     for (int i = 0; i < 3; i++) {
-        exp[2*i]     = (c30e_cctv_expected_event){ pid[i], 0, 1000 + i };
-        exp[2*i + 1] = (c30e_cctv_expected_event){ pid[i], 1, 2000 + i };
+        CHECK(arg[i].pid != UINT32_MAX, "thread registered a producer");
+        exp[2*i]     = (c30e_cctv_expected_event){ arg[i].pid, 0, 1000 + i };
+        exp[2*i + 1] = (c30e_cctv_expected_event){ arg[i].pid, 1, 2000 + i };
     }
     CHECK_EQ(c30e_cctv_sink_verify(&sink, exp, 6), C30E_CCTV_OK, "exact identities/payloads");
     CHECK(verify_conservation("t05") == 0, "conservation");
     CHECK_EQ(c30e_cctv_collector_unbind(), C30E_CCTV_OK, "unbind");
-    for (int i = 0; i < 3; i++) CHECK_EQ(c30e_cctv_producer_retire(pid[i]), C30E_CCTV_OK, "retire");
     c30e_cctv_sink_free(&sink);
     CHECK_EQ(c30e_cctv_shutdown(), C30E_CCTV_OK, "shutdown");
     OK("forced interleavings conserved per producer identity");
@@ -401,7 +410,9 @@ static int t13_busy_shutdown(void) {
     CHECK(c30e_cctv_active(C30E_CCTV_TIER_DETAILED), "still active after refusal");
     CHECK_EQ(c30e_cctv_producer_retire(p), C30E_CCTV_OK, "retire");
     CHECK_EQ(c30e_cctv_shutdown(), C30E_CCTV_INCOMPLETE, "pending -> INCOMPLETE");
+    CHECK_EQ(c30e_cctv_collector_bind(), C30E_CCTV_OK, "bind collector for discard");
     CHECK_EQ(c30e_cctv_ring_discard_pending(p), C30E_CCTV_OK, "explicitly lose pending");
+    CHECK_EQ(c30e_cctv_collector_unbind(), C30E_CCTV_OK, "unbind");
     CHECK_EQ(c30e_cctv_shutdown(), C30E_CCTV_OK, "shutdown after accounted loss");
     OK("shutdown refused while busy; explicit loss accounted");
     return 0;

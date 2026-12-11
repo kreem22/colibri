@@ -1,26 +1,42 @@
 #!/bin/sh
-# C30e E2.1b — isolated fixture runner with bounded execution timeout.
-# This script is PROVIDED ONLY; it has not been executed.
+# C30e E2.1c — isolated fixture runner (macOS-compatible).
+# PROVIDED ONLY; not executed as part of this assignment.
 set -eu
 
 cd "$(dirname "$0")/.."
-OUT="${TMPDIR:-/tmp}/c30e_e2_1b_fixtures"
-mkdir -p "$OUT"
 
-echo "== compile fixture 1 (compile-disabled argument non-evaluation) =="
+# Unique output directory: no production binaries or build artifacts are touched.
+OUT="$(mktemp -d "${TMPDIR:-/tmp}/c30e_e2_1c.XXXXXX")"
+echo "fixture output: $OUT"
+
+# Bounded execution: GNU timeout where available, perl alarm on macOS.
+run_bounded() {
+    if command -v timeout >/dev/null 2>&1; then
+        timeout 10s "$@"
+    elif command -v perl >/dev/null 2>&1; then
+        perl -e 'alarm shift; exec @ARGV' 10 "$@"
+    else
+        echo "ERROR: no bounded execution mechanism available" >&2
+        return 1
+    fi
+}
+
+echo "== fixture 1: compile-disabled argument non-evaluation =="
 clang -std=c11 -Ic -DC30E_CCTV_ENABLED=0 \
-  -o "$OUT/test_c30e_cctv_compile_off" \
-  tests/test_c30e_cctv_compile_off.c
+    -o "$OUT/test_c30e_cctv_compile_off" \
+    tests/test_c30e_cctv_compile_off.c
+run_bounded "$OUT/test_c30e_cctv_compile_off"
 
-echo "== compile fixtures 2-15 (against standalone recorder only) =="
+echo "== fixtures 2-15: base recorder =="
 clang -std=c11 -Ic -DC30E_CCTV_ENABLED=1 \
-  -o "$OUT/test_c30e_cctv_fixtures" \
-  c/c30e_cctv_observer.c tests/test_c30e_cctv_fixtures.c -lpthread
+    -o "$OUT/test_c30e_cctv_fixtures" \
+    c/c30e_cctv_observer.c tests/test_c30e_cctv_fixtures.c -lpthread
+run_bounded "$OUT/test_c30e_cctv_fixtures"
 
-echo "== run fixture 1 (timeout 10s) =="
-timeout 10s "$OUT/test_c30e_cctv_compile_off"
+echo "== fixtures 16-25: hardening =="
+clang -std=c11 -Ic -DC30E_CCTV_ENABLED=1 \
+    -o "$OUT/test_c30e_cctv_hardening" \
+    c/c30e_cctv_observer.c tests/test_c30e_cctv_hardening.c -lpthread
+run_bounded "$OUT/test_c30e_cctv_hardening"
 
-echo "== run fixtures 2-15 (timeout 10s) =="
-timeout 10s "$OUT/test_c30e_cctv_fixtures"
-
-echo "ALL FIXTURES COMPLETED"
+echo "ALL FIXTURES COMPLETED (artifacts in $OUT)"
