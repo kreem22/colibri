@@ -124,10 +124,12 @@ int c30e_cctv_init(const c30e_cctv_config *config) {
     if (wanted > C30E_CCTV_MAX_PRODUCERS_HARD) wanted = C30E_CCTV_MAX_PRODUCERS_HARD;
 
     /* Underflow-free bound: derive the affordable slot count by division,
-     * never by subtracting a larger allocation from the budget. */
-    uint64_t per_ring = (uint64_t)cfg.ring_capacity * (uint64_t)C30E_CCTV_MAX_EVENT_SIZE;
-    if (per_ring == 0) per_ring = 1;
-    uint64_t affordable = cfg.byte_budget / per_ring;
+     * never by subtracting a larger allocation from the budget. The per-slot
+     * cost includes both the event window and the ring registry metadata, so
+     * the two callocs together stay within byte_budget. */
+    uint64_t per_slot = (uint64_t)sizeof(c30e_cctv_ring) +
+                        (uint64_t)cfg.ring_capacity * (uint64_t)C30E_CCTV_MAX_EVENT_SIZE;
+    uint64_t affordable = cfg.byte_budget / per_slot;
     if (affordable > C30E_CCTV_MAX_PRODUCERS_HARD) affordable = C30E_CCTV_MAX_PRODUCERS_HARD;
     uint32_t slots = (wanted < affordable) ? wanted : (uint32_t)affordable;
     if (slots == 0) {
@@ -187,7 +189,7 @@ int c30e_cctv_init(const c30e_cctv_config *config) {
     g_manifest.ring_capacity = cfg.ring_capacity;
     g_manifest.registry_slots = slots;
     g_manifest.buffer_capacity_events = (uint64_t)slots * cfg.ring_capacity;
-    g_manifest.buffer_capacity_bytes = g_manifest.buffer_capacity_events * C30E_CCTV_MAX_EVENT_SIZE;
+    g_manifest.buffer_capacity_bytes = (uint64_t)slots * per_slot;
     g_manifest.byte_budget = cfg.byte_budget;
 
     g_config = cfg;
