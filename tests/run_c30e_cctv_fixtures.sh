@@ -33,7 +33,7 @@ clang -std=c11 -Ic -DC30E_CCTV_ENABLED=1 \
     c/c30e_cctv_observer.c tests/test_c30e_cctv_fixtures.c -lpthread
 run_bounded "$OUT/test_c30e_cctv_fixtures"
 
-echo "== fixtures 16-31: hardening (compile-gated allocation/shutdown hooks) =="
+echo "== fixtures 16-37: hardening (compile-gated allocation/shutdown hooks) =="
 clang -std=c11 -Ic -DC30E_CCTV_ENABLED=1 -DC30E_CCTV_TEST_HOOKS=1 \
     -o "$OUT/test_c30e_cctv_hardening" \
     c/c30e_cctv_observer.c tests/test_c30e_cctv_hardening.c -lpthread

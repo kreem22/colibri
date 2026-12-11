@@ -416,6 +416,19 @@ void c30e_cctv_test_inject_alloc_failure(unsigned allocation_index);
  * the reserve/commit shutdown interleaving is deterministic in fixtures. The
  * lifecycle is restored immediately after the commit returns. */
 void c30e_cctv_test_force_shutdown_at_commit(bool enable);
+/* Deterministic actual-lifecycle interleaving points. A pause is reached only
+ * after the real operation succeeds in admission (reserve/collect), after a
+ * real reservation has been created (emit), or after shutdown has really
+ * stored SHUTTING_DOWN. These hooks do not fabricate lifecycle state. */
+#define C30E_CCTV_TEST_PAUSE_RESERVE              (1u << 0)
+#define C30E_CCTV_TEST_PAUSE_EMIT_BEFORE_COMMIT   (1u << 1)
+#define C30E_CCTV_TEST_PAUSE_COLLECT              (1u << 2)
+#define C30E_CCTV_TEST_PAUSE_SHUTDOWN             (1u << 3)
+void c30e_cctv_test_reset_hooks(void);
+void c30e_cctv_test_arm_pause(unsigned mask);
+bool c30e_cctv_test_pause_reached(unsigned bit);
+void c30e_cctv_test_release_pause(unsigned bit);
+bool c30e_cctv_test_shutdown_entered(void);
 #endif
 
 /* ---- Compile-/runtime-gated emission macro ---- */

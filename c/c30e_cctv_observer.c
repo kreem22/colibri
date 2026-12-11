@@ -56,6 +56,10 @@ static _Atomic(uint64_t) g_next_id = ATOMIC_VAR_INIT(0);
 #ifdef C30E_CCTV_TEST_HOOKS
 static _Atomic(unsigned) g_inject_alloc_index = ATOMIC_VAR_INIT(0);
 static _Atomic(bool) g_force_shutdown_at_commit = ATOMIC_VAR_INIT(false);
+static _Atomic(unsigned) g_test_pause_armed = ATOMIC_VAR_INIT(0);
+static _Atomic(unsigned) g_test_pause_reached_mask = ATOMIC_VAR_INIT(0);
+static _Atomic(unsigned) g_test_pause_released_mask = ATOMIC_VAR_INIT(0);
+static _Atomic(bool) g_test_shutdown_entered = ATOMIC_VAR_INIT(false);
 #endif
 
 static pthread_mutex_t g_life_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -153,6 +157,20 @@ static bool ops_enter(void) {
 static void ops_leave(void) {
     atomic_fetch_sub_explicit(&g_ops_inflight, 1, memory_order_seq_cst);
 }
+
+#ifdef C30E_CCTV_TEST_HOOKS
+/* Compile-gated deterministic interleaving points. A pause is reached only
+ * after the real admission/lifecycle operation at that point has completed;
+ * it never fabricates a lifecycle state. All hook state is atomic. */
+static void test_pause_at(unsigned bit) {
+    if ((atomic_load_explicit(&g_test_pause_armed, memory_order_seq_cst) & bit) == 0)
+        return;
+    atomic_fetch_or_explicit(&g_test_pause_reached_mask, bit, memory_order_seq_cst);
+    while ((atomic_load_explicit(&g_test_pause_released_mask,
+                                  memory_order_seq_cst) & bit) == 0)
+        sched_yield();
+}
+#endif
 
 /* Forward declaration: shutdown snapshots accounting before freeing rings. */
 static void collect_stats(c30e_cctv_stats *out);
@@ -293,7 +311,13 @@ int c30e_cctv_shutdown(void) {
         return C30E_CCTV_BUSY;
     }
     atomic_store(&g_life, LIFE_SHUTTING_DOWN);
+#ifdef C30E_CCTV_TEST_HOOKS
+    atomic_store_explicit(&g_test_shutdown_entered, true, memory_order_seq_cst);
+#endif
     pthread_mutex_unlock(&g_life_lock);
+#ifdef C30E_CCTV_TEST_HOOKS
+    test_pause_at(C30E_CCTV_TEST_PAUSE_SHUTDOWN);
+#endif
 
     /* No new hot-path operation can enter now. Wait for in-flight operations
      * to leave (bounded so a stuck producer cannot hang shutdown). */
@@ -367,6 +391,25 @@ void c30e_cctv_test_inject_alloc_failure(unsigned allocation_index) {
 }
 void c30e_cctv_test_force_shutdown_at_commit(bool enable) {
     atomic_store(&g_force_shutdown_at_commit, enable);
+}
+void c30e_cctv_test_reset_hooks(void) {
+    atomic_store_explicit(&g_test_pause_armed, 0, memory_order_seq_cst);
+    atomic_store_explicit(&g_test_pause_reached_mask, 0, memory_order_seq_cst);
+    atomic_store_explicit(&g_test_pause_released_mask, 0, memory_order_seq_cst);
+    atomic_store_explicit(&g_test_shutdown_entered, false, memory_order_seq_cst);
+}
+void c30e_cctv_test_arm_pause(unsigned mask) {
+    atomic_fetch_or_explicit(&g_test_pause_armed, mask, memory_order_seq_cst);
+}
+bool c30e_cctv_test_pause_reached(unsigned bit) {
+    return (atomic_load_explicit(&g_test_pause_reached_mask,
+                                  memory_order_seq_cst) & bit) != 0;
+}
+void c30e_cctv_test_release_pause(unsigned bit) {
+    atomic_fetch_or_explicit(&g_test_pause_released_mask, bit, memory_order_seq_cst);
+}
+bool c30e_cctv_test_shutdown_entered(void) {
+    return atomic_load_explicit(&g_test_shutdown_entered, memory_order_seq_cst);
 }
 #endif
 
@@ -514,6 +557,9 @@ c30e_cctv_event *c30e_cctv_reserve_event(uint32_t producer_id, c30e_event_family
         atomic_fetch_add(&g_drop_epoch, 1);
         return NULL;
     }
+#ifdef C30E_CCTV_TEST_HOOKS
+    test_pause_at(C30E_CCTV_TEST_PAUSE_RESERVE);
+#endif
     c30e_cctv_ring *r = ring_for(producer_id);
     if (!r) {
         atomic_fetch_add(&g_attempted_external, 1);
@@ -650,6 +696,9 @@ int c30e_cctv_emit_tag(uint32_t producer_id, uint64_t tag) {
     e->task.hdr.event_size = sizeof(c30e_cctv_task_event);
 
 #ifdef C30E_CCTV_TEST_HOOKS
+    test_pause_at(C30E_CCTV_TEST_PAUSE_EMIT_BEFORE_COMMIT);
+#endif
+#ifdef C30E_CCTV_TEST_HOOKS
     /* Fixture-only: present SHUTTING_DOWN exactly at the commit admission so
      * the reserve/commit interleaving is deterministic. The lifecycle is
      * restored immediately after commit returns. */
@@ -705,6 +754,9 @@ uint32_t c30e_cctv_collect(c30e_cctv_sink *sink) {
         ops_leave();
         return 0;
     }
+#ifdef C30E_CCTV_TEST_HOOKS
+    test_pause_at(C30E_CCTV_TEST_PAUSE_COLLECT);
+#endif
     uint32_t total = 0;
     for (uint32_t i = 0; i < g_registry_slots; i++) {
         c30e_cctv_ring *r = &g_rings[i];

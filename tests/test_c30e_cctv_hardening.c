@@ -1,5 +1,5 @@
 /*
- * C30e E2.1e — Hardening fixtures (16-31), isolated, provided only.
+ * C30e E2.1e — Hardening fixtures (16-37), isolated, provided only.
  *
  * Build (no production integration):
  *   clang -std=c11 -I../c -DC30E_CCTV_ENABLED=1 -DC30E_CCTV_TEST_HOOKS=1 \
@@ -22,6 +22,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdatomic.h>
+#include <sched.h>
 #include <pthread.h>
 
 static int g_pass = 0, g_fail = 0;
@@ -771,8 +772,534 @@ static int t31_emit_tag_shutdown_interleaving(void) {
     return 0;
 }
 
+/* ---- 32-37. Actual concurrent shutdown/interleaving coverage ----
+ * These fixtures exercise c30e_cctv_shutdown() itself. Compile-gated pauses
+ * are reached only after real admission or the real SHUTTING_DOWN store; they
+ * never fabricate lifecycle state. Fixture 31 remains separate simulated
+ * lifecycle-state injection. Between create and join, fixtures use CHECK_SOFT
+ * and always release pauses/gates before joining stack-owned workers. */
+static void *actual_shutdown_thread(void *arg) {
+    *(int *)arg = c30e_cctv_shutdown();
+    return NULL;
+}
+static bool start_actual_shutdown(pthread_t *thread, int *rc) {
+    *rc = -999;
+    if (pthread_create(thread, NULL, actual_shutdown_thread, rc) != 0) {
+        fprintf(stderr, "  FAIL: create actual shutdown thread\n");
+        g_fail++;
+        return false;
+    }
+    return true;
+}
+static bool wait_stage(_Atomic(int) *stage, int value) {
+    for (unsigned i = 0; i < 2000000u; i++) {
+        if (atomic_load(stage) == value) return true;
+        sched_yield();
+    }
+    return false;
+}
+static bool wait_pause_reached(unsigned bit) {
+    for (unsigned i = 0; i < 2000000u; i++) {
+        if (c30e_cctv_test_pause_reached(bit)) return true;
+        sched_yield();
+    }
+    return false;
+}
+static bool wait_shutdown_entered(void) {
+    for (unsigned i = 0; i < 2000000u; i++) {
+        if (c30e_cctv_test_shutdown_entered()) return true;
+        sched_yield();
+    }
+    return false;
+}
+
+typedef struct {
+    uint32_t pid;
+    _Atomic(int) stage;
+    _Atomic(int) allow_commit;
+    c30e_cctv_event *event;
+    int rc_register, rc_commit, rc_emit2, rc_retire;
+} actual32_arg;
+static void *actual32_worker(void *p) {
+    actual32_arg *a = (actual32_arg *)p;
+    a->rc_register = c30e_cctv_producer_register(&a->pid);
+    if (a->rc_register != C30E_CCTV_OK) { atomic_store(&a->stage, -1); return NULL; }
+    a->event = c30e_cctv_reserve_event(a->pid, C30E_EV_TASK);
+    if (a->event) {
+        a->event->hdr.task_id = 4100;
+        atomic_store(&a->stage, 1);
+    } else {
+        atomic_store(&a->stage, -1);
+    }
+    while (atomic_load(&a->allow_commit) == 0) sched_yield();
+    if (a->event) {
+        a->rc_commit = c30e_cctv_commit_event(a->pid, a->event);
+        if (a->rc_commit == C30E_CCTV_OK)
+            a->rc_emit2 = c30e_cctv_emit_tag(a->pid, 4101);
+    }
+    a->rc_retire = c30e_cctv_producer_retire(a->pid);
+    return NULL;
+}
+static int t32_shutdown_vs_admitted_reserve(void) {
+    begin("32 actual shutdown vs admitted reserve");
+    int sf = g_fail;
+    c30e_cctv_test_reset_hooks();
+    c30e_cctv_config c = cfg_new();
+    CHECK_EQ(c30e_cctv_init(&c), C30E_CCTV_OK, "init");
+    c30e_cctv_test_arm_pause(C30E_CCTV_TEST_PAUSE_RESERVE |
+                             C30E_CCTV_TEST_PAUSE_SHUTDOWN);
+    actual32_arg arg; memset(&arg, 0, sizeof(arg));
+    atomic_init(&arg.stage, 0); atomic_init(&arg.allow_commit, 0);
+    arg.pid = UINT32_MAX;
+    arg.rc_register = arg.rc_commit = arg.rc_emit2 = arg.rc_retire = -999;
+    pthread_t worker, shutdown_thread;
+    int shutdown_rc = -999;
+    bool worker_created = pthread_create(&worker, NULL, actual32_worker, &arg) == 0;
+    CHECK_SOFT(worker_created, "create producer");
+    bool reached = worker_created && wait_pause_reached(C30E_CCTV_TEST_PAUSE_RESERVE);
+    CHECK_SOFT(reached, "reserve admitted and paused");
+    bool shutdown_created = false;
+    if (reached) {
+        shutdown_created = start_actual_shutdown(&shutdown_thread, &shutdown_rc);
+        CHECK_SOFT(shutdown_created && wait_shutdown_entered(), "actual shutdown entered");
+        CHECK_SOFT(!shutdown_created ||
+                   wait_pause_reached(C30E_CCTV_TEST_PAUSE_SHUTDOWN),
+                   "actual shutdown paused after real store");
+    }
+    c30e_cctv_test_release_pause(C30E_CCTV_TEST_PAUSE_RESERVE);
+    CHECK_SOFT(wait_stage(&arg.stage, 1), "reservation completed after release");
+    c30e_cctv_test_release_pause(C30E_CCTV_TEST_PAUSE_SHUTDOWN);
+    if (shutdown_created) {
+        pthread_join(shutdown_thread, NULL);
+        CHECK_SOFT(shutdown_rc == C30E_CCTV_BUSY, "shutdown refused with outstanding reservation");
+    }
+    atomic_store(&arg.allow_commit, 1);
+    if (worker_created) pthread_join(worker, NULL);
+    c30e_cctv_test_reset_hooks();
+    CHECK_SOFT(arg.rc_register == C30E_CCTV_OK, "worker registered");
+    CHECK_SOFT(arg.event != NULL, "reservation exists");
+    CHECK_SOFT(arg.rc_commit == C30E_CCTV_OK, "admitted reservation commits");
+    CHECK_SOFT(arg.rc_emit2 == C30E_CCTV_OK, "second publication succeeds");
+    CHECK_SOFT(arg.rc_retire == C30E_CCTV_OK, "worker retires");
+    c30e_cctv_stats s; c30e_cctv_get_stats(&s);
+    CHECK_SOFT(s.attempted == 2 && s.accepted == 2 && s.committed == 2 &&
+               s.abandoned == 0 && s.outstanding == 0 && s.shutdown_refusals == 1,
+               "exact accounting after actual shutdown refusal");
+    c30e_cctv_sink sink = {0};
+    CHECK_SOFT(c30e_cctv_sink_init(&sink, 4) == C30E_CCTV_OK, "sink");
+    CHECK_SOFT(c30e_cctv_collector_bind() == C30E_CCTV_OK, "bind");
+    CHECK_SOFT(c30e_cctv_collect(&sink) == 2, "two collected");
+    c30e_cctv_expected_event exp[] = { { arg.pid, 0, 4100 }, { arg.pid, 1, 4101 } };
+    CHECK_SOFT(c30e_cctv_sink_verify(&sink, exp, 2) == C30E_CCTV_OK, "exact identities");
+    CHECK_SOFT(conserve() == 0, "conservation");
+    CHECK_SOFT(c30e_cctv_collector_unbind() == C30E_CCTV_OK, "unbind");
+    c30e_cctv_sink_free(&sink);
+    CHECK_SOFT(c30e_cctv_shutdown() == C30E_CCTV_OK, "eventual quiescent shutdown");
+    if (g_fail == sf) OK("actual shutdown vs admitted reserve conserved");
+    return 0;
+}
+
+typedef struct {
+    uint32_t pid;
+    _Atomic(int) stage;
+    _Atomic(int) allow_second;
+    int rc_register, rc_first, rc_second, rc_retire;
+} actual33_arg;
+static void *actual33_worker(void *p) {
+    actual33_arg *a = (actual33_arg *)p;
+    a->rc_register = c30e_cctv_producer_register(&a->pid);
+    if (a->rc_register != C30E_CCTV_OK) { atomic_store(&a->stage, -1); return NULL; }
+    a->rc_first = c30e_cctv_emit_tag(a->pid, 4200);
+    atomic_store(&a->stage, 1);
+    while (atomic_load(&a->allow_second) == 0) sched_yield();
+    a->rc_second = c30e_cctv_emit_tag(a->pid, 4201);
+    a->rc_retire = c30e_cctv_producer_retire(a->pid);
+    return NULL;
+}
+static int t33_shutdown_between_reserve_and_commit(void) {
+    begin("33 actual shutdown between emit reserve and commit");
+    int sf = g_fail;
+    c30e_cctv_test_reset_hooks();
+    c30e_cctv_config c = cfg_new();
+    CHECK_EQ(c30e_cctv_init(&c), C30E_CCTV_OK, "init");
+    c30e_cctv_test_arm_pause(C30E_CCTV_TEST_PAUSE_EMIT_BEFORE_COMMIT |
+                             C30E_CCTV_TEST_PAUSE_SHUTDOWN);
+    actual33_arg arg; memset(&arg, 0, sizeof(arg));
+    atomic_init(&arg.stage, 0); atomic_init(&arg.allow_second, 0);
+    arg.pid = UINT32_MAX;
+    arg.rc_register = arg.rc_first = arg.rc_second = arg.rc_retire = -999;
+    pthread_t worker, shutdown_thread;
+    int shutdown_rc = -999;
+    bool worker_created = pthread_create(&worker, NULL, actual33_worker, &arg) == 0;
+    CHECK_SOFT(worker_created, "create producer");
+    bool reached = worker_created &&
+        wait_pause_reached(C30E_CCTV_TEST_PAUSE_EMIT_BEFORE_COMMIT);
+    CHECK_SOFT(reached, "emit paused after reserve");
+    bool shutdown_created = false;
+    if (reached) {
+        shutdown_created = start_actual_shutdown(&shutdown_thread, &shutdown_rc);
+        CHECK_SOFT(shutdown_created && wait_shutdown_entered(), "actual shutdown entered");
+        CHECK_SOFT(!shutdown_created ||
+                   wait_pause_reached(C30E_CCTV_TEST_PAUSE_SHUTDOWN),
+                   "actual shutdown paused after real store");
+    }
+    c30e_cctv_test_release_pause(C30E_CCTV_TEST_PAUSE_EMIT_BEFORE_COMMIT);
+    CHECK_SOFT(wait_stage(&arg.stage, 1), "first emit returned");
+    c30e_cctv_test_release_pause(C30E_CCTV_TEST_PAUSE_SHUTDOWN);
+    if (shutdown_created) {
+        pthread_join(shutdown_thread, NULL);
+        CHECK_SOFT(shutdown_rc == C30E_CCTV_BUSY, "actual shutdown refused active producer");
+    }
+    atomic_store(&arg.allow_second, 1);
+    if (worker_created) pthread_join(worker, NULL);
+    c30e_cctv_test_reset_hooks();
+    CHECK_SOFT(arg.rc_register == C30E_CCTV_OK, "worker registered");
+    CHECK_SOFT(arg.rc_first == C30E_CCTV_BUSY, "commit refused by actual shutdown");
+    CHECK_SOFT(arg.rc_second == C30E_CCTV_OK, "publication recovers");
+    CHECK_SOFT(arg.rc_retire == C30E_CCTV_OK, "worker retires");
+    c30e_cctv_stats s; c30e_cctv_get_stats(&s);
+    CHECK_SOFT(s.attempted == 2 && s.accepted == 2 && s.committed == 1 &&
+               s.abandoned == 1 && s.outstanding == 0 && s.shutdown_refusals == 1,
+               "refused reservation abandoned without stranding");
+    c30e_cctv_sink sink = {0};
+    CHECK_SOFT(c30e_cctv_sink_init(&sink, 4) == C30E_CCTV_OK, "sink");
+    CHECK_SOFT(c30e_cctv_collector_bind() == C30E_CCTV_OK, "bind");
+    CHECK_SOFT(c30e_cctv_collect(&sink) == 1, "one collected");
+    c30e_cctv_expected_event exp[] = { { arg.pid, 1, 4201 } };
+    CHECK_SOFT(c30e_cctv_sink_verify(&sink, exp, 1) == C30E_CCTV_OK, "exact identity");
+    CHECK_SOFT(conserve() == 0, "conservation");
+    CHECK_SOFT(c30e_cctv_collector_unbind() == C30E_CCTV_OK, "unbind");
+    c30e_cctv_sink_free(&sink);
+    CHECK_SOFT(c30e_cctv_shutdown() == C30E_CCTV_OK, "eventual quiescent shutdown");
+    if (g_fail == sf) OK("actual shutdown between reserve and commit recovered");
+    return 0;
+}
+
+typedef struct {
+    c30e_cctv_sink sink;
+    _Atomic(int) stage_bound;
+    _Atomic(int) stage_done;
+    _Atomic(int) allow_unbind;
+    int rc_bind;
+    uint32_t collected;
+    int rc_unbind;
+} actual34_arg;
+static void *actual34_worker(void *p) {
+    actual34_arg *a = (actual34_arg *)p;
+    a->rc_bind = c30e_cctv_collector_bind();
+    if (a->rc_bind != C30E_CCTV_OK) {
+        atomic_store(&a->stage_bound, -1);
+        atomic_store(&a->stage_done, -1);
+        return NULL;
+    }
+    atomic_store(&a->stage_bound, 1);
+    a->collected = c30e_cctv_collect(&a->sink);
+    atomic_store(&a->stage_done, 1);
+    while (atomic_load(&a->allow_unbind) == 0) sched_yield();
+    a->rc_unbind = c30e_cctv_collector_unbind();
+    return NULL;
+}
+static int t34_shutdown_vs_admitted_collect(void) {
+    begin("34 actual shutdown vs admitted collector");
+    int sf = g_fail;
+    c30e_cctv_config c = cfg_new();
+    CHECK_EQ(c30e_cctv_init(&c), C30E_CCTV_OK, "init");
+    uint32_t p; CHECK_EQ(c30e_cctv_producer_register(&p), C30E_CCTV_OK, "register");
+    for (int i = 0; i < 3; i++)
+        CHECK_EQ(c30e_cctv_emit_tag(p, 4300 + i), C30E_CCTV_OK, "preload");
+    c30e_cctv_test_reset_hooks();
+    c30e_cctv_test_arm_pause(C30E_CCTV_TEST_PAUSE_COLLECT |
+                             C30E_CCTV_TEST_PAUSE_SHUTDOWN);
+    actual34_arg arg; memset(&arg, 0, sizeof(arg));
+    atomic_init(&arg.stage_bound, 0); atomic_init(&arg.stage_done, 0);
+    atomic_init(&arg.allow_unbind, 0);
+    arg.rc_bind = arg.rc_unbind = -999;
+    CHECK_SOFT(c30e_cctv_sink_init(&arg.sink, 8) == C30E_CCTV_OK, "collector sink");
+    pthread_t worker, shutdown_thread;
+    int shutdown_rc = -999;
+    bool worker_created = pthread_create(&worker, NULL, actual34_worker, &arg) == 0;
+    CHECK_SOFT(worker_created, "create collector");
+    bool reached = worker_created && wait_pause_reached(C30E_CCTV_TEST_PAUSE_COLLECT);
+    CHECK_SOFT(reached, "collector admitted and paused");
+    bool shutdown_created = false;
+    if (reached) {
+        shutdown_created = start_actual_shutdown(&shutdown_thread, &shutdown_rc);
+        CHECK_SOFT(shutdown_created && wait_shutdown_entered(), "actual shutdown entered");
+        CHECK_SOFT(!shutdown_created ||
+                   wait_pause_reached(C30E_CCTV_TEST_PAUSE_SHUTDOWN),
+                   "actual shutdown paused after real store");
+    }
+    c30e_cctv_test_release_pause(C30E_CCTV_TEST_PAUSE_COLLECT);
+    CHECK_SOFT(wait_stage(&arg.stage_done, 1), "admitted collect completed");
+    c30e_cctv_test_release_pause(C30E_CCTV_TEST_PAUSE_SHUTDOWN);
+    if (shutdown_created) {
+        pthread_join(shutdown_thread, NULL);
+        CHECK_SOFT(shutdown_rc == C30E_CCTV_BUSY, "shutdown refused bound collector/producer");
+    }
+    atomic_store(&arg.allow_unbind, 1);
+    if (worker_created) pthread_join(worker, NULL);
+    c30e_cctv_test_reset_hooks();
+    CHECK_SOFT(arg.rc_bind == C30E_CCTV_OK, "collector bound");
+    CHECK_SOFT(arg.collected == 3, "admitted collect exact count");
+    CHECK_SOFT(arg.rc_unbind == C30E_CCTV_OK, "collector unbinds");
+    c30e_cctv_expected_event exp[] = {
+        { p, 0, 4300 }, { p, 1, 4301 }, { p, 2, 4302 }
+    };
+    CHECK_SOFT(c30e_cctv_sink_verify(&arg.sink, exp, 3) == C30E_CCTV_OK, "exact identities");
+    c30e_cctv_stats s; c30e_cctv_get_stats(&s);
+    CHECK_SOFT(s.collected == 3 && s.pending == 0 && s.outstanding == 0 &&
+               s.shutdown_refusals == 1, "exact collector accounting");
+    CHECK_SOFT(conserve() == 0, "conservation");
+    CHECK_SOFT(c30e_cctv_producer_retire(p) == C30E_CCTV_OK, "retire");
+    c30e_cctv_sink_free(&arg.sink);
+    CHECK_SOFT(c30e_cctv_shutdown() == C30E_CCTV_OK, "eventual quiescent shutdown");
+    if (g_fail == sf) OK("actual shutdown vs admitted collect conserved");
+    return 0;
+}
+
+typedef struct {
+    uint32_t pid;
+    _Atomic(int) stage;
+    _Atomic(int) go;
+    int rc_register, rc1, rc2, rc3, rc_retire;
+} actual35_prod;
+static void *actual35_producer(void *p) {
+    actual35_prod *a = (actual35_prod *)p;
+    a->rc_register = c30e_cctv_producer_register(&a->pid);
+    if (a->rc_register != C30E_CCTV_OK) { atomic_store(&a->stage, -1); return NULL; }
+    a->rc1 = c30e_cctv_emit_tag(a->pid, 4400);
+    atomic_store(&a->stage, 1);
+    while (atomic_load(&a->go) == 0) sched_yield();
+    atomic_store(&a->stage, 2);
+    a->rc2 = c30e_cctv_emit_tag(a->pid, 4401);
+    a->rc3 = c30e_cctv_emit_tag(a->pid, 4402);
+    a->rc_retire = c30e_cctv_producer_retire(a->pid);
+    atomic_store(&a->stage, 3);
+    return NULL;
+}
+typedef struct {
+    c30e_cctv_sink sink;
+    _Atomic(int) stage;
+    _Atomic(int) go;
+    _Atomic(int) *prod_stage;
+    int rc_bind, rc_unbind;
+} actual35_coll;
+static void *actual35_collector(void *p) {
+    actual35_coll *a = (actual35_coll *)p;
+    a->rc_bind = c30e_cctv_collector_bind();
+    if (a->rc_bind != C30E_CCTV_OK) { atomic_store(&a->stage, -1); return NULL; }
+    atomic_store(&a->stage, 1);
+    while (atomic_load(&a->go) == 0) sched_yield();
+    for (unsigned iter = 0; iter < 5000000u && a->sink.count < 3; iter++) {
+        uint32_t got = c30e_cctv_collect(&a->sink);
+        if (got == 0) {
+            if (atomic_load(a->prod_stage) == 3) break;
+            sched_yield();
+        }
+    }
+    a->rc_unbind = c30e_cctv_collector_unbind();
+    atomic_store(&a->stage, 2);
+    return NULL;
+}
+static int t35_refusal_then_publication_and_destruction(void) {
+    begin("35 actual shutdown refusal, publication, destruction");
+    int sf = g_fail;
+    c30e_cctv_config c = cfg_new();
+    CHECK_EQ(c30e_cctv_init(&c), C30E_CCTV_OK, "init");
+    actual35_prod prod; memset(&prod, 0, sizeof(prod));
+    atomic_init(&prod.stage, 0); atomic_init(&prod.go, 0);
+    prod.pid = UINT32_MAX;
+    prod.rc_register = prod.rc1 = prod.rc2 = prod.rc3 = prod.rc_retire = -999;
+    actual35_coll coll; memset(&coll, 0, sizeof(coll));
+    atomic_init(&coll.stage, 0); atomic_init(&coll.go, 0);
+    coll.prod_stage = &prod.stage;
+    coll.rc_bind = coll.rc_unbind = -999;
+    CHECK_SOFT(c30e_cctv_sink_init(&coll.sink, 8) == C30E_CCTV_OK, "sink");
+    pthread_t pth, cth, sth;
+    int shutdown_rc = -999;
+    bool prod_created = pthread_create(&pth, NULL, actual35_producer, &prod) == 0;
+    CHECK_SOFT(prod_created, "create producer");
+    CHECK_SOFT(prod_created && wait_stage(&prod.stage, 1), "producer published first event");
+    bool shutdown_created = prod_created &&
+        start_actual_shutdown(&sth, &shutdown_rc);
+    if (shutdown_created) {
+        pthread_join(sth, NULL);
+        CHECK_SOFT(shutdown_rc == C30E_CCTV_BUSY, "actual shutdown refused active producer");
+    }
+    bool coll_created = pthread_create(&cth, NULL, actual35_collector, &coll) == 0;
+    CHECK_SOFT(coll_created, "create collector");
+    CHECK_SOFT(coll_created && wait_stage(&coll.stage, 1), "collector bound");
+    atomic_store(&prod.go, 1);
+    CHECK_SOFT(wait_stage(&prod.stage, 2), "producer resumed publication");
+    atomic_store(&coll.go, 1);
+    if (prod_created) pthread_join(pth, NULL);
+    if (coll_created) pthread_join(cth, NULL);
+    CHECK_SOFT(prod.rc_register == C30E_CCTV_OK, "producer registered");
+    CHECK_SOFT(prod.rc1 == C30E_CCTV_OK && prod.rc2 == C30E_CCTV_OK &&
+               prod.rc3 == C30E_CCTV_OK, "all publications succeed");
+    CHECK_SOFT(prod.rc_retire == C30E_CCTV_OK, "producer retires");
+    CHECK_SOFT(coll.rc_bind == C30E_CCTV_OK && coll.rc_unbind == C30E_CCTV_OK,
+               "collector lifecycle succeeds");
+    c30e_cctv_expected_event exp[] = {
+        { prod.pid, 0, 4400 }, { prod.pid, 1, 4401 }, { prod.pid, 2, 4402 }
+    };
+    CHECK_SOFT(coll.sink.count == 3 &&
+               c30e_cctv_sink_verify(&coll.sink, exp, 3) == C30E_CCTV_OK,
+               "exact identities after recovery");
+    c30e_cctv_stats s; c30e_cctv_get_stats(&s);
+    CHECK_SOFT(s.attempted == 3 && s.accepted == 3 && s.committed == 3 &&
+               s.collected == 3 && s.pending == 0 && s.outstanding == 0 &&
+               s.shutdown_refusals == 1, "exact recovered accounting");
+    CHECK_SOFT(conserve() == 0, "conservation");
+    c30e_cctv_sink_free(&coll.sink);
+    CHECK_SOFT(c30e_cctv_shutdown() == C30E_CCTV_OK, "eventual quiescent destruction");
+    if (g_fail == sf) OK("refusal, concurrent publication and destruction conserved");
+    return 0;
+}
+
+static int t36_reinit_after_destruction(void) {
+    begin("36 actual destruction then reinitialization");
+    int sf = g_fail;
+    c30e_cctv_config c1 = cfg_new(); c1.ring_capacity = 4;
+    CHECK_EQ(c30e_cctv_init(&c1), C30E_CCTV_OK, "first init");
+    uint32_t p1; CHECK_EQ(c30e_cctv_producer_register(&p1), C30E_CCTV_OK, "first register");
+    CHECK_EQ(c30e_cctv_emit_tag(p1, 4500), C30E_CCTV_OK, "first emit");
+    c30e_cctv_sink s1 = {0};
+    CHECK_SOFT(c30e_cctv_sink_init(&s1, 4) == C30E_CCTV_OK, "first sink");
+    CHECK_SOFT(c30e_cctv_collector_bind() == C30E_CCTV_OK, "first bind");
+    CHECK_SOFT(c30e_cctv_collect(&s1) == 1, "first collect");
+    c30e_cctv_expected_event e1[] = { { p1, 0, 4500 } };
+    CHECK_SOFT(c30e_cctv_sink_verify(&s1, e1, 1) == C30E_CCTV_OK, "first identity");
+    CHECK_SOFT(c30e_cctv_collector_unbind() == C30E_CCTV_OK, "first unbind");
+    CHECK_SOFT(c30e_cctv_producer_retire(p1) == C30E_CCTV_OK, "first retire");
+    c30e_cctv_sink_free(&s1);
+    pthread_t sth; int shutdown_rc = -999;
+    bool shutdown_created = start_actual_shutdown(&sth, &shutdown_rc);
+    if (shutdown_created) pthread_join(sth, NULL);
+    CHECK_SOFT(shutdown_created && shutdown_rc == C30E_CCTV_OK, "actual shutdown destroys");
+    c30e_cctv_stats f; c30e_cctv_get_final_stats(&f);
+    CHECK_SOFT(f.attempted == 1 && f.committed == 1 && f.collected == 1 &&
+               f.pending == 0 && f.registrations == 1, "first final snapshot");
+    CHECK_SOFT(!c30e_cctv_active(C30E_CCTV_TIER_BASELINE), "OFF after destruction");
+
+    c30e_cctv_config c2 = cfg_new(); c2.ring_capacity = 8;
+    CHECK_EQ(c30e_cctv_init(&c2), C30E_CCTV_OK, "second init");
+    c30e_cctv_get_final_stats(&f);
+    CHECK_SOFT(f.attempted == 0 && f.committed == 0 && f.registrations == 0,
+               "reinit invalidates prior final snapshot");
+    uint32_t p2; CHECK_EQ(c30e_cctv_producer_register(&p2), C30E_CCTV_OK, "second register");
+    CHECK_SOFT(p2 == 0, "identity sequence resets only by reinit");
+    CHECK_EQ(c30e_cctv_emit_tag(p2, 4501), C30E_CCTV_OK, "second emit");
+    c30e_cctv_sink s2 = {0};
+    CHECK_SOFT(c30e_cctv_sink_init(&s2, 4) == C30E_CCTV_OK, "second sink");
+    CHECK_SOFT(c30e_cctv_collector_bind() == C30E_CCTV_OK, "second bind");
+    CHECK_SOFT(c30e_cctv_collect(&s2) == 1, "second collect");
+    c30e_cctv_expected_event e2[] = { { p2, 0, 4501 } };
+    CHECK_SOFT(c30e_cctv_sink_verify(&s2, e2, 1) == C30E_CCTV_OK, "second identity");
+    CHECK_SOFT(conserve() == 0, "second conservation");
+    CHECK_SOFT(c30e_cctv_collector_unbind() == C30E_CCTV_OK, "second unbind");
+    CHECK_SOFT(c30e_cctv_producer_retire(p2) == C30E_CCTV_OK, "second retire");
+    c30e_cctv_sink_free(&s2);
+    CHECK_SOFT(c30e_cctv_shutdown() == C30E_CCTV_OK, "second shutdown");
+    c30e_cctv_get_final_stats(&f);
+    CHECK_SOFT(f.attempted == 1 && f.committed == 1 && f.registrations == 1,
+               "second final snapshot");
+    if (g_fail == sf) OK("reinitialization after actual destruction conserved");
+    return 0;
+}
+
+typedef struct {
+    uint32_t pid;
+    _Atomic(int) done;
+    int rc_register, rc_retire, failures;
+    unsigned retries;
+} actual37_prod;
+static void *actual37_producer(void *p) {
+    actual37_prod *a = (actual37_prod *)p;
+    a->rc_register = c30e_cctv_producer_register(&a->pid);
+    if (a->rc_register != C30E_CCTV_OK) { atomic_store(&a->done, 1); return NULL; }
+    for (int i = 0; i < 200; i++) {
+        int rc; unsigned tries = 0;
+        do {
+            rc = c30e_cctv_emit_tag(a->pid, 4600 + (uint64_t)i);
+            if (rc != C30E_CCTV_OK) {
+                if (rc != C30E_CCTV_EXHAUSTED || ++tries > 1000000u) break;
+                a->retries++;
+                sched_yield();
+            }
+        } while (rc != C30E_CCTV_OK);
+        if (rc != C30E_CCTV_OK) { a->failures++; break; }
+    }
+    a->rc_retire = c30e_cctv_producer_retire(a->pid);
+    atomic_store(&a->done, 1);
+    return NULL;
+}
+typedef struct {
+    c30e_cctv_sink sink;
+    _Atomic(int) *prod_done;
+    int rc_bind, rc_unbind;
+    unsigned iterations;
+} actual37_coll;
+static void *actual37_collector(void *p) {
+    actual37_coll *a = (actual37_coll *)p;
+    a->rc_bind = c30e_cctv_collector_bind();
+    if (a->rc_bind != C30E_CCTV_OK) return NULL;
+    while (a->sink.count < 200 && a->iterations < 5000000u) {
+        a->iterations++;
+        if (c30e_cctv_collect(&a->sink) == 0) {
+            if (atomic_load(a->prod_done)) break;
+            sched_yield();
+        }
+    }
+    a->rc_unbind = c30e_cctv_collector_unbind();
+    return NULL;
+}
+static int t37_concurrent_producer_collect_reuse(void) {
+    begin("37 concurrent producer/collector and slot reuse");
+    int sf = g_fail;
+    c30e_cctv_config c = cfg_new();
+    CHECK_EQ(c30e_cctv_init(&c), C30E_CCTV_OK, "init");
+    actual37_prod prod; memset(&prod, 0, sizeof(prod));
+    atomic_init(&prod.done, 0);
+    prod.pid = UINT32_MAX;
+    prod.rc_register = prod.rc_retire = -999;
+    prod.failures = 0;
+    actual37_coll coll; memset(&coll, 0, sizeof(coll));
+    coll.prod_done = &prod.done;
+    coll.rc_bind = coll.rc_unbind = -999;
+    CHECK_SOFT(c30e_cctv_sink_init(&coll.sink, 256) == C30E_CCTV_OK, "sink");
+    pthread_t pth, cth;
+    bool prod_created = pthread_create(&pth, NULL, actual37_producer, &prod) == 0;
+    CHECK_SOFT(prod_created, "create producer");
+    bool coll_created = prod_created &&
+        pthread_create(&cth, NULL, actual37_collector, &coll) == 0;
+    CHECK_SOFT(coll_created, "create collector");
+    if (!prod_created) atomic_store(&prod.done, 1);
+    if (prod_created) pthread_join(pth, NULL);
+    if (coll_created) pthread_join(cth, NULL);
+    CHECK_SOFT(prod.rc_register == C30E_CCTV_OK, "producer registered");
+    CHECK_SOFT(prod.failures == 0, "every tag eventually accepted");
+    CHECK_SOFT(prod.rc_retire == C30E_CCTV_OK, "producer retires");
+    CHECK_SOFT(coll.rc_bind == C30E_CCTV_OK && coll.rc_unbind == C30E_CCTV_OK,
+               "collector lifecycle succeeds");
+    CHECK_SOFT(coll.sink.count == 200, "all 200 events collected");
+    c30e_cctv_expected_event exp[200];
+    for (int i = 0; i < 200; i++)
+        exp[i] = (c30e_cctv_expected_event){ prod.pid, (uint32_t)i, 4600 + i };
+    CHECK_SOFT(c30e_cctv_sink_verify(&coll.sink, exp, 200) == C30E_CCTV_OK,
+               "exact concurrent identities");
+    c30e_cctv_stats s; c30e_cctv_get_stats(&s);
+    CHECK_SOFT(s.accepted == 200 && s.committed == 200 && s.collected == 200 &&
+               s.pending == 0 && s.outstanding == 0, "exact concurrent accounting");
+    CHECK_SOFT(conserve() == 0, "conservation");
+    c30e_cctv_sink_free(&coll.sink);
+    CHECK_SOFT(c30e_cctv_shutdown() == C30E_CCTV_OK, "quiescent shutdown");
+    if (g_fail == sf) OK("concurrent publication/collection reused slots exactly");
+    return 0;
+}
+
 int main(void) {
-    fprintf(stderr, "C30e E2.1e hardening fixtures (16-31)\n");
+    fprintf(stderr, "C30e E2.1e hardening fixtures (16-37)\n");
     int r = 0;
     RUN_FIXTURE(t16_concurrent_publish);
     RUN_FIXTURE(t17_wraparound);
@@ -790,6 +1317,12 @@ int main(void) {
     RUN_FIXTURE(t29_shutdown_accounting);
     RUN_FIXTURE(t30_epoch);
     RUN_FIXTURE(t31_emit_tag_shutdown_interleaving);
+    RUN_FIXTURE(t32_shutdown_vs_admitted_reserve);
+    RUN_FIXTURE(t33_shutdown_between_reserve_and_commit);
+    RUN_FIXTURE(t34_shutdown_vs_admitted_collect);
+    RUN_FIXTURE(t35_refusal_then_publication_and_destruction);
+    RUN_FIXTURE(t36_reinit_after_destruction);
+    RUN_FIXTURE(t37_concurrent_producer_collect_reuse);
     fprintf(stderr, "\nResults: %d passed, %d failed\n", g_pass, g_fail);
     if (g_fail || r) { fprintf(stderr, "OVERALL: FAIL\n"); return 1; }
     fprintf(stderr, "OVERALL: PASS\n");
