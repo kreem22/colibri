@@ -858,13 +858,8 @@ static void *actual32_worker(void *p) {
  * retires its producer, then calls reserve_event on the retired ring. It
  * pauses after real admission (ops_inflight = 1) but before any reservation
  * exists. At that point every other shutdown precondition is absent by
- * construction: outstanding = 0 (no reservation has been created),
- * collector_bound = false (nothing was bound), no active producer (the only
- * producer is retired), pending = 0 (nothing was emitted). Releasing the
- * shutdown pause while the worker is still paused therefore isolates the
- * in-flight guard: destruction can only follow the worker's post-pause ring
- * access, which the final snapshot records as attempted/dropped_retired = 1
- * on the then-live ring. */
+ * construction: no outstanding, bound collector, active producer or pending
+ * event. The actual shutdown drain loop must observe the admitted operation. */
 typedef struct {
     uint32_t pid;
     _Atomic(int) stage;
@@ -882,63 +877,95 @@ static void *actual32_iso_worker(void *p) {
     atomic_store(&a->stage, 2);
     return NULL;
 }
-static int t32_shutdown_vs_admitted_reserve(void) {
-    begin("32 actual shutdown vs admitted reserve");
+/* Two isolated runs: the shutdown loop first observes nonzero and pauses.
+ * A: reserve leaves before shutdown resumes its loop. B: reserve stays
+ * paused through the bounded drain and real BUSY/ACTIVE restoration. */
+static int t32_inflight_isolation(bool refuse) {
     int sf = g_fail;
     c30e_cctv_test_reset_hooks();
     c30e_cctv_config c = cfg_new();
-    CHECK_EQ(c30e_cctv_init(&c), C30E_CCTV_OK, "init");
-    /* Phase A: in-flight guard isolation (see actual32_iso_arg). */
-    {
-        c30e_cctv_test_arm_pause(C30E_CCTV_TEST_PAUSE_RESERVE |
-                                 C30E_CCTV_TEST_PAUSE_SHUTDOWN);
-        actual32_iso_arg iso; memset(&iso, 0, sizeof(iso));
-        atomic_init(&iso.stage, 0);
-        iso.pid = UINT32_MAX;
-        iso.rc_register = iso.rc_retire = -999;
-        pthread_t iso_thr, iso_shutdown_thr;
-        int iso_shutdown_rc = -999;
-        bool iso_created = pthread_create(&iso_thr, NULL,
-                                          actual32_iso_worker, &iso) == 0;
-        CHECK_SOFT(iso_created, "iso: create worker");
-        bool iso_stage1 = iso_created && wait_stage(&iso.stage, 1);
-        CHECK_SOFT(iso_stage1, "iso: worker retired its producer");
-        bool iso_shutdown_created = false;
-        if (iso_stage1 &&
-            wait_pause_reached(C30E_CCTV_TEST_PAUSE_RESERVE)) {
-            iso_shutdown_created = start_actual_shutdown(&iso_shutdown_thr,
-                                                         &iso_shutdown_rc);
-            CHECK_SOFT(iso_shutdown_created && wait_shutdown_entered(),
-                       "iso: actual shutdown entered");
-            CHECK_SOFT(!iso_shutdown_created ||
-                       wait_pause_reached(C30E_CCTV_TEST_PAUSE_SHUTDOWN),
-                       "iso: shutdown paused after real store");
-        }
-        /* Release shutdown first, while the admitted reserve is still
-         * paused (in-flight), then release the reserve immediately. */
-        c30e_cctv_test_release_pause(C30E_CCTV_TEST_PAUSE_SHUTDOWN);
-        c30e_cctv_test_release_pause(C30E_CCTV_TEST_PAUSE_RESERVE);
-        if (iso_created) pthread_join(iso_thr, NULL);
-        if (iso_shutdown_created) pthread_join(iso_shutdown_thr, NULL);
-        c30e_cctv_test_reset_hooks();
-        CHECK_SOFT(iso.rc_register == C30E_CCTV_OK && iso.rc_retire == C30E_CCTV_OK,
-                   "iso: worker register/retire succeed");
-        CHECK_SOFT(iso.event == NULL, "iso: retired reserve refused after pause");
-        CHECK_SOFT(iso_shutdown_created && iso_shutdown_rc == C30E_CCTV_OK,
-                   "iso: shutdown destroys only once in-flight drains");
-        {
-            c30e_cctv_stats fin; c30e_cctv_get_final_stats(&fin);
-            CHECK_SOFT(fin.attempted == 1 && fin.dropped_retired == 1 &&
-                       fin.accepted == 0 && fin.committed == 0 &&
-                       fin.outstanding == 0 && fin.pending == 0 &&
-                       fin.shutdown_refusals == 0 && fin.owner_violations == 0,
-                       "iso: post-pause ring access on live storage, then destroy");
-        }
-        CHECK_SOFT(!c30e_cctv_active(C30E_CCTV_TIER_BASELINE),
-                   "iso: OFF after isolated destruction");
-        c = cfg_new();
-        CHECK_EQ(c30e_cctv_init(&c), C30E_CCTV_OK, "iso: reinit for main schedule");
+    CHECK_EQ(c30e_cctv_init(&c), C30E_CCTV_OK, "iso init");
+    c30e_cctv_test_arm_pause(C30E_CCTV_TEST_PAUSE_RESERVE |
+                             C30E_CCTV_TEST_PAUSE_INFLIGHT_DRAIN);
+    actual32_iso_arg iso; memset(&iso, 0, sizeof(iso));
+    atomic_init(&iso.stage, 0);
+    iso.pid = UINT32_MAX;
+    iso.rc_register = iso.rc_retire = -999;
+    pthread_t worker, shutdown_thread;
+    int shutdown_rc = -999;
+    bool created = pthread_create(&worker, NULL, actual32_iso_worker, &iso) == 0;
+    CHECK_SOFT(created, "iso create worker");
+    bool retired = created && wait_stage(&iso.stage, 1);
+    CHECK_SOFT(retired, "iso registered and retired");
+    bool paused = retired && wait_pause_reached(C30E_CCTV_TEST_PAUSE_RESERVE);
+    CHECK_SOFT(paused, "iso admitted reserve paused");
+    if (paused) {
+        c30e_cctv_stats before; c30e_cctv_get_stats(&before);
+        CHECK_SOFT(iso.rc_retire == C30E_CCTV_OK && before.registrations == 1 &&
+                   before.attempted == 0 && before.accepted == 0 &&
+                   before.outstanding == 0 && before.pending == 0,
+                   "iso no active producer, reservation or pending events");
     }
+    bool shutdown_created = false;
+    if (paused) shutdown_created = start_actual_shutdown(&shutdown_thread, &shutdown_rc);
+    CHECK_SOFT(shutdown_created, "iso create actual shutdown");
+    bool observed = shutdown_created &&
+        wait_pause_reached(C30E_CCTV_TEST_PAUSE_INFLIGHT_DRAIN);
+    CHECK_SOFT(observed, "actual drain observed nonzero in-flight");
+
+    if (refuse && observed) {
+        /* Keep reserve paused until shutdown's bounded loop and refusal finish. */
+        c30e_cctv_test_release_pause(C30E_CCTV_TEST_PAUSE_INFLIGHT_DRAIN);
+        pthread_join(shutdown_thread, NULL);
+        shutdown_created = false;
+        CHECK_SOFT(shutdown_rc == C30E_CCTV_BUSY, "iso B in-flight refusal");
+        CHECK_SOFT(c30e_cctv_test_refused_inflight(), "iso B guard observed nonzero");
+        CHECK_SOFT(c30e_cctv_active(C30E_CCTV_TIER_DETAILED), "iso B ACTIVE restored");
+        CHECK_SOFT(atomic_load(&iso.stage) == 1, "iso B reserve still paused");
+    } else if (!refuse && observed) {
+        /* Shutdown is paused in its actual nonzero loop iteration. */
+        c30e_cctv_test_release_pause(C30E_CCTV_TEST_PAUSE_RESERVE);
+        CHECK_SOFT(wait_stage(&iso.stage, 2), "iso A admitted operation completed");
+    }
+    /* Unconditional cleanup, including failed waits and thread creation. */
+    c30e_cctv_test_release_pause(C30E_CCTV_TEST_PAUSE_RESERVE);
+    c30e_cctv_test_release_pause(C30E_CCTV_TEST_PAUSE_INFLIGHT_DRAIN);
+    if (created) pthread_join(worker, NULL);
+    if (shutdown_created) pthread_join(shutdown_thread, NULL);
+    CHECK_SOFT(iso.rc_register == C30E_CCTV_OK && iso.rc_retire == C30E_CCTV_OK,
+               "iso registered and retired successfully");
+    CHECK_SOFT(iso.event == NULL, "iso retired reserve refused");
+    if (!refuse) CHECK_SOFT(shutdown_rc == C30E_CCTV_OK, "iso A destruction succeeds");
+    if (refuse) {
+        c30e_cctv_stats live; c30e_cctv_get_stats(&live);
+        CHECK_SOFT(live.attempted == 1 && live.dropped_retired == 1 &&
+                   live.accepted == 0 && live.outstanding == 0 && live.pending == 0 &&
+                   live.shutdown_refusals == 1, "iso B exact live accounting");
+        CHECK_SOFT(conserve() == 0, "iso B conservation");
+        CHECK_SOFT(c30e_cctv_shutdown() == C30E_CCTV_OK, "iso B quiescent destruction");
+    }
+    c30e_cctv_stats fin; c30e_cctv_get_final_stats(&fin);
+    CHECK_SOFT(fin.attempted == 1 && fin.dropped_retired == 1 &&
+               fin.accepted == 0 && fin.committed == 0 && fin.abandoned == 0 &&
+               fin.outstanding == 0 && fin.pending == 0 && fin.collected == 0 &&
+               fin.lost == 0 && fin.shutdown_refusals == (refuse ? 1u : 0u) &&
+               fin.registrations == 1 && fin.registrations_attempted == 1 &&
+               fin.dropped_capacity == 0 && fin.dropped_shutdown == 0 &&
+               fin.dropped_conflict == 0 && fin.dropped_invalid == 0 &&
+               fin.dropped_admission == 0 && fin.dropped_allocation == 0 &&
+               fin.owner_violations == 0,
+               "iso final accounting and post-pause ring access");
+    CHECK_SOFT(!c30e_cctv_active(C30E_CCTV_TIER_BASELINE), "iso OFF");
+    c30e_cctv_test_reset_hooks();
+    return g_fail == sf ? 0 : -1;
+}
+static int t32_shutdown_vs_admitted_reserve(void) {
+    begin("32 actual shutdown vs admitted reserve");
+    int sf = g_fail;
+    if (t32_inflight_isolation(false) != 0) return -1;
+    if (t32_inflight_isolation(true) != 0) return -1;
+    c30e_cctv_config c = cfg_new();
+    CHECK_EQ(c30e_cctv_init(&c), C30E_CCTV_OK, "init");
     c30e_cctv_test_arm_pause(C30E_CCTV_TEST_PAUSE_RESERVE |
                              C30E_CCTV_TEST_PAUSE_SHUTDOWN);
     actual32_arg arg; memset(&arg, 0, sizeof(arg));
@@ -1449,7 +1476,16 @@ static int t37_concurrent_producer_collect_reuse(void) {
     return 0;
 }
 
-int main(void) {
+int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--fixture-32") == 0) {
+        int result = t32_shutdown_vs_admitted_reserve();
+        fprintf(stderr, "\nResults: %d passed, %d failed\n", g_pass, g_fail);
+        return (result || g_fail) ? 1 : 0;
+    }
+    if (argc != 1) {
+        fprintf(stderr, "usage: %s [--fixture-32]\n", argv[0]);
+        return 2;
+    }
     fprintf(stderr, "C30e E2.1e hardening fixtures (16-37)\n");
     int r = 0;
     RUN_FIXTURE(t16_concurrent_publish);

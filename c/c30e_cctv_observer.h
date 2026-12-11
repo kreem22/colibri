@@ -424,11 +424,15 @@ void c30e_cctv_test_force_shutdown_at_commit(bool enable);
 #define C30E_CCTV_TEST_PAUSE_EMIT_BEFORE_COMMIT   (1u << 1)
 #define C30E_CCTV_TEST_PAUSE_COLLECT              (1u << 2)
 #define C30E_CCTV_TEST_PAUSE_SHUTDOWN             (1u << 3)
+/* Inside the real drain loop, after its condition observed in-flight != 0. */
+#define C30E_CCTV_TEST_PAUSE_INFLIGHT_DRAIN       (1u << 4)
 void c30e_cctv_test_reset_hooks(void);
 void c30e_cctv_test_arm_pause(unsigned mask);
 bool c30e_cctv_test_pause_reached(unsigned bit);
 void c30e_cctv_test_release_pause(unsigned bit);
 bool c30e_cctv_test_shutdown_entered(void);
+/* Recorded inside the real first refusal branch, before ACTIVE restoration. */
+bool c30e_cctv_test_refused_inflight(void);
 #endif
 
 /* ---- Compile-/runtime-gated emission macro ---- */

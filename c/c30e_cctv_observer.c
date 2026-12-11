@@ -60,6 +60,7 @@ static _Atomic(unsigned) g_test_pause_armed = ATOMIC_VAR_INIT(0);
 static _Atomic(unsigned) g_test_pause_reached_mask = ATOMIC_VAR_INIT(0);
 static _Atomic(unsigned) g_test_pause_released_mask = ATOMIC_VAR_INIT(0);
 static _Atomic(bool) g_test_shutdown_entered = ATOMIC_VAR_INIT(false);
+static _Atomic(bool) g_test_refused_inflight = ATOMIC_VAR_INIT(false);
 #endif
 
 static pthread_mutex_t g_life_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -321,13 +322,21 @@ int c30e_cctv_shutdown(void) {
 
     /* No new hot-path operation can enter now. Wait for in-flight operations
      * to leave (bounded so a stuck producer cannot hang shutdown). */
-    for (unsigned spin = 0; atomic_load(&g_ops_inflight) != 0 && spin < 1000000u; spin++)
+    for (unsigned spin = 0; atomic_load(&g_ops_inflight) != 0 && spin < 1000000u; spin++) {
+#ifdef C30E_CCTV_TEST_HOOKS
+        /* Reached only after the actual loop condition observed nonzero. */
+        test_pause_at(C30E_CCTV_TEST_PAUSE_INFLIGHT_DRAIN);
+#endif
         sched_yield();
+    }
 
     pthread_mutex_lock(&g_life_lock);
     if (atomic_load(&g_ops_inflight) != 0 ||
         atomic_load(&g_outstanding) != 0 ||
         atomic_load(&g_collector_bound)) {
+#ifdef C30E_CCTV_TEST_HOOKS
+        atomic_store(&g_test_refused_inflight, atomic_load(&g_ops_inflight) != 0);
+#endif
         atomic_fetch_add(&g_shutdown_refusals, 1);
         atomic_store(&g_life, LIFE_ACTIVE);
         pthread_mutex_unlock(&g_life_lock);
@@ -397,6 +406,7 @@ void c30e_cctv_test_reset_hooks(void) {
     atomic_store_explicit(&g_test_pause_reached_mask, 0, memory_order_seq_cst);
     atomic_store_explicit(&g_test_pause_released_mask, 0, memory_order_seq_cst);
     atomic_store_explicit(&g_test_shutdown_entered, false, memory_order_seq_cst);
+    atomic_store_explicit(&g_test_refused_inflight, false, memory_order_seq_cst);
 }
 void c30e_cctv_test_arm_pause(unsigned mask) {
     atomic_fetch_or_explicit(&g_test_pause_armed, mask, memory_order_seq_cst);
@@ -410,6 +420,9 @@ void c30e_cctv_test_release_pause(unsigned bit) {
 }
 bool c30e_cctv_test_shutdown_entered(void) {
     return atomic_load_explicit(&g_test_shutdown_entered, memory_order_seq_cst);
+}
+bool c30e_cctv_test_refused_inflight(void) {
+    return atomic_load_explicit(&g_test_refused_inflight, memory_order_seq_cst);
 }
 #endif
 
