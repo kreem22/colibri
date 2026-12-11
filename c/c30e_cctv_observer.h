@@ -2,7 +2,7 @@
 #define C30E_CCTV_OBSERVER_H
 
 /*
- * C30e E2.1d — Minimal Standalone Event Recorder (targeted correctness closure)
+ * C30e E2.1e — Minimal Standalone Event Recorder (fixture synchronization closure)
  *
  * Accepted foundation (preserved): fixed preallocated producer-ring registry,
  * one producer per ring, one designated collector, exactly one ring->sink
@@ -24,12 +24,25 @@
  * Synchronized diagnostic access:
  *   c30e_cctv_get_stats uses the same admission gate (or, when the recorder is
  *   not admitting, reports only global counters) and reads only atomics, so it
- *   cannot race with destruction. A snapshot taken while producers are active
- *   is individually coherent but may straddle concurrent updates; conservation
- *   holds exactly at quiescence. c30e_cctv_get_manifest and
- *   c30e_cctv_get_final_stats copy under the lifecycle mutex. The final snapshot
- *   is taken immediately before successful destruction; later OFF-state event
- *   attempts are counted in live stats only.
+ *   cannot race with destruction. Each field of a live snapshot is individually
+ *   atomic, but the snapshot is NOT a transactionally consistent point-in-time
+ *   view: fields may be sampled on either side of a concurrent update. Exact
+ *   conservation assertions require quiescence or explicit synchronization
+ *   (barriers) with the producer/collector. c30e_cctv_get_manifest and
+ *   c30e_cctv_get_final_stats copy under the lifecycle mutex.
+ *
+ *   Accounting across shutdown/reinit boundaries: the final snapshot is taken
+ *   immediately before successful destruction and is immutable afterwards.
+ *   Event attempts made while OFF are counted in LIVE stats (attempted +
+ *   dropped_shutdown) but not in the already-frozen final snapshot. A later
+ *   successful init resets all live counters and invalidates the final
+ *   snapshot; callers must not compare live counters from different runs.
+ *
+ * emit_tag shutdown interleaving:
+ *   If commit is refused because a shutdown transition is observed between a
+ *   successful reserve and its commit, emit_tag abandons that reservation
+ *   (cursor rollback, abandoned++, outstanding--) and returns BUSY. No
+ *   reservation is stranded and subsequent publication remains possible.
  *
  * Ownership:
  *   Producer ownership is bound to an explicit id and enforced by a per-ring
@@ -399,6 +412,10 @@ int c30e_cctv_ring_discard_pending(uint32_t producer_id);
  * (event store), 0 = no injection. Never linked into production machinery. */
 #ifdef C30E_CCTV_TEST_HOOKS
 void c30e_cctv_test_inject_alloc_failure(unsigned allocation_index);
+/* Present SHUTTING_DOWN at the commit admission of the next emit_tag call so
+ * the reserve/commit shutdown interleaving is deterministic in fixtures. The
+ * lifecycle is restored immediately after the commit returns. */
+void c30e_cctv_test_force_shutdown_at_commit(bool enable);
 #endif
 
 /* ---- Compile-/runtime-gated emission macro ---- */

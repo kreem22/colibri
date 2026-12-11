@@ -1,5 +1,5 @@
 /*
- * C30e E2.1d — Minimal Standalone Event Recorder (targeted correctness closure)
+ * C30e E2.1e — Minimal Standalone Event Recorder (fixture synchronization closure)
  *
  * Preserved architecture: fixed preallocated ring registry, one producer per
  * ring, one designated collector, exactly one ring->sink transfer path.
@@ -17,6 +17,12 @@
  * seq_cst, giving one total order over the admission protocol. This is what
  * makes "admitted before shutdown" and "shutdown observed zero in flight"
  * mutually exclusive; acquire/release on two different atomics would not.
+ *
+ * emit_tag interleaving: if a shutdown transition is observed between a
+ * successful reserve and its commit, commit returns BUSY and emit_tag abandons
+ * that reservation (cursor rollback + outstanding decrement) so no reservation
+ * is stranded and later publication remains possible. The ownership and
+ * accounting invariants are unchanged; the hot path takes no mutex.
  */
 
 #define _GNU_SOURCE
@@ -49,6 +55,7 @@ static _Atomic(uint64_t) g_drop_epoch = ATOMIC_VAR_INIT(0);
 static _Atomic(uint64_t) g_next_id = ATOMIC_VAR_INIT(0);
 #ifdef C30E_CCTV_TEST_HOOKS
 static _Atomic(unsigned) g_inject_alloc_index = ATOMIC_VAR_INIT(0);
+static _Atomic(bool) g_force_shutdown_at_commit = ATOMIC_VAR_INIT(false);
 #endif
 
 static pthread_mutex_t g_life_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -358,6 +365,9 @@ int c30e_cctv_get_manifest(c30e_cctv_run_manifest *out) {
 void c30e_cctv_test_inject_alloc_failure(unsigned allocation_index) {
     atomic_store(&g_inject_alloc_index, allocation_index);
 }
+void c30e_cctv_test_force_shutdown_at_commit(bool enable) {
+    atomic_store(&g_force_shutdown_at_commit, enable);
+}
 #endif
 
 /* ---- Accounting ---- */
@@ -617,13 +627,45 @@ int c30e_cctv_commit_event(uint32_t producer_id, c30e_cctv_event *event) {
     return C30E_CCTV_OK;
 }
 
+/* Abandon only the caller's own still-open reservation. No admission gate is
+ * used: the ring cannot be freed while outstanding != 0 (shutdown refuses on a
+ * nonzero outstanding count), so the view is stable even during a temporary
+ * SHUTTING_DOWN transition. Ownership and pointer identity are revalidated. */
+static void abandon_own_reservation(uint32_t producer_id, c30e_cctv_event *event) {
+    c30e_cctv_ring *r = ring_for(producer_id);
+    if (!r || atomic_load(&r->owner_token) != thread_token() ||
+        atomic_load(&r->open_reservation) != event) return;
+    r->reserve_next = (r->reserve_next - 1) & r->mask;
+    atomic_fetch_add(&r->abandoned, 1);
+    atomic_store(&r->open_reservation, NULL);
+    atomic_store(&r->producer_busy, false);
+    atomic_fetch_sub(&g_outstanding, 1);
+}
+
 int c30e_cctv_emit_tag(uint32_t producer_id, uint64_t tag) {
     c30e_cctv_event *e = c30e_cctv_reserve_event(producer_id, C30E_EV_TASK);
     if (!e) return C30E_CCTV_EXHAUSTED;
     e->task.hdr.task_id = tag;
     e->task.task_state = C30E_TASK_COMPLETED;
     e->task.hdr.event_size = sizeof(c30e_cctv_task_event);
-    return c30e_cctv_commit_event(producer_id, e);
+
+#ifdef C30E_CCTV_TEST_HOOKS
+    /* Fixture-only: present SHUTTING_DOWN exactly at the commit admission so
+     * the reserve/commit interleaving is deterministic. The lifecycle is
+     * restored immediately after commit returns. */
+    bool forced = atomic_exchange(&g_force_shutdown_at_commit, false);
+    if (forced) atomic_store_explicit(&g_life, LIFE_SHUTTING_DOWN, memory_order_seq_cst);
+#endif
+    int rc = c30e_cctv_commit_event(producer_id, e);
+#ifdef C30E_CCTV_TEST_HOOKS
+    if (forced) atomic_store_explicit(&g_life, LIFE_ACTIVE, memory_order_seq_cst);
+#endif
+    if (rc != C30E_CCTV_OK) {
+        /* A temporary shutdown refusal must not strand the reservation: roll
+         * back the cursor and accounting so later publication still works. */
+        abandon_own_reservation(producer_id, e);
+    }
+    return rc;
 }
 
 /* ---- Collector ownership ---- */
