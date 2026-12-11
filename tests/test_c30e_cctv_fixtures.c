@@ -1,349 +1,476 @@
 /*
- * C30e E2.1a — Standalone Recorder Foundation Deterministic Fixtures
+ * C30e E2.1b — Minimal Standalone Recorder Deterministic Fixtures
  *
- * Verifies:
- * 1. Disabled argument non-evaluation (compile-time and runtime)
- * 2. One producer, one event, one collected event
- * 3. Multiple producers with distinct identities
- * 4. Exact event conservation (no duplication, no loss)
- * 5. Capacity exhaustion and overflow accounting
- * 6. Producer retirement with pending events
- * 7. Shutdown without an infinite wait
+ * Build (isolated, no production integration):
+ *   clang -std=c11 -I../c -DC30E_CCTV_ENABLED=1 -o test_c30e_cctv_fixtures \
+ *     ../c/c30e_cctv_observer.c test_c30e_cctv_fixtures.c -lpthread
  *
- * Build: clang -std=c11 -I../c -DC30E_CCTV_ENABLED -o test_c30e_cctv_fixtures \
- *     ../c/c30e_cctv_observer.c test_c30e_cctv_fixtures.c -lpthread -luuid
+ * Run with bounded timeout (see run_c30e_cctv_fixtures.sh):
+ *   timeout 10s ./test_c30e_cctv_fixtures
+ *
+ * This file covers fixtures 2-15. Fixture 1 (actual compile-disabled argument
+ * non-evaluation) is in test_c30e_cctv_compile_off.c and must be compiled with
+ * C30E_CCTV_ENABLED=0.
  */
 
 #define _GNU_SOURCE
 #include "../c/c30e_cctv_observer.h"
-#include <stdlib.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
-#include <stdatomic.h>
 #include <pthread.h>
-#include <unistd.h>
-#include <assert.h>
+#include <stdint.h>
 
-/* ---- Test Infrastructure ---- */
+static int g_pass = 0, g_fail = 0;
 
-static int tests_passed = 0;
-static int tests_failed = 0;
+#define CHECK(cond, msg) do { \
+    if (!(cond)) { fprintf(stderr, "  FAIL: %s (line %d)\n", (msg), __LINE__); \
+                   g_fail++; return -1; } \
+} while (0)
 
-#define TEST_ASSERT(cond, msg) \
-    do { \
-        if (!(cond)) { \
-            fprintf(stderr, "FAIL: %s:%d: %s\n", __FILE__, __LINE__, msg); \
-            tests_failed++; \
-            return -1; \
-        } \
-    } while (0)
+#define CHECK_EQ(a, b, msg) do { \
+    unsigned long long _a = (unsigned long long)(a), _b = (unsigned long long)(b); \
+    if (_a != _b) { fprintf(stderr, "  FAIL: %s (%llu != %llu, line %d)\n", \
+                            (msg), _a, _b, __LINE__); g_fail++; return -1; } \
+} while (0)
 
-#define TEST_ASSERT_EQ(a, b, msg) \
-    do { \
-        if ((a) != (b)) { \
-            fprintf(stderr, "FAIL: %s:%d: %s (got %llu, expected %llu)\n", \
-                    __FILE__, __LINE__, msg, \
-                    (unsigned long long)(a), (unsigned long long)(b)); \
-            tests_failed++; \
-            return -1; \
-        } \
-    } while (0)
+#define OK(msg) do { fprintf(stderr, "  PASS: %s\n", (msg)); g_pass++; } while (0)
 
-#define TEST_PASS(msg) \
-    do { \
-        fprintf(stderr, "PASS: %s\n", msg); \
-        tests_passed++; \
-    } while (0)
+static void begin(const char *name) { fprintf(stderr, "\n=== %s ===\n", name); }
 
-/* Side-effect tracker for argument non-evaluation test */
-static volatile int g_side_effect_counter = 0;
-
-static int side_effect_fn(void) {
-    g_side_effect_counter++;
-    return 42;
+/* Conservation: attempted = accepted + every drop class;
+ * accepted = committed + abandoned; committed = collected + lost + pending. */
+static int verify_conservation(const char *where) {
+    c30e_cctv_stats s;
+    c30e_cctv_get_stats(&s);
+    uint64_t drops = s.dropped_admission + s.dropped_allocation + s.dropped_capacity +
+                     s.dropped_retired + s.dropped_shutdown;
+    CHECK_EQ(s.attempted, s.accepted + drops, "attempted = accepted + drops");
+    CHECK_EQ(s.accepted, s.committed + s.abandoned, "accepted = committed + abandoned");
+    CHECK_EQ(s.committed, s.collected + s.lost + s.pending, "committed = collected + lost + pending");
+    (void)where;
+    return 0;
 }
 
-/* Thread function for multi-producer test */
-static void *producer_thread_fn(void *arg) {
-    uint32_t *out_producer_id = (uint32_t *)arg;
-    c30e_cctv_event *e = c30e_cctv_reserve_event(C30E_EV_TASK);
-    if (e) {
-        e->task.hdr.task_id = 999;
-        e->task.hdr.event_size = sizeof(c30e_cctv_task_event);
-        c30e_cctv_commit_event(e);
-        *out_producer_id = e->hdr.producer_id;
+static c30e_cctv_config base_cfg(void) {
+    c30e_cctv_config c;
+    memset(&c, 0, sizeof(c));
+    c.tier = C30E_CCTV_TIER_DETAILED;
+    c.byte_budget = 16ULL * 1024ULL * 1024ULL;
+    c.ring_capacity = 256;
+    c.max_producers = 8;
+    return c;
+}
+
+/* ---- 2. Runtime-disabled argument non-evaluation ---- */
+static int t02_runtime_disabled_non_eval(void) {
+    begin("02 runtime-disabled argument non-evaluation");
+    volatile int side_id = 0, side_tag = 0;
+    c30e_cctv_config off = base_cfg();
+    off.tier = C30E_CCTV_TIER_OFF;
+    CHECK_EQ(c30e_cctv_init(&off), C30E_CCTV_OK, "OFF init no-op");
+    C30E_CCTV_EMIT_TAG((side_id++, 1u), (side_tag += 10, 77u));
+    CHECK_EQ(side_id, 0, "producer-id argument not evaluated while OFF");
+    CHECK_EQ(side_tag, 0, "tag argument not evaluated while OFF");
+    CHECK_EQ(c30e_cctv_shutdown(), C30E_CCTV_OK, "OFF shutdown no-op");
+    OK("runtime-disabled arguments not evaluated");
+    return 0;
+}
+
+/* ---- 3. OFF init/shutdown then enabled init ---- */
+static int t03_off_then_enabled(void) {
+    begin("03 OFF init/shutdown then enabled init");
+    c30e_cctv_config off = base_cfg();
+    off.tier = C30E_CCTV_TIER_OFF;
+    CHECK_EQ(c30e_cctv_init(&off), C30E_CCTV_OK, "OFF init");
+    CHECK(!c30e_cctv_active(C30E_CCTV_TIER_BASELINE), "OFF not active");
+    CHECK_EQ(c30e_cctv_shutdown(), C30E_CCTV_OK, "OFF shutdown");
+    c30e_cctv_config cfg = base_cfg();
+    CHECK_EQ(c30e_cctv_init(&cfg), C30E_CCTV_OK, "enabled init after OFF");
+    CHECK(c30e_cctv_active(C30E_CCTV_TIER_DETAILED), "DETAILED active");
+    CHECK_EQ(c30e_cctv_shutdown(), C30E_CCTV_OK, "enabled shutdown");
+    OK("OFF no-op then enabled init works");
+    return 0;
+}
+
+/* ---- 4. One producer, one event, one collected ---- */
+static int t04_one_event(void) {
+    begin("04 one producer / one event / one collected");
+    c30e_cctv_config cfg = base_cfg();
+    CHECK_EQ(c30e_cctv_init(&cfg), C30E_CCTV_OK, "init");
+    uint32_t pid;
+    CHECK_EQ(c30e_cctv_producer_register(&pid), C30E_CCTV_OK, "register");
+    CHECK_EQ(c30e_cctv_emit_tag(pid, 0xABCD1234ULL), C30E_CCTV_OK, "emit");
+
+    c30e_cctv_sink sink;
+    CHECK_EQ(c30e_cctv_sink_init(&sink, 16), C30E_CCTV_OK, "sink init");
+    CHECK_EQ(c30e_cctv_collector_bind(), C30E_CCTV_OK, "collector bind");
+    CHECK_EQ(c30e_cctv_collect(&sink), 1, "one collected");
+    CHECK_EQ(sink.count, 1, "sink has one event");
+    c30e_cctv_expected_event exp[] = {{ pid, 0, 0xABCD1234ULL }};
+    CHECK_EQ(c30e_cctv_sink_verify(&sink, exp, 1), C30E_CCTV_OK, "identity+payload verified");
+    CHECK(verify_conservation("t04") == 0, "conservation");
+    CHECK_EQ(c30e_cctv_collector_unbind(), C30E_CCTV_OK, "unbind");
+    CHECK_EQ(c30e_cctv_producer_retire(pid), C30E_CCTV_OK, "retire");
+    c30e_cctv_sink_free(&sink);
+    CHECK_EQ(c30e_cctv_shutdown(), C30E_CCTV_OK, "shutdown");
+    OK("one event identity and payload conserved");
+    return 0;
+}
+
+/* ---- 5. Multiple producers with forced interleavings ---- */
+/* Portable barrier (pthread_barrier_t is not available on macOS): */
+typedef struct {
+    pthread_mutex_t m;
+    pthread_cond_t cv;
+    unsigned generation;
+    unsigned arrived;
+    unsigned parties;
+} test_barrier;
+
+static void bar_init(test_barrier *b, unsigned parties) {
+    pthread_mutex_init(&b->m, NULL);
+    pthread_cond_init(&b->cv, NULL);
+    b->generation = 0; b->arrived = 0; b->parties = parties;
+}
+static void bar_wait(test_barrier *b) {
+    pthread_mutex_lock(&b->m);
+    unsigned gen = b->generation;
+    if (++b->arrived == b->parties) {
+        b->arrived = 0; b->generation++;
+        pthread_cond_broadcast(&b->cv);
     } else {
-        *out_producer_id = UINT32_MAX;
+        while (b->generation == gen) pthread_cond_wait(&b->cv, &b->m);
     }
+    pthread_mutex_unlock(&b->m);
+}
+static void bar_free(test_barrier *b) {
+    pthread_cond_destroy(&b->cv);
+    pthread_mutex_destroy(&b->m);
+}
+
+typedef struct { uint32_t pid; test_barrier *bar; uint64_t tag1, tag2; } inter_arg;
+static void *inter_thread(void *p) {
+    inter_arg *a = (inter_arg *)p;
+    c30e_cctv_emit_tag(a->pid, a->tag1);
+    bar_wait(a->bar);   /* all producers emit tag1 first */
+    c30e_cctv_emit_tag(a->pid, a->tag2);
+    bar_wait(a->bar);   /* all producers emit tag2 */
     return NULL;
 }
 
-/* ---- Test 1: Disabled Argument Non-Evaluation ---- */
-
-static int test_disabled_argument_non_evaluation(void) {
-    fprintf(stderr, "\n=== Test 1: Disabled Argument Non-Evaluation ===\n");
-
-    /* Test with tier OFF - no initialization */
-    g_side_effect_counter = 0;
-    c30e_cctv_config cfg = {0};
-    cfg.tier = C30E_CCTV_TIER_OFF;
-    TEST_ASSERT(c30e_cctv_init(&cfg) == 0, "init with OFF tier");
-
-    /* c30e_cctv_active should return false without evaluating arguments */
-    bool active = c30e_cctv_active(C30E_CCTV_TIER_DETAILED);
-    TEST_ASSERT(!active, "c30e_cctv_active returns false when OFF");
-
-    /* Verify side effect was NOT evaluated */
-    TEST_ASSERT_EQ(g_side_effect_counter, 0, "side effect not evaluated when OFF");
-
-    c30e_cctv_shutdown();
-    TEST_PASS("Disabled argument non-evaluation (OFF tier)");
-
-    /* Test with BASELINE tier - detailed events disabled */
-    g_side_effect_counter = 0;
-    cfg.tier = C30E_CCTV_TIER_BASELINE;
-    TEST_ASSERT(c30e_cctv_init(&cfg) == 0, "init with BASELINE tier");
-
-    /* Reserve event requires DETAILED tier - should return NULL without evaluating */
-    c30e_cctv_event *event = c30e_cctv_reserve_event(C30E_EV_TASK);
-    TEST_ASSERT(event == NULL, "reserve_event returns NULL when BASELINE");
-    TEST_ASSERT_EQ(g_side_effect_counter, 0, "side effect not evaluated when BASELINE");
-
-    c30e_cctv_shutdown();
-    TEST_PASS("Disabled argument non-evaluation (BASELINE tier)");
-
-    return 0;
-}
-
-/* ---- Test 2: One Producer, One Event, One Collected Event ---- */
-
-static int test_one_producer_one_event(void) {
-    fprintf(stderr, "\n=== Test 2: One Producer, One Event ===\n");
-
-    c30e_cctv_config cfg = {0};
-    cfg.tier = C30E_CCTV_TIER_DETAILED;
-    cfg.ring_capacity = 256;
-    cfg.completion_queue_capacity = 256;
-    TEST_ASSERT(c30e_cctv_init(&cfg) == 0, "init with DETAILED tier");
-
-    /* Reserve and emit one task event */
-    c30e_cctv_event *event = c30e_cctv_reserve_event(C30E_EV_TASK);
-    TEST_ASSERT(event != NULL, "reserve_event succeeds");
-
-    c30e_cctv_task_event *te = &event->task;
-    te->hdr.task_id = 1;
-    te->hdr.parent_task_id = 0;
-    te->task_state = C30E_TASK_COMPLETED;
-    te->work_units = 100;
-    te->work_rows = 1;
-    te->elapsed_ns = 1000;
-    te->hdr.event_size = sizeof(c30e_cctv_task_event);
-
-    c30e_cctv_commit_event(event);
-
-    /* Drain and verify */
-    size_t drained = c30e_cctv_drain_rings();
-    TEST_ASSERT_EQ(drained, 1, "exactly one event drained");
-
-    c30e_cctv_shutdown();
-    TEST_PASS("One producer, one event, one collected event");
-
-    return 0;
-}
-
-/* ---- Test 3: Multiple Producers with Distinct Identities ---- */
-
-static int test_multiple_producers_distinct_ids(void) {
-    fprintf(stderr, "\n=== Test 3: Multiple Producers Distinct Identities ===\n");
-
-    c30e_cctv_config cfg = {0};
-    cfg.tier = C30E_CCTV_TIER_DETAILED;
-    cfg.ring_capacity = 256;
-    cfg.completion_queue_capacity = 1024;
-    TEST_ASSERT(c30e_cctv_init(&cfg) == 0, "init");
-
-    /* Producer 1 (main thread) */
-    c30e_cctv_event *e1 = c30e_cctv_reserve_event(C30E_EV_TASK);
-    TEST_ASSERT(e1 != NULL, "producer 1 reserve");
-    e1->task.hdr.task_id = 1;
-    e1->task.hdr.event_size = sizeof(c30e_cctv_task_event);
-    c30e_cctv_commit_event(e1);
-    uint32_t pid1 = e1->hdr.producer_id;
-
-    /* Producer 2 (separate thread) */
-    uint32_t pid2 = UINT32_MAX;
-    pthread_t t;
-    TEST_ASSERT(pthread_create(&t, NULL, producer_thread_fn, &pid2) == 0, "thread create");
-    pthread_join(t, NULL);
-
-    TEST_ASSERT(pid2 != UINT32_MAX, "producer 2 admitted");
-    TEST_ASSERT(pid2 != pid1, "distinct producer IDs");
-
-    /* Drain both events */
-    size_t drained = c30e_cctv_drain_rings();
-    TEST_ASSERT_EQ(drained, 2, "both events drained");
-
-    c30e_cctv_shutdown();
-    TEST_PASS("Multiple producers with distinct identities");
-
-    return 0;
-}
-
-/* ---- Test 4: Exact Event Conservation ---- */
-
-static int test_exact_event_conservation(void) {
-    fprintf(stderr, "\n=== Test 4: Exact Event Conservation ===\n");
-
-    c30e_cctv_config cfg = {0};
-    cfg.tier = C30E_CCTV_TIER_DETAILED;
-    cfg.ring_capacity = 1024;
-    cfg.completion_queue_capacity = 1024;
-    TEST_ASSERT(c30e_cctv_init(&cfg) == 0, "init");
-
-    const int NUM_EVENTS = 100;
-    for (int i = 0; i < NUM_EVENTS; i++) {
-        c30e_cctv_event *e = c30e_cctv_reserve_event(C30E_EV_TASK);
-        TEST_ASSERT(e != NULL, "reserve event");
-        e->task.hdr.task_id = i + 1;
-        e->task.hdr.event_size = sizeof(c30e_cctv_task_event);
-        c30e_cctv_commit_event(e);
+static int t05_interleaved(void) {
+    begin("05 multiple producers, forced interleaving");
+    c30e_cctv_config cfg = base_cfg();
+    CHECK_EQ(c30e_cctv_init(&cfg), C30E_CCTV_OK, "init");
+    uint32_t pid[3];
+    for (int i = 0; i < 3; i++) CHECK_EQ(c30e_cctv_producer_register(&pid[i]), C30E_CCTV_OK, "register");
+    test_barrier bar;
+    bar_init(&bar, 3);
+    pthread_t th[3]; inter_arg arg[3];
+    for (int i = 0; i < 3; i++) {
+        arg[i].pid = pid[i]; arg[i].bar = &bar;
+        arg[i].tag1 = 1000 + i; arg[i].tag2 = 2000 + i;
+        CHECK_EQ(pthread_create(&th[i], NULL, inter_thread, &arg[i]), 0, "create");
     }
+    for (int i = 0; i < 3; i++) pthread_join(th[i], NULL);
+    bar_free(&bar);
 
-    size_t drained = c30e_cctv_drain_rings();
-    TEST_ASSERT_EQ(drained, NUM_EVENTS, "all events drained exactly once");
-
-    c30e_cctv_shutdown();
-    TEST_PASS("Exact event conservation");
-
-    return 0;
-}
-
-/* ---- Test 5: Capacity Exhaustion and Overflow Accounting ---- */
-
-static int test_capacity_exhaustion_overflow(void) {
-    fprintf(stderr, "\n=== Test 5: Capacity Exhaustion and Overflow ===\n");
-
-    c30e_cctv_config cfg = {0};
-    cfg.tier = C30E_CCTV_TIER_DETAILED;
-    cfg.ring_capacity = 8;  /* Very small ring */
-    cfg.completion_queue_capacity = 16;
-    TEST_ASSERT(c30e_cctv_init(&cfg) == 0, "init with small capacity");
-
-    const int RING_CAP = 8;
-    int success_count = 0;
-    int drop_count = 0;
-
-    /* Fill ring beyond capacity */
-    for (int i = 0; i < RING_CAP + 5; i++) {
-        c30e_cctv_event *e = c30e_cctv_reserve_event(C30E_EV_TASK);
-        if (e) {
-            e->task.hdr.task_id = i;
-            e->task.hdr.event_size = sizeof(c30e_cctv_task_event);
-            c30e_cctv_commit_event(e);
-            success_count++;
-        } else {
-            drop_count++;
-        }
+    c30e_cctv_sink sink;
+    CHECK_EQ(c30e_cctv_sink_init(&sink, 32), C30E_CCTV_OK, "sink");
+    CHECK_EQ(c30e_cctv_collector_bind(), C30E_CCTV_OK, "bind");
+    CHECK_EQ(c30e_cctv_collect(&sink), 6, "six collected");
+    c30e_cctv_expected_event exp[6];
+    for (int i = 0; i < 3; i++) {
+        exp[2*i]     = (c30e_cctv_expected_event){ pid[i], 0, 1000 + i };
+        exp[2*i + 1] = (c30e_cctv_expected_event){ pid[i], 1, 2000 + i };
     }
-
-    TEST_ASSERT_EQ(success_count, RING_CAP - 1, "ring holds capacity-1 events (SPSC)");
-    TEST_ASSERT(drop_count >= 5, "overflow events dropped");
-
-    /* Drain what was admitted */
-    size_t drained = c30e_cctv_drain_rings();
-    TEST_ASSERT_EQ(drained, (size_t)(RING_CAP - 1), "only admitted events drained");
-
-    c30e_cctv_shutdown();
-    TEST_PASS("Capacity exhaustion and overflow accounting");
-
+    CHECK_EQ(c30e_cctv_sink_verify(&sink, exp, 6), C30E_CCTV_OK, "exact identities/payloads");
+    CHECK(verify_conservation("t05") == 0, "conservation");
+    CHECK_EQ(c30e_cctv_collector_unbind(), C30E_CCTV_OK, "unbind");
+    for (int i = 0; i < 3; i++) CHECK_EQ(c30e_cctv_producer_retire(pid[i]), C30E_CCTV_OK, "retire");
+    c30e_cctv_sink_free(&sink);
+    CHECK_EQ(c30e_cctv_shutdown(), C30E_CCTV_OK, "shutdown");
+    OK("forced interleavings conserved per producer identity");
     return 0;
 }
 
-/* ---- Test 6: Producer Retirement with Pending Events ---- */
+/* ---- 6. Exact identity and payload conservation (distinct producers) ---- */
+static int t06_exact_identity(void) {
+    begin("06 exact identity and payload conservation");
+    c30e_cctv_config cfg = base_cfg();
+    CHECK_EQ(c30e_cctv_init(&cfg), C30E_CCTV_OK, "init");
+    uint32_t a, b;
+    CHECK_EQ(c30e_cctv_producer_register(&a), C30E_CCTV_OK, "reg a");
+    CHECK_EQ(c30e_cctv_producer_register(&b), C30E_CCTV_OK, "reg b");
+    CHECK(a != b, "distinct identities");
+    CHECK_EQ(c30e_cctv_emit_tag(a, 11), C30E_CCTV_OK, "a tag1");
+    CHECK_EQ(c30e_cctv_emit_tag(b, 22), C30E_CCTV_OK, "b tag1");
+    CHECK_EQ(c30e_cctv_emit_tag(a, 33), C30E_CCTV_OK, "a tag2");
 
-static int test_producer_retirement_pending_events(void) {
-    fprintf(stderr, "\n=== Test 6: Producer Retirement with Pending Events ===\n");
+    c30e_cctv_sink sink;
+    CHECK_EQ(c30e_cctv_sink_init(&sink, 16), C30E_CCTV_OK, "sink");
+    CHECK_EQ(c30e_cctv_collector_bind(), C30E_CCTV_OK, "bind");
+    CHECK_EQ(c30e_cctv_collect(&sink), 3, "three collected");
+    c30e_cctv_expected_event exp[] = {
+        { a, 0, 11 }, { b, 0, 22 }, { a, 1, 33 }
+    };
+    CHECK_EQ(c30e_cctv_sink_verify(&sink, exp, 3), C30E_CCTV_OK, "exact set verified");
+    CHECK_EQ(sink.duplicates, 0, "no duplicates");
+    CHECK_EQ(sink.unexpected, 0, "no unexpected events");
+    CHECK_EQ(sink.missing, 0, "no missing events");
+    CHECK(verify_conservation("t06") == 0, "conservation");
+    CHECK_EQ(c30e_cctv_collector_unbind(), C30E_CCTV_OK, "unbind");
+    CHECK_EQ(c30e_cctv_producer_retire(a), C30E_CCTV_OK, "retire a");
+    CHECK_EQ(c30e_cctv_producer_retire(b), C30E_CCTV_OK, "retire b");
+    c30e_cctv_sink_free(&sink);
+    CHECK_EQ(c30e_cctv_shutdown(), C30E_CCTV_OK, "shutdown");
+    OK("exact identity/payload set verified independently");
+    return 0;
+}
 
-    c30e_cctv_config cfg = {0};
-    cfg.tier = C30E_CCTV_TIER_DETAILED;
-    cfg.ring_capacity = 256;
-    cfg.completion_queue_capacity = 256;
-    TEST_ASSERT(c30e_cctv_init(&cfg) == 0, "init");
+/* ---- 7. Repeated collection without duplicates ---- */
+static int t07_repeated_collect(void) {
+    begin("07 repeated collection without duplicates");
+    c30e_cctv_config cfg = base_cfg();
+    CHECK_EQ(c30e_cctv_init(&cfg), C30E_CCTV_OK, "init");
+    uint32_t p;
+    CHECK_EQ(c30e_cctv_producer_register(&p), C30E_CCTV_OK, "register");
+    for (int i = 0; i < 10; i++) CHECK_EQ(c30e_cctv_emit_tag(p, 500 + i), C30E_CCTV_OK, "emit");
 
-    /* Main thread produces events */
-    for (int i = 0; i < 10; i++) {
-        c30e_cctv_event *e = c30e_cctv_reserve_event(C30E_EV_TASK);
-        TEST_ASSERT(e != NULL, "reserve");
-        e->task.hdr.task_id = i;
-        e->task.hdr.event_size = sizeof(c30e_cctv_task_event);
-        c30e_cctv_commit_event(e);
+    c30e_cctv_sink sink;
+    CHECK_EQ(c30e_cctv_sink_init(&sink, 32), C30E_CCTV_OK, "sink");
+    CHECK_EQ(c30e_cctv_collector_bind(), C30E_CCTV_OK, "bind");
+    CHECK_EQ(c30e_cctv_collect(&sink), 10, "first collect 10");
+    CHECK_EQ(c30e_cctv_collect(&sink), 0, "second collect 0");
+    CHECK_EQ(c30e_cctv_collect(&sink), 0, "third collect 0");
+    CHECK_EQ(sink.count, 10, "still exactly 10");
+    CHECK_EQ(sink.duplicates, 0, "no duplicates");
+    c30e_cctv_expected_event exp[10];
+    for (int i = 0; i < 10; i++) exp[i] = (c30e_cctv_expected_event){ p, (uint32_t)i, 500 + i };
+    CHECK_EQ(c30e_cctv_sink_verify(&sink, exp, 10), C30E_CCTV_OK, "set verified");
+    CHECK(verify_conservation("t07") == 0, "conservation");
+    CHECK_EQ(c30e_cctv_collector_unbind(), C30E_CCTV_OK, "unbind");
+    CHECK_EQ(c30e_cctv_producer_retire(p), C30E_CCTV_OK, "retire");
+    c30e_cctv_sink_free(&sink);
+    CHECK_EQ(c30e_cctv_shutdown(), C30E_CCTV_OK, "shutdown");
+    OK("repeated collection produced no duplicates");
+    return 0;
+}
+
+/* ---- 8. Actual configured ring overflow ---- */
+static int t08_overflow(void) {
+    begin("08 configured ring overflow accounting");
+    c30e_cctv_config cfg = base_cfg();
+    cfg.ring_capacity = 8;
+    cfg.max_producers = 2;
+    CHECK_EQ(c30e_cctv_init(&cfg), C30E_CCTV_OK, "init");
+    uint32_t p;
+    CHECK_EQ(c30e_cctv_producer_register(&p), C30E_CCTV_OK, "register");
+    int ok = 0, drop = 0;
+    for (int i = 0; i < 20; i++) {
+        if (c30e_cctv_emit_tag(p, 700 + i) == C30E_CCTV_OK) ok++; else drop++;
     }
-
-    /* Simulate thread exit by destroying the thread-local ring key.
-     * The destructor will be called and should drain pending events. */
-    c30e_cctv_drain_rings();  /* This calls the ring destructor for current thread */
-
-    /* Events should have been drained to completion queue */
-    size_t drained = c30e_cctv_drain_rings();
-    TEST_ASSERT_EQ(drained, 10, "pending events transferred on retirement");
-
-    c30e_cctv_shutdown();
-    TEST_PASS("Producer retirement with pending events");
-
+    CHECK_EQ(ok, 7, "capacity-1 events accepted");
+    CHECK_EQ(drop, 13, "13 overflow drops");
+    c30e_cctv_stats st;
+    c30e_cctv_get_stats(&st);
+    CHECK_EQ(st.dropped_capacity, 13, "capacity drops counted");
+    CHECK(verify_conservation("t08") == 0, "conservation");
+    c30e_cctv_sink sink;
+    CHECK_EQ(c30e_cctv_sink_init(&sink, 32), C30E_CCTV_OK, "sink");
+    CHECK_EQ(c30e_cctv_collector_bind(), C30E_CCTV_OK, "bind");
+    CHECK_EQ(c30e_cctv_collect(&sink), 7, "7 collected");
+    CHECK_EQ(sink.count, 7, "sink has 7");
+    CHECK(verify_conservation("t08b") == 0, "conservation after collect");
+    CHECK_EQ(c30e_cctv_collector_unbind(), C30E_CCTV_OK, "unbind");
+    CHECK_EQ(c30e_cctv_producer_retire(p), C30E_CCTV_OK, "retire");
+    c30e_cctv_sink_free(&sink);
+    CHECK_EQ(c30e_cctv_shutdown(), C30E_CCTV_OK, "shutdown");
+    OK("real ring overflow counted and conserved");
     return 0;
 }
 
-/* ---- Test 7: Shutdown Without Infinite Wait ---- */
+/* ---- 9. Producer admission exhaustion ---- */
+static int t09_admission(void) {
+    begin("09 producer admission exhaustion");
+    c30e_cctv_config cfg = base_cfg();
+    cfg.max_producers = 4;
+    CHECK_EQ(c30e_cctv_init(&cfg), C30E_CCTV_OK, "init");
+    uint32_t ids[4];
+    for (int i = 0; i < 4; i++) CHECK_EQ(c30e_cctv_producer_register(&ids[i]), C30E_CCTV_OK, "register");
+    uint32_t extra = 0;
+    CHECK_EQ(c30e_cctv_producer_register(&extra), C30E_CCTV_EXHAUSTED, "5th refused");
+    CHECK_EQ(extra, UINT32_MAX, "no id on refusal");
+    for (int i = 0; i < 4; i++) for (int j = i+1; j < 4; j++) CHECK(ids[i] != ids[j], "unique ids");
+    c30e_cctv_stats st;
+    c30e_cctv_get_stats(&st);
+    CHECK_EQ(st.dropped_admission, 1, "admission drop counted");
+    CHECK_EQ(st.registrations, 4, "four registrations");
+    CHECK(verify_conservation("t09") == 0, "conservation");
+    for (int i = 0; i < 4; i++) CHECK_EQ(c30e_cctv_producer_retire(ids[i]), C30E_CCTV_OK, "retire");
+    CHECK_EQ(c30e_cctv_shutdown(), C30E_CCTV_OK, "shutdown");
+    OK("admission exhaustion enforced and counted");
+    return 0;
+}
 
-static int test_shutdown_no_infinite_wait(void) {
-    fprintf(stderr, "\n=== Test 7: Shutdown Without Infinite Wait ===\n");
-
-    c30e_cctv_config cfg = {0};
-    cfg.tier = C30E_CCTV_TIER_DETAILED;
-    cfg.ring_capacity = 256;
-    cfg.completion_queue_capacity = 256;
-    TEST_ASSERT(c30e_cctv_init(&cfg) == 0, "init");
-
-    /* Add some events */
-    for (int i = 0; i < 5; i++) {
-        c30e_cctv_event *e = c30e_cctv_reserve_event(C30E_EV_TASK);
-        TEST_ASSERT(e != NULL, "reserve");
-        e->task.hdr.task_id = i;
-        e->task.hdr.event_size = sizeof(c30e_cctv_task_event);
-        c30e_cctv_commit_event(e);
+/* ---- 10. Producer turnover exceeding 256 registrations ---- */
+static int t10_turnover(void) {
+    begin("10 turnover exceeding 256 registrations");
+    c30e_cctv_config cfg = base_cfg();
+    cfg.max_producers = C30E_CCTV_MAX_PRODUCERS_HARD;
+    cfg.ring_capacity = 2;
+    cfg.byte_budget = 512ULL * 1024ULL * 1024ULL;
+    CHECK_EQ(c30e_cctv_init(&cfg), C30E_CCTV_OK, "init with 256 slots");
+    uint32_t ids[C30E_CCTV_MAX_PRODUCERS_HARD];
+    for (int i = 0; i < C30E_CCTV_MAX_PRODUCERS_HARD; i++)
+        CHECK_EQ(c30e_cctv_producer_register(&ids[i]), C30E_CCTV_OK, "register");
+    uint32_t over = 1;
+    CHECK_EQ(c30e_cctv_producer_register(&over), C30E_CCTV_EXHAUSTED, "257th refused");
+    CHECK_EQ(c30e_cctv_get_manifest()->registry_slots, C30E_CCTV_MAX_PRODUCERS_HARD, "256 slots");
+    for (int i = 0; i < C30E_CCTV_MAX_PRODUCERS_HARD; i++) {
+        CHECK_EQ(ids[i], (uint32_t)i, "monotonic non-reused id");
+        CHECK_EQ(c30e_cctv_producer_retire(ids[i]), C30E_CCTV_OK, "retire");
     }
-    c30e_cctv_drain_rings();
-
-    /* Shutdown should complete without hanging */
-    int result = c30e_cctv_shutdown();
-    TEST_ASSERT(result == 0, "shutdown returns success");
-
-    TEST_PASS("Shutdown without infinite wait");
+    c30e_cctv_stats st;
+    c30e_cctv_get_stats(&st);
+    CHECK_EQ(st.registrations, C30E_CCTV_MAX_PRODUCERS_HARD, "256 registrations");
+    CHECK_EQ(st.dropped_admission, 1, "one exhaustion drop");
+    CHECK(verify_conservation("t10") == 0, "conservation");
+    CHECK_EQ(c30e_cctv_shutdown(), C30E_CCTV_OK, "shutdown");
+    OK("identities stable/non-reused across 256 registrations");
     return 0;
 }
 
-/* ---- Main ---- */
+/* ---- 11. Retirement with pending events ---- */
+static int t11_retire_pending(void) {
+    begin("11 retirement with pending events");
+    c30e_cctv_config cfg = base_cfg();
+    CHECK_EQ(c30e_cctv_init(&cfg), C30E_CCTV_OK, "init");
+    uint32_t p;
+    CHECK_EQ(c30e_cctv_producer_register(&p), C30E_CCTV_OK, "register");
+    for (int i = 0; i < 5; i++) CHECK_EQ(c30e_cctv_emit_tag(p, 900 + i), C30E_CCTV_OK, "emit");
+    CHECK_EQ(c30e_cctv_producer_retire(p), C30E_CCTV_OK, "retire with pending");
+    CHECK_EQ(c30e_cctv_reserve_event(p, C30E_EV_TASK) == NULL ? C30E_CCTV_OK : C30E_CCTV_INVALID,
+             C30E_CCTV_OK, "retired ring refuses writes");
+    /* Shutdown must refuse: pending events still owned by retired ring. */
+    CHECK_EQ(c30e_cctv_shutdown(), C30E_CCTV_INCOMPLETE, "shutdown refuses pending");
+
+    c30e_cctv_sink sink;
+    CHECK_EQ(c30e_cctv_sink_init(&sink, 16), C30E_CCTV_OK, "sink");
+    CHECK_EQ(c30e_cctv_collector_bind(), C30E_CCTV_OK, "bind");
+    CHECK_EQ(c30e_cctv_collect(&sink), 5, "collector reads retired ring");
+    CHECK_EQ(sink.count, 5, "5 events from retired ring");
+    CHECK_EQ(c30e_cctv_collector_unbind(), C30E_CCTV_OK, "unbind");
+    c30e_cctv_expected_event exp[5];
+    for (int i = 0; i < 5; i++) exp[i] = (c30e_cctv_expected_event){ p, (uint32_t)i, 900 + i };
+    CHECK_EQ(c30e_cctv_sink_verify(&sink, exp, 5), C30E_CCTV_OK, "retired-ring payloads verified");
+    CHECK(verify_conservation("t11") == 0, "conservation");
+    c30e_cctv_sink_free(&sink);
+    CHECK_EQ(c30e_cctv_shutdown(), C30E_CCTV_OK, "shutdown after quiescence");
+    OK("retirement keeps ring readable until collected");
+    return 0;
+}
+
+/* ---- 12. Insufficient byte budget / allocation failure ---- */
+static int t12_budget(void) {
+    begin("12 insufficient byte budget");
+    c30e_cctv_config tiny = base_cfg();
+    tiny.byte_budget = 1;
+    CHECK_EQ(c30e_cctv_init(&tiny), C30E_CCTV_NOMEM, "tiny budget refused");
+    c30e_cctv_stats st;
+    c30e_cctv_get_stats(&st);
+    CHECK(st.dropped_allocation >= 1, "allocation drop accounted");
+    CHECK(!c30e_cctv_active(C30E_CCTV_TIER_DETAILED), "not active after failure");
+    c30e_cctv_config good = base_cfg();
+    CHECK_EQ(c30e_cctv_init(&good), C30E_CCTV_OK, "re-init with valid budget");
+    CHECK_EQ(c30e_cctv_shutdown(), C30E_CCTV_OK, "shutdown");
+    OK("insufficient budget refused without underflow; allocation drop counted");
+    return 0;
+}
+
+/* ---- 13. Shutdown refusal while producers remain active ---- */
+static int t13_busy_shutdown(void) {
+    begin("13 shutdown refusal while producer active");
+    c30e_cctv_config cfg = base_cfg();
+    CHECK_EQ(c30e_cctv_init(&cfg), C30E_CCTV_OK, "init");
+    uint32_t p;
+    CHECK_EQ(c30e_cctv_producer_register(&p), C30E_CCTV_OK, "register");
+    CHECK_EQ(c30e_cctv_emit_tag(p, 1), C30E_CCTV_OK, "emit");
+    CHECK_EQ(c30e_cctv_shutdown(), C30E_CCTV_BUSY, "active producer -> BUSY");
+    CHECK(c30e_cctv_active(C30E_CCTV_TIER_DETAILED), "still active after refusal");
+    CHECK_EQ(c30e_cctv_producer_retire(p), C30E_CCTV_OK, "retire");
+    CHECK_EQ(c30e_cctv_shutdown(), C30E_CCTV_INCOMPLETE, "pending -> INCOMPLETE");
+    CHECK_EQ(c30e_cctv_ring_discard_pending(p), C30E_CCTV_OK, "explicitly lose pending");
+    CHECK_EQ(c30e_cctv_shutdown(), C30E_CCTV_OK, "shutdown after accounted loss");
+    OK("shutdown refused while busy; explicit loss accounted");
+    return 0;
+}
+
+/* ---- 14. Successful shutdown after quiescence ---- */
+static int t14_quiescent_shutdown(void) {
+    begin("14 successful shutdown after quiescence");
+    c30e_cctv_config cfg = base_cfg();
+    CHECK_EQ(c30e_cctv_init(&cfg), C30E_CCTV_OK, "init");
+    uint32_t p;
+    CHECK_EQ(c30e_cctv_producer_register(&p), C30E_CCTV_OK, "register");
+    CHECK_EQ(c30e_cctv_emit_tag(p, 42), C30E_CCTV_OK, "emit");
+    c30e_cctv_sink sink;
+    CHECK_EQ(c30e_cctv_sink_init(&sink, 4), C30E_CCTV_OK, "sink");
+    CHECK_EQ(c30e_cctv_collector_bind(), C30E_CCTV_OK, "bind");
+    CHECK_EQ(c30e_cctv_collect(&sink), 1, "collect");
+    CHECK_EQ(c30e_cctv_collector_unbind(), C30E_CCTV_OK, "unbind");
+    CHECK_EQ(c30e_cctv_producer_retire(p), C30E_CCTV_OK, "retire");
+    c30e_cctv_sink_free(&sink);
+    CHECK_EQ(c30e_cctv_shutdown(), C30E_CCTV_OK, "shutdown OK");
+    CHECK(!c30e_cctv_active(C30E_CCTV_TIER_BASELINE), "tier OFF after shutdown");
+    OK("quiescent shutdown succeeded");
+    return 0;
+}
+
+/* ---- 15. Clean repeated init/shutdown ---- */
+static int t15_repeated(void) {
+    begin("15 clean repeated init/shutdown");
+    for (int round = 0; round < 3; round++) {
+        c30e_cctv_config cfg = base_cfg();
+        CHECK_EQ(c30e_cctv_init(&cfg), C30E_CCTV_OK, "init round");
+        uint32_t p;
+        CHECK_EQ(c30e_cctv_producer_register(&p), C30E_CCTV_OK, "register round");
+        CHECK_EQ(c30e_cctv_emit_tag(p, 100 + round), C30E_CCTV_OK, "emit round");
+        c30e_cctv_sink sink;
+        CHECK_EQ(c30e_cctv_sink_init(&sink, 4), C30E_CCTV_OK, "sink round");
+        CHECK_EQ(c30e_cctv_collector_bind(), C30E_CCTV_OK, "bind round");
+        CHECK_EQ(c30e_cctv_collect(&sink), 1, "collect round");
+        c30e_cctv_expected_event exp[] = {{ p, 0, 100 + round }};
+        CHECK_EQ(c30e_cctv_sink_verify(&sink, exp, 1), C30E_CCTV_OK, "verify round");
+        CHECK_EQ(c30e_cctv_collector_unbind(), C30E_CCTV_OK, "unbind round");
+        CHECK_EQ(c30e_cctv_producer_retire(p), C30E_CCTV_OK, "retire round");
+        c30e_cctv_sink_free(&sink);
+        CHECK_EQ(c30e_cctv_shutdown(), C30E_CCTV_OK, "shutdown round");
+    }
+    OK("three clean init/shutdown cycles");
+    return 0;
+}
 
 int main(void) {
-    fprintf(stderr, "C30e CCTV Standalone Recorder Foundation - Deterministic Fixtures\n");
-    fprintf(stderr, "=================================================================\n");
-
-    int result = 0;
-    result |= test_disabled_argument_non_evaluation();
-    result |= test_one_producer_one_event();
-    result |= test_multiple_producers_distinct_ids();
-    result |= test_exact_event_conservation();
-    result |= test_capacity_exhaustion_overflow();
-    result |= test_producer_retirement_pending_events();
-    result |= test_shutdown_no_infinite_wait();
-
-    fprintf(stderr, "\n=================================================================\n");
-    fprintf(stderr, "Results: %d passed, %d failed\n", tests_passed, tests_failed);
-
-    if (tests_failed > 0) {
-        fprintf(stderr, "OVERALL: FAIL\n");
-        return 1;
-    }
+    fprintf(stderr, "C30e E2.1b Minimal Recorder — deterministic fixtures (2-15)\n");
+    int r = 0;
+    r |= t02_runtime_disabled_non_eval();
+    r |= t03_off_then_enabled();
+    r |= t04_one_event();
+    r |= t05_interleaved();
+    r |= t06_exact_identity();
+    r |= t07_repeated_collect();
+    r |= t08_overflow();
+    r |= t09_admission();
+    r |= t10_turnover();
+    r |= t11_retire_pending();
+    r |= t12_budget();
+    r |= t13_busy_shutdown();
+    r |= t14_quiescent_shutdown();
+    r |= t15_repeated();
+    fprintf(stderr, "\nResults: %d passed, %d failed\n", g_pass, g_fail);
+    if (g_fail || r) { fprintf(stderr, "OVERALL: FAIL\n"); return 1; }
     fprintf(stderr, "OVERALL: PASS\n");
     return 0;
 }

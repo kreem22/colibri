@@ -6748,7 +6748,6 @@ static void attention(Model *m, Layer *l, int layer, float *x, int S, int pos_ba
             q36_kv_put(Kl, q36_kv_at(m, layer, kvh, t), k + (int64_t)s*KV*kvd + kvh*kvd, kvd);
             q36_kv_put(Vl, q36_kv_at(m, layer, kvh, t), vv + (int64_t)s*KV*kvd + kvh*kvd, kvd);
         }
-
     else
         for (int s = 0; s < (mr ? S : 1); s++) {   /* the rows before the step's: still in the ring */
             int p = mr ? mr[s].pos : pos_base;
@@ -7577,7 +7576,6 @@ static int moe_gq_decode(Model *m, int layer, const float *x, float *out, const 
     if (u == 16 && (I % 16 || D % 16)) return -1;
     Slot *sl[64]; int ids[64]; float w[64]; int n = 0;
     for (int k = 0; k < K; k++) if (idx[k] >= 0) { ids[n] = idx[k]; w[n] = val[k]; n++; }
-
 #ifdef C30E_FIRST_DIVERGENCE
     {
         const char *path = getenv("C30E_ROUTE_TRACE");
@@ -9449,7 +9447,6 @@ static float *step_ex_control(Model *m, const int *ids, int S, int pos_base, int
         memset(m->is_queued, 0, (size_t)c->n_layers * c->n_experts);
         pthread_mutex_unlock(&g_pilot_mx);
     }
-
     float *x = falloc((int64_t)S*D);
     for (int s = 0; s < S; s++) {
         /* The gather indexes embed by token id, so an id outside the vocabulary
@@ -9536,7 +9533,6 @@ static float *step_ex_control(Model *m, const int *ids, int S, int pos_base, int
         if (lf) fclose(lf);
         return NULL;
     }
-
     if (!chain_logit) {
         double chunk_started = now_s();
         if (layers_forward_control(m, x, S, pos_base, chain_n,
@@ -11780,7 +11776,6 @@ static int q36_serve_start(Model *m, ServeReq *q, int **ids_out, int *np_out, fl
     /* C30b is request-scoped. Multiplexed requests are excluded: their
      * workers would combine independent conversations into one trace. */
     if (g_q36_mux_slots == 1) q36_exec_reset();
-
     clk->snapshot_store_s = 0.0;
     double tokenize_started = now_s();
     encode_text(q->payload, &ids, &np);          /* payload is raw prompt text; qwen36 adds no BOS */
@@ -11965,7 +11960,6 @@ static int q36_serve_start(Model *m, ServeReq *q, int **ids_out, int *np_out, fl
         prefill_control = control.result;
     }
     g_q36_prefill_timing = NULL;
-
     double prefill_s = now_s() - prefill_started;
     clk->prefill_deltanet_s = (g_tm_pre[0] - prefill_tm_start[0]) / 1000.0;
     clk->prefill_attention_s = (g_tm_pre[1] - prefill_tm_start[1]) / 1000.0;
@@ -12175,7 +12169,6 @@ static void serve_one_turn(Model *m, ServeReq *q){
         printf(" first_sample_s=%.6f", clk.first_sample_s);
     if (clk.first_emit_after_prefill_s >= 0)
         printf(" first_emit_after_prefill_s=%.6f", clk.first_emit_after_prefill_s);
-
     q36_exec_emit();
     /* stderr only; live serve_loop does not reach the CLI end-of-run report. */
     q36_e1_iq2_report();

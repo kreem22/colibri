@@ -15058,17 +15058,14 @@ int main(int argc, char **argv){
     OracleRef ref;
     int valid=oracle_ref_parse(b,m.c.vocab,teacher_forcing,&ref);
     free(b);
-    if(!valid) {
-        return 1;
-    }
+    if(!valid) return 1;
     int np=ref.np,nfull=ref.nfull; int *prompt=ref.prompt,*full=ref.full;
     int n_new=nfull-np;
     int tf_allowed=0;
     if(strict && teacher_forcing &&
        !oracle_tf_allowance(getenv("ORACLE_TF_MAX_MISMATCHES"),nfull,&tf_allowed)){
         fprintf(stderr,"[ORACLE] ORACLE_TF_MAX_MISMATCHES must be an integer in [0,%d)\n",nfull);
-        oracle_ref_free(&ref);
-        return 1;
+        oracle_ref_free(&ref); return 1;
     }
     /* L'oracolo (ref_glm.json in repo) e' del modello TINY: contro il 744B da' 0/20
      * garantito su OGNI piattaforma (prompt-token tiny = spazzatura per il modello vero).
@@ -15086,11 +15083,7 @@ int main(int argc, char **argv){
           "  Nessun PROMPT: modo auto-validazione, ma ref_glm.json e' l'oracolo del modello TINY\n"
           "  (token max %d, il tuo vocab e' %d). Usa PROMPT=... per generare davvero (vedi sopra).\n",
           maxid, m.c.vocab, maxid, m.c.vocab);
-        oracle_ref_free(&ref);
-#ifdef C30E_CCTV_ENABLED
-        c30e_cctv_shutdown();
-#endif
-        return 1;
+        oracle_ref_free(&ref); return 1;
       } }
 
     if(getenv("REPLAY")){
