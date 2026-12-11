@@ -625,7 +625,8 @@ static int t28_transfer(void) {
         e->hdr.task_id = 777;
         CHECK_SOFT(c30e_cctv_commit_event(arg.pid, e) == C30E_CCTV_OK, "new owner commits");
     }
-    c30e_cctv_sink sink; CHECK_SOFT(c30e_cctv_sink_init(&sink, 8) == C30E_CCTV_OK, "sink");
+    c30e_cctv_sink sink = {0};
+    CHECK_SOFT(c30e_cctv_sink_init(&sink, 8) == C30E_CCTV_OK, "sink");
     CHECK_SOFT(c30e_cctv_collector_bind() == C30E_CCTV_OK, "bind");
     CHECK_SOFT(c30e_cctv_collect(&sink) == 2, "both events collected");
     c30e_cctv_expected_event exp[] = { { arg.pid, 0, 1 }, { arg.pid, 1, 777 } };
