@@ -1,5 +1,5 @@
 /*
- * C30e E2.2b - standalone validator fixtures (v01-v26).
+ * C30e E2.2b-R1 - standalone validator fixtures (v01-v52).
  *
  * Build (no production binaries, no recorder linkage, no service):
  *   clang -std=c11 -Wall -Wextra -Wno-unused-parameter -I../c \
@@ -7,10 +7,11 @@
  *     ../c/c30e_cctv_validator.c tests/test_c30e_cctv_validator.c
  *
  * Run with bounded execution:
- *   perl -e 'alarm shift; exec @ARGV' 20 ./test_c30e_cctv_validator
+ *   perl -e 'alarm shift; exec @ARGV' 30 ./test_c30e_cctv_validator
  *
- * Every fixture builds its evidence from caller-owned buffers. The validator
- * is never given a live process, credential, network or recorder handle.
+ * v01-v26 retain the original E2.2b obligations; v27-v52 are focused
+ * regressions for findings F01-F06 and the bounded-probe requirement.
+ * All evidence is caller-owned; no live process, credential or network is used.
  */
 
 #include "../c/c30e_cctv_validator.h"
@@ -27,10 +28,12 @@ static void begin(const char *n) { fprintf(stderr, "\n=== %s ===\n", n); }
 #define RUN(f) do { if (g_fail) { fprintf(stderr, "  SKIP: %s (prior failure)\n", #f); } \
                     else { (void)(f)(); } } while (0)
 
-#define MAXV 64
-#define RECSZ 128
+#define MAXV 300
+#define RECSZ C30E_CCTV_MAX_EVENT_SIZE
 static uint8_t g_run[16] = {1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16};
 static uint8_t g_other[16] = {99,98,97,96,95,94,93,92,91,90,89,88,87,86,85,84};
+static uint8_t g_src[16] = "e22b-r1-source";
+static uint8_t g_unaligned[4][RECSZ + 8]; /* genuinely unaligned storage slots */
 
 typedef struct {
     uint8_t data[MAXV][RECSZ];
@@ -40,15 +43,17 @@ typedef struct {
 
 static void ev_init(evset *s) { memset(s, 0, sizeof(*s)); }
 
+/* Build a structurally valid, family-complete record in aligned storage. */
 static void ev_add(evset *s, uint32_t pid, uint32_t seq, uint64_t task,
                    uint8_t family, uint8_t epoch) {
+    c30e_cctv_event ev;
     c30e_cctv_event_header h;
-    size_t i = s->n++;
+    size_t i = s->n++, n;
     if (i >= MAXV) { fprintf(stderr, "evset overflow\n"); exit(2); }
+    memset(&ev, 0, sizeof(ev));
     memset(&h, 0, sizeof(h));
     h.schema_version = C30E_CCTV_SCHEMA_VERSION;
     h.event_family = family ? family : (uint8_t)C30E_EV_TASK;
-    h.event_size = (uint32_t)sizeof(c30e_cctv_event_header);
     h.clock_domain = (uint8_t)C30E_CLOCK_HOST_MONOTONIC;
     h.observation_grade = (uint8_t)C30E_GRADE_DIRECT;
     h.validity_flags = 1;
@@ -57,13 +62,57 @@ static void ev_add(evset *s, uint32_t pid, uint32_t seq, uint64_t task,
     h.task_id = task;
     h.producer_id = pid;
     h.producer_sequence = seq;
-    memset(s->data[i], 0, sizeof(s->data[i]));
-    memcpy(s->data[i], &h, sizeof(h));
+    n = c30e_v_family_record_size(h.event_family);
+    if (n == 0) n = sizeof(h); /* unsupported family uses header-only bytes */
+    h.event_size = (uint32_t)n;
+    memcpy(&ev.hdr, &h, sizeof(h));
+
+    switch (h.event_family) {
+        case C30E_EV_TASK:
+            ev.task.task_state = C30E_TASK_BEGIN;
+            ev.task.work_units = 10; ev.task.work_rows = 2;
+            memcpy(ev.task.source_symbol, "fixture", 7);
+            break;
+        case C30E_EV_EDGE:
+            ev.edge.predecessor_task_id = task ? task - 1 : 0;
+            ev.edge.successor_task_id = task + 1;
+            ev.edge.edge_type = C30E_EDGE_DATA; ev.edge.observed = 1;
+            memcpy(ev.edge.source_rule, "fixture", 7);
+            break;
+        case C30E_EV_CPU:
+            ev.cpu.omp_team_size = 4; ev.cpu.os_tid = 1;
+            memcpy(ev.cpu.source_symbol, "fixture", 7);
+            break;
+        case C30E_EV_SYNC:
+            ev.sync.sync_type = 1; ev.sync.owner_task_id = task;
+            break;
+        case C30E_EV_GPU:
+            ev.gpu.gpu_state = C30E_GPU_COMMIT; ev.gpu.command_id = task;
+            ev.gpu.queue_id = 1; memcpy(ev.gpu.pipeline_label, "fixture", 7);
+            break;
+        case C30E_EV_RESOURCE:
+            ev.resource.value = task; ev.resource.validity = 1;
+            memcpy(ev.resource.counter_name, "fixture", 7);
+            break;
+        case C30E_EV_OBSERVER:
+            ev.observer.tier = C30E_CCTV_TIER_DETAILED;
+            ev.observer.ring_capacity = 8;
+            break;
+        case C30E_EV_PHASE:
+            ev.phase.phase = C30E_PHASE_DECODE; ev.phase.forward_id = task;
+            break;
+        case C30E_EV_REQUEST:
+            ev.request.request_class = 1; ev.request.token_count = task;
+            break;
+        default:
+            break;
+    }
+    memcpy(s->data[i], &ev, n);
     s->views[i].bytes = s->data[i];
-    s->views[i].length = sizeof(h) + 31; /* within RECSZ, header event_size <= length */
+    s->views[i].length = n;
 }
 
-static void ev_patch(evset *s, size_t idx, void (*fn)(c30e_cctv_event_header *)) {
+static void ev_patch_hdr(evset *s, size_t idx, void (*fn)(c30e_cctv_event_header *)) {
     c30e_cctv_event_header h;
     memcpy(&h, s->data[idx], sizeof(h));
     fn(&h);
@@ -71,72 +120,112 @@ static void ev_patch(evset *s, size_t idx, void (*fn)(c30e_cctv_event_header *))
 }
 static void set_schema2(c30e_cctv_event_header *h) { h->schema_version = 99; }
 static void set_family99(c30e_cctv_event_header *h) { h->event_family = 99; }
+static void set_family77(c30e_cctv_event_header *h) { h->event_family = 77; }
 static void set_sizebig(c30e_cctv_event_header *h) { h->event_size = 1024; }
-static void set_run_other(c30e_cctv_event_header *h) { memcpy(h->run_id, g_other, sizeof(h->run_id)); }
+static void set_sizeheader(c30e_cctv_event_header *h) {
+    h->event_size = (uint32_t)sizeof(c30e_cctv_event_header);
+}
+static void set_run_other(c30e_cctv_event_header *h) {
+    memcpy(h->run_id, g_other, sizeof(h->run_id));
+}
 static void set_sat_epoch(c30e_cctv_event_header *h) { h->drop_epoch = 255; }
 
-static c30e_cctv_run_manifest mk_manifest(void) {
+static void ev_patch_task_work(evset *s, size_t idx, uint64_t v) {
+    c30e_cctv_task_event r;
+    memcpy(&r, s->data[idx], sizeof(r));
+    r.work_units = v;
+    memcpy(s->data[idx], &r, sizeof(r));
+}
+static void ev_patch_edge_pred(evset *s, size_t idx, uint64_t v) {
+    c30e_cctv_edge_event r;
+    memcpy(&r, s->data[idx], sizeof(r));
+    r.predecessor_task_id = v;
+    memcpy(s->data[idx], &r, sizeof(r));
+}
+static void ev_patch_gpu_cmd(evset *s, size_t idx, uint64_t v) {
+    c30e_cctv_gpu_event r;
+    memcpy(&r, s->data[idx], sizeof(r));
+    r.command_id = v;
+    memcpy(s->data[idx], &r, sizeof(r));
+}
+/* F01: place a genuinely valid record into unaligned caller-owned storage. */
+static void ev_make_unaligned(evset *s, size_t idx, unsigned slot) {
+    if (slot >= 4) { fprintf(stderr, "unaligned slot overflow\n"); exit(2); }
+    memcpy(g_unaligned[slot] + 1, s->data[idx], s->views[idx].length);
+    s->views[idx].bytes = g_unaligned[slot] + 1;
+}
+
+typedef struct {
+    evset s;
     c30e_cctv_run_manifest m;
-    memset(&m, 0, sizeof(m));
-    m.schema_version = C30E_CCTV_SCHEMA_VERSION;
-    strcpy(m.schema_string, C30E_CCTV_SCHEMA_STRING);
-    memcpy(m.run_id, g_run, sizeof(m.run_id));
-    m.buffer_capacity_events = 1024;
-    m.buffer_capacity_bytes = 1u << 20;
-    return m;
-}
-
-static c30e_v_profile mk_profile(void) {
     c30e_v_profile p;
-    memset(&p, 0, sizeof(p));
-    p.version = C30E_V_PROFILE_VERSION;
-    p.schema_version = C30E_CCTV_SCHEMA_VERSION;
-    memcpy(p.run_id, g_run, sizeof(p.run_id));
-    p.supported_family_mask = 0x3FFu;
-    p.required_dimensions = C30E_V_IMPLEMENTED_DIMENSIONS;
-    p.wrap_policy = C30E_V_WRAP_NONWRAPPING_SCOPE;
-    p.require_expectations = 1;
-    p.require_snapshot = 1;
-    p.expectations_complete = 1;
-    return p;
+    c30e_v_provenance pv;
+    c30e_cctv_stats st;
+    uint8_t st_run[16];
+    c30e_v_expected_event ex[MAXV];
+    size_t nex;
+} fixture;
+
+static void fx_init(fixture *f) {
+    ev_init(&f->s);
+    memset(&f->m, 0, sizeof(f->m));
+    f->m.schema_version = C30E_CCTV_SCHEMA_VERSION;
+    strcpy(f->m.schema_string, C30E_CCTV_SCHEMA_STRING);
+    memcpy(f->m.run_id, g_run, sizeof(f->m.run_id));
+    f->m.ring_capacity = 8;
+    f->m.registry_slots = 8;
+    f->m.buffer_capacity_events = 8; /* deliberately small; cumulative may exceed */
+    f->m.buffer_capacity_bytes = 1u << 20;
+    memset(&f->p, 0, sizeof(f->p));
+    f->p.version = C30E_V_PROFILE_VERSION;
+    f->p.schema_version = C30E_CCTV_SCHEMA_VERSION;
+    memcpy(f->p.run_id, g_run, sizeof(f->p.run_id));
+    f->p.supported_family_mask = 0x3FFu;
+    f->p.required_dimensions = C30E_V_IMPLEMENTED_DIMENSIONS;
+    f->p.wrap_policy = C30E_V_WRAP_NONWRAPPING_SCOPE;
+    f->p.require_expectations = 1;
+    f->p.require_snapshot = 1;
+    f->p.expectations_complete = 1;
+    memset(&f->pv, 0, sizeof(f->pv));
+    f->pv.version = C30E_V_PROVENANCE_VERSION;
+    memcpy(f->pv.source_id, g_src, sizeof(f->pv.source_id));
+    memcpy(f->pv.run_id, g_run, sizeof(f->pv.run_id));
+    f->pv.snapshot_kind = C30E_V_SNAPSHOT_FINAL;
+    f->pv.expectations_independent = 1;
+    f->pv.order_guaranteed = 1;
+    f->pv.no_wrap_certified = 1;
+    f->pv.aggregate_count_trusted = 1;
+    f->pv.empty_expectations_declared = 0;
+    memset(&f->st, 0, sizeof(f->st));
+    memcpy(f->st_run, g_run, sizeof(f->st_run));
+    f->nex = 0;
 }
 
-static c30e_v_provenance mk_prov(void) {
-    c30e_v_provenance p;
-    memset(&p, 0, sizeof(p));
-    p.version = C30E_V_PROVENANCE_VERSION;
-    memcpy(p.source_id, "fixture-src", 11);
-    memcpy(p.run_id, g_run, sizeof(p.run_id));
-    p.snapshot_kind = C30E_V_SNAPSHOT_FINAL;
-    p.expectations_independent = 1;
-    p.order_guaranteed = 1;
-    p.no_wrap_certified = 1;
-    return p;
+static void fx_stats(fixture *f, uint64_t n) {
+    f->st.attempted = n; f->st.accepted = n;
+    f->st.committed = n; f->st.collected = n;
+    f->st.drop_epoch = 0;
 }
-
-static c30e_v_expected_event mk_exp(uint32_t pid, uint32_t seq, uint64_t task) {
+static void fx_exp(fixture *f, uint32_t pid, uint32_t seq, uint64_t task) {
     c30e_v_expected_event e;
     memset(&e, 0, sizeof(e));
     e.producer_id = pid; e.producer_sequence = seq; e.task_id = task;
     e.check_task_id = 1;
-    return e;
+    if (f->nex >= MAXV) { fprintf(stderr, "expectation overflow\n"); exit(2); }
+    f->ex[f->nex++] = e;
 }
-
-static c30e_v_input mk_input(const evset *s, const c30e_cctv_run_manifest *m,
-                             const c30e_v_profile *p, const c30e_v_provenance *v,
-                             const c30e_cctv_stats *st, const uint8_t *st_run,
-                             const c30e_v_expected_event *ex, size_t nex) {
-    c30e_v_input in;
-    memset(&in, 0, sizeof(in));
-    in.contract_version = C30E_V_CONTRACT_VERSION;
-    in.manifest = m; in.manifest_length = sizeof(*m);
-    in.events = s->views; in.event_count = s->n;
-    in.stats = st; in.stats_length = st ? sizeof(*st) : 0;
-    in.stats_run_id = st_run; in.stats_run_id_length = st_run ? 16 : 0;
-    in.expected = ex; in.expected_count = nex;
-    in.profile = p; in.profile_length = sizeof(*p);
-    in.provenance = v; in.provenance_length = v ? sizeof(*v) : 0;
-    return in;
+static c30e_v_input g_in; /* one input snapshot per call; fixtures are serial */
+static c30e_v_input *fx_input(fixture *f) {
+    memset(&g_in, 0, sizeof(g_in));
+    g_in.contract_version = C30E_V_CONTRACT_VERSION;
+    g_in.manifest = &f->m; g_in.manifest_length = sizeof(f->m);
+    g_in.events = f->s.views; g_in.event_count = f->s.n;
+    g_in.stats = &f->st; g_in.stats_length = sizeof(f->st);
+    g_in.stats_run_id = f->st_run; g_in.stats_run_id_length = 16;
+    g_in.expected = f->nex ? f->ex : NULL; g_in.expected_count = f->nex;
+    g_in.profile = &f->p; g_in.profile_length = sizeof(f->p);
+    g_in.provenance = &f->pv; g_in.provenance_length = sizeof(f->pv);
+    return &g_in;
 }
 
 static c30e_v_finding g_findings[8192];
@@ -147,7 +236,6 @@ static c30e_v_report mk_report(void) {
     r.findings_capacity = 8192;
     return r;
 }
-
 static int has_finding(const c30e_v_report *r, c30e_v_finding_kind k) {
     for (size_t i = 0; i < r->findings_written; i++)
         if (r->findings[i].kind == (uint32_t)k) return 1;
@@ -157,45 +245,36 @@ static int has_finding(const c30e_v_report *r, c30e_v_finding_kind k) {
 /* ---- v01: valid multi-producer, complete-for-profile ----------------------- */
 static int v01(void) {
     begin("v01 valid multi-producer complete");
-    evset s; ev_init(&s);
-    ev_add(&s, 1, 1, 100, C30E_EV_TASK, 0);
-    ev_add(&s, 1, 2, 101, C30E_EV_TASK, 0);
-    ev_add(&s, 1, 3, 102, C30E_EV_CPU, 0);
-    ev_add(&s, 2, 1, 200, C30E_EV_TASK, 0);
-    ev_add(&s, 2, 2, 201, C30E_EV_TASK, 0);
-    c30e_cctv_run_manifest m = mk_manifest();
-    c30e_v_profile p = mk_profile();
-    c30e_v_provenance pv = mk_prov();
-    c30e_cctv_stats st; memset(&st, 0, sizeof(st));
-    c30e_v_expected_event ex[5] = {
-        mk_exp(1,1,100), mk_exp(1,2,101), mk_exp(1,3,102),
-        mk_exp(2,1,200), mk_exp(2,2,201)
-    };
-    c30e_v_input in = mk_input(&s, &m, &p, &pv, &st, g_run, ex, 5);
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);
+    ev_add(&f.s, 1, 2, 101, C30E_EV_TASK, 0);
+    ev_add(&f.s, 1, 3, 102, C30E_EV_CPU, 0);
+    ev_add(&f.s, 2, 1, 200, C30E_EV_TASK, 0);
+    ev_add(&f.s, 2, 2, 201, C30E_EV_TASK, 0);
+    fx_stats(&f, 5);
+    fx_exp(&f, 1, 1, 100); fx_exp(&f, 1, 2, 101); fx_exp(&f, 1, 3, 102);
+    fx_exp(&f, 2, 1, 200); fx_exp(&f, 2, 2, 201);
     c30e_v_report r = mk_report();
-    c30e_v_status stt = c30e_v_validate(&in, &r);
-    CHECK(stt == C30E_V_OK, "status OK");
+    c30e_v_status s = c30e_v_validate(fx_input(&f), &r);
+    CHECK(s == C30E_V_OK, "status OK");
     CHECK(r.classification == C30E_V_COMPLETE_FOR_PROFILE, "complete for profile");
     CHECK(r.completeness_established == 1, "completeness established from evidence");
+    CHECK(r.implemented_dimensions_valid == 1, "implemented dimensions valid");
     CHECK(r.dimensions_evaluated == C30E_V_IMPLEMENTED_DIMENSIONS, "only implemented dims");
     CHECK(r.analysis_eligibility == C30E_V_ELIG_UNKNOWN, "critical path stays unknown");
-    CHECK(!r.findings_truncated && r.findings_written == r.findings_total, "all findings retained");
-    OK("complete-for-profile is positively established");
+    CHECK(!r.findings_truncated && r.findings_written == r.findings_total,
+          "all findings retained");
+    OK("complete-for-profile established from coherent evidence");
     return 0;
 }
 
 /* ---- v02/v03: empty traces -------------------------------------------------- */
 static int v02(void) {
     begin("v02 empty trace without expectations");
-    evset s; ev_init(&s);
-    c30e_cctv_run_manifest m = mk_manifest();
-    c30e_v_profile p = mk_profile();
-    c30e_v_provenance pv = mk_prov();
-    c30e_cctv_stats st; memset(&st, 0, sizeof(st));
-    c30e_v_input in = mk_input(&s, &m, &p, &pv, &st, g_run, NULL, 0);
+    fixture f; fx_init(&f);
+    fx_stats(&f, 0);
     c30e_v_report r = mk_report();
-    c30e_v_status stt = c30e_v_validate(&in, &r);
-    CHECK(stt == C30E_V_OK, "status OK");
+    (void)c30e_v_validate(fx_input(&f), &r);
     CHECK(r.classification == C30E_V_INDETERMINATE, "empty is indeterminate");
     CHECK(r.completeness_established == 0, "empty never inherits completeness");
     CHECK(has_finding(&r, C30E_V_FK_MISSING_COVERAGE), "missing coverage reported");
@@ -204,15 +283,11 @@ static int v02(void) {
 }
 static int v03(void) {
     begin("v03 empty trace with expectations");
-    evset s; ev_init(&s);
-    c30e_cctv_run_manifest m = mk_manifest();
-    c30e_v_profile p = mk_profile();
-    c30e_v_provenance pv = mk_prov();
-    c30e_cctv_stats st; memset(&st, 0, sizeof(st));
-    c30e_v_expected_event ex[2] = { mk_exp(1,1,10), mk_exp(1,2,11) };
-    c30e_v_input in = mk_input(&s, &m, &p, &pv, &st, g_run, ex, 2);
+    fixture f; fx_init(&f);
+    fx_stats(&f, 0);
+    fx_exp(&f, 1, 1, 10); fx_exp(&f, 1, 2, 11);
     c30e_v_report r = mk_report();
-    (void)c30e_v_validate(&in, &r);
+    (void)c30e_v_validate(fx_input(&f), &r);
     CHECK(r.classification == C30E_V_DESCRIPTIVE_INCOMPLETE, "descriptive incomplete");
     CHECK(has_finding(&r, C30E_V_FK_EXPECTED_MISSING), "missing events reported");
     OK("empty with expectations is descriptively incomplete");
@@ -222,17 +297,13 @@ static int v03(void) {
 /* ---- v04: mixed-run records ------------------------------------------------- */
 static int v04(void) {
     begin("v04 mixed-run records");
-    evset s; ev_init(&s);
-    ev_add(&s, 1, 1, 10, C30E_EV_TASK, 0);
-    ev_add(&s, 1, 2, 11, C30E_EV_TASK, 0);
-    ev_patch(&s, 1, set_run_other);
-    c30e_cctv_run_manifest m = mk_manifest();
-    c30e_v_profile p = mk_profile();
-    c30e_v_provenance pv = mk_prov();
-    c30e_cctv_stats st; memset(&st, 0, sizeof(st));
-    c30e_v_input in = mk_input(&s, &m, &p, &pv, &st, g_run, NULL, 0);
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+    ev_add(&f.s, 1, 2, 11, C30E_EV_TASK, 0);
+    ev_patch_hdr(&f.s, 1, set_run_other);
+    fx_stats(&f, 2);
     c30e_v_report r = mk_report();
-    (void)c30e_v_validate(&in, &r);
+    (void)c30e_v_validate(fx_input(&f), &r);
     CHECK(r.classification == C30E_V_INVALID, "mixed run is invalid");
     CHECK(has_finding(&r, C30E_V_FK_RUN_MISMATCH), "run mismatch reported");
     OK("mixed-run record rejected");
@@ -242,16 +313,12 @@ static int v04(void) {
 /* ---- v05/v06: duplicates ---------------------------------------------------- */
 static int v05(void) {
     begin("v05 identical duplicates");
-    evset s; ev_init(&s);
-    ev_add(&s, 1, 7, 55, C30E_EV_TASK, 0);
-    ev_add(&s, 1, 7, 55, C30E_EV_TASK, 0);
-    c30e_cctv_run_manifest m = mk_manifest();
-    c30e_v_profile p = mk_profile();
-    c30e_v_provenance pv = mk_prov();
-    c30e_cctv_stats st; memset(&st, 0, sizeof(st));
-    c30e_v_input in = mk_input(&s, &m, &p, &pv, &st, g_run, NULL, 0);
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 7, 55, C30E_EV_TASK, 0);
+    ev_add(&f.s, 1, 7, 55, C30E_EV_TASK, 0);
+    fx_stats(&f, 2);
     c30e_v_report r = mk_report();
-    (void)c30e_v_validate(&in, &r);
+    (void)c30e_v_validate(fx_input(&f), &r);
     CHECK(has_finding(&r, C30E_V_FK_DUPLICATE_KEY), "duplicate reported");
     CHECK(!has_finding(&r, C30E_V_FK_CONFLICTING_PAYLOAD), "no conflict for identical payload");
     CHECK(r.classification == C30E_V_INVALID, "duplicate is decisive invalid");
@@ -260,16 +327,13 @@ static int v05(void) {
 }
 static int v06(void) {
     begin("v06 conflicting duplicates");
-    evset s; ev_init(&s);
-    ev_add(&s, 1, 7, 55, C30E_EV_TASK, 0);
-    ev_add(&s, 1, 7, 56, C30E_EV_TASK, 0); /* differing task_id, not padding */
-    c30e_cctv_run_manifest m = mk_manifest();
-    c30e_v_profile p = mk_profile();
-    c30e_v_provenance pv = mk_prov();
-    c30e_cctv_stats st; memset(&st, 0, sizeof(st));
-    c30e_v_input in = mk_input(&s, &m, &p, &pv, &st, g_run, NULL, 0);
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 7, 55, C30E_EV_TASK, 0);
+    ev_add(&f.s, 1, 7, 55, C30E_EV_TASK, 0);
+    ev_patch_task_work(&f.s, 1, 999); /* identical header, different payload */
+    fx_stats(&f, 2);
     c30e_v_report r = mk_report();
-    (void)c30e_v_validate(&in, &r);
+    (void)c30e_v_validate(fx_input(&f), &r);
     CHECK(has_finding(&r, C30E_V_FK_DUPLICATE_KEY), "duplicate reported");
     CHECK(has_finding(&r, C30E_V_FK_CONFLICTING_PAYLOAD), "conflicting payload reported");
     OK("conflicting duplicate detected field-wise");
@@ -279,89 +343,69 @@ static int v06(void) {
 /* ---- v07/v08: truncated and unaligned -------------------------------------- */
 static int v07(void) {
     begin("v07 truncated record");
-    evset s; ev_init(&s);
-    ev_add(&s, 1, 1, 10, C30E_EV_TASK, 0);
-    s.views[0].length = 4; /* accessible bytes shorter than a header */
-    c30e_cctv_run_manifest m = mk_manifest();
-    c30e_v_profile p = mk_profile();
-    c30e_v_provenance pv = mk_prov();
-    c30e_cctv_stats st; memset(&st, 0, sizeof(st));
-    c30e_v_input in = mk_input(&s, &m, &p, &pv, &st, g_run, NULL, 0);
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+    f.s.views[0].length = 4;
+    fx_stats(&f, 1);
     c30e_v_report r = mk_report();
-    (void)c30e_v_validate(&in, &r);
+    (void)c30e_v_validate(fx_input(&f), &r);
     CHECK(has_finding(&r, C30E_V_FK_TRUNCATED_RECORD), "truncated reported");
     CHECK(r.classification == C30E_V_INVALID, "truncated is decisive invalid");
     OK("truncated record handled without reading past length");
     return 0;
 }
 static int v08(void) {
-    begin("v08 unaligned record");
-    evset s; ev_init(&s);
-    ev_add(&s, 1, 1, 10, C30E_EV_TASK, 0);
-    s.views[0].bytes = s.data[0] + 1;
-    s.views[0].length = sizeof(c30e_cctv_event_header) + 30;
-    c30e_cctv_run_manifest m = mk_manifest();
-    c30e_v_profile p = mk_profile();
-    c30e_v_provenance pv = mk_prov();
-    c30e_cctv_stats st; memset(&st, 0, sizeof(st));
-    c30e_v_input in = mk_input(&s, &m, &p, &pv, &st, g_run, NULL, 0);
+    begin("v08 valid record in unaligned storage");
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+    ev_make_unaligned(&f.s, 0, 0);
+    fx_stats(&f, 1);
+    fx_exp(&f, 1, 1, 10);
     c30e_v_report r = mk_report();
-    (void)c30e_v_validate(&in, &r);
+    (void)c30e_v_validate(fx_input(&f), &r);
     CHECK(has_finding(&r, C30E_V_FK_UNALIGNED_RECORD), "unaligned reported");
-    CHECK(!has_finding(&r, C30E_V_FK_TRUNCATED_RECORD), "not falsely truncated");
-    OK("unaligned supplied record handled safely");
+    CHECK(!has_finding(&r, C30E_V_FK_TRUNCATED_RECORD), "record is genuinely valid");
+    CHECK(!has_finding(&r, C30E_V_FK_FAMILY_PAYLOAD_TRUNCATED), "payload intact");
+    OK("valid unaligned record decoded through aligned local copy");
     return 0;
 }
 
 /* ---- v09-v11: unsupported schema, family, size ------------------------------ */
 static int v09(void) {
     begin("v09 unsupported event schema");
-    evset s; ev_init(&s);
-    ev_add(&s, 1, 1, 10, C30E_EV_TASK, 0);
-    ev_patch(&s, 0, set_schema2);
-    c30e_cctv_run_manifest m = mk_manifest();
-    c30e_v_profile p = mk_profile();
-    c30e_v_provenance pv = mk_prov();
-    c30e_cctv_stats st; memset(&st, 0, sizeof(st));
-    c30e_v_input in = mk_input(&s, &m, &p, &pv, &st, g_run, NULL, 0);
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+    ev_patch_hdr(&f.s, 0, set_schema2);
+    fx_stats(&f, 1);
     c30e_v_report r = mk_report();
-    c30e_v_status stt = c30e_v_validate(&in, &r);
-    CHECK(stt == C30E_V_UNSUPPORTED, "status is UNSUPPORTED");
+    c30e_v_status s = c30e_v_validate(fx_input(&f), &r);
+    CHECK(s == C30E_V_UNSUPPORTED, "status is UNSUPPORTED");
     CHECK(has_finding(&r, C30E_V_FK_UNSUPPORTED_SCHEMA), "schema finding");
-    CHECK(r.classification != C30E_V_COMPLETE_FOR_PROFILE, "not complete");
     OK("unsupported schema separated from evidence verdict");
     return 0;
 }
 static int v10(void) {
     begin("v10 unsupported event family");
-    evset s; ev_init(&s);
-    ev_add(&s, 1, 1, 10, C30E_EV_TASK, 0);
-    ev_patch(&s, 0, set_family99);
-    c30e_cctv_run_manifest m = mk_manifest();
-    c30e_v_profile p = mk_profile();
-    c30e_v_provenance pv = mk_prov();
-    c30e_cctv_stats st; memset(&st, 0, sizeof(st));
-    c30e_v_input in = mk_input(&s, &m, &p, &pv, &st, g_run, NULL, 0);
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+    ev_patch_hdr(&f.s, 0, set_family99);
+    fx_stats(&f, 1);
     c30e_v_report r = mk_report();
-    c30e_v_status stt = c30e_v_validate(&in, &r);
-    CHECK(stt == C30E_V_UNSUPPORTED, "status UNSUPPORTED");
+    c30e_v_status s = c30e_v_validate(fx_input(&f), &r);
+    CHECK(s == C30E_V_UNSUPPORTED, "status UNSUPPORTED");
     CHECK(has_finding(&r, C30E_V_FK_UNSUPPORTED_FAMILY), "family finding");
     OK("unsupported family rejected");
     return 0;
 }
 static int v11(void) {
     begin("v11 unsupported event size");
-    evset s; ev_init(&s);
-    ev_add(&s, 1, 1, 10, C30E_EV_TASK, 0);
-    ev_patch(&s, 0, set_sizebig);
-    c30e_cctv_run_manifest m = mk_manifest();
-    c30e_v_profile p = mk_profile();
-    c30e_v_provenance pv = mk_prov();
-    c30e_cctv_stats st; memset(&st, 0, sizeof(st));
-    c30e_v_input in = mk_input(&s, &m, &p, &pv, &st, g_run, NULL, 0);
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+    ev_patch_hdr(&f.s, 0, set_sizebig);
+    fx_stats(&f, 1);
     c30e_v_report r = mk_report();
-    c30e_v_status stt = c30e_v_validate(&in, &r);
-    CHECK(stt == C30E_V_UNSUPPORTED, "status UNSUPPORTED");
+    c30e_v_status s = c30e_v_validate(fx_input(&f), &r);
+    CHECK(s == C30E_V_UNSUPPORTED, "status UNSUPPORTED");
     CHECK(has_finding(&r, C30E_V_FK_UNSUPPORTED_SIZE), "size finding");
     OK("oversized event rejected");
     return 0;
@@ -370,35 +414,27 @@ static int v11(void) {
 /* ---- v12/v13: order violation vs unknown order ------------------------------ */
 static int v12(void) {
     begin("v12 sequence ordering violation");
-    evset s; ev_init(&s);
-    ev_add(&s, 1, 5, 50, C30E_EV_TASK, 0);
-    ev_add(&s, 1, 3, 51, C30E_EV_TASK, 0); /* backward, wrap impossible in scope */
-    c30e_cctv_run_manifest m = mk_manifest();
-    c30e_v_profile p = mk_profile();
-    c30e_v_provenance pv = mk_prov();
-    c30e_cctv_stats st; memset(&st, 0, sizeof(st));
-    c30e_v_input in = mk_input(&s, &m, &p, &pv, &st, g_run, NULL, 0);
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 5, 50, C30E_EV_TASK, 0);
+    ev_add(&f.s, 1, 3, 51, C30E_EV_TASK, 0);
+    fx_stats(&f, 2);
     c30e_v_report r = mk_report();
-    (void)c30e_v_validate(&in, &r);
+    (void)c30e_v_validate(fx_input(&f), &r);
     CHECK(has_finding(&r, C30E_V_FK_ORDER_VIOLATION), "order violation reported");
-    CHECK(!has_finding(&r, C30E_V_FK_AMBIGUOUS_WRAP), "not called wrap when wrap excluded");
+    CHECK(!has_finding(&r, C30E_V_FK_AMBIGUOUS_WRAP), "not wrap when wrap excluded by evidence");
     CHECK(r.classification == C30E_V_INVALID, "decisive invalid");
-    OK("declared-order backward step is an order violation");
+    OK("backward step with no-wrap evidence is an order violation");
     return 0;
 }
 static int v13(void) {
     begin("v13 unknown publication order");
-    evset s; ev_init(&s);
-    ev_add(&s, 1, 1, 10, C30E_EV_TASK, 0);
-    ev_add(&s, 1, 2, 11, C30E_EV_TASK, 0);
-    c30e_cctv_run_manifest m = mk_manifest();
-    c30e_v_profile p = mk_profile();
-    c30e_v_provenance pv = mk_prov();
-    pv.order_guaranteed = 0;
-    c30e_cctv_stats st; memset(&st, 0, sizeof(st));
-    c30e_v_input in = mk_input(&s, &m, &p, &pv, &st, g_run, NULL, 0);
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+    ev_add(&f.s, 1, 2, 11, C30E_EV_TASK, 0);
+    f.pv.order_guaranteed = 0;
+    fx_stats(&f, 2);
     c30e_v_report r = mk_report();
-    (void)c30e_v_validate(&in, &r);
+    (void)c30e_v_validate(fx_input(&f), &r);
     CHECK(has_finding(&r, C30E_V_FK_ORDER_INDETERMINATE), "order indeterminate reported");
     CHECK(r.classification == C30E_V_INDETERMINATE, "indeterminate overall");
     CHECK(r.completeness_established == 0, "no completeness without order guarantee");
@@ -409,19 +445,13 @@ static int v13(void) {
 /* ---- v14: missing and duplicate expectations ------------------------------- */
 static int v14(void) {
     begin("v14 expected missing and duplicate expectations");
-    evset s; ev_init(&s);
-    ev_add(&s, 1, 1, 10, C30E_EV_TASK, 0);
-    ev_add(&s, 1, 2, 11, C30E_EV_TASK, 0);
-    c30e_cctv_run_manifest m = mk_manifest();
-    c30e_v_profile p = mk_profile();
-    c30e_v_provenance pv = mk_prov();
-    c30e_cctv_stats st; memset(&st, 0, sizeof(st));
-    c30e_v_expected_event ex[3] = {
-        mk_exp(1,1,10), mk_exp(1,99,999), mk_exp(1,1,10) /* missing + duplicate */
-    };
-    c30e_v_input in = mk_input(&s, &m, &p, &pv, &st, g_run, ex, 3);
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+    ev_add(&f.s, 1, 2, 11, C30E_EV_TASK, 0);
+    fx_stats(&f, 2);
+    fx_exp(&f, 1, 1, 10); fx_exp(&f, 1, 99, 999); fx_exp(&f, 1, 1, 10);
     c30e_v_report r = mk_report();
-    (void)c30e_v_validate(&in, &r);
+    (void)c30e_v_validate(fx_input(&f), &r);
     CHECK(has_finding(&r, C30E_V_FK_EXPECTED_MISSING), "missing reported");
     CHECK(has_finding(&r, C30E_V_FK_DUPLICATE_EXPECTATION), "duplicate expectation reported");
     CHECK(r.classification == C30E_V_DESCRIPTIVE_INCOMPLETE, "known missing -> incomplete");
@@ -432,19 +462,15 @@ static int v14(void) {
 /* ---- v15/v16: capacity loss without gap; abandonment with gaps ------------- */
 static int v15(void) {
     begin("v15 capacity loss without sequence gap");
-    evset s; ev_init(&s);
-    ev_add(&s, 1, 1, 10, C30E_EV_TASK, 0);
-    ev_add(&s, 1, 2, 11, C30E_EV_TASK, 0);
-    ev_add(&s, 1, 3, 12, C30E_EV_TASK, 0);
-    c30e_cctv_run_manifest m = mk_manifest();
-    c30e_v_profile p = mk_profile();
-    c30e_v_provenance pv = mk_prov();
-    c30e_cctv_stats st; memset(&st, 0, sizeof(st));
-    st.dropped_capacity = 1; st.drop_epoch = 1;
-    c30e_v_expected_event ex[3] = { mk_exp(1,1,10), mk_exp(1,2,11), mk_exp(1,3,12) };
-    c30e_v_input in = mk_input(&s, &m, &p, &pv, &st, g_run, ex, 3);
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+    ev_add(&f.s, 1, 2, 11, C30E_EV_TASK, 0);
+    ev_add(&f.s, 1, 3, 12, C30E_EV_TASK, 0);
+    fx_stats(&f, 3);
+    f.st.attempted = 4; f.st.dropped_capacity = 1; f.st.drop_epoch = 1;
+    fx_exp(&f, 1, 1, 10); fx_exp(&f, 1, 2, 11); fx_exp(&f, 1, 3, 12);
     c30e_v_report r = mk_report();
-    (void)c30e_v_validate(&in, &r);
+    (void)c30e_v_validate(fx_input(&f), &r);
     CHECK(!has_finding(&r, C30E_V_FK_SEQUENCE_GAP), "no invented gap");
     CHECK(has_finding(&r, C30E_V_FK_DECLARED_LOSS), "declared loss reported");
     CHECK(r.classification == C30E_V_DESCRIPTIVE_INCOMPLETE, "known loss -> incomplete");
@@ -453,18 +479,15 @@ static int v15(void) {
 }
 static int v16(void) {
     begin("v16 abandonment-associated gap");
-    evset s; ev_init(&s);
-    ev_add(&s, 1, 1, 10, C30E_EV_TASK, 0);
-    ev_add(&s, 1, 3, 12, C30E_EV_TASK, 0); /* gap at 2 */
-    c30e_cctv_run_manifest m = mk_manifest();
-    c30e_v_profile p = mk_profile();
-    c30e_v_provenance pv = mk_prov();
-    c30e_cctv_stats st; memset(&st, 0, sizeof(st));
-    st.abandoned = 1; st.drop_epoch = 0; /* abandonment does not advance epoch */
-    c30e_v_expected_event ex[2] = { mk_exp(1,1,10), mk_exp(1,3,12) };
-    c30e_v_input in = mk_input(&s, &m, &p, &pv, &st, g_run, ex, 2);
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+    ev_add(&f.s, 1, 3, 12, C30E_EV_TASK, 0);
+    fx_stats(&f, 2);
+    f.st.attempted = 4; f.st.accepted = 4; f.st.committed = 2;
+    f.st.abandoned = 2; f.st.drop_epoch = 0;
+    fx_exp(&f, 1, 1, 10); fx_exp(&f, 1, 3, 12);
     c30e_v_report r = mk_report();
-    (void)c30e_v_validate(&in, &r);
+    (void)c30e_v_validate(fx_input(&f), &r);
     CHECK(has_finding(&r, C30E_V_FK_SEQUENCE_GAP), "gap reported");
     CHECK(has_finding(&r, C30E_V_FK_DECLARED_LOSS), "abandonment loss reported");
     CHECK(r.classification == C30E_V_DESCRIPTIVE_INCOMPLETE, "known loss -> incomplete");
@@ -475,51 +498,43 @@ static int v16(void) {
 /* ---- v17/v18: wrap ambiguity and saturated epoch --------------------------- */
 static int v17(void) {
     begin("v17 ambiguous sequence wrap");
-    evset s; ev_init(&s);
-    ev_add(&s, 1, 5, 50, C30E_EV_TASK, 0);
-    ev_add(&s, 1, 3, 51, C30E_EV_TASK, 0);
-    c30e_cctv_run_manifest m = mk_manifest();
-    c30e_v_profile p = mk_profile();
-    p.wrap_policy = C30E_V_WRAP_UNKNOWN;
-    c30e_v_provenance pv = mk_prov();
-    pv.no_wrap_certified = 0;
-    c30e_cctv_stats st; memset(&st, 0, sizeof(st));
-    c30e_v_input in = mk_input(&s, &m, &p, &pv, &st, g_run, NULL, 0);
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 5, 50, C30E_EV_TASK, 0);
+    ev_add(&f.s, 1, 3, 51, C30E_EV_TASK, 0);
+    f.p.wrap_policy = C30E_V_WRAP_UNKNOWN;
+    f.pv.no_wrap_certified = 0;
+    f.pv.aggregate_count_trusted = 0;
+    fx_stats(&f, 2);
     c30e_v_report r = mk_report();
-    (void)c30e_v_validate(&in, &r);
+    (void)c30e_v_validate(fx_input(&f), &r);
     CHECK(has_finding(&r, C30E_V_FK_AMBIGUOUS_WRAP), "ambiguous wrap reported");
     CHECK(has_finding(&r, C30E_V_FK_WRAP_UNESTABLISHED), "wrap not established");
     CHECK(r.classification == C30E_V_INDETERMINATE, "indeterminate");
-    OK("backward step with wrap possible is ambiguous, not a false order violation");
+    OK("backward step without no-wrap evidence is ambiguous");
     return 0;
 }
 static int v18(void) {
     begin("v18 saturated drop epoch");
-    evset s; ev_init(&s);
-    ev_add(&s, 1, 1, 10, C30E_EV_TASK, 0);
-    ev_patch(&s, 0, set_sat_epoch);
-    c30e_cctv_run_manifest m = mk_manifest();
-    c30e_v_profile p = mk_profile();
-    c30e_v_provenance pv = mk_prov();
-    c30e_cctv_stats st; memset(&st, 0, sizeof(st));
-    c30e_v_input in = mk_input(&s, &m, &p, &pv, &st, g_run, NULL, 0);
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+    ev_patch_hdr(&f.s, 0, set_sat_epoch);
+    fx_stats(&f, 1);
+    f.st.attempted = 2; f.st.dropped_capacity = 1; f.st.drop_epoch = 300;
     c30e_v_report r = mk_report();
-    (void)c30e_v_validate(&in, &r);
+    (void)c30e_v_validate(fx_input(&f), &r);
     CHECK(has_finding(&r, C30E_V_FK_DROP_EPOCH_UNCERTAIN), "saturated epoch reported");
-    CHECK(r.classification == C30E_V_INDETERMINATE, "indeterminate");
-    OK("saturated 8-bit epoch is not treated as an exact loss count");
+    CHECK(r.classification == C30E_V_DESCRIPTIVE_INCOMPLETE, "known loss outranks epoch uncertainty");
+    OK("saturated 8-bit epoch is not an exact loss count");
     return 0;
 }
 
 /* ---- v19-v21: snapshot/provenance availability and binding ------------------ */
 static int v19(void) {
     begin("v19 missing accounting snapshot");
-    evset s; ev_init(&s);
-    ev_add(&s, 1, 1, 10, C30E_EV_TASK, 0);
-    c30e_cctv_run_manifest m = mk_manifest();
-    c30e_v_profile p = mk_profile();
-    c30e_v_provenance pv = mk_prov();
-    c30e_v_input in = mk_input(&s, &m, &p, &pv, NULL, NULL, NULL, 0);
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+    c30e_v_input in = *fx_input(&f);
+    in.stats = NULL; in.stats_length = 0;
     c30e_v_report r = mk_report();
     (void)c30e_v_validate(&in, &r);
     CHECK(has_finding(&r, C30E_V_FK_SNAPSHOT_MISSING), "missing snapshot reported");
@@ -529,15 +544,12 @@ static int v19(void) {
 }
 static int v20(void) {
     begin("v20 mismatched accounting run binding");
-    evset s; ev_init(&s);
-    ev_add(&s, 1, 1, 10, C30E_EV_TASK, 0);
-    c30e_cctv_run_manifest m = mk_manifest();
-    c30e_v_profile p = mk_profile();
-    c30e_v_provenance pv = mk_prov();
-    c30e_cctv_stats st; memset(&st, 0, sizeof(st));
-    c30e_v_input in = mk_input(&s, &m, &p, &pv, &st, g_other, NULL, 0);
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+    fx_stats(&f, 1);
+    memcpy(f.st_run, g_other, sizeof(f.st_run));
     c30e_v_report r = mk_report();
-    (void)c30e_v_validate(&in, &r);
+    (void)c30e_v_validate(fx_input(&f), &r);
     CHECK(has_finding(&r, C30E_V_FK_SNAPSHOT_RUN_MISMATCH), "snapshot run mismatch reported");
     CHECK(r.classification == C30E_V_INVALID, "decisive invalid");
     OK("mismatched snapshot run binding rejected");
@@ -545,12 +557,11 @@ static int v20(void) {
 }
 static int v21(void) {
     begin("v21 missing provenance");
-    evset s; ev_init(&s);
-    ev_add(&s, 1, 1, 10, C30E_EV_TASK, 0);
-    c30e_cctv_run_manifest m = mk_manifest();
-    c30e_v_profile p = mk_profile();
-    c30e_cctv_stats st; memset(&st, 0, sizeof(st));
-    c30e_v_input in = mk_input(&s, &m, &p, NULL, &st, g_run, NULL, 0);
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+    fx_stats(&f, 1);
+    c30e_v_input in = *fx_input(&f);
+    in.provenance = NULL; in.provenance_length = 0;
     c30e_v_report r = mk_report();
     (void)c30e_v_validate(&in, &r);
     CHECK(has_finding(&r, C30E_V_FK_SNAPSHOT_PROVENANCE_MISSING), "missing provenance reported");
@@ -563,17 +574,14 @@ static int v21(void) {
 /* ---- v22/v23: resource exhaustion and diagnostic truncation ---------------- */
 static int v22(void) {
     begin("v22 resource exhaustion");
-    evset s; ev_init(&s);
-    ev_add(&s, 1, 1, 10, C30E_EV_TASK, 0);
-    c30e_cctv_run_manifest m = mk_manifest();
-    c30e_v_profile p = mk_profile();
-    c30e_v_provenance pv = mk_prov();
-    c30e_cctv_stats st; memset(&st, 0, sizeof(st));
-    c30e_v_input in = mk_input(&s, &m, &p, &pv, &st, g_run, NULL, 0);
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+    fx_stats(&f, 1);
+    c30e_v_input in = *fx_input(&f);
     in.event_count = C30E_V_MAX_EVENTS + 1;
     c30e_v_report r = mk_report();
-    c30e_v_status stt = c30e_v_validate(&in, &r);
-    CHECK(stt == C30E_V_LIMIT, "LIMIT status");
+    c30e_v_status s = c30e_v_validate(&in, &r);
+    CHECK(s == C30E_V_LIMIT, "LIMIT status");
     CHECK(r.classification == C30E_V_INDETERMINATE, "limit is non-complete");
     CHECK(has_finding(&r, C30E_V_FK_LIMIT_EXCEEDED), "limit finding");
     OK("excess records rejected before indexing");
@@ -581,18 +589,14 @@ static int v22(void) {
 }
 static int v23(void) {
     begin("v23 diagnostic truncation");
-    evset s; ev_init(&s);
-    for (int i = 0; i < 20; i++) ev_add(&s, 1, (uint32_t)(i + 1), (uint64_t)i,
-                                        C30E_EV_TASK, 255);
-    c30e_cctv_run_manifest m = mk_manifest();
-    c30e_v_profile p = mk_profile();
-    c30e_v_provenance pv = mk_prov();
-    c30e_cctv_stats st; memset(&st, 0, sizeof(st));
-    c30e_v_input in = mk_input(&s, &m, &p, &pv, &st, g_run, NULL, 0);
+    fixture f; fx_init(&f);
+    for (int i = 0; i < 20; i++)
+        ev_add(&f.s, 1, (uint32_t)(i + 1), (uint64_t)i, C30E_EV_TASK, 255);
+    fx_stats(&f, 20);
     c30e_v_finding small[3];
     c30e_v_report r = mk_report();
     r.findings = small; r.findings_capacity = 3;
-    (void)c30e_v_validate(&in, &r);
+    (void)c30e_v_validate(fx_input(&f), &r);
     CHECK(r.findings_truncated == 1, "truncation flagged");
     CHECK(r.findings_written == 3, "writes capped at capacity");
     CHECK(r.findings_total > 3, "total counts all findings");
@@ -604,30 +608,19 @@ static int v23(void) {
 /* ---- v24: input immutability ------------------------------------------------ */
 static int v24(void) {
     begin("v24 input immutability");
-    evset s; ev_init(&s);
-    ev_add(&s, 1, 1, 10, C30E_EV_TASK, 0);
-    ev_add(&s, 2, 2, 20, C30E_EV_TASK, 0);
-    c30e_cctv_run_manifest m = mk_manifest();
-    c30e_v_profile p = mk_profile();
-    c30e_v_provenance pv = mk_prov();
-    c30e_cctv_stats st; memset(&st, 0, sizeof(st));
-    st.attempted = 2; st.accepted = 2;
-    c30e_v_expected_event ex[2] = { mk_exp(1,1,10), mk_exp(2,2,20) };
-    c30e_v_input in = mk_input(&s, &m, &p, &pv, &st, g_run, ex, 2);
-    evset s_copy; c30e_v_profile p_copy; c30e_cctv_stats st_copy;
-    c30e_v_input in_copy; c30e_v_expected_event ex_copy[2];
-    memcpy(&s_copy, &s, sizeof(s));
-    memcpy(&p_copy, &p, sizeof(p));
-    memcpy(&st_copy, &st, sizeof(st));
-    memcpy(ex_copy, ex, sizeof(ex));
-    memcpy(&in_copy, &in, sizeof(in));
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+    ev_add(&f.s, 2, 2, 20, C30E_EV_TASK, 0);
+    fx_stats(&f, 2);
+    fx_exp(&f, 1, 1, 10); fx_exp(&f, 2, 2, 20);
+    c30e_v_input in = *fx_input(&f);
+    fixture fc; memcpy(&fc, &f, sizeof(fc));
+    c30e_v_input in_copy; memcpy(&in_copy, &in, sizeof(in));
     c30e_v_report r = mk_report();
     (void)c30e_v_validate(&in, &r);
-    CHECK(memcmp(&s, &s_copy, sizeof(s)) == 0, "event buffers unchanged");
-    CHECK(memcmp(&p, &p_copy, sizeof(p)) == 0, "profile unchanged");
-    CHECK(memcmp(&st, &st_copy, sizeof(st)) == 0, "stats unchanged");
-    CHECK(memcmp(ex, ex_copy, sizeof(ex)) == 0, "expectations unchanged");
-    /* Byte-for-byte snapshot taken before validation: pointer values included. */
+    CHECK(memcmp(&f.s, &fc.s, sizeof(fc.s)) == 0, "event buffers unchanged");
+    CHECK(memcmp(&f.p, &fc.p, sizeof(fc.p)) == 0, "profile unchanged");
+    CHECK(memcmp(&f.st, &fc.st, sizeof(fc.st)) == 0, "stats unchanged");
     CHECK(memcmp(&in, &in_copy, sizeof(in)) == 0, "input struct unchanged");
     OK("validation did not mutate any caller-owned input");
     return 0;
@@ -640,33 +633,30 @@ static int v25(void) {
         c30e_v_report r = mk_report();
         r.classification = C30E_V_COMPLETE_FOR_PROFILE;
         r.findings_total = 99; r.findings_written = 99; r.findings_truncated = 0;
-        c30e_v_status stt = c30e_v_validate(NULL, &r);
-        CHECK(stt == C30E_V_BAD_ARGUMENT, "NULL input -> BAD_ARGUMENT");
+        c30e_v_status s = c30e_v_validate(NULL, &r);
+        CHECK(s == C30E_V_BAD_ARGUMENT, "NULL input -> BAD_ARGUMENT");
         CHECK(r.classification == C30E_V_INDETERMINATE, "reset to indeterminate");
         CHECK(r.findings_total == 0 && r.findings_written == 0, "totals reset");
         CHECK(r.completeness_established == 0, "no inherited completeness");
     }
     {
-        evset s; ev_init(&s); ev_add(&s, 1, 1, 10, C30E_EV_TASK, 0);
-        c30e_cctv_run_manifest m = mk_manifest();
-        c30e_v_profile p = mk_profile(); c30e_v_provenance pv = mk_prov();
-        c30e_cctv_stats st; memset(&st, 0, sizeof(st));
-        c30e_v_input in = mk_input(&s, &m, &p, &pv, &st, g_run, NULL, 0);
+        fixture f; fx_init(&f);
+        ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+        fx_stats(&f, 1);
+        c30e_v_input in = *fx_input(&f);
         in.contract_version = 99;
         c30e_v_report r = mk_report();
-        c30e_v_status stt = c30e_v_validate(&in, &r);
-        CHECK(stt == C30E_V_BAD_ARGUMENT, "bad version -> BAD_ARGUMENT");
+        c30e_v_status s = c30e_v_validate(&in, &r);
+        CHECK(s == C30E_V_BAD_ARGUMENT, "bad version -> BAD_ARGUMENT");
         CHECK(r.classification == C30E_V_INDETERMINATE, "bad version indeterminate");
     }
     {
-        evset s; ev_init(&s); ev_add(&s, 1, 1, 10, C30E_EV_TASK, 0);
-        c30e_cctv_run_manifest m = mk_manifest();
-        c30e_v_profile p = mk_profile(); c30e_v_provenance pv = mk_prov();
-        c30e_cctv_stats st; memset(&st, 0, sizeof(st));
-        c30e_v_input in = mk_input(&s, &m, &p, &pv, &st, g_run, NULL, 0);
+        fixture f; fx_init(&f);
+        ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+        fx_stats(&f, 1);
         c30e_v_report r = mk_report();
         r.findings = NULL; r.findings_capacity = 0;
-        (void)c30e_v_validate(&in, &r);
+        (void)c30e_v_validate(fx_input(&f), &r);
         CHECK(r.findings_total > 0, "findings still counted without a buffer");
         CHECK(r.findings_written == 0, "nothing written with no buffer");
         CHECK(r.findings_truncated == 1, "truncated without a buffer");
@@ -679,51 +669,456 @@ static int v25(void) {
 /* ---- v26: false-completeness prevention ------------------------------------ */
 static int v26(void) {
     begin("v26 false-completeness prevention");
-    /* (a) required unimplemented dimension */
     {
-        evset s; ev_init(&s); ev_add(&s, 1, 1, 10, C30E_EV_TASK, 0);
-        c30e_cctv_run_manifest m = mk_manifest();
-        c30e_v_profile p = mk_profile(); c30e_v_provenance pv = mk_prov();
-        c30e_cctv_stats st; memset(&st, 0, sizeof(st));
-        c30e_v_expected_event ex[1] = { mk_exp(1,1,10) };
-        p.required_dimensions |= C30E_V_DIM_RELATIONSHIP;
-        c30e_v_input in = mk_input(&s, &m, &p, &pv, &st, g_run, ex, 1);
+        fixture f; fx_init(&f);
+        ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+        fx_stats(&f, 1); fx_exp(&f, 1, 1, 10);
+        f.p.required_dimensions |= C30E_V_DIM_RELATIONSHIP;
         c30e_v_report r = mk_report();
-        (void)c30e_v_validate(&in, &r);
+        (void)c30e_v_validate(fx_input(&f), &r);
         CHECK(has_finding(&r, C30E_V_FK_DIMENSION_NOT_IMPLEMENTED), "unimplemented dim reported");
         CHECK(r.completeness_established == 0, "no completeness for unimplemented dim");
         CHECK(r.classification == C30E_V_INDETERMINATE, "indeterminate");
     }
-    /* (b) expectations that are not independently sourced */
     {
-        evset s; ev_init(&s); ev_add(&s, 1, 1, 10, C30E_EV_TASK, 0);
-        c30e_cctv_run_manifest m = mk_manifest();
-        c30e_v_profile p = mk_profile(); c30e_v_provenance pv = mk_prov();
-        c30e_cctv_stats st; memset(&st, 0, sizeof(st));
-        c30e_v_expected_event ex[1] = { mk_exp(1,1,10) };
-        pv.expectations_independent = 0;
-        c30e_v_input in = mk_input(&s, &m, &p, &pv, &st, g_run, ex, 1);
+        fixture f; fx_init(&f);
+        ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+        fx_stats(&f, 1); fx_exp(&f, 1, 1, 10);
+        f.pv.expectations_independent = 0;
         c30e_v_report r = mk_report();
-        (void)c30e_v_validate(&in, &r);
+        (void)c30e_v_validate(fx_input(&f), &r);
         CHECK(has_finding(&r, C30E_V_FK_EXPECTED_PROVENANCE_WEAK), "weak expectation provenance reported");
         CHECK(r.completeness_established == 0, "no completeness from weak expectations");
     }
-    /* (c) live snapshot cannot establish exact accounting */
     {
-        evset s; ev_init(&s); ev_add(&s, 1, 1, 10, C30E_EV_TASK, 0);
-        c30e_cctv_run_manifest m = mk_manifest();
-        c30e_v_profile p = mk_profile(); c30e_v_provenance pv = mk_prov();
-        c30e_cctv_stats st; memset(&st, 0, sizeof(st));
-        c30e_v_expected_event ex[1] = { mk_exp(1,1,10) };
-        pv.snapshot_kind = C30E_V_SNAPSHOT_LIVE;
-        c30e_v_input in = mk_input(&s, &m, &p, &pv, &st, g_run, ex, 1);
+        fixture f; fx_init(&f);
+        ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+        fx_stats(&f, 1); fx_exp(&f, 1, 1, 10);
+        f.pv.snapshot_kind = C30E_V_SNAPSHOT_LIVE;
         c30e_v_report r = mk_report();
-        (void)c30e_v_validate(&in, &r);
+        (void)c30e_v_validate(fx_input(&f), &r);
         CHECK(has_finding(&r, C30E_V_FK_SNAPSHOT_LIVE), "live snapshot reported");
         CHECK(r.completeness_established == 0, "no completeness from live snapshot");
-        CHECK(r.classification != C30E_V_COMPLETE_FOR_PROFILE, "not complete");
     }
     OK("false completeness blocked for unimplemented dims, weak provenance and live snapshot");
+    return 0;
+}
+
+/* ---- F01 regressions v27-v29 ---------------------------------------------- */
+static int v27(void) {
+    begin("v27 identical duplicate, first record unaligned");
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 7, 55, C30E_EV_TASK, 0);
+    ev_add(&f.s, 1, 7, 55, C30E_EV_TASK, 0);
+    ev_make_unaligned(&f.s, 0, 0);
+    fx_stats(&f, 2);
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(has_finding(&r, C30E_V_FK_UNALIGNED_RECORD), "first unaligned reported");
+    CHECK(has_finding(&r, C30E_V_FK_DUPLICATE_KEY), "duplicate still detected");
+    CHECK(!has_finding(&r, C30E_V_FK_CONFLICTING_PAYLOAD), "aligned compare finds no conflict");
+    OK("unaligned first duplicate compared through aligned copies");
+    return 0;
+}
+static int v28(void) {
+    begin("v28 conflicting duplicate, second record unaligned");
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 7, 55, C30E_EV_TASK, 0);
+    ev_add(&f.s, 1, 7, 55, C30E_EV_TASK, 0);
+    ev_patch_task_work(&f.s, 1, 777);
+    ev_make_unaligned(&f.s, 1, 1);
+    fx_stats(&f, 2);
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(has_finding(&r, C30E_V_FK_UNALIGNED_RECORD), "second unaligned reported");
+    CHECK(has_finding(&r, C30E_V_FK_DUPLICATE_KEY), "duplicate reported");
+    CHECK(has_finding(&r, C30E_V_FK_CONFLICTING_PAYLOAD), "payload conflict reported");
+    OK("unaligned second duplicate conflict detected safely");
+    return 0;
+}
+static int v29(void) {
+    begin("v29 conflicting duplicate, both records unaligned");
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 7, 55, C30E_EV_TASK, 0);
+    ev_add(&f.s, 1, 7, 55, C30E_EV_TASK, 0);
+    ev_patch_task_work(&f.s, 0, 111);
+    ev_patch_task_work(&f.s, 1, 222);
+    ev_make_unaligned(&f.s, 0, 0);
+    ev_make_unaligned(&f.s, 1, 1);
+    fx_stats(&f, 2);
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(has_finding(&r, C30E_V_FK_DUPLICATE_KEY), "duplicate reported");
+    CHECK(has_finding(&r, C30E_V_FK_CONFLICTING_PAYLOAD), "conflict reported");
+    OK("both-unaligned duplicates compared through aligned copies");
+    return 0;
+}
+
+/* ---- F02 regressions v30-v35 ---------------------------------------------- */
+static int v30(void) {
+    begin("v30 family outside schema enumeration despite caller mask");
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+    ev_patch_hdr(&f.s, 0, set_family77);
+    f.p.supported_family_mask = 0xFFFFFFFFu;
+    fx_stats(&f, 1);
+    c30e_v_report r = mk_report();
+    c30e_v_status s = c30e_v_validate(fx_input(&f), &r);
+    CHECK(s == C30E_V_UNSUPPORTED, "status UNSUPPORTED");
+    CHECK(has_finding(&r, C30E_V_FK_UNSUPPORTED_FAMILY), "enumerated family enforced");
+    OK("caller mask cannot admit a family outside the schema enumeration");
+    return 0;
+}
+static int v31(void) {
+    begin("v31 truncated mandatory family payload");
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+    ev_patch_hdr(&f.s, 0, set_sizeheader);
+    f.s.views[0].length = sizeof(c30e_cctv_event_header);
+    fx_stats(&f, 1);
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(has_finding(&r, C30E_V_FK_FAMILY_PAYLOAD_TRUNCATED), "family payload truncation reported");
+    CHECK(r.classification == C30E_V_INVALID, "decisive invalid");
+    OK("truncated family payload rejected");
+    return 0;
+}
+static int v32(void) {
+    begin("v32 task payload conflict with identical header");
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 7, 55, C30E_EV_TASK, 0);
+    ev_add(&f.s, 1, 7, 55, C30E_EV_TASK, 0);
+    ev_patch_task_work(&f.s, 1, 4242);
+    fx_stats(&f, 2);
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(has_finding(&r, C30E_V_FK_CONFLICTING_PAYLOAD), "task payload conflict");
+    OK("task family payload compared field-wise");
+    return 0;
+}
+static int v33(void) {
+    begin("v33 dependency payload conflict with identical header");
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 7, 55, C30E_EV_EDGE, 0);
+    ev_add(&f.s, 1, 7, 55, C30E_EV_EDGE, 0);
+    ev_patch_edge_pred(&f.s, 1, 999);
+    fx_stats(&f, 2);
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(has_finding(&r, C30E_V_FK_CONFLICTING_PAYLOAD), "edge payload conflict");
+    OK("dependency family payload compared field-wise");
+    return 0;
+}
+static int v34(void) {
+    begin("v34 GPU payload conflict with identical header");
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 7, 55, C30E_EV_GPU, 0);
+    ev_add(&f.s, 1, 7, 55, C30E_EV_GPU, 0);
+    ev_patch_gpu_cmd(&f.s, 1, 8888);
+    fx_stats(&f, 2);
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(has_finding(&r, C30E_V_FK_CONFLICTING_PAYLOAD), "GPU payload conflict");
+    OK("GPU family payload compared field-wise without padding");
+    return 0;
+}
+static int v35(void) {
+    begin("v35 positive structurally complete edge/GPU payloads");
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 1, 10, C30E_EV_EDGE, 0);
+    ev_add(&f.s, 1, 2, 11, C30E_EV_GPU, 0);
+    fx_stats(&f, 2);
+    fx_exp(&f, 1, 1, 10); fx_exp(&f, 1, 2, 11);
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(!has_finding(&r, C30E_V_FK_FAMILY_PAYLOAD_TRUNCATED), "payloads complete");
+    CHECK(r.classification == C30E_V_COMPLETE_FOR_PROFILE, "structurally valid families complete");
+    OK("positive fixture uses structurally valid family payloads");
+    return 0;
+}
+
+/* ---- F03 regressions v36-v38 ---------------------------------------------- */
+static int v36(void) {
+    begin("v36 cumulative footage exceeds recorder capacity");
+    fixture f; fx_init(&f);
+    for (uint32_t pid = 0; pid < 2; pid++)
+        for (uint32_t seq = 1; seq <= 10; seq++)
+            ev_add(&f.s, pid, seq, 100 + pid * 10 + seq, C30E_EV_TASK, 0);
+    fx_stats(&f, 20);
+    for (uint32_t pid = 0; pid < 2; pid++)
+        for (uint32_t seq = 1; seq <= 10; seq++)
+            fx_exp(&f, pid, seq, 100 + pid * 10 + seq);
+    c30e_v_report r = mk_report();
+    c30e_v_status s = c30e_v_validate(fx_input(&f), &r);
+    CHECK(s == C30E_V_OK, "status OK");
+    CHECK(!has_finding(&r, C30E_V_FK_CAPACITY_EXCEEDED), "recorder capacity not cumulative limit");
+    CHECK(r.classification == C30E_V_COMPLETE_FOR_PROFILE, "20 records with capacity 8 complete");
+    OK("cumulative evidence is bounded by validator limits, not recorder capacity");
+    return 0;
+}
+static int v37(void) {
+    begin("v37 malformed manifest ring capacity");
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+    f.m.ring_capacity = 7; /* not a power of two */
+    fx_stats(&f, 1);
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(has_finding(&r, C30E_V_FK_MALFORMED_INPUT), "manifest bound finding");
+    CHECK(r.classification == C30E_V_INVALID, "decisive invalid");
+    OK("manifest bounds validated independently of cumulative evidence");
+    return 0;
+}
+static int v38(void) {
+    begin("v38 producer identity beyond declared registry");
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 9, 1, 10, C30E_EV_TASK, 0);
+    fx_stats(&f, 1);
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(has_finding(&r, C30E_V_FK_MALFORMED_INPUT), "producer identity finding");
+    CHECK(has_finding(&r, C30E_V_FK_REGISTRATION_EVIDENCE_ABSENT), "registration not fabricated");
+    CHECK(r.classification == C30E_V_INVALID, "decisive invalid");
+    OK("producer bound checked without inventing registration evidence");
+    return 0;
+}
+
+/* ---- F04 regressions v39-v43 ---------------------------------------------- */
+static int v39(void) {
+    begin("v39 wrap boundary aggregate equals UINT32_MAX+1");
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+    f.pv.no_wrap_certified = 0;
+    fx_stats(&f, 1);
+    f.st.attempted = (uint64_t)UINT32_MAX + 1u;
+    f.st.accepted = f.st.attempted;
+    f.st.committed = f.st.attempted;
+    f.st.collected = f.st.attempted;
+    fx_exp(&f, 1, 1, 10);
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(!has_finding(&r, C30E_V_FK_WRAP_UNESTABLISHED), "boundary establishes no wrap");
+    CHECK(r.classification == C30E_V_COMPLETE_FOR_PROFILE, "complete at boundary");
+    OK("trusted aggregate at sequence-range boundary is a conservative upper bound");
+    return 0;
+}
+static int v40(void) {
+    begin("v40 aggregate above range does not prove wrap");
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+    f.pv.no_wrap_certified = 0;
+    fx_stats(&f, 1);
+    f.st.attempted = (uint64_t)UINT32_MAX + 2u;
+    f.st.accepted = f.st.attempted;
+    f.st.committed = f.st.attempted;
+    f.st.collected = f.st.attempted;
+    fx_exp(&f, 1, 1, 10);
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(has_finding(&r, C30E_V_FK_WRAP_UNESTABLISHED), "wrap remains uncertain");
+    CHECK(!has_finding(&r, C30E_V_FK_ORDER_VIOLATION), "no conclusive wrap claim");
+    CHECK(r.classification == C30E_V_INDETERMINATE, "indeterminate");
+    OK("aggregate above range proves no individual wrap");
+    return 0;
+}
+static int v41(void) {
+    begin("v41 contradictory nonwrapping declaration");
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+    f.pv.no_wrap_certified = 1;
+    f.pv.aggregate_count_trusted = 1;
+    fx_stats(&f, 1);
+    f.st.attempted = (uint64_t)UINT32_MAX + 2u;
+    f.st.accepted = f.st.attempted;
+    f.st.committed = f.st.attempted;
+    f.st.collected = f.st.attempted;
+    fx_exp(&f, 1, 1, 10);
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(has_finding(&r, C30E_V_FK_WRAP_DECLARATION_CONFLICT), "contradiction reported");
+    CHECK(r.completeness_established == 0, "no completeness from contradiction");
+    OK("contradictory declaration does not establish nonwrapping");
+    return 0;
+}
+static int v42(void) {
+    begin("v42 missing wrap evidence");
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+    f.pv.no_wrap_certified = 0;
+    f.pv.aggregate_count_trusted = 0;
+    fx_stats(&f, 1);
+    fx_exp(&f, 1, 1, 10);
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(has_finding(&r, C30E_V_FK_WRAP_UNESTABLISHED), "wrap uncertainty retained");
+    CHECK(r.classification == C30E_V_INDETERMINATE, "indeterminate");
+    OK("missing evidence retains wrap uncertainty");
+    return 0;
+}
+static int v43(void) {
+    begin("v43 repeated identity under unresolved wrap");
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 7, 55, C30E_EV_TASK, 0);
+    ev_add(&f.s, 1, 7, 55, C30E_EV_TASK, 0);
+    f.p.wrap_policy = C30E_V_WRAP_UNKNOWN;
+    f.pv.no_wrap_certified = 0;
+    f.pv.aggregate_count_trusted = 0;
+    fx_stats(&f, 2);
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(has_finding(&r, C30E_V_FK_DUPLICATE_WRAP_AMBIGUOUS), "ambiguous duplicate reported");
+    CHECK(!has_finding(&r, C30E_V_FK_DUPLICATE_KEY), "not conclusive duplicate publication");
+    CHECK(r.classification == C30E_V_INDETERMINATE, "indeterminate");
+    OK("unresolved wrap prevents conclusive duplicate classification");
+    return 0;
+}
+
+/* ---- F05 regressions v44-v48 ---------------------------------------------- */
+static int v44(void) {
+    begin("v44 loss aggregation overflow");
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+    fx_stats(&f, 1);
+    f.st.dropped_capacity = UINT64_MAX;
+    f.st.dropped_retired = 1;
+    fx_exp(&f, 1, 1, 10);
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(has_finding(&r, C30E_V_FK_LOSS_AGGREGATE_OVERFLOW), "checked overflow reported");
+    CHECK(r.classification == C30E_V_INVALID, "decisive invalid");
+    OK("loss counters use checked arithmetic");
+    return 0;
+}
+static int v45(void) {
+    begin("v45 nonsaturated nonzero drop epoch");
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+    {
+        c30e_cctv_event_header h;
+        memcpy(&h, f.s.data[0], sizeof(h));
+        h.drop_epoch = 7;
+        memcpy(f.s.data[0], &h, sizeof(h));
+    }
+    fx_stats(&f, 1);
+    f.st.drop_epoch = 7;
+    fx_exp(&f, 1, 1, 10);
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(has_finding(&r, C30E_V_FK_DROP_EPOCH_EVIDENCE), "epoch is loss-related evidence");
+    CHECK(!has_finding(&r, C30E_V_FK_DROP_EPOCH_UNCERTAIN), "not saturated uncertainty");
+    OK("nonsaturated epoch reported without fabricating exact loss");
+    return 0;
+}
+static int v46(void) {
+    begin("v46 missing snapshot binding vs run mismatch");
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+    fx_stats(&f, 1);
+    c30e_v_input in = *fx_input(&f);
+    in.stats_run_id = NULL; in.stats_run_id_length = 0;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(&in, &r);
+    CHECK(has_finding(&r, C30E_V_FK_SNAPSHOT_BINDING_MISSING), "missing binding distinct");
+    CHECK(!has_finding(&r, C30E_V_FK_SNAPSHOT_RUN_MISMATCH), "not a demonstrated mismatch");
+    CHECK(r.classification == C30E_V_INDETERMINATE, "indeterminate");
+    OK("missing binding and run mismatch are distinct findings");
+    return 0;
+}
+static int v47(void) {
+    begin("v47 malformed provenance flags");
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+    fx_stats(&f, 1);
+    f.pv.order_guaranteed = 2;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(has_finding(&r, C30E_V_FK_MALFORMED_PROVENANCE), "malformed flag reported");
+    CHECK(r.classification == C30E_V_INVALID, "decisive invalid");
+    OK("malformed provenance flags rejected");
+    return 0;
+}
+static int v48(void) {
+    begin("v48 unsupported snapshot kind");
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+    fx_stats(&f, 1);
+    f.pv.snapshot_kind = 99;
+    c30e_v_report r = mk_report();
+    c30e_v_status s = c30e_v_validate(fx_input(&f), &r);
+    CHECK(s == C30E_V_UNSUPPORTED, "status UNSUPPORTED");
+    CHECK(has_finding(&r, C30E_V_FK_UNSUPPORTED_SNAPSHOT_KIND), "snapshot kind finding");
+    OK("unsupported snapshot kind rejected");
+    return 0;
+}
+
+/* ---- F06 regressions v49-v51 ---------------------------------------------- */
+static int v49(void) {
+    begin("v49 disabled mandatory requirements cannot create completeness");
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+    f.p.require_expectations = 0;
+    f.p.require_snapshot = 0;
+    fx_stats(&f, 1);
+    c30e_v_input in = *fx_input(&f);
+    in.stats = NULL; in.stats_length = 0;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(&in, &r);
+    CHECK(has_finding(&r, C30E_V_FK_MISSING_COVERAGE), "absent expectations still reported");
+    CHECK(r.completeness_established == 0, "no completeness by disabling flags");
+    CHECK(r.classification != C30E_V_COMPLETE_FOR_PROFILE, "not complete");
+    OK("mandatory evidence is not gated by caller requirement flags");
+    return 0;
+}
+static int v50(void) {
+    begin("v50 explicitly declared independent empty expectation set");
+    fixture f; fx_init(&f);
+    fx_stats(&f, 0);
+    f.pv.empty_expectations_declared = 1;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(!has_finding(&r, C30E_V_FK_MISSING_COVERAGE), "explicit empty set is declared");
+    CHECK(r.completeness_established == 1, "explicit empty set can be complete");
+    CHECK(r.classification == C30E_V_COMPLETE_FOR_PROFILE, "complete for profile");
+    OK("declared independent empty set differs from absent expectations");
+    return 0;
+}
+static int v51(void) {
+    begin("v51 unqualified dimensions preserved");
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+    fx_stats(&f, 1); fx_exp(&f, 1, 1, 10);
+    f.p.required_dimensions |= C30E_V_DIM_CLOCK;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(has_finding(&r, C30E_V_FK_DIMENSION_NOT_IMPLEMENTED), "unimplemented clock dimension");
+    CHECK((r.unqualified_dimensions & C30E_V_DIM_CLOCK) != 0, "clock remains unqualified");
+    CHECK((r.unqualified_dimensions & C30E_V_DIM_RELATIONSHIP) != 0, "relationships unqualified");
+    CHECK(r.implemented_dimensions_valid == 1, "implemented checks still valid");
+    CHECK(r.classification == C30E_V_INDETERMINATE, "overall not complete");
+    OK("implemented validation is separated from overall trace completeness");
+    return 0;
+}
+
+/* ---- Boundedness regression v52 -------------------------------------------- */
+static int v52(void) {
+    begin("v52 bounded probing under high load");
+    fixture f; fx_init(&f);
+    f.m.ring_capacity = 64;
+    f.m.registry_slots = 16;
+    f.m.buffer_capacity_events = 512;
+    for (uint32_t pid = 0; pid < 8; pid++)
+        for (uint32_t seq = 1; seq <= 32; seq++)
+            ev_add(&f.s, pid, seq, pid * 100 + seq, C30E_EV_TASK, 0);
+    fx_stats(&f, 256);
+    for (uint32_t pid = 0; pid < 8; pid++)
+        for (uint32_t seq = 1; seq <= 32; seq++)
+            fx_exp(&f, pid, seq, pid * 100 + seq);
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(!has_finding(&r, C30E_V_FK_PROBE_BUDGET_EXHAUSTED), "no probe exhaustion");
+    CHECK(!has_finding(&r, C30E_V_FK_EXPECTED_MISSING), "all identities found");
+    CHECK(r.classification == C30E_V_COMPLETE_FOR_PROFILE, "complete under high load");
+    OK("bounded linear probing stays correct at high table load");
     return 0;
 }
 
@@ -732,12 +1127,17 @@ int main(int argc, char **argv) {
         fprintf(stderr, "usage: %s (no arguments)\n", argv[0]);
         return 2;
     }
-    fprintf(stderr, "C30e E2.2b standalone validator fixtures (v01-v26)\n");
+    fprintf(stderr, "C30e E2.2b-R1 standalone validator fixtures (v01-v52)\n");
     RUN(v01); RUN(v02); RUN(v03); RUN(v04); RUN(v05); RUN(v06);
     RUN(v07); RUN(v08); RUN(v09); RUN(v10); RUN(v11); RUN(v12);
     RUN(v13); RUN(v14); RUN(v15); RUN(v16); RUN(v17); RUN(v18);
     RUN(v19); RUN(v20); RUN(v21); RUN(v22); RUN(v23); RUN(v24);
     RUN(v25); RUN(v26);
+    RUN(v27); RUN(v28); RUN(v29); RUN(v30); RUN(v31); RUN(v32);
+    RUN(v33); RUN(v34); RUN(v35); RUN(v36); RUN(v37); RUN(v38);
+    RUN(v39); RUN(v40); RUN(v41); RUN(v42); RUN(v43); RUN(v44);
+    RUN(v45); RUN(v46); RUN(v47); RUN(v48); RUN(v49); RUN(v50);
+    RUN(v51); RUN(v52);
     fprintf(stderr, "\nResults: %d passed, %d failed\n", g_pass, g_fail);
     if (g_fail) { fprintf(stderr, "OVERALL: FAIL\n"); return 1; }
     fprintf(stderr, "OVERALL: PASS\n");

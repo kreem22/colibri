@@ -2,23 +2,22 @@
 #define C30E_CCTV_VALIDATOR_H
 
 /*
- * C30e E2.2b - independent OFFLINE trace validator (standalone, first increment).
+ * C30e E2.2b-R1 - independent OFFLINE trace validator (standalone; hardened).
  *
- * This is a separate consumer of copied evidence. It does NOT link, call,
- * mutate or inspect the recorder at runtime, needs no service, credential or
- * network, and implements no authentication or live inspection. The accepted
- * recorder (c/c30e_cctv_observer.[ch], source e817e3c5...) is reused only for
- * its data types and constants; it is not modified by this file.
+ * Separate consumer of copied evidence. No recorder calls, no live inspection,
+ * no authentication, no production integration. The accepted recorder
+ * (c/c30e_cctv_observer.[ch], source e817e3c5...) is reused only for its data
+ * types and constants; it is not modified by this file.
  *
  * Scope of this increment:
  *   - bounded, immutable evidence input;
- *   - manifest / schema / event-family / event-size validation;
- *   - safe handling of truncated and unaligned supplied records;
+ *   - manifest / schema / family-aware structural validation;
+ *   - safe handling of truncated, unaligned and non-aliased records;
  *   - run-scoped event identity indexing (run_id, producer_id, sequence);
- *   - duplicate and field-wise conflicting-payload detection (no padding cmp);
+ *   - duplicate and field-wise conflicting-payload detection across families;
  *   - per-producer sequence and declared publication-order validation;
  *   - independent expected-event comparison (missing / unexpected / conflicts);
- *   - sequence-gap, wrap and drop-epoch uncertainty reporting;
+ *   - sequence-gap, evidence-based wrap and drop-epoch uncertainty reporting;
  *   - explicit accounting-snapshot availability, provenance and run binding.
  *
  * Explicitly NOT in this increment (remain UNQUALIFIED):
@@ -26,22 +25,40 @@
  *   - timestamp validity and clock domains (E2.2d);
  *   - conservation-equation / completeness accounting (E2.2e).
  * A profile that requires one of those dimensions can never be reported
- * COMPLETE_FOR_PROFILE: a DIMENSION_NOT_IMPLEMENTED finding is emitted and
- * dimensions_evaluated lists only what was actually checked.
+ * COMPLETE_FOR_PROFILE: a DIMENSION_NOT_IMPLEMENTED finding is emitted.
+ * report->unqualified_dimensions preserves that limitation on every result,
+ * and report->implemented_dimensions_valid distinguishes validation of the
+ * implemented dimensions from overall trace completeness.
  *
  * Architectural invariants:
  *   - INDETERMINATE is the zero/default classification; completeness is only
- *     ever established positively from evidence, never inherited from init.
+ *     ever established positively from evidence, never inherited from init or
+ *     from a caller disabling mandatory requirements.
  *   - Unknown is never silently reported as zero.
- *   - api execution status is separate from evidence classification.
+ *   - API execution status is separate from evidence classification.
  *   - identity is (run_id, producer_id, producer_sequence); future logical
  *     task identity is (run_id, task_id); request_id/forward_id are contextual
  *     attributes and are NOT part of identity.
  *   - task_id == 0 means absence only where the profile permits it (future
  *     profile; this increment does not interpret task identity semantics).
- *   - all variable-size inputs carry explicit versions and lengths; all sizes
- *     are checked before use; bounded open-addressing indexing, no quadratic
- *     scans and no recursion proportional to input.
+ *   - recorder capacity (ring/storage) constrains simultaneous storage, NOT
+ *     the cumulative number of events collected across a run. Cumulative
+ *     evidence is bounded only by the validator limits below.
+ *   - all variable-size inputs carry explicit versions and lengths; sizes are
+ *     checked before use; bounded open-addressing probes with a fixed work
+ *     budget give deterministic worst-case behavior under collisions.
+ *
+ * CALLER OBLIGATIONS FOR EVENT BUFFERS
+ * ------------------------------------
+ * Each c30e_v_event_view.bytes must reference `length` readable bytes owned by
+ * the caller and stable for the whole call. The validator uses aligned local
+ * copies via bounded memcpy, so an unaligned pointer is handled safely (and
+ * reported as UNALIGNED_RECORD) rather than dereferenced as a typed pointer.
+ * Buffers must not alias each other, the profile/provenance/stats/manifest
+ * structures, or report->findings. The caller must not mutate any input during
+ * validation. Provenance and expectation assertions are caller declarations
+ * with an explicit run/source scope; the offline validator does not
+ * independently authenticate them and never presents them as such.
  */
 
 #include <stdint.h>
@@ -63,6 +80,9 @@ extern "C" {
 #define C30E_V_MAX_FINDINGS_RETAINED  8192u
 #define C30E_V_MAX_SCRATCH_BYTES      (64ULL * 1024ULL * 1024ULL)
 #define C30E_V_MAX_TEXT_BYTES         256u
+/* Fixed probe budget: bounds every linear-probing search regardless of the
+ * table load factor or adversarial collision patterns. */
+#define C30E_V_MAX_PROBE              64u
 
 /* ---- Validation dimensions ---- */
 #define C30E_V_DIM_IDENTITY     (1u << 0)
@@ -74,10 +94,15 @@ extern "C" {
 
 #define C30E_V_IMPLEMENTED_DIMENSIONS \
     (C30E_V_DIM_IDENTITY | C30E_V_DIM_SEQUENCE | C30E_V_DIM_LOSS)
+#define C30E_V_UNIMPLEMENTED_DIMENSIONS (~C30E_V_IMPLEMENTED_DIMENSIONS)
 
-/* ---- Wrap policy for the declared analysis profile ---- */
-#define C30E_V_WRAP_UNKNOWN           0u /* absence of observed wrap proves nothing */
-#define C30E_V_WRAP_NONWRAPPING_SCOPE 1u /* profile declares wrap impossible in scope */
+/* ---- Wrap policy for the declared analysis profile ----
+ * The policy states the requirement. Whether wrapping actually occurred is a
+ * separate question established only by evidence (a properly bound, trusted
+ * aggregate accepted count within the 32-bit range, or an explicitly scoped
+ * nonwrapping assertion in valid provenance). */
+#define C30E_V_WRAP_UNKNOWN           0u
+#define C30E_V_WRAP_NONWRAPPING_SCOPE 1u
 
 /* ---- Analysis eligibility (critical path / recoverable time) ---- */
 #define C30E_V_ELIG_UNKNOWN 0u
@@ -116,7 +141,7 @@ typedef enum {
 
 typedef enum {
     C30E_V_BASIS_OBSERVED = 0,   /* fact read from a supplied record */
-    C30E_V_BASIS_ASSERTION = 1,  /* caller/provenance assertion */
+    C30E_V_BASIS_ASSERTION = 1,  /* scoped caller/provenance assertion */
     C30E_V_BASIS_INFERENCE = 2   /* validator inference, explicitly uncertain */
 } c30e_v_basis;
 
@@ -131,7 +156,7 @@ typedef enum {
     C30E_V_FK_UNSUPPORTED_SIZE,
     C30E_V_FK_UNSUPPORTED_PROFILE,
     C30E_V_FK_RUN_MISMATCH,
-    C30E_V_FK_CAPACITY_EXCEEDED,
+    C30E_V_FK_CAPACITY_EXCEEDED, /* retained for ABI stability; not emitted */
     C30E_V_FK_DUPLICATE_KEY,
     C30E_V_FK_CONFLICTING_PAYLOAD,
     C30E_V_FK_ORDER_VIOLATION,
@@ -154,7 +179,19 @@ typedef enum {
     C30E_V_FK_DECLARED_LOSS,
     C30E_V_FK_DIMENSION_NOT_IMPLEMENTED,
     C30E_V_FK_LIMIT_EXCEEDED,
-    C30E_V_FK_INDEPENDENT_CORROBORATION_ABSENT
+    C30E_V_FK_INDEPENDENT_CORROBORATION_ABSENT,
+    /* E2.2b-R1 regression findings */
+    C30E_V_FK_DUPLICATE_WRAP_AMBIGUOUS,
+    C30E_V_FK_FAMILY_PAYLOAD_TRUNCATED,
+    C30E_V_FK_PROBE_BUDGET_EXHAUSTED,
+    C30E_V_FK_LOSS_AGGREGATE_OVERFLOW,
+    C30E_V_FK_DROP_EPOCH_EVIDENCE,
+    C30E_V_FK_SNAPSHOT_BINDING_MISSING,
+    C30E_V_FK_MALFORMED_PROVENANCE,
+    C30E_V_FK_UNSUPPORTED_SNAPSHOT_KIND,
+    C30E_V_FK_REGISTRATION_EVIDENCE_ABSENT,
+    C30E_V_FK_TRACE_COMPLETION_UNQUALIFIED,
+    C30E_V_FK_WRAP_DECLARATION_CONFLICT
 } c30e_v_finding_kind;
 
 /* ---- Versioned, bounded analysis profile (caller-owned, immutable) ---- */
@@ -162,28 +199,33 @@ typedef struct {
     uint32_t version;                /* C30E_V_PROFILE_VERSION */
     uint32_t schema_version;         /* required event/manifest schema */
     uint8_t run_id[C30E_CCTV_RUN_ID_BYTES];
-    uint32_t supported_family_mask;  /* bit (family-1) for each accepted family */
+    uint32_t supported_family_mask;  /* intersect with the enumerated families */
     uint32_t required_dimensions;    /* dimensions this profile requires */
     uint32_t wrap_policy;            /* C30E_V_WRAP_* */
-    uint8_t require_expectations;    /* completeness needs independent expectations */
-    uint8_t require_snapshot;        /* completeness needs final/quiescent snapshot */
+    uint8_t require_expectations;    /* additional requirement flag */
+    uint8_t require_snapshot;        /* additional requirement flag */
     uint8_t expectations_complete;   /* expected set claims to enumerate all events */
 } c30e_v_profile;
 
-/* ---- Versioned, bounded provenance assertions (caller-owned, immutable) ---- */
+/* ---- Versioned, bounded provenance assertions (caller-owned, immutable) ----
+ * Every flag is a SCOPED CALLER ASSERTION, not an independently authenticated
+ * fact. Flags are honored only when the structure is well formed, run-bound
+ * and has nonzero source identity. Boolean fields must be 0 or 1. */
 typedef struct {
     uint32_t version;                /* C30E_V_PROVENANCE_VERSION */
     uint8_t source_id[16];           /* identity of the evidence source */
     uint8_t run_id[C30E_CCTV_RUN_ID_BYTES];
     uint8_t snapshot_kind;           /* c30e_v_snapshot_kind */
-    uint8_t expectations_independent;/* expectations independently sourced */
-    uint8_t order_guaranteed;        /* supplied order preserves per-producer order */
-    uint8_t no_wrap_certified;       /* caller certifies no wrap for this run */
+    uint8_t expectations_independent;/* scoped assertion */
+    uint8_t order_guaranteed;        /* scoped assertion */
+    uint8_t no_wrap_certified;       /* scoped nonwrapping assertion */
+    uint8_t aggregate_count_trusted; /* scoped assertion for stats.accepted */
+    uint8_t empty_expectations_declared; /* explicit independent empty set */
 } c30e_v_provenance;
 
 /* ---- Input components ---- */
 typedef struct {
-    const uint8_t *bytes;   /* untrusted event copy; caller-owned */
+    const uint8_t *bytes;   /* untrusted event copy; caller-owned, accessible */
     size_t length;          /* independently supplied accessible byte count */
 } c30e_v_event_view;
 
@@ -199,7 +241,7 @@ typedef struct {
     const c30e_cctv_run_manifest *manifest;
     size_t manifest_length;         /* must be sizeof(c30e_cctv_run_manifest) */
     const c30e_v_event_view *events;
-    size_t event_count;
+    size_t event_count;             /* cumulative; NOT bounded by recorder capacity */
     const c30e_cctv_stats *stats;   /* optional accounting snapshot */
     size_t stats_length;            /* must be sizeof(c30e_cctv_stats) when stats != NULL */
     const uint8_t *stats_run_id;    /* optional run binding for stats (16 bytes) */
@@ -228,7 +270,9 @@ typedef struct {
     c30e_v_classification classification; /* zero = INDETERMINATE */
     c30e_v_status api_status;             /* echo of the returned status */
     uint32_t dimensions_evaluated;         /* mask actually checked */
-    uint32_t analysis_eligibility;         /* C30E_V_ELIG_* (UNKNOWN in E2.2b) */
+    uint32_t unqualified_dimensions;       /* mask explicitly NOT established */
+    uint8_t implemented_dimensions_valid; /* implemented checks passed */
+    uint32_t analysis_eligibility;         /* C30E_V_ELIG_* (UNKNOWN here) */
     uint8_t completeness_established;     /* 0 unless positively established */
     uint8_t independent_corroboration;    /* 0 for offline validation */
     size_t findings_total;
@@ -242,13 +286,19 @@ typedef struct {
  * Validate one declared run from caller-owned, immutable inputs.
  *
  * Returns an API execution status; the evidence verdict is in
- * report->classification. On every return the result fields are initialized:
- * an invalid/unusable call leaves classification INDETERMINATE and zero totals.
- * The caller's findings buffer and capacity are preserved and never reallocated.
- * No input pointer is written, retained after return, or read beyond its
- * supplied length; no live inspection, network or authorization is performed.
+ * report->classification. On every return result fields are initialized: an
+ * invalid/unusable call leaves classification INDETERMINATE and zero totals.
+ * The caller's findings buffer and capacity are preserved and never
+ * reallocated. No input pointer is written, retained after return, or read
+ * beyond its supplied length. Probe work is bounded by C30E_V_MAX_PROBE and
+ * exhaustion is an explicit non-complete LIMIT result. No live inspection,
+ * network or authorization is performed.
  */
 c30e_v_status c30e_v_validate(const c30e_v_input *input, c30e_v_report *report);
+
+/* Size of a structurally valid record for an enumerated schema family, or 0
+ * if the family is not part of the accepted schema enumeration. */
+size_t c30e_v_family_record_size(uint32_t family);
 
 /* Stable names for deterministic diagnostics (return non-NULL literals). */
 const char *c30e_v_status_name(c30e_v_status status);
