@@ -2,7 +2,7 @@
 #define C30E_CCTV_VALIDATOR_H
 
 /*
- * C30e E2.2b-R1 - independent OFFLINE trace validator (standalone; hardened).
+ * C30e E2.2b-R2 - independent OFFLINE trace validator (standalone; hardened).
  *
  * Separate consumer of copied evidence. No recorder calls, no live inspection,
  * no authentication, no production integration. The accepted recorder
@@ -28,7 +28,13 @@
  * COMPLETE_FOR_PROFILE: a DIMENSION_NOT_IMPLEMENTED finding is emitted.
  * report->unqualified_dimensions preserves that limitation on every result,
  * and report->implemented_dimensions_valid distinguishes validation of the
- * implemented dimensions from overall trace completeness.
+ * implemented dimensions from overall trace completeness. Because conservation
+ * and the remaining semantic coverage are unevaluated in E2.2b, overall trace
+ * completeness is never positively established here, even when every
+ * implemented check passes: TRACE_COMPLETION_UNQUALIFIED is emitted instead.
+ * Dimension-level success is preserved independently in dimensions_evaluated /
+ * implemented_dimensions_valid; dimensions_interrupted records checks cut
+ * short by a bounded-probe or resource limit.
  *
  * Architectural invariants:
  *   - INDETERMINATE is the zero/default classification; completeness is only
@@ -43,7 +49,11 @@
  *     profile; this increment does not interpret task identity semantics).
  *   - recorder capacity (ring/storage) constrains simultaneous storage, NOT
  *     the cumulative number of events collected across a run. Cumulative
- *     evidence is bounded only by the validator limits below.
+ *     evidence is bounded only by the validator limits below. In the accepted
+ *     recorder manifest, aggregate buffer_capacity_events is
+ *     registry_slots * ring_capacity; ring_capacity is per-ring and bounded,
+ *     while the aggregate is not. byte_budget is a configurable allocation
+ *     budget, not a universal hard byte maximum.
  *   - all variable-size inputs carry explicit versions and lengths; sizes are
  *     checked before use; bounded open-addressing probes with a fixed work
  *     budget give deterministic worst-case behavior under collisions.
@@ -92,9 +102,13 @@ extern "C" {
 #define C30E_V_DIM_CLOCK        (1u << 4) /* not implemented in E2.2b */
 #define C30E_V_DIM_CONSERVATION (1u << 5) /* not implemented in E2.2b */
 
+#define C30E_V_ALL_DEFINED_DIMENSIONS \
+    (C30E_V_DIM_IDENTITY | C30E_V_DIM_SEQUENCE | C30E_V_DIM_LOSS | \
+     C30E_V_DIM_RELATIONSHIP | C30E_V_DIM_CLOCK | C30E_V_DIM_CONSERVATION)
 #define C30E_V_IMPLEMENTED_DIMENSIONS \
     (C30E_V_DIM_IDENTITY | C30E_V_DIM_SEQUENCE | C30E_V_DIM_LOSS)
-#define C30E_V_UNIMPLEMENTED_DIMENSIONS (~C30E_V_IMPLEMENTED_DIMENSIONS)
+#define C30E_V_UNIMPLEMENTED_DIMENSIONS \
+    (C30E_V_ALL_DEFINED_DIMENSIONS & ~C30E_V_IMPLEMENTED_DIMENSIONS)
 
 /* ---- Wrap policy for the declared analysis profile ----
  * The policy states the requirement. Whether wrapping actually occurred is a
@@ -191,7 +205,8 @@ typedef enum {
     C30E_V_FK_UNSUPPORTED_SNAPSHOT_KIND,
     C30E_V_FK_REGISTRATION_EVIDENCE_ABSENT,
     C30E_V_FK_TRACE_COMPLETION_UNQUALIFIED,
-    C30E_V_FK_WRAP_DECLARATION_CONFLICT
+    C30E_V_FK_WRAP_DECLARATION_CONFLICT,
+    C30E_V_FK_EMPTY_EXPECTATIONS_CONFLICT
 } c30e_v_finding_kind;
 
 /* ---- Versioned, bounded analysis profile (caller-owned, immutable) ---- */
@@ -269,7 +284,8 @@ typedef struct {
 typedef struct {
     c30e_v_classification classification; /* zero = INDETERMINATE */
     c30e_v_status api_status;             /* echo of the returned status */
-    uint32_t dimensions_evaluated;         /* mask actually checked */
+    uint32_t dimensions_evaluated;         /* mask whose checks ran to completion */
+    uint32_t dimensions_interrupted;       /* implemented checks cut short by a limit */
     uint32_t unqualified_dimensions;       /* mask explicitly NOT established */
     uint8_t implemented_dimensions_valid; /* implemented checks passed */
     uint32_t analysis_eligibility;         /* C30E_V_ELIG_* (UNKNOWN here) */
@@ -291,8 +307,11 @@ typedef struct {
  * The caller's findings buffer and capacity are preserved and never
  * reallocated. No input pointer is written, retained after return, or read
  * beyond its supplied length. Probe work is bounded by C30E_V_MAX_PROBE and
- * exhaustion is an explicit non-complete LIMIT result. No live inspection,
- * network or authorization is performed.
+ * exhaustion is an explicit non-complete LIMIT result; dimensions_evaluated
+ * is then zero and dimensions_interrupted records the checks cut short.
+ * Overall completeness is never positively established while unimplemented
+ * dimensions remain unevaluated. No live inspection, network or
+ * authorization is performed.
  */
 c30e_v_status c30e_v_validate(const c30e_v_input *input, c30e_v_report *report);
 

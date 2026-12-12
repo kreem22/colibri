@@ -1,5 +1,5 @@
 /*
- * C30e E2.2b-R1 - standalone validator fixtures (v01-v52).
+ * C30e E2.2b-R2 - standalone validator fixtures (v01-v59).
  *
  * Build (no production binaries, no recorder linkage, no service):
  *   clang -std=c11 -Wall -Wextra -Wno-unused-parameter -I../c \
@@ -174,8 +174,11 @@ static void fx_init(fixture *f) {
     memcpy(f->m.run_id, g_run, sizeof(f->m.run_id));
     f->m.ring_capacity = 8;
     f->m.registry_slots = 8;
-    f->m.buffer_capacity_events = 8; /* deliberately small; cumulative may exceed */
-    f->m.buffer_capacity_bytes = 1u << 20;
+    /* Accepted recorder semantics: aggregate capacity = slots * per-ring.
+     * Cumulative evidence may still exceed this; it is not a validator limit. */
+    f->m.buffer_capacity_events = 64;
+    f->m.buffer_capacity_bytes = 1u << 20; /* >= 64*512, <= default budget */
+    f->m.byte_budget = C30E_CCTV_DEFAULT_BYTE_BUDGET;
     memset(&f->p, 0, sizeof(f->p));
     f->p.version = C30E_V_PROFILE_VERSION;
     f->p.schema_version = C30E_CCTV_SCHEMA_VERSION;
@@ -257,14 +260,14 @@ static int v01(void) {
     c30e_v_report r = mk_report();
     c30e_v_status s = c30e_v_validate(fx_input(&f), &r);
     CHECK(s == C30E_V_OK, "status OK");
-    CHECK(r.classification == C30E_V_COMPLETE_FOR_PROFILE, "complete for profile");
-    CHECK(r.completeness_established == 1, "completeness established from evidence");
+    CHECK(r.classification == C30E_V_INDETERMINATE, "overall completeness unqualified");
+    CHECK(r.completeness_established == 0, "E2.2b never claims overall completeness");
     CHECK(r.implemented_dimensions_valid == 1, "implemented dimensions valid");
     CHECK(r.dimensions_evaluated == C30E_V_IMPLEMENTED_DIMENSIONS, "only implemented dims");
     CHECK(r.analysis_eligibility == C30E_V_ELIG_UNKNOWN, "critical path stays unknown");
     CHECK(!r.findings_truncated && r.findings_written == r.findings_total,
           "all findings retained");
-    OK("complete-for-profile established from coherent evidence");
+    OK("implemented dimensions pass; overall completeness stays unqualified");
     return 0;
 }
 
@@ -832,7 +835,8 @@ static int v35(void) {
     c30e_v_report r = mk_report();
     (void)c30e_v_validate(fx_input(&f), &r);
     CHECK(!has_finding(&r, C30E_V_FK_FAMILY_PAYLOAD_TRUNCATED), "payloads complete");
-    CHECK(r.classification == C30E_V_COMPLETE_FOR_PROFILE, "structurally valid families complete");
+    CHECK(r.implemented_dimensions_valid == 1, "implemented checks valid");
+    CHECK(r.completeness_established == 0, "no overall completeness");
     OK("positive fixture uses structurally valid family payloads");
     return 0;
 }
@@ -841,6 +845,12 @@ static int v35(void) {
 static int v36(void) {
     begin("v36 cumulative footage exceeds recorder capacity");
     fixture f; fx_init(&f);
+    /* Keep the original obligation: cumulative records (20) exceed the
+     * declared aggregate recorder capacity (4). */
+    f.m.ring_capacity = 2;
+    f.m.registry_slots = 2;
+    f.m.buffer_capacity_events = 4;
+    f.m.buffer_capacity_bytes = 4 * C30E_CCTV_MAX_EVENT_SIZE + 256;
     for (uint32_t pid = 0; pid < 2; pid++)
         for (uint32_t seq = 1; seq <= 10; seq++)
             ev_add(&f.s, pid, seq, 100 + pid * 10 + seq, C30E_EV_TASK, 0);
@@ -852,7 +862,8 @@ static int v36(void) {
     c30e_v_status s = c30e_v_validate(fx_input(&f), &r);
     CHECK(s == C30E_V_OK, "status OK");
     CHECK(!has_finding(&r, C30E_V_FK_CAPACITY_EXCEEDED), "recorder capacity not cumulative limit");
-    CHECK(r.classification == C30E_V_COMPLETE_FOR_PROFILE, "20 records with capacity 8 complete");
+    CHECK(r.implemented_dimensions_valid && !r.completeness_established,
+          "implemented checks pass without overall completeness");
     OK("cumulative evidence is bounded by validator limits, not recorder capacity");
     return 0;
 }
@@ -898,7 +909,8 @@ static int v39(void) {
     c30e_v_report r = mk_report();
     (void)c30e_v_validate(fx_input(&f), &r);
     CHECK(!has_finding(&r, C30E_V_FK_WRAP_UNESTABLISHED), "boundary establishes no wrap");
-    CHECK(r.classification == C30E_V_COMPLETE_FOR_PROFILE, "complete at boundary");
+    CHECK(r.classification == C30E_V_INDETERMINATE && !r.completeness_established,
+          "billions collected cannot establish trace completeness");
     OK("trusted aggregate at sequence-range boundary is a conservative upper bound");
     return 0;
 }
@@ -918,11 +930,11 @@ static int v40(void) {
     CHECK(has_finding(&r, C30E_V_FK_WRAP_UNESTABLISHED), "wrap remains uncertain");
     CHECK(!has_finding(&r, C30E_V_FK_ORDER_VIOLATION), "no conclusive wrap claim");
     CHECK(r.classification == C30E_V_INDETERMINATE, "indeterminate");
-    OK("aggregate above range proves no individual wrap");
+    OK("aggregate above range does not prove individual wrap");
     return 0;
 }
 static int v41(void) {
-    begin("v41 contradictory nonwrapping declaration");
+    begin("v41 independent nonwrapping assertion above aggregate range");
     fixture f; fx_init(&f);
     ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
     f.pv.no_wrap_certified = 1;
@@ -935,9 +947,10 @@ static int v41(void) {
     fx_exp(&f, 1, 1, 10);
     c30e_v_report r = mk_report();
     (void)c30e_v_validate(fx_input(&f), &r);
-    CHECK(has_finding(&r, C30E_V_FK_WRAP_DECLARATION_CONFLICT), "contradiction reported");
-    CHECK(r.completeness_established == 0, "no completeness from contradiction");
-    OK("contradictory declaration does not establish nonwrapping");
+    CHECK(!has_finding(&r, C30E_V_FK_WRAP_DECLARATION_CONFLICT), "no invented contradiction");
+    CHECK(!has_finding(&r, C30E_V_FK_WRAP_UNESTABLISHED), "assertion retained");
+    CHECK(r.completeness_established == 0, "no overall completeness");
+    OK("large aggregate does not contradict per-producer assertion");
     return 0;
 }
 static int v42(void) {
@@ -1006,6 +1019,10 @@ static int v45(void) {
     (void)c30e_v_validate(fx_input(&f), &r);
     CHECK(has_finding(&r, C30E_V_FK_DROP_EPOCH_EVIDENCE), "epoch is loss-related evidence");
     CHECK(!has_finding(&r, C30E_V_FK_DROP_EPOCH_UNCERTAIN), "not saturated uncertainty");
+    CHECK(r.classification == C30E_V_INDETERMINATE && !r.completeness_established,
+          "unknown loss category prevents qualification");
+    CHECK((r.unqualified_dimensions & C30E_V_DIM_LOSS) && !r.implemented_dimensions_valid,
+          "loss dimension unqualified");
     OK("nonsaturated epoch reported without fabricating exact loss");
     return 0;
 }
@@ -1077,8 +1094,8 @@ static int v50(void) {
     c30e_v_report r = mk_report();
     (void)c30e_v_validate(fx_input(&f), &r);
     CHECK(!has_finding(&r, C30E_V_FK_MISSING_COVERAGE), "explicit empty set is declared");
-    CHECK(r.completeness_established == 1, "explicit empty set can be complete");
-    CHECK(r.classification == C30E_V_COMPLETE_FOR_PROFILE, "complete for profile");
+    CHECK(r.completeness_established == 0, "overall completeness unevaluated");
+    CHECK(r.implemented_dimensions_valid, "empty set passes implemented checks");
     OK("declared independent empty set differs from absent expectations");
     return 0;
 }
@@ -1105,7 +1122,7 @@ static int v52(void) {
     fixture f; fx_init(&f);
     f.m.ring_capacity = 64;
     f.m.registry_slots = 16;
-    f.m.buffer_capacity_events = 512;
+    f.m.buffer_capacity_events = 1024; /* 16 slots * 64 per ring */
     for (uint32_t pid = 0; pid < 8; pid++)
         for (uint32_t seq = 1; seq <= 32; seq++)
             ev_add(&f.s, pid, seq, pid * 100 + seq, C30E_EV_TASK, 0);
@@ -1117,9 +1134,129 @@ static int v52(void) {
     (void)c30e_v_validate(fx_input(&f), &r);
     CHECK(!has_finding(&r, C30E_V_FK_PROBE_BUDGET_EXHAUSTED), "no probe exhaustion");
     CHECK(!has_finding(&r, C30E_V_FK_EXPECTED_MISSING), "all identities found");
-    CHECK(r.classification == C30E_V_COMPLETE_FOR_PROFILE, "complete under high load");
+    CHECK(r.implemented_dimensions_valid && !r.completeness_established,
+          "implemented checks pass without completeness");
     OK("bounded linear probing stays correct at high table load");
     return 0;
+}
+
+static int v53(void) {
+    begin("v53 declared empty expectations with actual event");
+    fixture f; fx_init(&f);
+    f.pv.empty_expectations_declared = 1;
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0); fx_stats(&f, 1);
+    c30e_v_report r = mk_report();
+    CHECK(c30e_v_validate(fx_input(&f), &r) == C30E_V_OK, "status OK");
+    CHECK(has_finding(&r, C30E_V_FK_EXPECTED_UNEXPECTED), "unexpected event");
+    CHECK(!has_finding(&r, C30E_V_FK_MISSING_COVERAGE), "set is known");
+    CHECK(r.classification == C30E_V_DESCRIPTIVE_INCOMPLETE && !r.completeness_established,
+          "nonempty actual contradicts empty set");
+    OK("known empty set checks unexpected events"); return 0;
+}
+static int v54(void) {
+    begin("v54 contradictory empty declaration");
+    fixture f; fx_init(&f);
+    f.pv.empty_expectations_declared = 1;
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0); fx_stats(&f, 1);
+    fx_exp(&f, 1, 1, 10);
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(has_finding(&r, C30E_V_FK_EMPTY_EXPECTATIONS_CONFLICT), "conflict");
+    CHECK(!r.implemented_dimensions_valid && !r.completeness_established, "not qualified");
+    OK("conflicting declarations rejected"); return 0;
+}
+static int v55(void) {
+    begin("v55 aggregate capacity and configured budget");
+    fixture f; fx_init(&f);
+    f.m.ring_capacity = 65536; f.m.registry_slots = 2;
+    f.m.buffer_capacity_events = 131072;
+    f.m.buffer_capacity_bytes = 131072ULL * C30E_CCTV_MAX_EVENT_SIZE + 512;
+    f.m.byte_budget = 2ULL * C30E_CCTV_DEFAULT_BYTE_BUDGET;
+    f.pv.empty_expectations_declared = 1;
+    c30e_v_report r = mk_report();
+    CHECK(c30e_v_validate(fx_input(&f), &r) == C30E_V_OK, "status OK");
+    CHECK(!has_finding(&r, C30E_V_FK_MALFORMED_INPUT), "large valid aggregate");
+    CHECK(r.implemented_dimensions_valid, "implemented checks valid");
+    OK("aggregate and configurable budget accepted"); return 0;
+}
+static int v56(void) {
+    begin("v56 inconsistent manifest relationships");
+    fixture f; fx_init(&f); f.pv.empty_expectations_declared = 1;
+    c30e_v_report r = mk_report();
+    f.m.buffer_capacity_events++;
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(has_finding(&r, C30E_V_FK_MALFORMED_INPUT), "aggregate mismatch");
+    fx_init(&f); f.pv.empty_expectations_declared = 1;
+    f.m.byte_budget = f.m.buffer_capacity_bytes - 1;
+    r = mk_report(); (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(has_finding(&r, C30E_V_FK_MALFORMED_INPUT), "budget mismatch");
+    fx_init(&f); f.pv.empty_expectations_declared = 1;
+    f.m.buffer_capacity_bytes = f.m.buffer_capacity_events * 512 - 1;
+    r = mk_report(); (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(has_finding(&r, C30E_V_FK_MALFORMED_INPUT), "event store lower bound");
+    OK("manifest relationships checked"); return 0;
+}
+static uint64_t fixture_mix(uint64_t x) {
+    x += 0x9e3779b97f4a7c15ULL;
+    x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;
+    x = (x ^ (x >> 27)) * 0x94d049bb133111ebULL;
+    return x ^ (x >> 31);
+}
+static int v57(void) {
+    begin("v57 deterministic lookup probe exhaustion");
+    fixture f; fx_init(&f);
+    uint32_t found = 0, absent = 0;
+    /* 64 actual events yield a 128-slot table. All hash to slot 0; the
+       65th colliding key is looked up as an expectation, not inserted. */
+    for (uint32_t seq = 0; seq < 1000000 && found < 65; ++seq) {
+        if ((fixture_mix((1ULL << 32) | seq) & 127) == 0) {
+            if (found < 64) ev_add(&f.s, 1, seq, seq, C30E_EV_TASK, 0);
+            else absent = seq;
+            ++found;
+        }
+    }
+    CHECK(found == 65, "constructed collisions");
+    fx_stats(&f, 64); fx_exp(&f, 1, absent, absent);
+    c30e_v_report r = mk_report();
+    CHECK(c30e_v_validate(fx_input(&f), &r) == C30E_V_LIMIT, "LIMIT");
+    CHECK(has_finding(&r, C30E_V_FK_PROBE_BUDGET_EXHAUSTED), "budget finding");
+    CHECK(!has_finding(&r, C30E_V_FK_EXPECTED_MISSING), "unknown is not missing");
+    CHECK(!r.completeness_established && !r.implemented_dimensions_valid, "not qualified");
+    CHECK(r.dimensions_evaluated == 0 &&
+          r.dimensions_interrupted == C30E_V_IMPLEMENTED_DIMENSIONS, "interrupted checks");
+    CHECK(r.unqualified_dimensions == C30E_V_ALL_DEFINED_DIMENSIONS, "defined masks only");
+    /* Repeat to exercise cleanup and independent initialization after failure. */
+    r = mk_report();
+    CHECK(c30e_v_validate(fx_input(&f), &r) == C30E_V_LIMIT, "repeat after cleanup");
+    OK("bounded lookup fails closed and frees scratch"); return 0;
+}
+static int v58(void) {
+    begin("v58 isolated event and snapshot epochs");
+    fixture f; fx_init(&f);
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 7); fx_stats(&f, 1); fx_exp(&f, 1, 1, 10);
+    c30e_v_report r = mk_report(); (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(r.classification == C30E_V_INDETERMINATE &&
+          (r.unqualified_dimensions & C30E_V_DIM_LOSS), "event epoch qualifies loss");
+    fx_init(&f); ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+    fx_stats(&f, 1); f.st.drop_epoch = 7; fx_exp(&f, 1, 1, 10);
+    r = mk_report(); (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(r.classification == C30E_V_INDETERMINATE &&
+          (r.unqualified_dimensions & C30E_V_DIM_LOSS), "snapshot epoch qualifies loss");
+    CHECK(!has_finding(&r, C30E_V_FK_DECLARED_LOSS), "category not invented");
+    OK("either epoch independently prevents loss qualification"); return 0;
+}
+static int v59(void) {
+    begin("v59 unknown dimension and truncated diagnostics");
+    fixture f; fx_init(&f); f.p.required_dimensions |= 1u << 31;
+    c30e_v_report r = mk_report();
+    CHECK(c30e_v_validate(fx_input(&f), &r) == C30E_V_BAD_ARGUMENT, "unknown dimension rejected");
+    CHECK(!(r.unqualified_dimensions & ~C30E_V_ALL_DEFINED_DIMENSIONS), "defined mask");
+    fx_init(&f); f.pv.empty_expectations_declared = 1;
+    r = mk_report(); r.findings_capacity = 0;
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(r.findings_truncated && !r.implemented_dimensions_valid &&
+          !r.completeness_established, "truncation fails closed");
+    OK("dimension masks and truncated diagnostics fail closed"); return 0;
 }
 
 int main(int argc, char **argv) {
@@ -1127,7 +1264,7 @@ int main(int argc, char **argv) {
         fprintf(stderr, "usage: %s (no arguments)\n", argv[0]);
         return 2;
     }
-    fprintf(stderr, "C30e E2.2b-R1 standalone validator fixtures (v01-v52)\n");
+    fprintf(stderr, "C30e E2.2b-R2 standalone validator fixtures (v01-v59)\n");
     RUN(v01); RUN(v02); RUN(v03); RUN(v04); RUN(v05); RUN(v06);
     RUN(v07); RUN(v08); RUN(v09); RUN(v10); RUN(v11); RUN(v12);
     RUN(v13); RUN(v14); RUN(v15); RUN(v16); RUN(v17); RUN(v18);
@@ -1137,7 +1274,8 @@ int main(int argc, char **argv) {
     RUN(v33); RUN(v34); RUN(v35); RUN(v36); RUN(v37); RUN(v38);
     RUN(v39); RUN(v40); RUN(v41); RUN(v42); RUN(v43); RUN(v44);
     RUN(v45); RUN(v46); RUN(v47); RUN(v48); RUN(v49); RUN(v50);
-    RUN(v51); RUN(v52);
+    RUN(v51); RUN(v52); RUN(v53); RUN(v54); RUN(v55); RUN(v56);
+    RUN(v57); RUN(v58); RUN(v59);
     fprintf(stderr, "\nResults: %d passed, %d failed\n", g_pass, g_fail);
     if (g_fail) { fprintf(stderr, "OVERALL: FAIL\n"); return 1; }
     fprintf(stderr, "OVERALL: PASS\n");

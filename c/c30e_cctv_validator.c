@@ -1,5 +1,5 @@
 /*
- * C30e E2.2b-R1 - independent OFFLINE trace validator (hardened increment).
+ * C30e E2.2b-R2 - independent OFFLINE trace validator (hardened increment).
  *
  * Standalone consumer of copied evidence only. No recorder calls, no live
  * inspection, no authentication, no production integration. See the header for
@@ -88,6 +88,8 @@ const char *c30e_v_finding_kind_name(c30e_v_finding_kind k) {
         case C30E_V_FK_REGISTRATION_EVIDENCE_ABSENT: return "REGISTRATION_EVIDENCE_ABSENT";
         case C30E_V_FK_TRACE_COMPLETION_UNQUALIFIED: return "TRACE_COMPLETION_UNQUALIFIED";
         case C30E_V_FK_WRAP_DECLARATION_CONFLICT: return "WRAP_DECLARATION_CONFLICT";
+        case C30E_V_FK_EMPTY_EXPECTATIONS_CONFLICT:
+            return "EMPTY_EXPECTATIONS_CONFLICT";
         default: return "UNKNOWN";
     }
 }
@@ -170,6 +172,12 @@ static int v_pair_cmp(const void *a, const void *b) {
 static int v_add_u64(uint64_t a, uint64_t b, uint64_t *out) {
     if (b > UINT64_MAX - a) return -1;
     *out = a + b;
+    return 0;
+}
+
+static int v_mul_u64(uint64_t a, uint64_t b, uint64_t *out) {
+    if (a != 0 && b > UINT64_MAX / a) return -1;
+    *out = a * b;
     return 0;
 }
 
@@ -384,18 +392,36 @@ static int v_payload_equal(uint32_t family, const c30e_cctv_event *a,
 typedef struct {
     c30e_v_report *rep;
     int decisive, incomplete, uncertain, dim_bad;
+    int loss_unqualified; /* loss evidence without exact accounting */
+    int interrupted;      /* a bounded probe or resource limit cut evaluation short */
 } v_ctx;
 
+/* Findings that qualify a specific dimension through loss_unqualified, global
+ * completion state, or an out-of-band observation rather than a generic
+ * implemented-dimension failure. */
 static int v_is_dim_finding(uint32_t k) {
     switch (k) {
         case C30E_V_FK_DIMENSION_NOT_IMPLEMENTED:
         case C30E_V_FK_TRACE_COMPLETION_UNQUALIFIED:
         case C30E_V_FK_INDEPENDENT_CORROBORATION_ABSENT:
         case C30E_V_FK_REGISTRATION_EVIDENCE_ABSENT:
+        case C30E_V_FK_DROP_EPOCH_EVIDENCE:
+        case C30E_V_FK_DROP_EPOCH_UNCERTAIN:
+        case C30E_V_FK_LOSS_AGGREGATE_OVERFLOW:
             return 0;
         default:
             return 1;
     }
+}
+
+/* Explicitly unqualified dimensions, restricted to the defined set. */
+static uint32_t v_unqualified_mask(const v_ctx *ctx) {
+    uint32_t m = C30E_V_UNIMPLEMENTED_DIMENSIONS;
+    if (ctx->dim_bad || ctx->interrupted)
+        m |= C30E_V_IMPLEMENTED_DIMENSIONS;
+    if (ctx->loss_unqualified)
+        m |= C30E_V_DIM_LOSS;
+    return m & C30E_V_ALL_DEFINED_DIMENSIONS;
 }
 
 static void v_reset_report(c30e_v_report *r) {
@@ -406,7 +432,7 @@ static void v_reset_report(c30e_v_report *r) {
     r->findings_capacity = cap;
     r->classification = C30E_V_INDETERMINATE;
     r->analysis_eligibility = C30E_V_ELIG_UNKNOWN;
-    r->unqualified_dimensions = C30E_V_UNIMPLEMENTED_DIMENSIONS;
+    r->unqualified_dimensions = C30E_V_ALL_DEFINED_DIMENSIONS;
     /* completeness_established stays 0: only positive evidence can set it. */
 }
 
@@ -420,6 +446,15 @@ static void v_add(v_ctx *ctx, c30e_v_finding_kind kind, c30e_v_severity sev,
     if (sev != C30E_V_SEV_INFO && v_is_dim_finding((uint32_t)kind))
         ctx->dim_bad = 1;
     switch (kind) {
+        case C30E_V_FK_DROP_EPOCH_EVIDENCE:
+        case C30E_V_FK_DROP_EPOCH_UNCERTAIN:
+        case C30E_V_FK_LOSS_AGGREGATE_OVERFLOW:
+            ctx->loss_unqualified = 1; /* loss activity, no exact category/count */
+            break;
+        default:
+            break;
+    }
+    switch (kind) {
         case C30E_V_FK_EXPECTED_MISSING:
         case C30E_V_FK_DECLARED_LOSS:
         case C30E_V_FK_EXPECTED_UNEXPECTED:
@@ -430,6 +465,8 @@ static void v_add(v_ctx *ctx, c30e_v_finding_kind kind, c30e_v_severity sev,
         case C30E_V_FK_AMBIGUOUS_WRAP:
         case C30E_V_FK_WRAP_UNESTABLISHED:
         case C30E_V_FK_DROP_EPOCH_UNCERTAIN:
+        case C30E_V_FK_DROP_EPOCH_EVIDENCE:
+        case C30E_V_FK_EMPTY_EXPECTATIONS_CONFLICT:
         case C30E_V_FK_DUPLICATE_WRAP_AMBIGUOUS:
         case C30E_V_FK_EXPECTED_CONFLICT:
         case C30E_V_FK_DUPLICATE_EXPECTATION:
@@ -471,9 +508,15 @@ static void v_add(v_ctx *ctx, c30e_v_finding_kind kind, c30e_v_severity sev,
 
 static void v_finalize(v_ctx *ctx) {
     c30e_v_report *r = ctx->rep;
-    r->implemented_dimensions_valid = (uint8_t)(ctx->dim_bad == 0);
-    r->unqualified_dimensions = C30E_V_UNIMPLEMENTED_DIMENSIONS |
-        (ctx->dim_bad ? C30E_V_IMPLEMENTED_DIMENSIONS : 0u);
+    r->implemented_dimensions_valid =
+        (uint8_t)(ctx->dim_bad == 0 && ctx->loss_unqualified == 0 &&
+                  !ctx->interrupted &&
+                  r->dimensions_evaluated == C30E_V_IMPLEMENTED_DIMENSIONS &&
+                  !r->findings_truncated);
+    r->unqualified_dimensions = v_unqualified_mask(ctx);
+    if (r->dimensions_evaluated != C30E_V_IMPLEMENTED_DIMENSIONS ||
+        r->findings_truncated)
+        r->unqualified_dimensions |= C30E_V_IMPLEMENTED_DIMENSIONS;
     if (ctx->decisive) {
         r->classification = C30E_V_INVALID;
     } else if (ctx->incomplete) {
@@ -514,6 +557,8 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
     report->api_status = C30E_V_BAD_ARGUMENT;
     ctx.rep = report;
     ctx.decisive = ctx.incomplete = ctx.uncertain = ctx.dim_bad = 0;
+    ctx.loss_unqualified = 0;
+    ctx.interrupted = 0;
 
     if (in == NULL) return C30E_V_BAD_ARGUMENT;
     if (in->contract_version != C30E_V_CONTRACT_VERSION) return C30E_V_BAD_ARGUMENT;
@@ -549,7 +594,8 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
         (p->wrap_policy != C30E_V_WRAP_UNKNOWN &&
          p->wrap_policy != C30E_V_WRAP_NONWRAPPING_SCOPE) ||
         p->require_expectations > 1 || p->require_snapshot > 1 ||
-        p->expectations_complete > 1) {
+         p->expectations_complete > 1 ||
+         (p->required_dimensions & ~C30E_V_ALL_DEFINED_DIMENSIONS) != 0) {
         v_add(&ctx, C30E_V_FK_UNSUPPORTED_PROFILE, C30E_V_SEV_ERROR,
               C30E_V_BASIS_ASSERTION, SIZE_MAX, 0, 0, 0, p->version);
         report->api_status = status = C30E_V_BAD_ARGUMENT;
@@ -620,14 +666,31 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
         const c30e_cctv_run_manifest *m = in->manifest;
         int pow2 = m->ring_capacity != 0 &&
                    (m->ring_capacity & (m->ring_capacity - 1)) == 0;
+        int bad = 0;
+        uint64_t expect_events = 0, min_bytes = 0;
         if (!pow2 || m->ring_capacity < C30E_CCTV_RING_MIN_CAPACITY ||
             m->ring_capacity > C30E_CCTV_RING_MAX_CAPACITY ||
             m->registry_slots == 0 ||
-            m->registry_slots > C30E_CCTV_MAX_PRODUCERS_HARD ||
-            m->buffer_capacity_events == 0 ||
-            m->buffer_capacity_events > C30E_CCTV_RING_MAX_CAPACITY ||
-            m->buffer_capacity_bytes == 0 ||
-            m->buffer_capacity_bytes > C30E_CCTV_DEFAULT_BYTE_BUDGET)
+            m->registry_slots > C30E_CCTV_MAX_PRODUCERS_HARD)
+            bad = 1;
+        /* Accepted recorder semantics: aggregate event capacity is
+         * registry_slots * ring_capacity. Checked arithmetic; the PER-RING
+         * maximum is not a limit on the aggregate. */
+        if (v_mul_u64(m->registry_slots, m->ring_capacity, &expect_events) != 0 ||
+            m->buffer_capacity_events != expect_events)
+            bad = 1;
+        /* byte_budget is configurable: the default is not a universal hard
+         * byte maximum. The event store needs at least
+         * buffer_capacity_events * MAX_EVENT_SIZE bytes, and the recorder
+         * never allocates beyond its configured budget. No private recorder
+         * metadata (e.g. ring descriptor size) is assumed or required. */
+        if (m->byte_budget == 0 || m->buffer_capacity_bytes == 0 ||
+            v_mul_u64(m->buffer_capacity_events, C30E_CCTV_MAX_EVENT_SIZE,
+                      &min_bytes) != 0 ||
+            m->buffer_capacity_bytes < min_bytes ||
+            m->buffer_capacity_bytes > m->byte_budget)
+            bad = 1;
+        if (bad)
             v_add(&ctx, C30E_V_FK_MALFORMED_INPUT, C30E_V_SEV_ERROR,
                   C30E_V_BASIS_OBSERVED, SIZE_MAX, 0, 0, 0,
                   m->buffer_capacity_events);
@@ -643,7 +706,6 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
             v_add(&ctx, C30E_V_FK_DIMENSION_NOT_IMPLEMENTED, C30E_V_SEV_WARNING,
                   C30E_V_BASIS_ASSERTION, SIZE_MAX, 0, 0, 0, missing);
     }
-    report->dimensions_evaluated = C30E_V_IMPLEMENTED_DIMENSIONS;
     report->analysis_eligibility = C30E_V_ELIG_UNKNOWN;
     report->independent_corroboration = 0;
     v_add(&ctx, C30E_V_FK_INDEPENDENT_CORROBORATION_ABSENT, C30E_V_SEV_INFO,
@@ -660,18 +722,16 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
      * does NOT prove any individual producer wrapped. ----------------------- */
     if (provenance_usable && prov->no_wrap_certified)
         no_wrap_evidence = 1;
+    /* A trusted aggregate accepted count within the 32-bit sequence range is
+     * a conservative per-producer upper bound and establishes nonwrapping on
+     * its own. An aggregate ABOVE that range is inconclusive about any
+     * individual producer: it neither proves wrap nor inherently contradicts
+     * a separate, run-bound nonwrapping assertion. It is not treated as a
+     * declaration conflict. Absent both kinds of evidence, wrap is unknown. */
     if (stats_present && stats_run_ok && snapshot_final &&
-        prov->aggregate_count_trusted) {
-        if (in->stats->accepted <= (uint64_t)UINT32_MAX + 1u)
-            no_wrap_evidence = 1;
-        else {
-            if (prov->no_wrap_certified)
-                v_add(&ctx, C30E_V_FK_WRAP_DECLARATION_CONFLICT,
-                      C30E_V_SEV_WARNING, C30E_V_BASIS_ASSERTION, SIZE_MAX,
-                      0, 0, 0, in->stats->accepted);
-            no_wrap_evidence = 0;
-        }
-    }
+        prov->aggregate_count_trusted &&
+        in->stats->accepted <= (uint64_t)UINT32_MAX + 1u)
+        no_wrap_evidence = 1;
     if (!no_wrap_evidence)
         v_add(&ctx, C30E_V_FK_WRAP_UNESTABLISHED, C30E_V_SEV_WARNING,
               C30E_V_BASIS_ASSERTION, SIZE_MAX, 0, 0, 0, 0);
@@ -846,7 +906,7 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
                   C30E_V_BASIS_OBSERVED, i, hdr.producer_id,
                   hdr.producer_sequence, hdr.task_id, hdr.drop_epoch);
         else if (hdr.drop_epoch != 0)
-            v_add(&ctx, C30E_V_FK_DROP_EPOCH_EVIDENCE, C30E_V_SEV_INFO,
+            v_add(&ctx, C30E_V_FK_DROP_EPOCH_EVIDENCE, C30E_V_SEV_WARNING,
                   C30E_V_BASIS_OBSERVED, i, hdr.producer_id,
                   hdr.producer_sequence, hdr.task_id, hdr.drop_epoch);
 
@@ -877,6 +937,13 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
                      p->expectations_complete && !expectations_present &&
                      prov->empty_expectations_declared != 0;
     expectations_declared = expectations_present || empty_declared;
+    /* A declared independent empty set and a nonempty expectation set cannot
+     * both describe the same run. Preserve the distinction between absence
+     * and a known empty set without accepting a contradictory declaration. */
+    if (expectations_present && provenance_usable &&
+        prov->empty_expectations_declared != 0)
+        v_add(&ctx, C30E_V_FK_EMPTY_EXPECTATIONS_CONFLICT, C30E_V_SEV_WARNING,
+              C30E_V_BASIS_ASSERTION, SIZE_MAX, 0, 0, 0, in->expected_count);
     if (expectations_present && !expectations_independent)
         v_add(&ctx, C30E_V_FK_EXPECTED_PROVENANCE_WEAK, C30E_V_SEV_WARNING,
               C30E_V_BASIS_ASSERTION, SIZE_MAX, 0, 0, 0, 0);
@@ -917,7 +984,9 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
         }
     }
 
-    if (expectations_present && p->expectations_complete &&
+    /* Apply unexpected-event checking to every valid, complete and independent
+     * expectation set, including an explicitly declared empty set. */
+    if (expectations_declared && p->expectations_complete &&
         expectations_independent) {
         for (size_t i = 0; i < obs_n; i++) {
             v_obs_slot *s = &obs[i];
@@ -973,26 +1042,36 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
             else if (loss != 0)
                 v_add(&ctx, C30E_V_FK_DECLARED_LOSS, C30E_V_SEV_WARNING,
                       C30E_V_BASIS_ASSERTION, SIZE_MAX, 0, 0, 0, loss);
+            /* Nonsaturated epoch evidence is loss-related activity, but it
+             * supplies neither an exact category nor an exact count. It must
+             * not be silently informational while loss integrity is claimed. */
             if (s->drop_epoch != 0)
-                v_add(&ctx, C30E_V_FK_DROP_EPOCH_EVIDENCE, C30E_V_SEV_INFO,
+                v_add(&ctx, C30E_V_FK_DROP_EPOCH_EVIDENCE, C30E_V_SEV_WARNING,
                       C30E_V_BASIS_OBSERVED, SIZE_MAX, 0, 0, 0, s->drop_epoch);
         }
     }
 
-    /* ---- Positive completeness: mandatory evidence cannot be disabled ----- */
+    report->dimensions_evaluated = C30E_V_IMPLEMENTED_DIMENSIONS;
+    /* ---- Positive completeness: mandatory evidence cannot be disabled -----
+     * Overall completeness additionally requires that no dimension remains
+     * unqualified. Conservation and the remaining semantic dimensions are
+     * unevaluated in E2.2b, so this branch cannot be taken here. Implemented-
+     * dimension success is reported independently via dimensions_evaluated /
+     * implemented_dimensions_valid and is not a completeness claim. */
     if (status == C30E_V_OK && !ctx.decisive && !ctx.incomplete &&
-        !ctx.uncertain && !report->findings_truncated &&
+        !ctx.uncertain && !ctx.loss_unqualified && !report->findings_truncated &&
         no_wrap_evidence && order_guaranteed &&
-        (p->required_dimensions & ~C30E_V_IMPLEMENTED_DIMENSIONS) == 0 &&
+        (p->required_dimensions & C30E_V_UNIMPLEMENTED_DIMENSIONS) == 0 &&
         expectations_declared && expectations_independent &&
         p->expectations_complete && stats_present && snapshot_final &&
-        stats_run_ok && provenance_usable)
+        stats_run_ok && provenance_usable &&
+        v_unqualified_mask(&ctx) == 0)
         report->completeness_established = 1;
 
     if (!report->completeness_established)
         v_add(&ctx, C30E_V_FK_TRACE_COMPLETION_UNQUALIFIED, C30E_V_SEV_INFO,
               C30E_V_BASIS_INFERENCE, SIZE_MAX, 0, 0, 0,
-              report->unqualified_dimensions);
+              v_unqualified_mask(&ctx));
 
     report->api_status = status;
     v_finalize(&ctx);
@@ -1001,12 +1080,19 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
     return status;
 
 budget_fail:
+    ctx.interrupted = 1; /* evaluation was cut short, not merely unrequired */
+    report->dimensions_interrupted = C30E_V_IMPLEMENTED_DIMENSIONS;
     v_add(&ctx, C30E_V_FK_PROBE_BUDGET_EXHAUSTED, C30E_V_SEV_WARNING,
           C30E_V_BASIS_INFERENCE, SIZE_MAX, 0, 0, 0, C30E_V_MAX_PROBE);
     /* fall through */
 limit:
+    ctx.interrupted = 1;
+    report->dimensions_interrupted = C30E_V_IMPLEMENTED_DIMENSIONS;
     v_add(&ctx, C30E_V_FK_LIMIT_EXCEEDED, C30E_V_SEV_WARNING,
           C30E_V_BASIS_INFERENCE, SIZE_MAX, 0, 0, 0, scratch);
+    /* No dimension was successfully evaluated when a limit cut work short;
+     * unqualified_dimensions (via v_finalize) records the interruption. */
+    report->dimensions_evaluated = 0;
     free(obs); free(exp); free(pstate); free(pairs);
     report->api_status = status = C30E_V_LIMIT;
     v_finalize(&ctx);
