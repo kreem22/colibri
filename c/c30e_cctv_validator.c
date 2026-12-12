@@ -1042,9 +1042,9 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
             else if (loss != 0)
                 v_add(&ctx, C30E_V_FK_DECLARED_LOSS, C30E_V_SEV_WARNING,
                       C30E_V_BASIS_ASSERTION, SIZE_MAX, 0, 0, 0, loss);
-            /* Nonsaturated epoch evidence is loss-related activity, but it
-             * supplies neither an exact category nor an exact count. It must
-             * not be silently informational while loss integrity is claimed. */
+            /* The full-width snapshot epoch is an exact epoch value, not a
+             * category breakdown or proof of complete loss accounting. It
+             * must not be ignored when qualifying loss integrity. */
             if (s->drop_epoch != 0)
                 v_add(&ctx, C30E_V_FK_DROP_EPOCH_EVIDENCE, C30E_V_SEV_WARNING,
                       C30E_V_BASIS_OBSERVED, SIZE_MAX, 0, 0, 0, s->drop_epoch);
