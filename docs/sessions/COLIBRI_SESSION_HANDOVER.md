@@ -1,7 +1,7 @@
 # Colibri session handover
 
 **Document ID:** COLIBRI_SESSION_HANDOVER  
-**Revision:** 1.0 (initial consolidation, 2026-12-13, IST)  
+**Revision:** 1.2 (M3-R2 update, 2026-12-13, IST)
 **Intended repository path:** `docs/sessions/COLIBRI_SESSION_HANDOVER.md`  
 **Project architect / approval owner:** Shilajit  
 **Repository:** [kreem22/colibri](https://github.com/kreem22/colibri) (fork of [JustVugg/colibri](https://github.com/JustVugg/colibri))  
@@ -16,7 +16,7 @@
 |---|---|
 | Active development branch | `feature-C30E-CCTV` |
 | Last independently accepted source | [`4266c15a8053ab32d1079c2f8f764534edd2cd5f`](https://github.com/kreem22/colibri/commit/4266c15a8053ab32d1079c2f8f764534edd2cd5f), E2.2d-R3 |
-| Remote active branch | `fork/feature-C30E-CCTV`; verify current remote SHA after the authorized M3-R2 push |
+| Remote active branch | `fork/feature-C30E-CCTV`; source/evidence commit `5c31f8f325f5fa820017c387e2400cd5eb467109` verified remotely; this handover-pointer amendment is the separate docs-only follow-up |
 | Frozen E1 branch | `feature-IQ2_XXS`, [`ca54aed12a9556d479917631c3cee006e0852ce8`](https://github.com/kreem22/colibri/commit/ca54aed12a9556d479917631c3cee006e0852ce8); remote comparison identical on 2026-12-13 |
 | Accepted standalone recorder | `e817e3c5fde0283fa7d975d6894486ae51fe31cd`, schema v1 `c30e-cctv/v1` |
 | Accepted validator interface | Contract v6 / profile v5 / provenance v5 at R3; E2.2e's proposed v7 interface is unfinished and not an accepted ABI |
@@ -35,7 +35,8 @@
 
 | Identity | Revision | Meaning |
 |---|---|---|
-| Development HEAD | To be updated to the exact M3-R2 containing commit after commit; its handover-only follow-up is separately identified | Latest committed engineering progress; M3-R2 development corrections, independent acceptance withheld |
+| Development HEAD | `5c31f8f325f5fa820017c387e2400cd5eb467109` | M3-R2 code, fixtures, evidence and continuity update; 186/186 normal development fixtures; independent acceptance withheld |
+| Handover revision containing this pointer | This file's M3-R2 pointer amendment is contained in the immediately following docs-only commit after Development HEAD; resolve its object ID with `git log -1 --format=%H -- docs/sessions/COLIBRI_SESSION_HANDOVER.md` on this branch | Explicit file-history binding; not a self-referential SHA |
 | Qualification candidate | not established | No revision has satisfied the prescribed qualification procedure; awaiting independent review |
 | Independently accepted HEAD | `4266c15a8053ab32d1079c2f8f764534edd2cd5f` | E2.2d-R3 baseline; last independently accepted engineering baseline |
 
@@ -551,6 +552,7 @@ Change history section updated with M3-R1 entry. No prior commits rewritten.
 |---|---|---|
 | 2026-12-13 | 1.0 | Initial repository- and conversation-grounded continuity consolidation. Remote R3 and E1 branches confirmed, historical C-series/E1/E2 decisions indexed, local M1/M2 reported milestones distinguished from accepted source, M3 assignment pending, engineer/type routing convention and future gates preserved. No code changes, build/run, commit or push. |
 | 2026-12-13 | 1.1 | M3-R1 corrective dispositions recorded for findings M3-F01 through M3-F06; revision pointers established (Development HEAD `bfe3261d`, Qualification candidate not established, Independently accepted HEAD `4266c15a`); M3 development complete, 180/180 fixtures pass; commit/push to `fork/feature-C30E-CCTV` pending; M4 not authorized. |
+| 2026-12-13 | 1.2 | M3-R2 residual dispositions and exact evidence references recorded; development source/evidence commit `5c31f8f325f5fa820017c387e2400cd5eb467109`, strict bounded run 186/186; handover pointer amendment is in the immediately following docs-only commit, identified by file history. Qualification candidate remains unset; accepted baseline unchanged; M4 not authorized. |
 
 ## 17. M3-R2 residual decision-integrity closure
 
@@ -612,8 +614,10 @@ integrated qualification remain unperformed.
 
 ### Current boundary
 
-Commit/push only the explicitly scoped M3-R2 source, fixtures, evidence,
-continuity docs and ledger; verify the exact SHA on `fork/feature-C30E-CCTV`.
-Then stop for independent review. Do not start M4 or claim qualification.
+The scoped M3-R2 source/evidence commit
+`5c31f8f325f5fa820017c387e2400cd5eb467109` was pushed and verified on
+`fork/feature-C30E-CCTV`. Push this separate handover-pointer amendment
+normally, verify its containing commit on that branch, then stop for
+independent review. Do not start M4 or claim qualification.
 
-**End of handover. Current stop: verify the authorized M3-R2 commit and push, then await independent review before M4.**
+**End of handover. Current stop: push and verify this handover-pointer update, then await independent review before M4.**
