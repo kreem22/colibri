@@ -1,0 +1,2 @@
+sizeof obs=24 exp=24 producer=12 context=48 pair=8 parent=48 task_slot=24 task_node=72 edge_slot=64 dep_edge=88 size_t=8
+maximum validator scratch bytes=50397184 MiB=48.062500

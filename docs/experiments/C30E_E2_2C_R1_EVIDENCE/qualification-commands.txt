@@ -1,0 +1,45 @@
+Resource preflight command:
+{
+  date -u '+UTC %Y-%m-%dT%H:%M:%SZ'
+  git rev-parse HEAD
+  clang --version
+  uname -a
+  sysctl -n hw.memsize
+  ulimit -s
+  ulimit -a
+  df -h . /tmp
+  vm_stat | head -15
+}
+
+Normal build:
+clang -std=c11 -O0 -g -Wall -Wextra -Wno-unused-parameter -Ic \
+  -o /tmp/test_c30e_r1 tests/test_c30e_cctv_validator.c \
+  c/c30e_cctv_validator.c c/c30e_cctv_observer.c -lm
+Normal bounded run (60 seconds):
+perl -e 'alarm shift; exec @ARGV' 60 /tmp/test_c30e_r1
+
+ASan+UBSan build:
+clang -std=c11 -O0 -g -Wall -Wextra -Wno-unused-parameter \
+  -fsanitize=address,undefined -fno-omit-frame-pointer -Ic \
+  -o /tmp/test_c30e_r1_san tests/test_c30e_cctv_validator.c \
+  c/c30e_cctv_validator.c c/c30e_cctv_observer.c -lm
+ASan+UBSan fail-fast bounded run (60 seconds):
+ASAN_OPTIONS=halt_on_error=1:abort_on_error=1 \
+UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
+  perl -e 'alarm shift; exec @ARGV' 60 /tmp/test_c30e_r1_san
+
+Recorder-manifest compatibility build:
+clang -std=c11 -O0 -g -Wall -Wextra -Wno-unused-parameter -Ic \
+  -o /tmp/test_c30e_manifest_r1 \
+  tests/test_c30e_cctv_validator_manifest.c \
+  c/c30e_cctv_validator.c c/c30e_cctv_observer.c -lm
+Recorder-manifest compatibility bounded run (60 seconds):
+perl -e 'alarm shift; exec @ARGV' 60 /tmp/test_c30e_manifest_r1
+
+Scratch measurement build:
+clang -std=c11 -Wall -Wextra -Wno-unused-parameter -I. -Ic \
+  -o /tmp/c30e_r1_sizes \
+  docs/experiments/C30E_E2_2C_R1_EVIDENCE/scratch_measurement.c \
+  c/c30e_cctv_observer.c -lm
+Scratch measurement run:
+/tmp/c30e_r1_sizes

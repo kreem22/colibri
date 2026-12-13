@@ -1,0 +1,53 @@
+UTC 2026-12-13T04:45:40Z
+
+Source revision: e3e41f2ecab4b64d2925b8e31d92bfdfd58dd1fd
+
+Compiler:
+Apple clang version 21.0.0 (clang-2100.4.1.1)
+Target: arm64-apple-darwin27.2.0
+Thread model: posix
+InstalledDir: /Library/Developer/CommandLineTools/usr/bin
+
+Host:
+Darwin Shilajits-MacBook-Air.local 27.2.0 Darwin Kernel Version 27.2.0: Wed Oct 14 23:47:07 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T8132 arm64
+
+Memory bytes:
+17179869184
+
+Stack limit:
+8176
+
+Resource limits:
+core file size          (blocks, -c) 0
+data seg size           (kbytes, -d) unlimited
+file size               (blocks, -f) unlimited
+max locked memory       (kbytes, -l) unlimited
+max memory size         (kbytes, -m) unlimited
+open files                      (-n) 1048576
+pipe size            (512 bytes, -p) 1
+stack size              (kbytes, -s) 8176
+cpu time               (seconds, -t) unlimited
+max user processes              (-u) 2666
+virtual memory          (kbytes, -v) unlimited
+
+Filesystem:
+Filesystem      Size    Used   Avail Capacity iused ifree %iused  Mounted on
+/dev/disk3s5   460Gi   384Gi    45Gi    90%    2.5M  471M    1%   /System/Volumes/Data
+/dev/disk3s5   460Gi   384Gi    45Gi    90%    2.5M  471M    1%   /System/Volumes/Data
+
+VM summary:
+Mach Virtual Memory Statistics: (page size of 16384 bytes)
+Pages free:                                     5122.
+Pages active:                                 169917.
+Pages inactive:                               163579.
+Pages speculative:                              5646.
+Pages throttled:                                   0.
+Pages wired down:                             355196.
+Pages purgeable:                                   4.
+"Translation faults":                      691628174.
+Pages copy-on-write:                        34153685.
+Pages zero filled:                         245259815.
+Pages reactivated:                         266019882.
+Pages purged:                               16400875.
+File-backed pages:                            131704.
+Anonymous pages:                              207438.
