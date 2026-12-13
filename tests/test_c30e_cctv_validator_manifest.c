@@ -40,6 +40,7 @@ int main(void) {
     provenance.snapshot_kind = C30E_V_SNAPSHOT_FINAL;
     provenance.expectations_independent = 1;
     provenance.empty_expectations_declared = 1;
+    provenance.relationship_expectations_independent = 1;
     provenance.order_guaranteed = 1;
     provenance.aggregate_count_trusted = 1;
     memset(&in, 0, sizeof(in));
@@ -51,11 +52,26 @@ int main(void) {
     in.stats_run_id = manifest.run_id; in.stats_run_id_length = sizeof(manifest.run_id);
     memset(&report, 0, sizeof(report));
     report.findings = findings; report.findings_capacity = 32;
-    if (c30e_v_validate(&in, &report) != C30E_V_OK ||
+    int validate_status = c30e_v_validate(&in, &report);
+    if (validate_status != C30E_V_OK ||
         !report.implemented_dimensions_valid || report.completeness_established ||
         report.findings_truncated ||
         manifest.buffer_capacity_events != (uint64_t)manifest.registry_slots * manifest.ring_capacity ||
-        manifest.byte_budget != cfg.byte_budget) return 3;
+        manifest.byte_budget != cfg.byte_budget) {
+        fprintf(stderr,
+                "FAIL: status=%d valid=%u complete=%u truncated=%u "
+                "evaluated=%u unqualified=%u findings=%zu\n",
+                validate_status, report.implemented_dimensions_valid,
+                report.completeness_established, report.findings_truncated,
+                report.dimensions_evaluated, report.unqualified_dimensions,
+                report.findings_written);
+        for (size_t i = 0; i < report.findings_written; ++i)
+            fprintf(stderr, "finding=%s severity=%u\n",
+                    c30e_v_finding_kind_name(
+                        (c30e_v_finding_kind)findings[i].kind),
+                    findings[i].severity);
+        return 3;
+    }
     for (size_t i = 0; i < report.findings_written; ++i)
         if (findings[i].kind == C30E_V_FK_MALFORMED_INPUT) return 4;
     fprintf(stderr, "PASS: copied accepted-recorder manifest validated after shutdown\n");

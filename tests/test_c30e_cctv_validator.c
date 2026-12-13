@@ -129,11 +129,37 @@ static void set_run_other(c30e_cctv_event_header *h) {
     memcpy(h->run_id, g_other, sizeof(h->run_id));
 }
 static void set_sat_epoch(c30e_cctv_event_header *h) { h->drop_epoch = 255; }
+static void set_grade_inferred(c30e_cctv_event_header *h) {
+    h->observation_grade = C30E_GRADE_INFERRED;
+}
+static void set_grade_unavailable(c30e_cctv_event_header *h) {
+    h->observation_grade = C30E_GRADE_UNAVAILABLE;
+}
 
 static void ev_patch_task_work(evset *s, size_t idx, uint64_t v) {
     c30e_cctv_task_event r;
     memcpy(&r, s->data[idx], sizeof(r));
     r.work_units = v;
+    memcpy(s->data[idx], &r, sizeof(r));
+}
+static void ev_patch_task_state(evset *s, size_t idx, uint8_t state) {
+    c30e_cctv_task_event r;
+    memcpy(&r, s->data[idx], sizeof(r));
+    r.task_state = state;
+    memcpy(s->data[idx], &r, sizeof(r));
+}
+static void ev_patch_context(evset *s, size_t idx, uint8_t request,
+                             uint32_t forward) {
+    c30e_cctv_event_header h;
+    memcpy(&h, s->data[idx], sizeof(h));
+    memset(h.request_id, request, sizeof(h.request_id));
+    h.forward_id = forward;
+    memcpy(s->data[idx], &h, sizeof(h));
+}
+static void ev_patch_edge_observed(evset *s, size_t idx, uint8_t observed) {
+    c30e_cctv_edge_event r;
+    memcpy(&r, s->data[idx], sizeof(r));
+    r.observed = observed;
     memcpy(s->data[idx], &r, sizeof(r));
 }
 static void ev_patch_edge_pred(evset *s, size_t idx, uint64_t v) {
@@ -211,6 +237,7 @@ static void fx_init(fixture *f) {
     f->pv.no_wrap_certified = 1;
     f->pv.aggregate_count_trusted = 1;
     f->pv.empty_expectations_declared = 0;
+    f->pv.relationship_expectations_independent = 1;
     memset(&f->st, 0, sizeof(f->st));
     memcpy(f->st_run, g_run, sizeof(f->st_run));
     f->nex = 0;
@@ -228,6 +255,24 @@ static void fx_exp(fixture *f, uint32_t pid, uint32_t seq, uint64_t task) {
     e.check_task_id = 1;
     if (f->nex >= MAXV) { fprintf(stderr, "expectation overflow\n"); exit(2); }
     f->ex[f->nex++] = e;
+}
+static void fx_parent_expect(c30e_v_expected_parent *e, uint64_t task,
+                             uint64_t parent) {
+    memset(e, 0, sizeof(*e));
+    e->task_id = task;
+    e->parent_task_id = parent;
+    e->evidence = C30E_V_EDGE_EVIDENCE_OBSERVED;
+    e->scope_set = 1;
+}
+static void fx_dependency_expect(c30e_v_expected_dependency *e,
+                                 uint64_t predecessor, uint64_t successor,
+                                 uint32_t type, uint8_t evidence) {
+    memset(e, 0, sizeof(*e));
+    e->predecessor_task_id = predecessor;
+    e->successor_task_id = successor;
+    e->edge_type = type;
+    e->evidence = evidence;
+    e->scope_set = 1;
 }
 static c30e_v_input g_in; /* one input snapshot per call; fixtures are serial */
 static c30e_v_input *fx_input(fixture *f) {
@@ -255,6 +300,22 @@ static int has_finding(const c30e_v_report *r, c30e_v_finding_kind k) {
     for (size_t i = 0; i < r->findings_written; i++)
         if (r->findings[i].kind == (uint32_t)k) return 1;
     return 0;
+}
+static size_t count_findings(const c30e_v_report *r, c30e_v_finding_kind k) {
+    size_t n = 0;
+    for (size_t i = 0; i < r->findings_written; i++)
+        if (r->findings[i].kind == (uint32_t)k) n++;
+    return n;
+}
+static uint64_t fixture_mix64(uint64_t x) {
+    x += 0x9e3779b97f4a7c15ULL;
+    x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;
+    x = (x ^ (x >> 27)) * 0x94d049bb133111ebULL;
+    return x ^ (x >> 31);
+}
+static size_t fixture_task_bucket(uint64_t task_id) {
+    return (size_t)(fixture_mix64(task_id ^ 0xd1b54a32d192ed03ULL) &
+                    (131072u - 1u));
 }
 
 /* ---- v01: valid multi-producer, complete-for-profile ----------------------- */
@@ -1129,7 +1190,8 @@ static int v51(void) {
     (void)c30e_v_validate(fx_input(&f), &r);
     CHECK(has_finding(&r, C30E_V_FK_DIMENSION_NOT_IMPLEMENTED), "unimplemented clock dimension");
     CHECK((r.unqualified_dimensions & C30E_V_DIM_CLOCK) != 0, "clock remains unqualified");
-    CHECK((r.unqualified_dimensions & C30E_V_DIM_RELATIONSHIP) != 0, "relationships unqualified");
+    CHECK((r.unqualified_dimensions & C30E_V_DIM_RELATIONSHIP) == 0,
+          "explicit independently declared empty relationship sets qualify");
     CHECK(r.implemented_dimensions_valid == 1, "implemented checks still valid");
     CHECK(r.classification == C30E_V_INDETERMINATE, "overall not complete");
     OK("implemented validation is separated from overall trace completeness");
@@ -1301,11 +1363,18 @@ static int v60(void) {
     { c30e_cctv_event_header h; memcpy(&h, f.s.data[2], sizeof(h)); h.parent_task_id = 100; memcpy(f.s.data[2], &h, sizeof(h)); }
     { c30e_cctv_event_header h; memcpy(&h, f.s.data[3], sizeof(h)); h.parent_task_id = 100; memcpy(f.s.data[3], &h, sizeof(h)); }
     { c30e_cctv_event_header h; memcpy(&h, f.s.data[4], sizeof(h)); h.parent_task_id = 101; memcpy(f.s.data[4], &h, sizeof(h)); }
+    c30e_v_expected_parent parents[3];
+    fx_parent_expect(&parents[0], 101, 100);
+    fx_parent_expect(&parents[1], 102, 100);
+    fx_parent_expect(&parents[2], 103, 101);
     fx_stats(&f, 5);
     fx_exp(&f, 1, 1, 100); fx_exp(&f, 1, 2, 200);
     fx_exp(&f, 1, 3, 101); fx_exp(&f, 1, 4, 102); fx_exp(&f, 1, 5, 103);
+    c30e_v_input *in = fx_input(&f);
+    in->expected_parents = parents;
+    in->expected_parent_count = 3;
     c30e_v_report r = mk_report();
-    c30e_v_status s = c30e_v_validate(fx_input(&f), &r);
+    c30e_v_status s = c30e_v_validate(in, &r);
     CHECK(s == C30E_V_OK, "status OK");
     CHECK(r.classification != C30E_V_INVALID, "not invalid");
     CHECK(!has_finding(&r, C30E_V_FK_PARENT_MISSING), "no missing parent");
@@ -1313,6 +1382,11 @@ static int v60(void) {
     CHECK(!has_finding(&r, C30E_V_FK_CONTAINMENT_CYCLE), "no containment cycle");
     CHECK(!has_finding(&r, C30E_V_FK_PARENT_COVERAGE_MISSING), "no parent coverage missing");
     CHECK(!has_finding(&r, C30E_V_FK_DEPENDENCY_COVERAGE_MISSING), "no dependency coverage missing");
+    CHECK(!has_finding(&r, C30E_V_FK_EXPECTED_RELATIONSHIP_MISSING) &&
+          !has_finding(&r, C30E_V_FK_EXPECTED_RELATIONSHIP_UNEXPECTED),
+          "all complete parent expectations match");
+    CHECK((r.unqualified_dimensions & C30E_V_DIM_RELATIONSHIP) == 0,
+          "nested containment and independent roots qualify");
     OK("valid nested containment and independent roots pass"); return 0;
 }
 
@@ -1344,17 +1418,32 @@ static int v61(void) {
         c30e_cctv_edge_event e;
         memcpy(&e, f.s.data[5], sizeof(e));
         e.successor_task_id = 30;
+        e.edge_type = C30E_EDGE_STATE;
         memcpy(f.s.data[5], &e, sizeof(e));
     }
+    c30e_v_expected_dependency deps[2];
+    fx_dependency_expect(&deps[0], 10, 20, C30E_EDGE_DATA,
+                         C30E_V_EDGE_EVIDENCE_OBSERVED);
+    fx_dependency_expect(&deps[1], 20, 30, C30E_EDGE_STATE,
+                         C30E_V_EDGE_EVIDENCE_OBSERVED);
     fx_stats(&f, 6);
-    fx_exp(&f, 1, 1, 10); fx_exp(&f, 1, 2, 20); fx_exp(&f, 1, 3, 30); fx_exp(&f, 1, 4, 40);
+    fx_exp(&f, 1, 1, 10); fx_exp(&f, 1, 2, 20); fx_exp(&f, 1, 3, 30);
+    fx_exp(&f, 1, 4, 40); fx_exp(&f, 1, 5, 0); fx_exp(&f, 1, 6, 0);
+    c30e_v_input *in = fx_input(&f);
+    in->expected_dependencies = deps;
+    in->expected_dependency_count = 2;
     c30e_v_report r = mk_report();
-    c30e_v_status s = c30e_v_validate(fx_input(&f), &r);
+    c30e_v_status s = c30e_v_validate(in, &r);
     CHECK(s == C30E_V_OK, "status OK");
     CHECK(!has_finding(&r, C30E_V_FK_EDGE_ENDPOINT_MISSING), "no missing endpoint");
     CHECK(!has_finding(&r, C30E_V_FK_EDGE_CYCLE), "no dependency cycle");
     CHECK(!has_finding(&r, C30E_V_FK_DEPENDENCY_COVERAGE_MISSING), "no dependency coverage missing");
     CHECK(!has_finding(&r, C30E_V_FK_PARENT_COVERAGE_MISSING), "no parent coverage missing (EMPTY)");
+    CHECK(!has_finding(&r, C30E_V_FK_EXPECTED_RELATIONSHIP_MISSING) &&
+          !has_finding(&r, C30E_V_FK_EXPECTED_RELATIONSHIP_UNEXPECTED),
+          "complete dependency expectations match");
+    CHECK((r.unqualified_dimensions & C30E_V_DIM_RELATIONSHIP) == 0,
+          "complete DAG and disconnected node qualify");
     OK("valid dependency DAG and disconnected nodes pass"); return 0;
 }
 
@@ -1384,16 +1473,18 @@ static int v63(void) {
     fixture f; fx_init(&f);
     f.p.parent_coverage = C30E_V_REL_COVERAGE_EMPTY;
     f.p.dependency_coverage = C30E_V_REL_COVERAGE_EMPTY;
-    /* Same task_id with different producer/run context = conflict */
+    /* A second producer observes the same logical task. */
     ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);
     ev_add(&f.s, 2, 1, 100, C30E_EV_TASK, 0);  /* different producer */
     fx_stats(&f, 2);
     fx_exp(&f, 1, 1, 100); fx_exp(&f, 2, 1, 100);
     c30e_v_report r = mk_report();
     c30e_v_status s = c30e_v_validate(fx_input(&f), &r);
-    CHECK(s == C30E_V_OK && r.classification == C30E_V_INVALID, "conflicting context -> INVALID");
-    CHECK(has_finding(&r, C30E_V_FK_TASK_CONTEXT_CONFLICT), "task context conflict");
-    OK("conflicting context bindings detected"); return 0;
+    CHECK(s == C30E_V_OK && r.classification != C30E_V_INVALID,
+          "producer change alone is not a task conflict");
+    CHECK(!has_finding(&r, C30E_V_FK_TASK_CONTEXT_CONFLICT),
+          "producer is not a contextual binding");
+    OK("multiple producers may observe one logical task"); return 0;
 }
 
 /* ---- v64: explicit root (parent_task_id = 0) ----------------------------- */
@@ -1402,15 +1493,44 @@ static int v64(void) {
     fixture f; fx_init(&f);
     f.p.parent_coverage = C30E_V_REL_COVERAGE_COMPLETE;
     f.p.dependency_coverage = C30E_V_REL_COVERAGE_EMPTY;
-    f.p.parent_absence_mode = C30E_V_PARENT_ZERO_ROOT;
+    f.p.parent_absence_mode = C30E_V_PARENT_EXTERNAL_ROOTS;
     ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);
+    uint64_t roots[] = {100};
     fx_stats(&f, 1);
     fx_exp(&f, 1, 1, 100);
+    c30e_v_input *in = fx_input(&f);
+    in->root_task_ids = roots;
+    in->root_task_count = 1;
     c30e_v_report r = mk_report();
-    c30e_v_status s = c30e_v_validate(fx_input(&f), &r);
+    c30e_v_status s = c30e_v_validate(in, &r);
     CHECK(s == C30E_V_OK, "status OK");
     CHECK(!has_finding(&r, C30E_V_FK_PARENT_MISSING), "root not missing");
     CHECK(!has_finding(&r, C30E_V_FK_PARENT_ABSENCE_UNRESOLVED), "root resolved");
+    CHECK(!has_finding(&r, C30E_V_FK_EXTERNAL_ROOT_NOT_DECLARED),
+          "declared external root is accepted");
+    {
+        fixture contradiction; fx_init(&contradiction);
+        contradiction.p.parent_absence_mode = C30E_V_PARENT_EXTERNAL_ROOTS;
+        contradiction.p.parent_coverage = C30E_V_REL_COVERAGE_PARTIAL;
+        contradiction.p.dependency_coverage = C30E_V_REL_COVERAGE_EMPTY;
+        ev_add(&contradiction.s, 1, 1, 100, C30E_EV_TASK, 0);
+        ev_add(&contradiction.s, 1, 2, 200, C30E_EV_TASK, 0);
+        c30e_cctv_event_header child;
+        memcpy(&child, contradiction.s.data[0], sizeof(child));
+        child.parent_task_id = 200;
+        memcpy(contradiction.s.data[0], &child, sizeof(child));
+        uint64_t conflicting_roots[] = {100, 200};
+        fx_stats(&contradiction, 2);
+        fx_exp(&contradiction, 1, 1, 100);
+        fx_exp(&contradiction, 1, 2, 200);
+        c30e_v_input *ci = fx_input(&contradiction);
+        ci->root_task_ids = conflicting_roots;
+        ci->root_task_count = 2;
+        c30e_v_report cr = mk_report();
+        (void)c30e_v_validate(ci, &cr);
+        CHECK(has_finding(&cr, C30E_V_FK_ROOT_PARENT_CONFLICT),
+              "root declaration conflicts with a nonzero parent assignment");
+    }
     OK("explicit root handled correctly"); return 0;
 }
 
@@ -1459,7 +1579,8 @@ static int v66(void) {
     fx_exp(&f, 1, 1, 100);
     c30e_v_report r = mk_report();
     c30e_v_status s = c30e_v_validate(fx_input(&f), &r);
-    CHECK(s == C30E_V_OK && r.classification == C30E_V_INVALID, "unresolved parent -> INVALID");
+    CHECK(s == C30E_V_OK && r.classification != C30E_V_INVALID,
+          "partial parent evidence is unresolved, not decisive");
     CHECK(has_finding(&r, C30E_V_FK_PARENT_MISSING), "missing parent reported");
     OK("unresolved parent handled with PARTIAL coverage"); return 0;
 }
@@ -1619,7 +1740,7 @@ static int v72(void) {
 
 /* ---- v73: dependency conflict -------------------------------------------- */
 static int v73(void) {
-    begin("v73 dependency conflict");
+    begin("v73 distinct dependency types between same endpoints");
     fixture f; fx_init(&f);
     f.p.parent_coverage = C30E_V_REL_COVERAGE_EMPTY;
     f.p.dependency_coverage = C30E_V_REL_COVERAGE_COMPLETE;
@@ -1628,21 +1749,37 @@ static int v73(void) {
     ev_add(&f.s, 1, 2, 20, C30E_EV_TASK, 0);
     ev_add(&f.s, 1, 3, 0, C30E_EV_EDGE, 0);
     ev_patch_edge_pred(&f.s, 2, 10); /* 10->20 DATA */
+    ev_patch_edge_succ(&f.s, 2, 20);
     ev_add(&f.s, 1, 4, 0, C30E_EV_EDGE, 0);
     ev_patch_edge_pred(&f.s, 3, 10);
     {
         c30e_cctv_edge_event e;
         memcpy(&e, f.s.data[3], sizeof(e));
+        e.successor_task_id = 20;
         e.edge_type = C30E_EDGE_STATE; /* different type */
         memcpy(f.s.data[3], &e, sizeof(e));
     }
+    c30e_v_expected_dependency deps[2];
+    fx_dependency_expect(&deps[0], 10, 20, C30E_EDGE_DATA,
+                         C30E_V_EDGE_EVIDENCE_OBSERVED);
+    fx_dependency_expect(&deps[1], 10, 20, C30E_EDGE_STATE,
+                         C30E_V_EDGE_EVIDENCE_OBSERVED);
     fx_stats(&f, 4);
     fx_exp(&f, 1, 1, 10); fx_exp(&f, 1, 2, 20);
+    fx_exp(&f, 1, 3, 0); fx_exp(&f, 1, 4, 0);
+    c30e_v_input *in = fx_input(&f);
+    in->expected_dependencies = deps;
+    in->expected_dependency_count = 2;
     c30e_v_report r = mk_report();
-    c30e_v_status s = c30e_v_validate(fx_input(&f), &r);
-    CHECK(s == C30E_V_OK && r.classification == C30E_V_INVALID, "dependency conflict -> INVALID");
-    CHECK(has_finding(&r, C30E_V_FK_EDGE_CONFLICT), "dependency conflict reported");
-    OK("dependency conflict detected"); return 0;
+    c30e_v_status s = c30e_v_validate(in, &r);
+    CHECK(s == C30E_V_OK && r.classification != C30E_V_INVALID,
+          "different relation types are independent edges");
+    CHECK(!has_finding(&r, C30E_V_FK_EDGE_CONFLICT),
+          "different types are not contradictory");
+    CHECK(!has_finding(&r, C30E_V_FK_EXPECTED_RELATIONSHIP_MISSING) &&
+          !has_finding(&r, C30E_V_FK_EXPECTED_RELATIONSHIP_UNEXPECTED),
+          "both typed expectations match");
+    OK("multiple dependency types remain distinct"); return 0;
 }
 
 /* ---- v74: repeated edge observation -------------------------------------- */
@@ -1658,12 +1795,25 @@ static int v74(void) {
     ev_patch_edge_pred(&f.s, 2, 10); /* 10->20 */
     ev_add(&f.s, 1, 4, 0, C30E_EV_EDGE, 0);
     ev_patch_edge_pred(&f.s, 3, 10); /* repeated 10->20 */
+    ev_patch_edge_succ(&f.s, 3, 20);
+    ev_patch_edge_succ(&f.s, 2, 20);
+    c30e_v_expected_dependency dep;
+    fx_dependency_expect(&dep, 10, 20, C30E_EDGE_DATA,
+                         C30E_V_EDGE_EVIDENCE_OBSERVED);
     fx_stats(&f, 4);
     fx_exp(&f, 1, 1, 10); fx_exp(&f, 1, 2, 20);
+    fx_exp(&f, 1, 3, 0); fx_exp(&f, 1, 4, 0);
+    c30e_v_input *in = fx_input(&f);
+    in->expected_dependencies = &dep;
+    in->expected_dependency_count = 1;
     c30e_v_report r = mk_report();
-    c30e_v_status s = c30e_v_validate(fx_input(&f), &r);
+    c30e_v_status s = c30e_v_validate(in, &r);
     CHECK(s == C30E_V_OK, "repeated edge OK");
-    CHECK(!has_finding(&r, C30E_V_FK_EDGE_REPEATED), "repeated edge not an error");
+    CHECK(has_finding(&r, C30E_V_FK_EDGE_REPEATED),
+          "same typed edge observation is retained as a repeat");
+    CHECK(!has_finding(&r, C30E_V_FK_EXPECTED_RELATIONSHIP_MISSING) &&
+          !has_finding(&r, C30E_V_FK_EXPECTED_RELATIONSHIP_UNEXPECTED),
+          "complete edge expectation matches");
     OK("repeated edge observation allowed"); return 0;
 }
 
@@ -1712,23 +1862,48 @@ static int v75(void) {
 
 /* ---- v76: observed vs inferred vs unavailable evidence ------------------- */
 static int v76(void) {
-    begin("v76 observed vs inferred vs unavailable evidence");
+    begin("v76 observed inferred and unavailable edge grades");
     fixture f; fx_init(&f);
     f.p.parent_coverage = C30E_V_REL_COVERAGE_EMPTY;
     f.p.dependency_coverage = C30E_V_REL_COVERAGE_PARTIAL;
-    /* Edge with observed=1 (observed evidence) */
+    /* One edge of each recorder evidence grade. */
     ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
     ev_add(&f.s, 1, 2, 20, C30E_EV_TASK, 0);
-    ev_add(&f.s, 1, 3, 0, C30E_EV_EDGE, 0);
-    ev_patch_edge_pred(&f.s, 2, 10); /* observed edge */
-    /* The validator distinguishes evidence grades via edge.observed field */
-    fx_stats(&f, 3);
-    fx_exp(&f, 1, 1, 10); fx_exp(&f, 1, 2, 20);
+    ev_add(&f.s, 1, 3, 30, C30E_EV_TASK, 0);
+    ev_add(&f.s, 1, 4, 40, C30E_EV_TASK, 0);
+    ev_add(&f.s, 1, 5, 0, C30E_EV_EDGE, 0);
+    ev_patch_edge_pred(&f.s, 4, 10); ev_patch_edge_succ(&f.s, 4, 20);
+    ev_add(&f.s, 1, 6, 0, C30E_EV_EDGE, 0);
+    ev_patch_edge_pred(&f.s, 5, 20); ev_patch_edge_succ(&f.s, 5, 30);
+    ev_patch_hdr(&f.s, 5, set_grade_inferred);
+    ev_patch_edge_observed(&f.s, 5, 0);
+    ev_add(&f.s, 1, 7, 0, C30E_EV_EDGE, 0);
+    ev_patch_edge_pred(&f.s, 6, 30); ev_patch_edge_succ(&f.s, 6, 40);
+    ev_patch_hdr(&f.s, 6, set_grade_unavailable);
+    ev_patch_edge_observed(&f.s, 6, 0);
+    c30e_v_expected_dependency deps[3];
+    fx_dependency_expect(&deps[0], 10, 20, C30E_EDGE_DATA,
+                         C30E_V_EDGE_EVIDENCE_OBSERVED);
+    fx_dependency_expect(&deps[1], 20, 30, C30E_EDGE_DATA,
+                         C30E_V_EDGE_EVIDENCE_INFERRED);
+    fx_dependency_expect(&deps[2], 30, 40, C30E_EDGE_DATA,
+                         C30E_V_EDGE_EVIDENCE_UNAVAILABLE);
+    for (uint32_t i = 1; i <= 4; i++) fx_exp(&f, 1, i, i * 10);
+    fx_exp(&f, 1, 5, 0); fx_exp(&f, 1, 6, 0); fx_exp(&f, 1, 7, 0);
+    fx_stats(&f, 7);
+    c30e_v_input *in = fx_input(&f);
+    in->expected_dependencies = deps;
+    in->expected_dependency_count = 3;
     c30e_v_report r = mk_report();
-    c30e_v_status s = c30e_v_validate(fx_input(&f), &r);
-    CHECK(s == C30E_V_OK, "observed edge OK");
-    /* With PARTIAL coverage, unavailable edges don't cause errors */
-    OK("evidence grades distinguished"); return 0;
+    c30e_v_status s = c30e_v_validate(in, &r);
+    CHECK(s == C30E_V_OK, "three-grade edge evidence accepted");
+    CHECK(!has_finding(&r, C30E_V_FK_EDGE_EVIDENCE_CONFLICT),
+          "grade and observed byte agree");
+    CHECK(!has_finding(&r, C30E_V_FK_EXPECTED_RELATIONSHIP_MISSING),
+          "partial coverage still checks supplied evidence expectations");
+    CHECK((r.unqualified_dimensions & C30E_V_DIM_RELATIONSHIP) != 0,
+          "partial coverage remains unqualified");
+    OK("observed, inferred, and unavailable evidence remain distinct"); return 0;
 }
 
 /* ---- v77: valid cross-scope relationships -------------------------------- */
@@ -1743,12 +1918,48 @@ static int v77(void) {
     ev_add(&f.s, 2, 1, 200, C30E_EV_TASK, 0);
     ev_add(&f.s, 1, 2, 0, C30E_EV_EDGE, 0);
     ev_patch_edge_pred(&f.s, 2, 100); /* producer 1 -> producer 2 */
+    ev_patch_edge_succ(&f.s, 2, 200);
+    c30e_v_expected_dependency dep;
+    fx_dependency_expect(&dep, 100, 200, C30E_EDGE_DATA,
+                         C30E_V_EDGE_EVIDENCE_OBSERVED);
     fx_stats(&f, 3);
     fx_exp(&f, 1, 1, 100); fx_exp(&f, 2, 1, 200);
+    fx_exp(&f, 1, 2, 0);
+    c30e_v_input *in = fx_input(&f);
+    in->expected_dependencies = &dep;
+    in->expected_dependency_count = 1;
     c30e_v_report r = mk_report();
-    c30e_v_status s = c30e_v_validate(fx_input(&f), &r);
+    c30e_v_status s = c30e_v_validate(in, &r);
     CHECK(s == C30E_V_OK, "cross-scope PERMITTED OK");
     CHECK(!has_finding(&r, C30E_V_FK_CROSS_SCOPE_FORBIDDEN), "cross-scope allowed");
+    {
+        fixture same; fx_init(&same);
+        same.p.parent_coverage = C30E_V_REL_COVERAGE_EMPTY;
+        same.p.dependency_coverage = C30E_V_REL_COVERAGE_COMPLETE;
+        same.p.cross_scope_policy = C30E_V_CROSS_SCOPE_SAME_CONTEXT;
+        ev_add(&same.s, 1, 1, 100, C30E_EV_TASK, 0);
+        ev_add(&same.s, 2, 1, 200, C30E_EV_TASK, 0);
+        ev_add(&same.s, 1, 2, 0, C30E_EV_EDGE, 0);
+        ev_patch_edge_pred(&same.s, 2, 100);
+        ev_patch_edge_succ(&same.s, 2, 200);
+        c30e_v_expected_dependency expected;
+        fx_dependency_expect(&expected, 100, 200, C30E_EDGE_DATA,
+                             C30E_V_EDGE_EVIDENCE_OBSERVED);
+        fx_stats(&same, 3);
+        fx_exp(&same, 1, 1, 100); fx_exp(&same, 2, 1, 200);
+        fx_exp(&same, 1, 2, 0);
+        c30e_v_input *same_in = fx_input(&same);
+        same_in->expected_dependencies = &expected;
+        same_in->expected_dependency_count = 1;
+        c30e_v_report same_report = mk_report();
+        (void)c30e_v_validate(same_in, &same_report);
+        CHECK(!has_finding(&same_report, C30E_V_FK_CROSS_SCOPE_FORBIDDEN) &&
+              !has_finding(&same_report,
+                           C30E_V_FK_EXPECTED_RELATIONSHIP_MISSING) &&
+              (same_report.unqualified_dimensions &
+               C30E_V_DIM_RELATIONSHIP) == 0,
+              "SAME_CONTEXT accepts an edge in the shared request/forward scope");
+    }
     OK("valid cross-scope relationships pass"); return 0;
 }
 
@@ -1762,6 +1973,7 @@ static int v78(void) {
     /* Edge between tasks from different producers (FORBIDDEN) */
     ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);
     ev_add(&f.s, 2, 1, 200, C30E_EV_TASK, 0);
+    ev_patch_context(&f.s, 1, 1, 7);
     ev_add(&f.s, 1, 2, 0, C30E_EV_EDGE, 0);
     ev_patch_edge_pred(&f.s, 2, 100); /* producer 1 -> producer 2 */
     {
@@ -1776,6 +1988,26 @@ static int v78(void) {
     c30e_v_status s = c30e_v_validate(fx_input(&f), &r);
     CHECK(s == C30E_V_OK && r.classification == C30E_V_INVALID, "cross-scope FORBIDDEN -> INVALID");
     CHECK(has_finding(&r, C30E_V_FK_CROSS_SCOPE_FORBIDDEN), "cross-scope forbidden reported");
+    {
+        fixture parent; fx_init(&parent);
+        parent.p.parent_absence_mode = C30E_V_PARENT_ZERO_ROOT;
+        parent.p.parent_coverage = C30E_V_REL_COVERAGE_PARTIAL;
+        parent.p.dependency_coverage = C30E_V_REL_COVERAGE_EMPTY;
+        parent.p.cross_scope_policy = C30E_V_CROSS_SCOPE_FORBIDDEN;
+        ev_add(&parent.s, 1, 1, 100, C30E_EV_TASK, 0);
+        ev_add(&parent.s, 2, 1, 200, C30E_EV_TASK, 0);
+        ev_patch_context(&parent.s, 1, 1, 7);
+        c30e_cctv_event_header child;
+        memcpy(&child, parent.s.data[0], sizeof(child));
+        child.parent_task_id = 200;
+        memcpy(parent.s.data[0], &child, sizeof(child));
+        fx_stats(&parent, 2);
+        fx_exp(&parent, 1, 1, 100); fx_exp(&parent, 2, 1, 200);
+        c30e_v_report parent_report = mk_report();
+        (void)c30e_v_validate(fx_input(&parent), &parent_report);
+        CHECK(has_finding(&parent_report, C30E_V_FK_CROSS_SCOPE_FORBIDDEN),
+              "FORBIDDEN scope policy also applies to containment");
+    }
     OK("forbidden cross-scope relationships detected"); return 0;
 }
 
@@ -1792,8 +2024,10 @@ static int v79(void) {
     c30e_v_report r = mk_report();
     c30e_v_status s = c30e_v_validate(fx_input(&f), &r);
     CHECK(s == C30E_V_OK, "UNKNOWN coverage OK");
-    CHECK(!has_finding(&r, C30E_V_FK_PARENT_COVERAGE_MISSING), "UNKNOWN parent no coverage missing");
-    CHECK(!has_finding(&r, C30E_V_FK_DEPENDENCY_COVERAGE_MISSING), "UNKNOWN dependency no coverage missing");
+    CHECK(has_finding(&r, C30E_V_FK_PARENT_COVERAGE_MISSING),
+          "UNKNOWN parent coverage is explicitly unqualified");
+    CHECK(has_finding(&r, C30E_V_FK_DEPENDENCY_COVERAGE_MISSING),
+          "UNKNOWN dependency coverage is explicitly unqualified");
     /* Now test EMPTY coverage with no edges */
     fx_init(&f);
     f.p.parent_coverage = C30E_V_REL_COVERAGE_EMPTY;
@@ -1823,8 +2057,7 @@ static int v80(void) {
     /* Add expected parent: 200 is parent of 100, but events don't show this */
     f.nex = 0;
     c30e_v_expected_parent ep;
-    ep.task_id = 100;
-    ep.parent_task_id = 200;
+    fx_parent_expect(&ep, 100, 200);
     /* Note: the validator uses expected_parents from input */
     c30e_v_input *in = fx_input(&f);
     in->expected_parents = &ep;
@@ -1874,8 +2107,7 @@ static int v82(void) {
             memcpy(&h, f.s.data[i], sizeof(h));
             h.parent_task_id = 1000 + i - 1;
             memcpy(f.s.data[i], &h, sizeof(h));
-            epar[i-1].task_id = 1000 + i;
-            epar[i-1].parent_task_id = 1000 + i - 1;
+            fx_parent_expect(&epar[i-1], 1000 + i, 1000 + i - 1);
         }
         fx_exp(&f, 1, i + 1, 1000 + i);
     }
@@ -1885,9 +2117,9 @@ static int v82(void) {
         ev_patch_edge_pred(&f.s, N + i - 1, 1000 + i - 1);
         ev_patch_edge_succ(&f.s, N + i - 1, 1000 + i);
         fx_exp(&f, 1, N + i, 0);
-        edep[i-1].predecessor_task_id = 1000 + i - 1;
-        edep[i-1].successor_task_id = 1000 + i;
-        edep[i-1].edge_type = C30E_EDGE_DATA;
+        fx_dependency_expect(&edep[i-1], 1000 + i - 1, 1000 + i,
+                             C30E_EDGE_DATA,
+                             C30E_V_EDGE_EVIDENCE_OBSERVED);
     }
     c30e_v_input *in = fx_input(&f);
     in->expected_parents = epar;
@@ -1931,12 +2163,372 @@ static int v83(void) {
     OK("diagnostic truncation bounded and reported"); return 0;
 }
 
+static int v84(void) {
+    begin("v84 containment is invariant under producer order");
+    const uint64_t tasks[3] = { 100, 101, 102 };
+    const uint64_t parents[3] = { 0, 100, 101 };
+    const size_t permutations[3][3] = {
+        { 0, 1, 2 }, { 2, 1, 0 }, { 1, 0, 2 }
+    };
+    for (size_t permutation = 0; permutation < 3; permutation++) {
+        fixture f; fx_init(&f);
+        f.p.parent_coverage = C30E_V_REL_COVERAGE_COMPLETE;
+        f.p.dependency_coverage = C30E_V_REL_COVERAGE_EMPTY;
+        c30e_v_expected_parent expected[2];
+        fx_parent_expect(&expected[0], 101, 100);
+        fx_parent_expect(&expected[1], 102, 101);
+        fx_stats(&f, 3);
+        for (size_t position = 0; position < 3; position++) {
+            size_t logical = permutations[permutation][position];
+            uint32_t producer = (uint32_t)(1 + (position % 2));
+            uint32_t sequence = (uint32_t)(1 + (position / 2));
+            ev_add(&f.s, producer, sequence, tasks[logical], C30E_EV_TASK, 0);
+            c30e_cctv_event_header h;
+            memcpy(&h, f.s.data[position], sizeof(h));
+            h.parent_task_id = parents[logical];
+            memcpy(f.s.data[position], &h, sizeof(h));
+            fx_exp(&f, producer, sequence, tasks[logical]);
+        }
+        c30e_v_input *in = fx_input(&f);
+        in->expected_parents = expected;
+        in->expected_parent_count = 2;
+        c30e_v_report r = mk_report();
+        CHECK(c30e_v_validate(in, &r) == C30E_V_OK,
+              "permutation validates");
+        CHECK(!has_finding(&r, C30E_V_FK_CONTAINMENT_CYCLE) &&
+              !has_finding(&r, C30E_V_FK_PARENT_MISSING) &&
+              !has_finding(&r, C30E_V_FK_PARENT_CONFLICT) &&
+              !has_finding(&r, C30E_V_FK_EXPECTED_RELATIONSHIP_MISSING) &&
+              !has_finding(&r, C30E_V_FK_EXPECTED_RELATIONSHIP_UNEXPECTED),
+              "hierarchy is invariant and expectations match");
+        CHECK((r.unqualified_dimensions & C30E_V_DIM_RELATIONSHIP) == 0,
+              "complete independent relationship dimension qualifies");
+    }
+    OK("parent-first, child-first, and shuffled hierarchies agree"); return 0;
+}
+
+static int v85(void) {
+    begin("v85 rejected and conflicting identities do not define graph nodes");
+    fixture f; fx_init(&f);
+    f.p.parent_coverage = C30E_V_REL_COVERAGE_UNKNOWN;
+    f.p.dependency_coverage = C30E_V_REL_COVERAGE_PARTIAL;
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+    ev_add(&f.s, 1, 1, 20, C30E_EV_TASK, 0); /* conflicting duplicate key */
+    ev_add(&f.s, 1, 2, 30, C30E_EV_TASK, 0);
+    ev_add(&f.s, 1, 3, 99, C30E_EV_TASK, 0);
+    ev_patch_hdr(&f.s, 3, set_schema2); /* rejected record */
+    ev_add(&f.s, 1, 4, 0, C30E_EV_EDGE, 0);
+    ev_patch_edge_pred(&f.s, 4, 10); ev_patch_edge_succ(&f.s, 4, 30);
+    ev_add(&f.s, 1, 5, 0, C30E_EV_EDGE, 0);
+    ev_patch_edge_pred(&f.s, 5, 20); ev_patch_edge_succ(&f.s, 5, 30);
+    ev_add(&f.s, 1, 6, 0, C30E_EV_EDGE, 0);
+    ev_patch_edge_pred(&f.s, 6, 99); ev_patch_edge_succ(&f.s, 6, 30);
+    f.pv.expectations_independent = 0;
+    fx_stats(&f, 7);
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(has_finding(&r, C30E_V_FK_CONFLICTING_PAYLOAD),
+          "conflicting event identity retained as diagnostic");
+    CHECK(has_finding(&r, C30E_V_FK_UNSUPPORTED_SCHEMA),
+          "rejected schema record remains diagnostic evidence");
+    CHECK(count_findings(&r, C30E_V_FK_EDGE_ENDPOINT_MISSING) == 3,
+          "none of the rejected task records establishes an endpoint");
+    {
+        fixture ambiguous; fx_init(&ambiguous);
+        ambiguous.p.wrap_policy = C30E_V_WRAP_UNKNOWN;
+        ambiguous.pv.no_wrap_certified = 0;
+        ambiguous.pv.aggregate_count_trusted = 0;
+        ev_add(&ambiguous.s, 1, 1, 40, C30E_EV_TASK, 0);
+        ev_add(&ambiguous.s, 1, 1, 40, C30E_EV_TASK, 0);
+        ev_add(&ambiguous.s, 1, 2, 50, C30E_EV_TASK, 0);
+        ev_add(&ambiguous.s, 1, 3, 0, C30E_EV_EDGE, 0);
+        ev_patch_edge_pred(&ambiguous.s, 3, 40);
+        ev_patch_edge_succ(&ambiguous.s, 3, 50);
+        fx_stats(&ambiguous, 4);
+        c30e_v_report ar = mk_report();
+        (void)c30e_v_validate(fx_input(&ambiguous), &ar);
+        CHECK(has_finding(&ar, C30E_V_FK_DUPLICATE_WRAP_AMBIGUOUS) &&
+              has_finding(&ar, C30E_V_FK_EDGE_ENDPOINT_MISSING),
+              "ambiguous wrapped identity is diagnostic-only, not a task node");
+    }
+    OK("only identities surviving the complete validation pass enter the graph");
+    return 0;
+}
+
+static int v86(void) {
+    begin("v86 task-state and lifecycle-mask safety");
+    const uint8_t invalid_states[] = { 0, 12, 255 };
+    for (size_t i = 0; i < sizeof(invalid_states); i++) {
+        fixture f; fx_init(&f);
+        ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+        ev_patch_task_state(&f.s, 0, invalid_states[i]);
+        fx_stats(&f, 1);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding(&r, C30E_V_FK_TASK_STATE_INVALID),
+              "zero and out-of-range task states rejected safely");
+    }
+    {
+        fixture f; fx_init(&f);
+        f.p.task_required_lifecycle_mask = 1u << 11;
+        c30e_v_report r = mk_report();
+        CHECK(c30e_v_validate(fx_input(&f), &r) == C30E_V_BAD_ARGUMENT,
+              "unsupported lifecycle-mask bit rejected");
+        CHECK(has_finding(&r, C30E_V_FK_UNSUPPORTED_PROFILE),
+              "bad lifecycle mask diagnosis");
+        fx_init(&f);
+        f.p.task_existence_family_mask |= 1u << (C30E_EV_EDGE - 1);
+        r = mk_report();
+        CHECK(c30e_v_validate(fx_input(&f), &r) == C30E_V_BAD_ARGUMENT,
+              "profile cannot broaden TASK-only existence");
+    }
+    {
+        fixture f; fx_init(&f);
+        ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+        ev_patch_hdr(&f.s, 0, set_grade_unavailable);
+        c30e_cctv_event_header h;
+        memcpy(&h, f.s.data[0], sizeof(h));
+        h.observation_grade = 0;
+        memcpy(f.s.data[0], &h, sizeof(h));
+        ev_add(&f.s, 1, 2, 20, C30E_EV_TASK, 0);
+        ev_add(&f.s, 1, 3, 0, C30E_EV_EDGE, 0);
+        ev_patch_edge_pred(&f.s, 2, 10);
+        ev_patch_edge_succ(&f.s, 2, 20);
+        fx_stats(&f, 3);
+        fx_exp(&f, 1, 1, 10); fx_exp(&f, 1, 2, 20);
+        fx_exp(&f, 1, 3, 0);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding(&r, C30E_V_FK_MALFORMED_INPUT),
+              "unsupported task evidence grade is rejected before graph admission");
+        CHECK(has_finding(&r, C30E_V_FK_EDGE_ENDPOINT_MISSING),
+              "rejected task evidence does not establish a task node");
+    }
+    {
+        fixture f; fx_init(&f);
+        f.p.task_required_lifecycle_mask = 1u << (C30E_TASK_BEGIN - 1);
+        f.p.parent_coverage = C30E_V_REL_COVERAGE_PARTIAL;
+        ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);
+        ev_add(&f.s, 1, 2, 100, C30E_EV_TASK, 0);
+        ev_patch_task_state(&f.s, 1, C30E_TASK_END);
+        c30e_cctv_event_header h;
+        memcpy(&h, f.s.data[1], sizeof(h));
+        h.parent_task_id = 200;
+        memcpy(f.s.data[1], &h, sizeof(h));
+        fx_stats(&f, 2); fx_exp(&f, 1, 1, 100); fx_exp(&f, 1, 2, 100);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding(&r, C30E_V_FK_PARENT_CONFLICT),
+              "lifecycle filter does not erase contradictory parent evidence");
+        CHECK(has_finding(&r, C30E_V_FK_TASK_LIFECYCLE_COVERAGE_MISSING) == 0,
+              "required BEGIN state was observed");
+    }
+    OK("lifecycle state validation is bounded and independent of task existence");
+    return 0;
+}
+
+static int v87(void) {
+    begin("v87 uncertain cycles, unavailable edges, and ambiguous definitions");
+    {
+        fixture f; fx_init(&f);
+        f.p.dependency_coverage = C30E_V_REL_COVERAGE_COMPLETE;
+        f.p.cross_scope_policy = C30E_V_CROSS_SCOPE_PERMITTED;
+        ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+        ev_add(&f.s, 1, 2, 20, C30E_EV_TASK, 0);
+        ev_add(&f.s, 1, 3, 0, C30E_EV_EDGE, 0);
+        ev_patch_edge_pred(&f.s, 2, 10); ev_patch_edge_succ(&f.s, 2, 20);
+        ev_add(&f.s, 1, 4, 0, C30E_EV_EDGE, 0);
+        ev_patch_edge_pred(&f.s, 3, 20); ev_patch_edge_succ(&f.s, 3, 10);
+        ev_patch_hdr(&f.s, 3, set_grade_inferred);
+        ev_patch_edge_observed(&f.s, 3, 0);
+        c30e_v_expected_dependency deps[2];
+        fx_dependency_expect(&deps[0], 10, 20, C30E_EDGE_DATA,
+                             C30E_V_EDGE_EVIDENCE_OBSERVED);
+        fx_dependency_expect(&deps[1], 20, 10, C30E_EDGE_DATA,
+                             C30E_V_EDGE_EVIDENCE_INFERRED);
+        fx_stats(&f, 4);
+        for (uint32_t i = 1; i <= 4; i++) fx_exp(&f, 1, i, i <= 2 ? i * 10 : 0);
+        c30e_v_input *in = fx_input(&f);
+        in->expected_dependencies = deps; in->expected_dependency_count = 2;
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(in, &r);
+        int uncertain_cycle = 0;
+        for (size_t i = 0; i < r.findings_written; i++)
+            if (r.findings[i].kind == C30E_V_FK_EDGE_CYCLE &&
+                r.findings[i].severity == C30E_V_SEV_WARNING &&
+                r.findings[i].basis == C30E_V_BASIS_INFERENCE)
+                uncertain_cycle = 1;
+        CHECK(uncertain_cycle && r.classification != C30E_V_INVALID,
+              "cycle involving inferred edge stays uncertain");
+        CHECK((r.unqualified_dimensions & C30E_V_DIM_RELATIONSHIP) != 0,
+              "inferred cycle cannot qualify the relationship dimension");
+    }
+    {
+        fixture f; fx_init(&f);
+        f.p.dependency_coverage = C30E_V_REL_COVERAGE_COMPLETE;
+        f.p.cross_scope_policy = C30E_V_CROSS_SCOPE_PERMITTED;
+        ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+        ev_add(&f.s, 1, 2, 20, C30E_EV_TASK, 0);
+        ev_add(&f.s, 1, 3, 0, C30E_EV_EDGE, 0);
+        ev_patch_edge_pred(&f.s, 2, 10); ev_patch_edge_succ(&f.s, 2, 20);
+        ev_patch_hdr(&f.s, 2, set_grade_unavailable);
+        ev_patch_edge_observed(&f.s, 2, 0);
+        ev_add(&f.s, 1, 4, 0, C30E_EV_EDGE, 0);
+        ev_patch_edge_pred(&f.s, 3, 20); ev_patch_edge_succ(&f.s, 3, 10);
+        ev_patch_hdr(&f.s, 3, set_grade_unavailable);
+        ev_patch_edge_observed(&f.s, 3, 0);
+        c30e_v_expected_dependency deps[2];
+        fx_dependency_expect(&deps[0], 10, 20, C30E_EDGE_DATA,
+                             C30E_V_EDGE_EVIDENCE_UNAVAILABLE);
+        fx_dependency_expect(&deps[1], 20, 10, C30E_EDGE_DATA,
+                             C30E_V_EDGE_EVIDENCE_UNAVAILABLE);
+        fx_stats(&f, 4);
+        for (uint32_t i = 1; i <= 4; i++) fx_exp(&f, 1, i, i <= 2 ? i * 10 : 0);
+        c30e_v_input *in = fx_input(&f);
+        in->expected_dependencies = deps; in->expected_dependency_count = 2;
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(in, &r);
+        CHECK(!has_finding(&r, C30E_V_FK_EDGE_CYCLE),
+              "unavailable edges never establish a causal cycle");
+        CHECK(!has_finding(&r, C30E_V_FK_EXPECTED_RELATIONSHIP_MISSING),
+              "unavailable evidence still matches its independent grade");
+        CHECK((r.unqualified_dimensions & C30E_V_DIM_RELATIONSHIP) != 0,
+              "matched unavailable evidence remains unresolved");
+    }
+    {
+        fixture f; fx_init(&f);
+        f.p.dependency_coverage = C30E_V_REL_COVERAGE_COMPLETE;
+        f.p.cross_scope_policy = C30E_V_CROSS_SCOPE_SAME_CONTEXT;
+        ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+        ev_patch_context(&f.s, 0, 0, 0);
+        ev_add(&f.s, 1, 2, 10, C30E_EV_TASK, 0);
+        ev_patch_context(&f.s, 1, 1, 7);
+        ev_add(&f.s, 1, 3, 20, C30E_EV_TASK, 0);
+        ev_add(&f.s, 1, 4, 0, C30E_EV_EDGE, 0);
+        ev_patch_edge_pred(&f.s, 3, 10); ev_patch_edge_succ(&f.s, 3, 20);
+        c30e_v_expected_dependency dep;
+        fx_dependency_expect(&dep, 10, 20, C30E_EDGE_DATA,
+                             C30E_V_EDGE_EVIDENCE_OBSERVED);
+        fx_stats(&f, 4);
+        for (uint32_t i = 1; i <= 4; i++) fx_exp(&f, 1, i, i < 3 ? 10 : (i == 3 ? 20 : 0));
+        c30e_v_input *in = fx_input(&f);
+        in->expected_dependencies = &dep; in->expected_dependency_count = 1;
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(in, &r);
+        CHECK(has_finding(&r, C30E_V_FK_TASK_CONTEXT_CONFLICT) &&
+              has_finding(&r, C30E_V_FK_EDGE_ENDPOINT_AMBIGUOUS),
+              "context bindings remain distinct from missing endpoints");
+        CHECK(!has_finding(&r, C30E_V_FK_EDGE_ENDPOINT_MISSING),
+              "ambiguous definitions are not reported as absent");
+        CHECK((r.unqualified_dimensions & C30E_V_DIM_RELATIONSHIP) != 0,
+              "ambiguous endpoint context prevents relationship qualification");
+    }
+    OK("inferred cycles stay uncertain and unavailable edges stay non-causal");
+    return 0;
+}
+
+static int v88(void) {
+    begin("v88 bounded graph-table probe exhaustion");
+    fixture f; fx_init(&f);
+    f.p.parent_coverage = C30E_V_REL_COVERAGE_EMPTY;
+    f.p.dependency_coverage = C30E_V_REL_COVERAGE_EMPTY;
+    uint64_t ids[65];
+    size_t found = 0;
+    size_t bucket = fixture_task_bucket(1);
+    for (uint64_t id = 1; id < 20000000 && found < 65; id++) {
+        if (fixture_task_bucket(id) == bucket) ids[found++] = id;
+    }
+    CHECK(found == 65, "constructed 65 task keys in the graph hash bucket");
+    for (uint32_t i = 0; i < 65; i++) {
+        ev_add(&f.s, 1, i + 1, ids[i], C30E_EV_TASK, 0);
+        fx_exp(&f, 1, i + 1, ids[i]);
+    }
+    fx_stats(&f, 65);
+    c30e_v_report r = mk_report();
+    CHECK(c30e_v_validate(fx_input(&f), &r) == C30E_V_LIMIT,
+          "graph index exhaustion returns LIMIT");
+    CHECK(has_finding(&r, C30E_V_FK_PROBE_BUDGET_EXHAUSTED) &&
+          r.dimensions_interrupted == C30E_V_IMPLEMENTED_DIMENSIONS &&
+          r.dimensions_evaluated == 0 &&
+          !r.completeness_established,
+          "probe exhaustion interrupts qualification");
+    OK("graph task-index probe exhaustion fails closed"); return 0;
+}
+
+static int v89(void) {
+    begin("v89 partial coverage checks supplied relationship expectations");
+    fixture f; fx_init(&f);
+    f.p.parent_coverage = C30E_V_REL_COVERAGE_EMPTY;
+    f.p.dependency_coverage = C30E_V_REL_COVERAGE_PARTIAL;
+    f.pv.relationship_expectations_independent = 0;
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+    ev_add(&f.s, 1, 2, 20, C30E_EV_TASK, 0);
+    fx_stats(&f, 2); fx_exp(&f, 1, 1, 10); fx_exp(&f, 1, 2, 20);
+    c30e_v_expected_dependency dep;
+    fx_dependency_expect(&dep, 10, 20, C30E_EDGE_DATA,
+                         C30E_V_EDGE_EVIDENCE_OBSERVED);
+    c30e_v_input *in = fx_input(&f);
+    in->expected_dependencies = &dep; in->expected_dependency_count = 1;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(in, &r);
+    CHECK(has_finding(&r, C30E_V_FK_EXPECTED_RELATIONSHIP_MISSING),
+          "partial expected edge is still evaluated");
+    CHECK(has_finding(&r, C30E_V_FK_EXPECTED_PROVENANCE_WEAK),
+          "relationship expectation provenance is explicit");
+    CHECK((r.unqualified_dimensions & C30E_V_DIM_RELATIONSHIP) != 0,
+          "partial/weak relationship evidence cannot qualify");
+    CHECK(r.classification != C30E_V_INVALID,
+          "missing expected relationship under partial coverage is not structural proof");
+    {
+        fixture empty; fx_init(&empty);
+        empty.p.dependency_coverage = C30E_V_REL_COVERAGE_EMPTY;
+        empty.p.parent_coverage = C30E_V_REL_COVERAGE_EMPTY;
+        empty.p.cross_scope_policy = C30E_V_CROSS_SCOPE_PERMITTED;
+        ev_add(&empty.s, 1, 1, 10, C30E_EV_TASK, 0);
+        ev_add(&empty.s, 1, 2, 20, C30E_EV_TASK, 0);
+        ev_add(&empty.s, 1, 3, 0, C30E_EV_EDGE, 0);
+        ev_patch_edge_pred(&empty.s, 2, 10);
+        ev_patch_edge_succ(&empty.s, 2, 20);
+        fx_stats(&empty, 3);
+        fx_exp(&empty, 1, 1, 10); fx_exp(&empty, 1, 2, 20);
+        fx_exp(&empty, 1, 3, 0);
+        c30e_v_report er = mk_report();
+        (void)c30e_v_validate(fx_input(&empty), &er);
+        CHECK(has_finding(&er, C30E_V_FK_EXPECTED_RELATIONSHIP_UNEXPECTED),
+              "declared-empty dependency coverage rejects observed dependencies");
+        CHECK((er.unqualified_dimensions & C30E_V_DIM_RELATIONSHIP) != 0,
+              "unexpected relationships prevent qualification");
+    }
+    {
+        fixture contradiction; fx_init(&contradiction);
+        contradiction.p.dependency_coverage = C30E_V_REL_COVERAGE_EMPTY;
+        ev_add(&contradiction.s, 1, 1, 10, C30E_EV_TASK, 0);
+        ev_add(&contradiction.s, 1, 2, 20, C30E_EV_TASK, 0);
+        fx_stats(&contradiction, 2);
+        fx_exp(&contradiction, 1, 1, 10);
+        fx_exp(&contradiction, 1, 2, 20);
+        c30e_v_expected_dependency expected;
+        fx_dependency_expect(&expected, 10, 20, C30E_EDGE_DATA,
+                             C30E_V_EDGE_EVIDENCE_OBSERVED);
+        c30e_v_input *ci = fx_input(&contradiction);
+        ci->expected_dependencies = &expected;
+        ci->expected_dependency_count = 1;
+        c30e_v_report cr = mk_report();
+        (void)c30e_v_validate(ci, &cr);
+        CHECK(has_finding(&cr,
+                          C30E_V_FK_RELATIONSHIP_EXPECTATION_MALFORMED),
+              "declared-empty coverage cannot contain an expected edge");
+    }
+    OK("partial expectations are checked without overclaiming completeness");
+    return 0;
+}
+
 int main(int argc, char **argv) {
     if (argc != 1) {
         fprintf(stderr, "usage: %s (no arguments)\n", argv[0]);
         return 2;
     }
-    fprintf(stderr, "C30e E2.2c standalone validator fixtures (v01-v83)\n");
+    fprintf(stderr, "C30e E2.2c standalone validator fixtures (v01-v89)\n");
     RUN(v01); RUN(v02); RUN(v03); RUN(v04); RUN(v05); RUN(v06);
     RUN(v07); RUN(v08); RUN(v09); RUN(v10); RUN(v11); RUN(v12);
     RUN(v13); RUN(v14); RUN(v15); RUN(v16); RUN(v17); RUN(v18);
@@ -1952,6 +2544,7 @@ int main(int argc, char **argv) {
     RUN(v66); RUN(v67); RUN(v68); RUN(v69); RUN(v70); RUN(v71);
     RUN(v72); RUN(v73); RUN(v74); RUN(v75); RUN(v76); RUN(v77);
     RUN(v78); RUN(v79); RUN(v80); RUN(v81); RUN(v82); RUN(v83);
+    RUN(v84); RUN(v85); RUN(v86); RUN(v87); RUN(v88); RUN(v89);
     fprintf(stderr, "\nResults: %d passed, %d failed\n", g_pass, g_fail);
     if (g_fail) { fprintf(stderr, "OVERALL: FAIL\n"); return 1; }
     fprintf(stderr, "OVERALL: PASS\n");

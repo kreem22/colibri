@@ -1,14 +1,14 @@
 /*
- * C30e E2.2b-R2 - independent OFFLINE trace validator (hardened increment).
+ * C30e E2.2c-R1 - independent OFFLINE relationship validator.
  *
  * Standalone consumer of copied evidence only. No recorder calls, no live
  * inspection, no authentication, no production integration. See the header for
  * scope, caller buffer obligations and the explicitly unqualified dimensions.
  *
  * Build example (no production binaries touched):
- *   clang -std=c11 -Wall -Wextra -Wno-unused-parameter -I../c \
- *     -o test_c30e_cctv_validator \
- *     ../c/c30e_cctv_validator.c tests/test_c30e_cctv_validator.c
+ *   clang -std=c11 -Wall -Wextra -Wno-unused-parameter -Ic \
+ *     -o /tmp/test_c30e_cctv_validator tests/test_c30e_cctv_validator.c \
+ *     c/c30e_cctv_validator.c c/c30e_cctv_observer.c -lm
  */
 
 #include "c30e_cctv_validator.h"
@@ -113,6 +113,13 @@ const char *c30e_v_finding_kind_name(c30e_v_finding_kind k) {
         case C30E_V_FK_EXPECTED_RELATIONSHIP_MISSING: return "EXPECTED_RELATIONSHIP_MISSING";
         case C30E_V_FK_EXPECTED_RELATIONSHIP_UNEXPECTED: return "EXPECTED_RELATIONSHIP_UNEXPECTED";
         case C30E_V_FK_RELATIONSHIP_LIMIT: return "RELATIONSHIP_LIMIT";
+        case C30E_V_FK_TASK_STATE_INVALID: return "TASK_STATE_INVALID";
+        case C30E_V_FK_TASK_LIFECYCLE_COVERAGE_MISSING:
+            return "TASK_LIFECYCLE_COVERAGE_MISSING";
+        case C30E_V_FK_RELATIONSHIP_EXPECTATION_MALFORMED:
+            return "RELATIONSHIP_EXPECTATION_MALFORMED";
+        case C30E_V_FK_ROOT_PARENT_CONFLICT:
+            return "ROOT_PARENT_CONFLICT";
         default: return "UNKNOWN";
     }
 }
@@ -162,13 +169,13 @@ typedef struct {
     size_t first_out;
     size_t first_in;
     size_t next_out;
-    uint8_t request_id[C30E_CCTV_REQUEST_ID_BYTES];
-    uint32_t forward_id;
-    uint32_t producer_id;
-    uint8_t context_set;
+    uint32_t lifecycle_seen;
+    size_t context_count;
+    uint8_t parent_evidence_mask;
     uint8_t context_conflict;
     uint8_t parent_assigned;
     uint8_t parent_conflict;
+    uint8_t external_root_declared;
 } v_task_node;
 
 typedef struct {
@@ -176,6 +183,25 @@ typedef struct {
     size_t node_index;
     uint8_t occupied;
 } v_task_slot;
+
+typedef struct {
+    uint64_t task_id;
+    uint8_t request_id[C30E_CCTV_REQUEST_ID_BYTES];
+    uint32_t forward_id;
+    size_t node_index;
+    uint8_t occupied;
+} v_context_slot;
+
+typedef struct {
+    size_t task_index;
+    size_t source_index;
+    uint64_t parent_task_id;
+    uint8_t request_id[C30E_CCTV_REQUEST_ID_BYTES];
+    uint32_t forward_id;
+    uint8_t evidence;
+    uint8_t occupied;
+    uint8_t admitted;
+} v_parent_observation;
 
 typedef struct {
     size_t predecessor;
@@ -196,6 +222,12 @@ typedef struct {
     uint64_t successor;
     uint32_t edge_type;
     size_t edge_index;
+    uint8_t evidence_mask;
+    uint8_t matched_evidence_mask;
+    uint8_t context_set;
+    uint8_t context_conflict;
+    uint8_t request_id[C30E_CCTV_REQUEST_ID_BYTES];
+    uint32_t forward_id;
     uint8_t occupied;
 } v_edge_slot;
 
@@ -219,8 +251,17 @@ static size_t v_hash_task(uint64_t task_id, size_t mask) {
 }
 
 static size_t v_hash_edge(uint64_t pred, uint64_t succ, uint32_t type, size_t mask) {
-    (void)type;
     uint64_t x = pred ^ (succ * 0x9e3779b97f4a7c15ULL);
+    x ^= (uint64_t)type * 0xd1b54a32d192ed03ULL;
+    return (size_t)(v_mix64(x) & (uint64_t)mask);
+}
+
+static size_t v_hash_context(uint64_t task_id,
+                             const uint8_t request_id[C30E_CCTV_REQUEST_ID_BYTES],
+                             uint32_t forward_id, size_t mask) {
+    uint64_t x = task_id ^ ((uint64_t)forward_id << 32);
+    for (size_t i = 0; i < C30E_CCTV_REQUEST_ID_BYTES; i++)
+        x = (x ^ request_id[i]) * 0x100000001b3ULL;
     return (size_t)(v_mix64(x) & (uint64_t)mask);
 }
 
@@ -255,6 +296,14 @@ static int v_add_u64(uint64_t a, uint64_t b, uint64_t *out) {
 static int v_mul_u64(uint64_t a, uint64_t b, uint64_t *out) {
     if (a != 0 && b > UINT64_MAX / a) return -1;
     *out = a * b;
+    return 0;
+}
+
+static int v_scratch_add(uint64_t *total, size_t count, size_t item_size) {
+    uint64_t bytes;
+    if (v_mul_u64((uint64_t)count, (uint64_t)item_size, &bytes) != 0 ||
+        v_add_u64(*total, bytes, total) != 0)
+        return -1;
     return 0;
 }
 
@@ -358,9 +407,52 @@ static int v_task_find(v_task_slot *t, size_t n, size_t mask,
     return -1;
 }
 
+static int v_context_find(v_context_slot *t, size_t n, size_t mask,
+                          uint64_t task_id,
+                          const uint8_t request_id[C30E_CCTV_REQUEST_ID_BYTES],
+                          uint32_t forward_id, size_t *node_out) {
+    size_t pos = v_hash_context(task_id, request_id, forward_id, mask);
+    size_t budget = v_probe_budget(n);
+    for (size_t k = 0; k < budget; k++) {
+        v_context_slot *s = &t[(pos + k) & mask];
+        if (!s->occupied) return 1;
+        if (s->task_id == task_id && s->forward_id == forward_id &&
+            memcmp(s->request_id, request_id, C30E_CCTV_REQUEST_ID_BYTES) == 0) {
+            *node_out = s->node_index;
+            return 0;
+        }
+    }
+    return -1;
+}
+
+static int v_context_insert(v_context_slot *t, size_t n, size_t mask,
+                            uint64_t task_id,
+                            const uint8_t request_id[C30E_CCTV_REQUEST_ID_BYTES],
+                            uint32_t forward_id, size_t node_index) {
+    size_t pos = v_hash_context(task_id, request_id, forward_id, mask);
+    size_t budget = v_probe_budget(n);
+    for (size_t k = 0; k < budget; k++) {
+        v_context_slot *s = &t[(pos + k) & mask];
+        if (!s->occupied) {
+            s->occupied = 1;
+            s->task_id = task_id;
+            memcpy(s->request_id, request_id, C30E_CCTV_REQUEST_ID_BYTES);
+            s->forward_id = forward_id;
+            s->node_index = node_index;
+            return 0;
+        }
+        if (s->task_id == task_id && s->forward_id == forward_id &&
+            memcmp(s->request_id, request_id, C30E_CCTV_REQUEST_ID_BYTES) == 0)
+            return 1;
+    }
+    return -1;
+}
+
 static int v_edge_insert(v_edge_slot *t, size_t n, size_t mask,
                          uint64_t pred, uint64_t succ, uint32_t type,
-                         size_t edge_index) {
+                         size_t edge_index, uint8_t evidence,
+                         const uint8_t request_id[C30E_CCTV_REQUEST_ID_BYTES],
+                         uint32_t forward_id) {
     size_t pos = v_hash_edge(pred, succ, type, mask);
     size_t budget = v_probe_budget(n);
     for (size_t k = 0; k < budget; k++) {
@@ -368,27 +460,142 @@ static int v_edge_insert(v_edge_slot *t, size_t n, size_t mask,
         if (!s->occupied) {
             s->occupied = 1; s->predecessor = pred; s->successor = succ;
             s->edge_type = type; s->edge_index = edge_index;
+            s->evidence_mask = (uint8_t)(1u << evidence);
+            s->context_set = 1;
+            memcpy(s->request_id, request_id, C30E_CCTV_REQUEST_ID_BYTES);
+            s->forward_id = forward_id;
             return 0;
         }
-        if (s->predecessor == pred && s->successor == succ) {
-            if (s->edge_type != type) return 2;
-            return 1;
+        if (s->predecessor == pred && s->successor == succ &&
+            s->edge_type == type) {
+            uint8_t bit = (uint8_t)(1u << evidence);
+            if (s->context_set &&
+                (s->forward_id != forward_id ||
+                 memcmp(s->request_id, request_id,
+                        C30E_CCTV_REQUEST_ID_BYTES) != 0))
+                s->context_conflict = 1;
+            if ((s->evidence_mask & bit) != 0) return 1;
+            s->evidence_mask |= bit;
+            return 2;
         }
     }
     return -1;
 }
 
 static int v_edge_find(v_edge_slot *t, size_t n, size_t mask,
-                       uint64_t pred, uint64_t succ, uint32_t type) {
+                       uint64_t pred, uint64_t succ, uint32_t type,
+                       size_t *slot_out) {
     size_t pos = v_hash_edge(pred, succ, type, mask);
     size_t budget = v_probe_budget(n);
     for (size_t k = 0; k < budget; k++) {
         v_edge_slot *s = &t[(pos + k) & mask];
         if (!s->occupied) return 1;
         if (s->predecessor == pred && s->successor == succ &&
-            s->edge_type == type) return 0;
+            s->edge_type == type) {
+            *slot_out = (size_t)(s - t);
+            return 0;
+        }
     }
     return -1;
+}
+
+static int v_edge_grade(uint8_t grade, uint8_t observed, uint8_t *evidence) {
+    if (observed > 1) return -1;
+    if (grade == C30E_GRADE_DIRECT && observed == 1)
+        *evidence = C30E_V_EDGE_EVIDENCE_OBSERVED;
+    else if (grade == C30E_GRADE_INFERRED && observed == 0)
+        *evidence = C30E_V_EDGE_EVIDENCE_INFERRED;
+    else if (grade == C30E_GRADE_UNAVAILABLE && observed == 0)
+        *evidence = C30E_V_EDGE_EVIDENCE_UNAVAILABLE;
+    else
+        return -1;
+    return 0;
+}
+
+static uint8_t v_task_grade(uint8_t grade) {
+    if (grade == C30E_GRADE_DIRECT) return C30E_V_EDGE_EVIDENCE_OBSERVED;
+    if (grade == C30E_GRADE_INFERRED) return C30E_V_EDGE_EVIDENCE_INFERRED;
+    return C30E_V_EDGE_EVIDENCE_UNAVAILABLE;
+}
+
+static int v_scope_check(uint8_t policy, const v_task_node *a,
+                         const v_task_node *b, v_context_slot *contexts,
+                         size_t context_n, size_t context_mask,
+                         const uint8_t request_id[C30E_CCTV_REQUEST_ID_BYTES],
+                         uint32_t forward_id) {
+    size_t ignored;
+    if (policy == C30E_V_CROSS_SCOPE_PERMITTED) return 0;
+    int a_has = v_context_find(contexts, context_n, context_mask, a->task_id,
+                               request_id, forward_id, &ignored);
+    int b_has = v_context_find(contexts, context_n, context_mask, b->task_id,
+                               request_id, forward_id, &ignored);
+    if (a_has < 0 || b_has < 0) return -1;
+    if (policy == C30E_V_CROSS_SCOPE_FORBIDDEN &&
+        (a->context_count != 1 || b->context_count != 1))
+        return 2;
+    return a_has == 0 && b_has == 0 ? 0 : 1;
+}
+
+static int v_dependency_cycle(v_task_node *nodes, size_t node_count,
+                              v_dep_edge *edges, size_t edge_count,
+                              size_t *degrees, size_t *queue,
+                              uint8_t evidence_mask) {
+    for (size_t i = 0; i < node_count; i++) {
+        nodes[i].first_out = SIZE_MAX;
+        degrees[i] = 0;
+    }
+    for (size_t i = 0; i < edge_count; i++) {
+        v_dep_edge *e = &edges[i];
+        if ((e->evidence & evidence_mask) == 0) continue;
+        e->next_out = nodes[e->predecessor].first_out;
+        nodes[e->predecessor].first_out = i;
+        degrees[e->successor]++;
+    }
+    size_t qn = 0, processed = 0;
+    for (size_t i = 0; i < node_count; i++)
+        if (degrees[i] == 0) queue[qn++] = i;
+    for (size_t q = 0; q < qn; q++) {
+        size_t ni = queue[q];
+        processed++;
+        for (size_t ei = nodes[ni].first_out; ei != SIZE_MAX;
+             ei = edges[ei].next_out) {
+            size_t si = edges[ei].successor;
+            if (degrees[si] > 0 && --degrees[si] == 0) queue[qn++] = si;
+        }
+    }
+    return processed == node_count ? 0 : 1;
+}
+
+static int v_containment_cycle(v_task_node *nodes, size_t node_count,
+                               size_t *degrees, size_t *queue,
+                               uint8_t evidence_mask) {
+    for (size_t i = 0; i < node_count; i++) {
+        nodes[i].first_out = SIZE_MAX;
+        degrees[i] = 0;
+    }
+    for (size_t child = 0; child < node_count; child++) {
+        v_task_node *tn = &nodes[child];
+        if (tn->parent_index == SIZE_MAX ||
+            (tn->parent_evidence_mask & evidence_mask) == 0)
+            continue;
+        size_t parent = tn->parent_index;
+        tn->next_out = nodes[parent].first_out;
+        nodes[parent].first_out = child;
+        degrees[child]++;
+    }
+    size_t qn = 0, processed = 0;
+    for (size_t i = 0; i < node_count; i++)
+        if (degrees[i] == 0) queue[qn++] = i;
+    for (size_t q = 0; q < qn; q++) {
+        size_t ni = queue[q];
+        processed++;
+        for (size_t child = nodes[ni].first_out; child != SIZE_MAX;
+             child = nodes[child].next_out) {
+            if (degrees[child] > 0 && --degrees[child] == 0)
+                queue[qn++] = child;
+        }
+    }
+    return processed == node_count ? 0 : 1;
 }
 
 /* ---- Aligned, bounded record copies and field-wise payload comparison ------
@@ -533,14 +740,50 @@ typedef struct {
     c30e_v_report *rep;
     int decisive, incomplete, uncertain, dim_bad;
     int loss_unqualified;           /* loss evidence without exact accounting */
-    int relationship_unqualified;   /* relationship coverage incomplete */
+    int relationship_unqualified;   /* relationship evidence not qualified */
+    int relationship_bad;           /* relationship validation found an error */
     int interrupted;                /* a bounded probe or resource limit cut evaluation short */
 } v_ctx;
 
 /* Findings that qualify a specific dimension through loss_unqualified, global
  * completion state, or an out-of-band observation rather than a generic
  * implemented-dimension failure. */
+static int v_is_relationship_finding(uint32_t k) {
+    switch (k) {
+        case C30E_V_FK_TASK_EXISTENCE_MISSING:
+        case C30E_V_FK_TASK_CONTEXT_CONFLICT:
+        case C30E_V_FK_PARENT_MISSING:
+        case C30E_V_FK_PARENT_AMBIGUOUS:
+        case C30E_V_FK_PARENT_CONFLICT:
+        case C30E_V_FK_PARENT_SELF:
+        case C30E_V_FK_PARENT_ABSENCE_UNRESOLVED:
+        case C30E_V_FK_EXTERNAL_ROOT_NOT_DECLARED:
+        case C30E_V_FK_CONTAINMENT_CYCLE:
+        case C30E_V_FK_EDGE_ENDPOINT_MISSING:
+        case C30E_V_FK_EDGE_ENDPOINT_AMBIGUOUS:
+        case C30E_V_FK_EDGE_SELF_LINK:
+        case C30E_V_FK_EDGE_CONFLICT:
+        case C30E_V_FK_EDGE_REPEATED:
+        case C30E_V_FK_EDGE_EVIDENCE_CONFLICT:
+        case C30E_V_FK_EDGE_CYCLE:
+        case C30E_V_FK_CROSS_SCOPE_FORBIDDEN:
+        case C30E_V_FK_PARENT_COVERAGE_MISSING:
+        case C30E_V_FK_DEPENDENCY_COVERAGE_MISSING:
+        case C30E_V_FK_EXPECTED_RELATIONSHIP_MISSING:
+        case C30E_V_FK_EXPECTED_RELATIONSHIP_UNEXPECTED:
+        case C30E_V_FK_RELATIONSHIP_LIMIT:
+        case C30E_V_FK_TASK_STATE_INVALID:
+        case C30E_V_FK_TASK_LIFECYCLE_COVERAGE_MISSING:
+        case C30E_V_FK_RELATIONSHIP_EXPECTATION_MALFORMED:
+        case C30E_V_FK_ROOT_PARENT_CONFLICT:
+            return 1;
+        default:
+            return 0;
+    }
+}
+
 static int v_is_dim_finding(uint32_t k) {
+    if (v_is_relationship_finding(k)) return 0;
     switch (k) {
         case C30E_V_FK_DIMENSION_NOT_IMPLEMENTED:
         case C30E_V_FK_TRACE_COMPLETION_UNQUALIFIED:
@@ -549,11 +792,6 @@ static int v_is_dim_finding(uint32_t k) {
         case C30E_V_FK_DROP_EPOCH_EVIDENCE:
         case C30E_V_FK_DROP_EPOCH_UNCERTAIN:
         case C30E_V_FK_LOSS_AGGREGATE_OVERFLOW:
-            return 0;
-        case C30E_V_FK_PARENT_COVERAGE_MISSING:
-        case C30E_V_FK_DEPENDENCY_COVERAGE_MISSING:
-        case C30E_V_FK_PARENT_ABSENCE_UNRESOLVED:
-        case C30E_V_FK_TASK_EXISTENCE_MISSING:
             return 0;
         default:
             return 1;
@@ -591,6 +829,10 @@ static void v_add(v_ctx *ctx, c30e_v_finding_kind kind, c30e_v_severity sev,
     size_t cap = r->findings_capacity;
 
     if (sev == C30E_V_SEV_ERROR) ctx->decisive = 1;
+    if (v_is_relationship_finding((uint32_t)kind) && sev != C30E_V_SEV_INFO) {
+        ctx->relationship_unqualified = 1;
+        if (sev == C30E_V_SEV_ERROR) ctx->relationship_bad = 1;
+    }
     if (sev != C30E_V_SEV_INFO && v_is_dim_finding((uint32_t)kind))
         ctx->dim_bad = 1;
     switch (kind) {
@@ -601,6 +843,16 @@ static void v_add(v_ctx *ctx, c30e_v_finding_kind kind, c30e_v_severity sev,
             break;
         case C30E_V_FK_PARENT_COVERAGE_MISSING:
         case C30E_V_FK_DEPENDENCY_COVERAGE_MISSING:
+        case C30E_V_FK_PARENT_MISSING:
+        case C30E_V_FK_PARENT_AMBIGUOUS:
+        case C30E_V_FK_PARENT_ABSENCE_UNRESOLVED:
+        case C30E_V_FK_EDGE_ENDPOINT_MISSING:
+        case C30E_V_FK_EDGE_ENDPOINT_AMBIGUOUS:
+        case C30E_V_FK_EDGE_EVIDENCE_CONFLICT:
+        case C30E_V_FK_EDGE_CYCLE:
+        case C30E_V_FK_TASK_CONTEXT_CONFLICT:
+        case C30E_V_FK_EXPECTED_RELATIONSHIP_MISSING:
+        case C30E_V_FK_EXPECTED_RELATIONSHIP_UNEXPECTED:
             ctx->relationship_unqualified = 1; /* relationship coverage incomplete */
             break;
         default:
@@ -662,7 +914,7 @@ static void v_finalize(v_ctx *ctx) {
     c30e_v_report *r = ctx->rep;
     r->implemented_dimensions_valid =
         (uint8_t)(ctx->dim_bad == 0 && ctx->loss_unqualified == 0 &&
-                  !ctx->interrupted &&
+                  !ctx->relationship_bad && !ctx->interrupted &&
                   r->dimensions_evaluated == C30E_V_IMPLEMENTED_DIMENSIONS &&
                   !r->findings_truncated);
     r->unqualified_dimensions = v_unqualified_mask(ctx);
@@ -694,13 +946,18 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
     v_prod_slot *pstate = NULL;
     v_pair *pairs = NULL;
     v_task_slot *task_table = NULL;
+    v_context_slot *context_table = NULL;
+    v_parent_observation *parent_observations = NULL;
     v_task_node *task_nodes = NULL;
     v_edge_slot *edge_table = NULL;
+    v_edge_slot *expected_edge_table = NULL;
     v_dep_edge *dep_edges = NULL;
-    size_t *node_in = NULL, *node_out = NULL, *node_queue = NULL;
+    uint8_t *record_valid = NULL;
+    size_t *node_in = NULL, *node_queue = NULL;
     size_t *edge_in = NULL, *edge_queue = NULL;
     size_t obs_n = 0, exp_n = 0, pstate_n = 0, mask_obs, mask_exp, mask_pstate;
     size_t task_n = 0, task_mask = 0, node_count = 0;
+    size_t context_n = 0, context_mask = 0, parent_count = 0;
     size_t edge_n = 0, edge_mask = 0, edge_count = 0;
     size_t npairs = 0;
     uint64_t scratch = 0, bytes_total = 0;
@@ -719,6 +976,7 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
     ctx.decisive = ctx.incomplete = ctx.uncertain = ctx.dim_bad = 0;
     ctx.loss_unqualified = 0;
     ctx.relationship_unqualified = 0;
+    ctx.relationship_bad = 0;
     ctx.interrupted = 0;
 
     if (in == NULL) return C30E_V_BAD_ARGUMENT;
@@ -770,10 +1028,20 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
         p->cross_scope_policy > C30E_V_CROSS_SCOPE_PERMITTED ||
         p->parent_coverage > C30E_V_REL_COVERAGE_PARTIAL ||
         p->dependency_coverage > C30E_V_REL_COVERAGE_PARTIAL ||
-        (p->task_existence_family_mask & ~0x3FFu) != 0 ||
-        (p->task_existence_family_mask & (1u << (C30E_EV_TASK - 1))) == 0) {
+        p->task_existence_family_mask !=
+            (1u << (C30E_EV_TASK - 1)) ||
+        (p->task_required_lifecycle_mask & ~0x7FFu) != 0) {
         v_add(&ctx, C30E_V_FK_UNSUPPORTED_PROFILE, C30E_V_SEV_ERROR,
               C30E_V_BASIS_ASSERTION, SIZE_MAX, 0, 0, 0, p->version);
+        report->api_status = status = C30E_V_BAD_ARGUMENT;
+        v_finalize(&ctx);
+        return status;
+    }
+    if (in->root_task_count != 0 &&
+        p->parent_absence_mode != C30E_V_PARENT_EXTERNAL_ROOTS) {
+        v_add(&ctx, C30E_V_FK_UNSUPPORTED_PROFILE, C30E_V_SEV_ERROR,
+              C30E_V_BASIS_ASSERTION, SIZE_MAX, 0, 0, 0,
+              in->root_task_count);
         report->api_status = status = C30E_V_BAD_ARGUMENT;
         v_finalize(&ctx);
         return status;
@@ -781,8 +1049,10 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
 
     /* Relationship dimension is unqualified unless both parent and dependency
      * coverage are COMPLETE (with expected relationships provided and matched). */
-    if (p->parent_coverage != C30E_V_REL_COVERAGE_COMPLETE ||
-        p->dependency_coverage != C30E_V_REL_COVERAGE_COMPLETE)
+    if (p->parent_coverage == C30E_V_REL_COVERAGE_UNKNOWN ||
+        p->parent_coverage == C30E_V_REL_COVERAGE_PARTIAL ||
+        p->dependency_coverage == C30E_V_REL_COVERAGE_UNKNOWN ||
+        p->dependency_coverage == C30E_V_REL_COVERAGE_PARTIAL)
         ctx.relationship_unqualified = 1;
 
     /* ---- Provenance validation: scope and flag well-formedness ------------- */
@@ -796,7 +1066,8 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
         prov_flags_valid =
             prov->expectations_independent <= 1 && prov->order_guaranteed <= 1 &&
             prov->no_wrap_certified <= 1 && prov->aggregate_count_trusted <= 1 &&
-            prov->empty_expectations_declared <= 1;
+            prov->empty_expectations_declared <= 1 &&
+            prov->relationship_expectations_independent <= 1;
         if (!prov_flags_valid)
             v_add(&ctx, C30E_V_FK_MALFORMED_PROVENANCE, C30E_V_SEV_ERROR,
                   C30E_V_BASIS_ASSERTION, SIZE_MAX, 0, 0, 0, 0);
@@ -922,47 +1193,64 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
     if (v_pow2_at_least(in->event_count * 2, &obs_n) != 0 ||
         v_pow2_at_least(in->expected_count * 2, &exp_n) != 0 ||
         v_pow2_at_least(in->event_count * 2, &pstate_n) != 0 ||
+        v_pow2_at_least(in->event_count * 2, &context_n) != 0 ||
         v_pow2_at_least(C30E_V_MAX_TASK_NODES * 2u, &task_n) != 0 ||
         v_pow2_at_least(C30E_V_MAX_RELATIONSHIP_LINKS * 2u, &edge_n) != 0)
         goto limit;
-    if ((uint64_t)obs_n * sizeof(*obs) > C30E_V_MAX_SCRATCH_BYTES ||
-        (uint64_t)exp_n * sizeof(*exp) > C30E_V_MAX_SCRATCH_BYTES ||
-        (uint64_t)pstate_n * sizeof(*pstate) > C30E_V_MAX_SCRATCH_BYTES ||
-        (uint64_t)task_n * sizeof(*task_table) > C30E_V_MAX_SCRATCH_BYTES ||
-        (uint64_t)C30E_V_MAX_TASK_NODES * sizeof(*task_nodes) >
-        C30E_V_MAX_SCRATCH_BYTES ||
-        (uint64_t)edge_n * sizeof(*edge_table) > C30E_V_MAX_SCRATCH_BYTES ||
-        (uint64_t)C30E_V_MAX_RELATIONSHIP_LINKS * sizeof(*dep_edges) >
-        C30E_V_MAX_SCRATCH_BYTES ||
-        (uint64_t)in->event_count * sizeof(*pairs) > C30E_V_MAX_SCRATCH_BYTES)
+    scratch = 0;
+    if (v_scratch_add(&scratch, obs_n, sizeof(*obs)) != 0 ||
+        v_scratch_add(&scratch, exp_n, sizeof(*exp)) != 0 ||
+        v_scratch_add(&scratch, pstate_n, sizeof(*pstate)) != 0 ||
+        v_scratch_add(&scratch, context_n, sizeof(*context_table)) != 0 ||
+        v_scratch_add(&scratch, in->event_count, sizeof(*pairs)) != 0 ||
+        v_scratch_add(&scratch, in->event_count,
+                      sizeof(*parent_observations)) != 0 ||
+        v_scratch_add(&scratch, in->event_count, sizeof(*record_valid)) != 0 ||
+        v_scratch_add(&scratch, task_n, sizeof(*task_table)) != 0 ||
+        v_scratch_add(&scratch, C30E_V_MAX_TASK_NODES,
+                      sizeof(*task_nodes)) != 0 ||
+        v_scratch_add(&scratch, edge_n, sizeof(*edge_table)) != 0 ||
+        v_scratch_add(&scratch, edge_n, sizeof(*expected_edge_table)) != 0 ||
+        v_scratch_add(&scratch, C30E_V_MAX_RELATIONSHIP_LINKS,
+                      sizeof(*dep_edges)) != 0 ||
+        v_scratch_add(&scratch, C30E_V_MAX_TASK_NODES,
+                      sizeof(*node_in)) != 0 ||
+        v_scratch_add(&scratch, C30E_V_MAX_TASK_NODES,
+                      sizeof(*node_queue)) != 0 ||
+        v_scratch_add(&scratch, C30E_V_MAX_RELATIONSHIP_LINKS,
+                      sizeof(*edge_in)) != 0 ||
+        v_scratch_add(&scratch, C30E_V_MAX_RELATIONSHIP_LINKS,
+                      sizeof(*edge_queue)) != 0)
         goto limit;
-    scratch = (uint64_t)obs_n * sizeof(*obs) + (uint64_t)exp_n * sizeof(*exp) +
-              (uint64_t)pstate_n * sizeof(*pstate) +
-              (uint64_t)in->event_count * sizeof(*pairs) +
-              (uint64_t)task_n * sizeof(*task_table) +
-              (uint64_t)C30E_V_MAX_TASK_NODES * sizeof(*task_nodes) +
-              (uint64_t)edge_n * sizeof(*edge_table) +
-              (uint64_t)C30E_V_MAX_RELATIONSHIP_LINKS * sizeof(*dep_edges) +
-              (uint64_t)C30E_V_MAX_TASK_NODES * sizeof(*node_in) * 3u +
-              (uint64_t)C30E_V_MAX_RELATIONSHIP_LINKS * sizeof(*edge_in) * 2u;
     if (scratch > C30E_V_MAX_SCRATCH_BYTES) goto limit;
 
     obs = (v_obs_slot *)calloc(obs_n, sizeof(*obs));
     pstate = (v_prod_slot *)calloc(pstate_n, sizeof(*pstate));
+    context_table = (v_context_slot *)calloc(context_n, sizeof(*context_table));
+    parent_observations = in->event_count
+        ? (v_parent_observation *)calloc(in->event_count, sizeof(*parent_observations))
+        : NULL;
+    record_valid = in->event_count
+        ? (uint8_t *)calloc(in->event_count, sizeof(*record_valid))
+        : NULL;
     task_table = (v_task_slot *)calloc(task_n, sizeof(*task_table));
     task_nodes = (v_task_node *)calloc(C30E_V_MAX_TASK_NODES, sizeof(*task_nodes));
     edge_table = (v_edge_slot *)calloc(edge_n, sizeof(*edge_table));
+    expected_edge_table =
+        (v_edge_slot *)calloc(edge_n, sizeof(*expected_edge_table));
     dep_edges = (v_dep_edge *)calloc(C30E_V_MAX_RELATIONSHIP_LINKS, sizeof(*dep_edges));
     node_in = (size_t *)calloc(C30E_V_MAX_TASK_NODES, sizeof(*node_in));
-    node_out = (size_t *)calloc(C30E_V_MAX_TASK_NODES, sizeof(*node_out));
     node_queue = (size_t *)calloc(C30E_V_MAX_TASK_NODES, sizeof(*node_queue));
     edge_in = (size_t *)calloc(C30E_V_MAX_RELATIONSHIP_LINKS, sizeof(*edge_in));
     edge_queue = (size_t *)calloc(C30E_V_MAX_RELATIONSHIP_LINKS, sizeof(*edge_queue));
     if (exp_n != 0) exp = (v_exp_slot *)calloc(exp_n, sizeof(*exp));
     if (in->event_count != 0) pairs = (v_pair *)calloc(in->event_count, sizeof(*pairs));
-    if (obs == NULL || pstate == NULL ||
+    if (obs == NULL || pstate == NULL || context_table == NULL ||
+        (in->event_count != 0 && (parent_observations == NULL ||
+                                  record_valid == NULL)) ||
         task_table == NULL || task_nodes == NULL || edge_table == NULL ||
-        dep_edges == NULL || node_in == NULL || node_out == NULL ||
+        expected_edge_table == NULL ||
+        dep_edges == NULL || node_in == NULL ||
         node_queue == NULL || edge_in == NULL || edge_queue == NULL ||
         (exp_n != 0 && exp == NULL) ||
         (in->event_count != 0 && pairs == NULL))
@@ -970,6 +1258,7 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
     mask_obs = obs_n - 1;
     mask_exp = exp_n - 1;
     mask_pstate = pstate_n - 1;
+    context_mask = context_n - 1;
     task_mask = task_n - 1;
     edge_mask = edge_n - 1;
 
@@ -978,6 +1267,7 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
         const c30e_v_event_view *view = &in->events[i];
         c30e_cctv_event_header hdr;
         size_t fam_size, slot = 0;
+        int graph_admissible = 1;
 
         if (view->bytes == NULL || view->length < sizeof(hdr)) {
             v_add(&ctx, C30E_V_FK_TRUNCATED_RECORD, C30E_V_SEV_ERROR,
@@ -1050,152 +1340,43 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
             continue;
         }
 
-        /* ---- E2.2c relationship evidence: task nodes and edge endpoints ----- */
-        if ((p->task_existence_family_mask &
-             (1u << (hdr.event_family - 1))) != 0) {
-            if (hdr.task_id == 0) {
-                v_add(&ctx, C30E_V_FK_TASK_EXISTENCE_MISSING,
-                      C30E_V_SEV_ERROR, C30E_V_BASIS_OBSERVED, i,
-                      hdr.producer_id, hdr.producer_sequence, 0, 0);
-            } else {
-                int lifecycle_ok = 1;
-                if (p->task_required_lifecycle_mask != 0 &&
-                    hdr.event_family == C30E_EV_TASK) {
-                    c30e_cctv_event tev;
-                    if (v_copy_event(view, &tev) == 0)
-                        lifecycle_ok =
-                            (p->task_required_lifecycle_mask &
-                             (1u << (tev.task.task_state - 1))) != 0;
-                }
-                if (lifecycle_ok) {
-                    size_t ni = 0;
-                    int rc = v_task_find(task_table, task_n, task_mask,
-                                         hdr.task_id, &ni);
-                    if (rc < 0) goto budget_fail;
-                    if (rc == 1) {
-                        if (node_count >= C30E_V_MAX_TASK_NODES)
-                            goto limit;
-                        ni = node_count++;
-                        task_nodes[ni].task_id = hdr.task_id;
-                        task_nodes[ni].parent_index = SIZE_MAX;
-                        task_nodes[ni].first_out = SIZE_MAX;
-                        task_nodes[ni].first_in = SIZE_MAX;
-                        task_nodes[ni].next_out = SIZE_MAX;
-                        task_nodes[ni].context_set = 0;
-                        if (v_task_insert(task_table, task_n, task_mask,
-                                          hdr.task_id, ni) < 0)
-                            goto budget_fail;
-                    }
-                    v_task_node *tn = &task_nodes[ni];
-                    if (!tn->context_set) {
-                        memcpy(tn->request_id, hdr.request_id,
-                               sizeof(tn->request_id));
-                        tn->forward_id = hdr.forward_id;
-                        tn->producer_id = hdr.producer_id;
-                        tn->context_set = 1;
-                    } else if (memcmp(tn->request_id, hdr.request_id,
-                                      sizeof(tn->request_id)) != 0 ||
-                               tn->forward_id != hdr.forward_id ||
-                               tn->producer_id != hdr.producer_id) {
-                        tn->context_conflict = 1;
-                        v_add(&ctx, C30E_V_FK_TASK_CONTEXT_CONFLICT,
-                              C30E_V_SEV_ERROR, C30E_V_BASIS_OBSERVED, i,
-                              hdr.producer_id, hdr.producer_sequence,
-                              hdr.task_id, 0);
-                    }
-
-                    if (tn->parent_assigned) {
-                        if (tn->parent_task_id != hdr.parent_task_id) {
-                            tn->parent_conflict = 1;
-                            v_add(&ctx, C30E_V_FK_PARENT_CONFLICT,
-                                  C30E_V_SEV_ERROR, C30E_V_BASIS_OBSERVED, i,
-                                  hdr.producer_id, hdr.producer_sequence,
-                                  hdr.task_id, hdr.parent_task_id);
-                        }
-                    } else {
-                        tn->parent_assigned = 1;
-                        tn->parent_task_id = hdr.parent_task_id;
-                    }
-                }
+        if (hdr.event_family == C30E_EV_TASK) {
+            c30e_cctv_event task_ev;
+            memset(&task_ev, 0, sizeof(task_ev));
+            if (v_copy_event(view, &task_ev) != 0) {
+                v_add(&ctx, C30E_V_FK_MALFORMED_INPUT, C30E_V_SEV_ERROR,
+                      C30E_V_BASIS_OBSERVED, i, hdr.producer_id,
+                      hdr.producer_sequence, hdr.task_id, 0);
+                graph_admissible = 0;
+            }
+            if (graph_admissible &&
+                (task_ev.task.task_state < C30E_TASK_CREATED ||
+                 task_ev.task.task_state > C30E_TASK_GPU_DISCARDED)) {
+                v_add(&ctx, C30E_V_FK_TASK_STATE_INVALID, C30E_V_SEV_ERROR,
+                      C30E_V_BASIS_OBSERVED, i, hdr.producer_id,
+                      hdr.producer_sequence, hdr.task_id,
+                      task_ev.task.task_state);
+                graph_admissible = 0;
+            }
+            if (hdr.observation_grade < C30E_GRADE_DIRECT ||
+                hdr.observation_grade > C30E_GRADE_UNAVAILABLE) {
+                v_add(&ctx, C30E_V_FK_MALFORMED_INPUT, C30E_V_SEV_ERROR,
+                      C30E_V_BASIS_OBSERVED, i, hdr.producer_id,
+                      hdr.producer_sequence, hdr.task_id,
+                      hdr.observation_grade);
+                graph_admissible = 0;
             }
         }
 
-        if (hdr.event_family == C30E_EV_EDGE) {
-            c30e_cctv_event edge_ev;
-            if (v_copy_event(view, &edge_ev) == 0 &&
-                edge_count < C30E_V_MAX_RELATIONSHIP_LINKS) {
-                c30e_cctv_edge_event *edge = &edge_ev.edge;
-                size_t ei = edge_count++;
-                dep_edges[ei].source_index = i;
-                dep_edges[ei].predecessor = SIZE_MAX;
-                dep_edges[ei].successor = SIZE_MAX;
-                dep_edges[ei].edge_type = edge->edge_type;
-                dep_edges[ei].next_out = SIZE_MAX;
-                dep_edges[ei].next_in = SIZE_MAX;
-                dep_edges[ei].predecessor_task_id = edge->predecessor_task_id;
-                dep_edges[ei].successor_task_id = edge->successor_task_id;
-                memcpy(dep_edges[ei].edge_request_id, hdr.request_id,
-                       sizeof(dep_edges[ei].edge_request_id));
-                dep_edges[ei].edge_forward_id = hdr.forward_id;
-                if (hdr.observation_grade == C30E_GRADE_INFERRED)
-                    dep_edges[ei].evidence = C30E_V_EDGE_EVIDENCE_INFERRED;
-                else if (hdr.observation_grade == C30E_GRADE_UNAVAILABLE)
-                    dep_edges[ei].evidence = C30E_V_EDGE_EVIDENCE_UNAVAILABLE;
-                else if (hdr.observation_grade == C30E_GRADE_DIRECT &&
-                         edge->observed == 1)
-                    dep_edges[ei].evidence = C30E_V_EDGE_EVIDENCE_OBSERVED;
-                else
-                    dep_edges[ei].evidence = C30E_V_EDGE_EVIDENCE_UNAVAILABLE;
-                if (hdr.observation_grade == C30E_GRADE_UNAVAILABLE &&
-                    edge->observed == 1)
-                    v_add(&ctx, C30E_V_FK_EDGE_EVIDENCE_CONFLICT,
-                          C30E_V_SEV_ERROR, C30E_V_BASIS_OBSERVED, i,
-                          hdr.producer_id, hdr.producer_sequence,
-                          hdr.task_id, edge->observed);
-
-                /* Defer endpoint validation to after all tasks are indexed.
-                 * Only check for obviously invalid (zero) endpoints here. */
-                if (edge->predecessor_task_id == 0 &&
-                    edge->successor_task_id == 0)
-                    v_add(&ctx, C30E_V_FK_EDGE_ENDPOINT_AMBIGUOUS,
-                          C30E_V_SEV_ERROR, C30E_V_BASIS_OBSERVED, i,
-                          hdr.producer_id, hdr.producer_sequence,
-                          hdr.task_id, 0);
-                else if (edge->predecessor_task_id == 0 ||
-                         edge->successor_task_id == 0)
-                    v_add(&ctx, C30E_V_FK_EDGE_ENDPOINT_MISSING,
-                          C30E_V_SEV_ERROR, C30E_V_BASIS_OBSERVED, i,
-                          hdr.producer_id, hdr.producer_sequence,
-                          hdr.task_id, 0);
-
-                if (edge_count > C30E_V_MAX_RELATIONSHIP_LINKS)
-                    goto limit;
-                int er = v_edge_insert(edge_table, edge_n, edge_mask,
-                                       edge->predecessor_task_id,
-                                       edge->successor_task_id,
-                                       edge->edge_type, ei);
-                if (er < 0) goto budget_fail;
-                if (er == 2)
-                    v_add(&ctx, C30E_V_FK_EDGE_CONFLICT,
-                          C30E_V_SEV_ERROR, C30E_V_BASIS_OBSERVED, i,
-                          hdr.producer_id, hdr.producer_sequence,
-                          hdr.task_id, edge->edge_type);
-            } else if (edge_count >= C30E_V_MAX_RELATIONSHIP_LINKS) {
-                v_add(&ctx, C30E_V_FK_RELATIONSHIP_LIMIT,
-                      C30E_V_SEV_WARNING, C30E_V_BASIS_INFERENCE, i,
-                      hdr.producer_id, hdr.producer_sequence, hdr.task_id,
-                      C30E_V_MAX_RELATIONSHIP_LINKS);
-                goto limit;
-            }
-        }
-
-        if (view->length > UINT64_MAX - bytes_total)
+        if (view->length > UINT64_MAX - bytes_total) {
             v_add(&ctx, C30E_V_FK_MALFORMED_INPUT, C30E_V_SEV_ERROR,
                   C30E_V_BASIS_OBSERVED, i, hdr.producer_id,
                   hdr.producer_sequence, hdr.task_id, 0);
-        else
-            bytes_total += view->length;
+            continue;
+        }
+        bytes_total += view->length;
 
+        record_valid[i] = (uint8_t)graph_admissible;
         /* Run-scoped identity index; the run_id is validated constant here. */
         {
             int rc = v_obs_insert(obs, obs_n, mask_obs, hdr.producer_id,
@@ -1216,6 +1397,9 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
                               C30E_V_SEV_ERROR, C30E_V_BASIS_OBSERVED, i,
                               hdr.producer_id, hdr.producer_sequence,
                               hdr.task_id, slot);
+                    if (conflict && slot < in->event_count)
+                        record_valid[slot] = 0;
+                    record_valid[i] = 0;
                 } else {
                     /* Repeated sequence under unresolved wrap is ambiguous:
                      * not a conclusive duplicate-publication verdict. */
@@ -1228,6 +1412,9 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
                               C30E_V_SEV_WARNING, C30E_V_BASIS_INFERENCE, i,
                               hdr.producer_id, hdr.producer_sequence,
                               hdr.task_id, slot);
+                    if (slot < in->event_count)
+                        record_valid[slot] = 0;
+                    record_valid[i] = 0;
                 }
             }
         }
@@ -1239,14 +1426,17 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
                                   hdr.producer_id, hdr.producer_sequence, &last);
             if (rc < 0) goto budget_fail;
             if (rc == 1 && hdr.producer_sequence < last) {
-                if (no_wrap_evidence)
+                if (no_wrap_evidence) {
                     v_add(&ctx, C30E_V_FK_ORDER_VIOLATION, C30E_V_SEV_ERROR,
                           C30E_V_BASIS_OBSERVED, i, hdr.producer_id,
                           hdr.producer_sequence, hdr.task_id, last);
-                else
+                    record_valid[i] = 0;
+                } else {
                     v_add(&ctx, C30E_V_FK_AMBIGUOUS_WRAP, C30E_V_SEV_WARNING,
                           C30E_V_BASIS_INFERENCE, i, hdr.producer_id,
                           hdr.producer_sequence, hdr.task_id, last);
+                    record_valid[i] = 0;
+                }
             }
         }
 
@@ -1266,318 +1456,658 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
         }
     }
 
-    /* ---- E2.2c deferred edge endpoint validation (after all tasks indexed) -- */
-    for (size_t i = 0; i < edge_count; i++) {
-        v_dep_edge *e = &dep_edges[i];
-        if (e->predecessor_task_id == 0 || e->successor_task_id == 0) {
-            /* Already reported in Pass 1; skip further validation for this edge. */
+    /* ---- E2.2c validated-record graph construction ------------------------ */
+    for (size_t i = 0; i < in->event_count; i++) {
+        c30e_cctv_event ev;
+        if (!record_valid[i] || v_copy_event(&in->events[i], &ev) != 0)
+            continue;
+        c30e_cctv_event_header *h = &ev.hdr;
+        if (h->event_family == C30E_EV_TASK) {
+            if (h->task_id == 0) {
+                v_add(&ctx, C30E_V_FK_TASK_EXISTENCE_MISSING,
+                      C30E_V_SEV_ERROR, C30E_V_BASIS_OBSERVED, i,
+                      h->producer_id, h->producer_sequence, 0, 0);
+                continue;
+            }
+            size_t ni = 0;
+            int tr = v_task_find(task_table, task_n, task_mask, h->task_id, &ni);
+            if (tr < 0) goto budget_fail;
+            if (tr == 1) {
+                if (node_count >= C30E_V_MAX_TASK_NODES) goto limit;
+                ni = node_count++;
+                task_nodes[ni].task_id = h->task_id;
+                task_nodes[ni].parent_index = SIZE_MAX;
+                task_nodes[ni].first_out = SIZE_MAX;
+                task_nodes[ni].first_in = SIZE_MAX;
+                task_nodes[ni].next_out = SIZE_MAX;
+                if (v_task_insert(task_table, task_n, task_mask,
+                                  h->task_id, ni) != 0)
+                    goto budget_fail;
+            }
+            v_task_node *tn = &task_nodes[ni];
+            uint32_t state_bit = 1u << (ev.task.task_state - 1u);
+            tn->lifecycle_seen |= state_bit;
+            int cr = v_context_insert(context_table, context_n, context_mask,
+                                      h->task_id, h->request_id, h->forward_id,
+                                      ni);
+            if (cr < 0) goto budget_fail;
+            if (cr == 0) {
+                tn->context_count++;
+                if (tn->context_count > 1) {
+                    tn->context_conflict = 1;
+                    v_add(&ctx, C30E_V_FK_TASK_CONTEXT_CONFLICT,
+                          C30E_V_SEV_WARNING, C30E_V_BASIS_OBSERVED, i,
+                          h->producer_id, h->producer_sequence, h->task_id,
+                          tn->context_count);
+                }
+            }
+            if (h->observation_grade < C30E_GRADE_DIRECT ||
+                h->observation_grade > C30E_GRADE_UNAVAILABLE) {
+                v_add(&ctx, C30E_V_FK_MALFORMED_INPUT, C30E_V_SEV_ERROR,
+                      C30E_V_BASIS_OBSERVED, i, h->producer_id,
+                      h->producer_sequence, h->task_id,
+                      h->observation_grade);
+            } else {
+                if (parent_count + edge_count >= C30E_V_MAX_RELATIONSHIP_LINKS)
+                    goto limit;
+                v_parent_observation *po =
+                    &parent_observations[parent_count++];
+                po->task_index = ni;
+                po->source_index = i;
+                po->parent_task_id = h->parent_task_id;
+                memcpy(po->request_id, h->request_id, sizeof(po->request_id));
+                po->forward_id = h->forward_id;
+                po->evidence = v_task_grade(h->observation_grade);
+                if (tn->parent_assigned &&
+                    tn->parent_task_id != h->parent_task_id) {
+                    tn->parent_conflict = 1;
+                    v_add(&ctx, C30E_V_FK_PARENT_CONFLICT, C30E_V_SEV_ERROR,
+                          C30E_V_BASIS_OBSERVED, i, h->producer_id,
+                          h->producer_sequence, h->task_id, h->parent_task_id);
+                } else if (!tn->parent_assigned) {
+                    tn->parent_assigned = 1;
+                    tn->parent_task_id = h->parent_task_id;
+                }
+            }
+        } else if (h->event_family == C30E_EV_EDGE) {
+            c30e_cctv_edge_event *edge = &ev.edge;
+            uint8_t evidence = 0;
+            if (edge->edge_type < C30E_EDGE_DATA ||
+                edge->edge_type > C30E_EDGE_POLICY ||
+                v_edge_grade(h->observation_grade, edge->observed,
+                             &evidence) != 0) {
+                v_add(&ctx, C30E_V_FK_EDGE_EVIDENCE_CONFLICT,
+                      C30E_V_SEV_ERROR, C30E_V_BASIS_OBSERVED, i,
+                      h->producer_id, h->producer_sequence, h->task_id,
+                      edge->edge_type);
+                continue;
+            }
+            if (evidence != C30E_V_EDGE_EVIDENCE_OBSERVED)
+                ctx.relationship_unqualified = 1;
+            if (parent_count + edge_count >= C30E_V_MAX_RELATIONSHIP_LINKS)
+                goto limit;
+            size_t ei = edge_count++;
+            dep_edges[ei].source_index = i;
+            dep_edges[ei].predecessor = SIZE_MAX;
+            dep_edges[ei].successor = SIZE_MAX;
+            dep_edges[ei].edge_type = edge->edge_type;
+            dep_edges[ei].evidence = evidence;
+            dep_edges[ei].next_out = SIZE_MAX;
+            dep_edges[ei].next_in = SIZE_MAX;
+            dep_edges[ei].predecessor_task_id = edge->predecessor_task_id;
+            dep_edges[ei].successor_task_id = edge->successor_task_id;
+            memcpy(dep_edges[ei].edge_request_id, h->request_id,
+                   sizeof(dep_edges[ei].edge_request_id));
+            dep_edges[ei].edge_forward_id = h->forward_id;
+        }
+    }
+
+    for (size_t i = 0; i < node_count; i++) {
+        uint32_t missing = p->task_required_lifecycle_mask &
+                           ~task_nodes[i].lifecycle_seen;
+        if (missing) {
+            v_add(&ctx, C30E_V_FK_TASK_LIFECYCLE_COVERAGE_MISSING,
+                  C30E_V_SEV_WARNING, C30E_V_BASIS_ASSERTION, SIZE_MAX,
+                  0, 0, task_nodes[i].task_id, missing);
+            ctx.relationship_unqualified = 1;
+        }
+        task_nodes[i].first_out = SIZE_MAX;
+        task_nodes[i].first_in = SIZE_MAX;
+        task_nodes[i].next_out = SIZE_MAX;
+        task_nodes[i].parent_index = SIZE_MAX;
+        node_in[i] = 0;
+    }
+
+    if (p->parent_absence_mode == C30E_V_PARENT_EXTERNAL_ROOTS) {
+        for (size_t i = 0; i < in->root_task_count; i++) {
+            uint64_t root = in->root_task_ids[i];
+            size_t ri = 0;
+            if (root == 0) {
+                v_add(&ctx, C30E_V_FK_EXTERNAL_ROOT_NOT_DECLARED,
+                      C30E_V_SEV_ERROR, C30E_V_BASIS_ASSERTION,
+                      SIZE_MAX, 0, 0, 0, i);
+                continue;
+            }
+            int rr = v_task_find(task_table, task_n, task_mask, root, &ri);
+            if (rr < 0) goto budget_fail;
+            if (rr == 1) {
+                v_add(&ctx, C30E_V_FK_EXTERNAL_ROOT_NOT_DECLARED,
+                      C30E_V_SEV_WARNING, C30E_V_BASIS_ASSERTION,
+                      SIZE_MAX, 0, 0, root, 0);
+                continue;
+            }
+            task_nodes[ri].external_root_declared = 1;
+        }
+    }
+
+    for (size_t i = 0; i < parent_count; i++) {
+        v_parent_observation *po = &parent_observations[i];
+        v_task_node *child = &task_nodes[po->task_index];
+        uint64_t parent_id = po->parent_task_id;
+        if (po->evidence != C30E_V_EDGE_EVIDENCE_OBSERVED)
+            ctx.relationship_unqualified = 1;
+        if (parent_id == 0) {
+            if (po->evidence == C30E_V_EDGE_EVIDENCE_UNAVAILABLE) {
+                v_add(&ctx, C30E_V_FK_PARENT_ABSENCE_UNRESOLVED,
+                      C30E_V_SEV_WARNING, C30E_V_BASIS_INFERENCE,
+                      po->source_index, 0, 0, child->task_id, 0);
+                ctx.relationship_unqualified = 1;
+                continue;
+            }
+            if (p->parent_absence_mode == C30E_V_PARENT_ZERO_UNRESOLVED) {
+                v_add(&ctx, C30E_V_FK_PARENT_ABSENCE_UNRESOLVED,
+                      C30E_V_SEV_WARNING,
+                      po->evidence == C30E_V_EDGE_EVIDENCE_OBSERVED
+                          ? C30E_V_BASIS_OBSERVED : C30E_V_BASIS_INFERENCE,
+                      po->source_index, 0, 0, child->task_id, 0);
+                ctx.relationship_unqualified = 1;
+            } else if (p->parent_absence_mode == C30E_V_PARENT_EXTERNAL_ROOTS &&
+                       !child->external_root_declared) {
+                v_add(&ctx, C30E_V_FK_EXTERNAL_ROOT_NOT_DECLARED,
+                      C30E_V_SEV_ERROR, C30E_V_BASIS_ASSERTION,
+                      po->source_index, 0, 0, child->task_id, 0);
+            }
             continue;
         }
-        size_t pred_index = SIZE_MAX, succ_index = SIZE_MAX;
+        if (parent_id == child->task_id) {
+            v_add(&ctx, C30E_V_FK_PARENT_SELF,
+                  po->evidence == C30E_V_EDGE_EVIDENCE_OBSERVED
+                      ? C30E_V_SEV_ERROR : C30E_V_SEV_WARNING,
+                  po->evidence == C30E_V_EDGE_EVIDENCE_OBSERVED
+                      ? C30E_V_BASIS_OBSERVED : C30E_V_BASIS_INFERENCE,
+                  po->source_index, 0, 0,
+                  child->task_id, parent_id);
+            continue;
+        }
+        size_t pi = 0;
+        int pr = v_task_find(task_table, task_n, task_mask, parent_id, &pi);
+        if (pr < 0) goto budget_fail;
+        if (pr == 1) {
+            c30e_v_severity sev =
+                (p->parent_coverage == C30E_V_REL_COVERAGE_COMPLETE ||
+                 p->parent_coverage == C30E_V_REL_COVERAGE_EMPTY) &&
+                po->evidence == C30E_V_EDGE_EVIDENCE_OBSERVED
+                    ? C30E_V_SEV_ERROR : C30E_V_SEV_WARNING;
+            v_add(&ctx, C30E_V_FK_PARENT_MISSING, sev,
+                  po->evidence == C30E_V_EDGE_EVIDENCE_OBSERVED
+                      ? C30E_V_BASIS_OBSERVED : C30E_V_BASIS_INFERENCE,
+                  po->source_index, 0, 0,
+                  child->task_id, parent_id);
+            continue;
+        }
+        v_task_node *parent = &task_nodes[pi];
+        int scope = v_scope_check(p->cross_scope_policy, child, parent,
+                                  context_table, context_n, context_mask,
+                                  po->request_id, po->forward_id);
+        if (scope < 0) goto budget_fail;
+        if (scope != 0) {
+            v_add(&ctx, C30E_V_FK_CROSS_SCOPE_FORBIDDEN,
+                  scope == 1 && po->evidence == C30E_V_EDGE_EVIDENCE_OBSERVED
+                      ? C30E_V_SEV_ERROR : C30E_V_SEV_WARNING,
+                  scope == 1 && po->evidence == C30E_V_EDGE_EVIDENCE_OBSERVED
+                      ? C30E_V_BASIS_OBSERVED : C30E_V_BASIS_INFERENCE,
+                  po->source_index, 0, 0, child->task_id, parent_id);
+            ctx.relationship_unqualified = 1;
+        }
+        if (child->context_conflict || parent->context_conflict) {
+            v_add(&ctx, C30E_V_FK_PARENT_AMBIGUOUS, C30E_V_SEV_WARNING,
+                  C30E_V_BASIS_INFERENCE, po->source_index, 0, 0,
+                  child->task_id, parent_id);
+            ctx.relationship_unqualified = 1;
+        }
+        if (!child->parent_conflict && scope == 0) {
+            po->admitted = 1;
+            if (po->evidence != C30E_V_EDGE_EVIDENCE_UNAVAILABLE) {
+                child->parent_index = pi;
+                int er = v_edge_insert(
+                    edge_table, edge_n, edge_mask, child->task_id, parent_id,
+                    0, i, po->evidence, po->request_id, po->forward_id);
+                if (er < 0) goto budget_fail;
+                child->parent_evidence_mask |=
+                    (uint8_t)(1u << po->evidence);
+            }
+        }
+    }
+    if (p->parent_absence_mode == C30E_V_PARENT_EXTERNAL_ROOTS) {
+        for (size_t i = 0; i < node_count; i++) {
+            v_task_node *tn = &task_nodes[i];
+            if (tn->external_root_declared && tn->parent_assigned &&
+                tn->parent_task_id != 0) {
+                v_add(&ctx, C30E_V_FK_ROOT_PARENT_CONFLICT,
+                      C30E_V_SEV_ERROR, C30E_V_BASIS_ASSERTION,
+                      SIZE_MAX, 0, 0, tn->task_id, tn->parent_task_id);
+            }
+        }
+    }
+
+    /* Correctly initialize every adjacency head before inserting any child. */
+    for (size_t i = 0; i < node_count; i++) {
+        task_nodes[i].first_out = SIZE_MAX;
+        node_in[i] = 0;
+    }
+    for (size_t i = 0; i < node_count; i++) {
+        v_task_node *child = &task_nodes[i];
+        if (child->parent_conflict || child->parent_index == SIZE_MAX ||
+            (child->parent_evidence_mask &
+             ((1u << C30E_V_EDGE_EVIDENCE_OBSERVED) |
+              (1u << C30E_V_EDGE_EVIDENCE_INFERRED))) == 0)
+            continue;
+        v_task_node *parent = &task_nodes[child->parent_index];
+        child->next_out = parent->first_out;
+        parent->first_out = i;
+        node_in[i]++;
+    }
+    {
+        size_t qn = 0, processed = 0;
+        for (size_t i = 0; i < node_count; i++)
+            if (node_in[i] == 0) node_queue[qn++] = i;
+        for (size_t q = 0; q < qn; q++) {
+            size_t ni = node_queue[q];
+            processed++;
+            for (size_t ci = task_nodes[ni].first_out; ci != SIZE_MAX;
+                 ci = task_nodes[ci].next_out)
+                if (node_in[ci] > 0 && --node_in[ci] == 0)
+                    node_queue[qn++] = ci;
+        }
+        if (processed != node_count) {
+            int observed_cycle = v_containment_cycle(
+                task_nodes, node_count, node_in, node_queue,
+                (uint8_t)(1u << C30E_V_EDGE_EVIDENCE_OBSERVED));
+            if (observed_cycle < 0) goto budget_fail;
+            v_add(&ctx, C30E_V_FK_CONTAINMENT_CYCLE,
+                  observed_cycle ? C30E_V_SEV_ERROR : C30E_V_SEV_WARNING,
+                  observed_cycle ? C30E_V_BASIS_OBSERVED :
+                                   C30E_V_BASIS_INFERENCE,
+                  SIZE_MAX, 0, 0, 0, node_count - processed);
+            ctx.relationship_unqualified = 1;
+        }
+    }
+
+    if (p->parent_coverage == C30E_V_REL_COVERAGE_UNKNOWN ||
+        p->parent_coverage == C30E_V_REL_COVERAGE_PARTIAL) {
+        v_add(&ctx, C30E_V_FK_PARENT_COVERAGE_MISSING,
+              C30E_V_SEV_WARNING, C30E_V_BASIS_ASSERTION,
+              SIZE_MAX, 0, 0, 0, p->parent_coverage);
+        ctx.relationship_unqualified = 1;
+    }
+
+    int relationship_provenance =
+        provenance_usable && prov->relationship_expectations_independent;
+    if (!relationship_provenance &&
+        (in->expected_parent_count != 0 ||
+         in->expected_dependency_count != 0 ||
+         p->parent_coverage == C30E_V_REL_COVERAGE_EMPTY ||
+         p->parent_coverage == C30E_V_REL_COVERAGE_COMPLETE ||
+         p->dependency_coverage == C30E_V_REL_COVERAGE_EMPTY ||
+         p->dependency_coverage == C30E_V_REL_COVERAGE_COMPLETE)) {
+        v_add(&ctx, C30E_V_FK_EXPECTED_PROVENANCE_WEAK, C30E_V_SEV_WARNING,
+              C30E_V_BASIS_ASSERTION, SIZE_MAX, 0, 0, 0, 1);
+        ctx.relationship_unqualified = 1;
+    }
+
+    memset(expected_edge_table, 0, edge_n * sizeof(*expected_edge_table));
+    if ((p->parent_coverage == C30E_V_REL_COVERAGE_EMPTY &&
+         in->expected_parent_count != 0) ||
+        (p->dependency_coverage == C30E_V_REL_COVERAGE_EMPTY &&
+         in->expected_dependency_count != 0)) {
+        v_add(&ctx, C30E_V_FK_RELATIONSHIP_EXPECTATION_MALFORMED,
+              C30E_V_SEV_ERROR, C30E_V_BASIS_ASSERTION,
+              SIZE_MAX, 0, 0, 0, 0);
+    }
+    for (size_t i = 0; i < in->expected_parent_count; i++) {
+        const c30e_v_expected_parent *ep = &in->expected_parents[i];
+        if (ep->task_id == 0 || ep->parent_task_id == 0 ||
+            ep->evidence > C30E_V_EDGE_EVIDENCE_UNAVAILABLE ||
+            ep->scope_set != 1) {
+            v_add(&ctx, C30E_V_FK_RELATIONSHIP_EXPECTATION_MALFORMED,
+                  C30E_V_SEV_ERROR, C30E_V_BASIS_ASSERTION,
+                  SIZE_MAX, 0, 0, ep->task_id, ep->parent_task_id);
+            continue;
+        }
+        if (ep->evidence != C30E_V_EDGE_EVIDENCE_OBSERVED)
+            ctx.relationship_unqualified = 1;
+        size_t child_index = 0, parent_index = 0;
+        int child_rc = v_task_find(task_table, task_n, task_mask,
+                                   ep->task_id, &child_index);
+        int parent_rc = v_task_find(task_table, task_n, task_mask,
+                                    ep->parent_task_id, &parent_index);
+        if (child_rc < 0 || parent_rc < 0) goto budget_fail;
+        if (child_rc == 0 && parent_rc == 0) {
+            int scope = v_scope_check(
+                p->cross_scope_policy, &task_nodes[child_index],
+                &task_nodes[parent_index], context_table, context_n,
+                context_mask, ep->request_id, ep->forward_id);
+            if (scope < 0) goto budget_fail;
+            if (scope != 0) {
+                v_add(&ctx, C30E_V_FK_RELATIONSHIP_EXPECTATION_MALFORMED,
+                      C30E_V_SEV_ERROR, C30E_V_BASIS_ASSERTION,
+                      SIZE_MAX, 0, 0, ep->task_id, ep->parent_task_id);
+                continue;
+            }
+        }
+        int ir = v_edge_insert(expected_edge_table, edge_n, edge_mask,
+                               ep->task_id, ep->parent_task_id, 0, i,
+                               ep->evidence, ep->request_id, ep->forward_id);
+        if (ir < 0) goto budget_fail;
+        if (ir == 1)
+            v_add(&ctx, C30E_V_FK_RELATIONSHIP_EXPECTATION_MALFORMED,
+                  C30E_V_SEV_ERROR, C30E_V_BASIS_ASSERTION,
+                  SIZE_MAX, 0, 0, ep->task_id, ep->parent_task_id);
+    }
+
+    for (size_t i = 0; i < parent_count; i++) {
+        v_parent_observation *po = &parent_observations[i];
+        v_task_node *child = &task_nodes[po->task_index];
+        if (po->parent_task_id == 0 || child->parent_conflict ||
+            !po->admitted)
+            continue;
+        size_t slot = 0;
+        int fr = v_edge_find(expected_edge_table, edge_n, edge_mask,
+                             child->task_id, po->parent_task_id, 0, &slot);
+        if (fr < 0) goto budget_fail;
+        int covered = p->parent_coverage == C30E_V_REL_COVERAGE_COMPLETE ||
+                      p->parent_coverage == C30E_V_REL_COVERAGE_EMPTY;
+        if (fr == 1) {
+            if (covered &&
+                po->evidence != C30E_V_EDGE_EVIDENCE_UNAVAILABLE)
+                v_add(&ctx, C30E_V_FK_EXPECTED_RELATIONSHIP_UNEXPECTED,
+                      C30E_V_SEV_WARNING, C30E_V_BASIS_ASSERTION,
+                      po->source_index, 0, 0, child->task_id,
+                      po->parent_task_id);
+            continue;
+        }
+        v_edge_slot *expected_slot = &expected_edge_table[slot];
+        if ((expected_slot->evidence_mask & (1u << po->evidence)) != 0 &&
+            expected_slot->forward_id == po->forward_id &&
+            memcmp(expected_slot->request_id, po->request_id,
+                   C30E_CCTV_REQUEST_ID_BYTES) == 0)
+            expected_slot->matched_evidence_mask |=
+                (uint8_t)(1u << po->evidence);
+    }
+    for (size_t i = 0; i < edge_n; i++) {
+        v_edge_slot *s = &expected_edge_table[i];
+        if (!s->occupied) continue;
+        if ((s->matched_evidence_mask & s->evidence_mask) !=
+            s->evidence_mask) {
+            v_add(&ctx, C30E_V_FK_EXPECTED_RELATIONSHIP_MISSING,
+                  C30E_V_SEV_WARNING, C30E_V_BASIS_ASSERTION,
+                  SIZE_MAX, 0, 0, s->predecessor, s->successor);
+            ctx.relationship_unqualified = 1;
+        }
+    }
+
+    /* Resolve dependency endpoints only after authoritative task definitions. */
+    for (size_t i = 0; i < edge_count; i++) {
+        v_dep_edge *e = &dep_edges[i];
+        int covered = p->dependency_coverage == C30E_V_REL_COVERAGE_COMPLETE ||
+                      p->dependency_coverage == C30E_V_REL_COVERAGE_EMPTY;
+        if (e->predecessor_task_id == 0 || e->successor_task_id == 0) {
+            v_add(&ctx, e->predecessor_task_id == 0 &&
+                        e->successor_task_id == 0
+                            ? C30E_V_FK_EDGE_ENDPOINT_AMBIGUOUS
+                            : C30E_V_FK_EDGE_ENDPOINT_MISSING,
+                  covered && e->evidence == C30E_V_EDGE_EVIDENCE_OBSERVED
+                      ? C30E_V_SEV_ERROR : C30E_V_SEV_WARNING,
+                  e->evidence == C30E_V_EDGE_EVIDENCE_OBSERVED
+                      ? C30E_V_BASIS_OBSERVED : C30E_V_BASIS_INFERENCE,
+                  e->source_index, 0, 0, 0, 0);
+            continue;
+        }
+        if (e->predecessor_task_id == e->successor_task_id) {
+            v_add(&ctx, C30E_V_FK_EDGE_SELF_LINK,
+                  e->evidence == C30E_V_EDGE_EVIDENCE_OBSERVED
+                      ? C30E_V_SEV_ERROR : C30E_V_SEV_WARNING,
+                  e->evidence == C30E_V_EDGE_EVIDENCE_OBSERVED
+                      ? C30E_V_BASIS_OBSERVED : C30E_V_BASIS_INFERENCE,
+                  e->source_index, 0, 0,
+                  e->predecessor_task_id, 0);
+            continue;
+        }
+        size_t pi = 0, si = 0;
         int pr = v_task_find(task_table, task_n, task_mask,
-                             e->predecessor_task_id, &pred_index);
+                             e->predecessor_task_id, &pi);
         int sr = v_task_find(task_table, task_n, task_mask,
-                             e->successor_task_id, &succ_index);
+                             e->successor_task_id, &si);
         if (pr < 0 || sr < 0) goto budget_fail;
         if (pr == 1 || sr == 1) {
             v_add(&ctx, C30E_V_FK_EDGE_ENDPOINT_MISSING,
-                  C30E_V_SEV_ERROR, C30E_V_BASIS_OBSERVED,
+                  covered && e->evidence == C30E_V_EDGE_EVIDENCE_OBSERVED
+                      ? C30E_V_SEV_ERROR : C30E_V_SEV_WARNING,
+                  e->evidence == C30E_V_EDGE_EVIDENCE_OBSERVED
+                      ? C30E_V_BASIS_OBSERVED : C30E_V_BASIS_INFERENCE,
                   e->source_index, 0, 0, 0,
                   pr == 1 ? e->predecessor_task_id : e->successor_task_id);
             continue;
         }
-        v_task_node *pn = &task_nodes[pred_index];
-        v_task_node *sn = &task_nodes[succ_index];
-        e->predecessor = pred_index;
-        e->successor = succ_index;
-
-        /* Cross-scope policy checks */
-        int forbidden_cross =
-            p->cross_scope_policy == C30E_V_CROSS_SCOPE_FORBIDDEN &&
-            (pn->context_conflict || sn->context_conflict ||
-             pn->producer_id != sn->producer_id ||
-             memcmp(pn->request_id, sn->request_id,
-                    sizeof(pn->request_id)) != 0 ||
-             pn->forward_id != sn->forward_id ||
-             memcmp(pn->request_id, e->edge_request_id,
-                    sizeof(pn->request_id)) != 0 ||
-             pn->forward_id != e->edge_forward_id);
-        int same_context_required =
-            p->cross_scope_policy == C30E_V_CROSS_SCOPE_SAME_CONTEXT &&
-            (pn->context_conflict || sn->context_conflict ||
-             pn->producer_id != sn->producer_id ||
-             memcmp(pn->request_id, sn->request_id,
-                    sizeof(pn->request_id)) != 0 ||
-             pn->forward_id != sn->forward_id ||
-             memcmp(pn->request_id, e->edge_request_id,
-                    sizeof(pn->request_id)) != 0 ||
-             pn->forward_id != e->edge_forward_id);
-        if (forbidden_cross || same_context_required)
-            v_add(&ctx, C30E_V_FK_CROSS_SCOPE_FORBIDDEN,
-                  C30E_V_SEV_ERROR, C30E_V_BASIS_OBSERVED,
+        v_task_node *pred = &task_nodes[pi], *succ = &task_nodes[si];
+        e->predecessor = pi;
+        e->successor = si;
+        if (pred->context_conflict || succ->context_conflict) {
+            v_add(&ctx, C30E_V_FK_EDGE_ENDPOINT_AMBIGUOUS,
+                  C30E_V_SEV_WARNING, C30E_V_BASIS_INFERENCE,
                   e->source_index, 0, 0, 0, 0);
-
-        if (e->predecessor_task_id == e->successor_task_id)
-            v_add(&ctx, C30E_V_FK_EDGE_SELF_LINK,
-                  C30E_V_SEV_ERROR, C30E_V_BASIS_OBSERVED,
-                  e->source_index, 0, 0, 0, e->predecessor_task_id);
-    }
-
-    /* ---- E2.2c containment validation and iterative cycle detection -------- */
-    for (size_t i = 0; i < node_count; i++)
-        task_nodes[i].next_out = SIZE_MAX;
-
-    if (p->parent_absence_mode == C30E_V_PARENT_EXTERNAL_ROOTS) {
-        memset(edge_table, 0, (edge_n * sizeof(*edge_table)));
-        for (size_t i = 0; i < in->root_task_count; i++) {
-            uint64_t root = in->root_task_ids[i];
-            if (root == 0)
-                v_add(&ctx, C30E_V_FK_EXTERNAL_ROOT_NOT_DECLARED,
-                      C30E_V_SEV_ERROR, C30E_V_BASIS_ASSERTION,
-                      SIZE_MAX, 0, 0, 0, 0);
-            else
-                (void)v_edge_insert(edge_table, edge_n, edge_mask,
-                                    root, 0, 0, i);
+            ctx.relationship_unqualified = 1;
         }
-        for (size_t i = 0; i < node_count; i++) {
-            v_task_node *tn = &task_nodes[i];
-            if (tn->parent_assigned && tn->parent_task_id == 0) {
-                int rf = v_edge_find(edge_table, edge_n, edge_mask,
-                                     tn->task_id, 0, 0);
-                if (rf != 0)
-                    v_add(&ctx, C30E_V_FK_EXTERNAL_ROOT_NOT_DECLARED,
-                          C30E_V_SEV_ERROR, C30E_V_BASIS_ASSERTION,
-                          SIZE_MAX, 0, 0, tn->task_id, 0);
-            }
-        }
-    }
-
-    memset(node_in, 0, C30E_V_MAX_TASK_NODES * sizeof(*node_in));
-    for (size_t i = 0; i < node_count; i++) {
-        v_task_node *tn = &task_nodes[i];
-        tn->first_out = SIZE_MAX;
-        tn->parent_index = SIZE_MAX;
-        if (!tn->parent_assigned) continue;
-        if (tn->parent_task_id == 0) {
-            if (p->parent_absence_mode == C30E_V_PARENT_ZERO_UNRESOLVED)
-                v_add(&ctx, C30E_V_FK_PARENT_ABSENCE_UNRESOLVED,
-                      C30E_V_SEV_WARNING, C30E_V_BASIS_OBSERVED,
-                      SIZE_MAX, 0, 0, tn->task_id, 0);
+        int scope = v_scope_check(p->cross_scope_policy, pred, succ,
+                                  context_table, context_n, context_mask,
+                                  e->edge_request_id, e->edge_forward_id);
+        if (scope < 0) goto budget_fail;
+        if (scope != 0) {
+            v_add(&ctx, C30E_V_FK_CROSS_SCOPE_FORBIDDEN,
+                  scope == 1 &&
+                          e->evidence == C30E_V_EDGE_EVIDENCE_OBSERVED
+                      ? C30E_V_SEV_ERROR : C30E_V_SEV_WARNING,
+                  scope == 1 &&
+                          e->evidence == C30E_V_EDGE_EVIDENCE_OBSERVED
+                      ? C30E_V_BASIS_OBSERVED : C30E_V_BASIS_INFERENCE,
+                  e->source_index, 0, 0, e->predecessor_task_id,
+                  e->successor_task_id);
+            ctx.relationship_unqualified = 1;
             continue;
         }
-        if (tn->parent_task_id == tn->task_id) {
-            v_add(&ctx, C30E_V_FK_PARENT_SELF, C30E_V_SEV_ERROR,
-                  C30E_V_BASIS_OBSERVED, SIZE_MAX, 0, 0, tn->task_id, 0);
-            continue;
-        }
-        size_t pi;
-        int pr = v_task_find(task_table, task_n, task_mask,
-                             tn->parent_task_id, &pi);
-        if (pr < 0) goto budget_fail;
-        if (pr == 1)
-            v_add(&ctx, C30E_V_FK_PARENT_MISSING, C30E_V_SEV_ERROR,
-                  C30E_V_BASIS_OBSERVED, SIZE_MAX, 0, 0, tn->task_id,
-                  tn->parent_task_id);
-        else {
-            v_task_node *pn = &task_nodes[pi];
-            if (pn->context_conflict || tn->context_conflict)
-                v_add(&ctx, C30E_V_FK_PARENT_AMBIGUOUS, C30E_V_SEV_WARNING,
-                      C30E_V_BASIS_INFERENCE, SIZE_MAX, 0, 0, tn->task_id,
-                      tn->parent_task_id);
-            tn->parent_index = pi;
-            tn->next_out = pn->first_out;
-            pn->first_out = i;
-            node_in[i]++;
-        }
-    }
-
-    size_t containment_queue_count = 0, containment_processed = 0;
-    for (size_t i = 0; i < node_count; i++)
-        if (node_in[i] == 0)
-            node_queue[containment_queue_count++] = i;
-    for (size_t q = 0; q < containment_queue_count; q++) {
-        size_t ni = node_queue[q];
-        containment_processed++;
-        for (size_t ci = task_nodes[ni].first_out;
-             ci != SIZE_MAX; ci = task_nodes[ci].next_out) {
-            if (node_in[ci] > 0 && --node_in[ci] == 0)
-                node_queue[containment_queue_count++] = ci;
-        }
-    }
-    if (containment_processed != node_count)
-        v_add(&ctx, C30E_V_FK_CONTAINMENT_CYCLE, C30E_V_SEV_ERROR,
-              C30E_V_BASIS_INFERENCE, SIZE_MAX, 0, 0, 0,
-              node_count - containment_processed);
-
-    if (p->parent_coverage == C30E_V_REL_COVERAGE_PARTIAL)
-        v_add(&ctx, C30E_V_FK_PARENT_COVERAGE_MISSING,
-              C30E_V_SEV_WARNING, C30E_V_BASIS_ASSERTION,
-              SIZE_MAX, 0, 0, 0, p->parent_coverage);
-
-    memset(edge_table, 0, edge_n * sizeof(*edge_table));
-    if (p->parent_coverage == C30E_V_REL_COVERAGE_COMPLETE ||
-        p->parent_coverage == C30E_V_REL_COVERAGE_EMPTY) {
-        for (size_t i = 0; i < in->expected_parent_count; i++) {
-            const c30e_v_expected_parent *ep = &in->expected_parents[i];
-            (void)v_edge_insert(edge_table, edge_n, edge_mask,
-                                ep->task_id, ep->parent_task_id, 0, i);
-        }
-        for (size_t i = 0; i < node_count; i++) {
-            v_task_node *tn = &task_nodes[i];
-            if (tn->parent_assigned && tn->parent_task_id != 0) {
-                int found = v_edge_find(edge_table, edge_n, edge_mask,
-                                        tn->task_id, tn->parent_task_id, 0);
-                if (found != 0 &&
-                    (p->parent_coverage == C30E_V_REL_COVERAGE_COMPLETE ||
-                     p->parent_coverage == C30E_V_REL_COVERAGE_EMPTY))
-                    v_add(&ctx, C30E_V_FK_EXPECTED_RELATIONSHIP_UNEXPECTED,
-                          C30E_V_SEV_WARNING, C30E_V_BASIS_ASSERTION,
-                          SIZE_MAX, 0, 0, tn->task_id,
-                          tn->parent_task_id);
-            }
-        }
-        for (size_t i = 0; i < in->expected_parent_count; i++) {
-            const c30e_v_expected_parent *ep = &in->expected_parents[i];
-            size_t ni;
-            int rf = v_task_find(task_table, task_n, task_mask,
-                                 ep->task_id, &ni);
-            int match = rf == 0 &&
-                        task_nodes[ni].parent_assigned &&
-                        task_nodes[ni].parent_task_id == ep->parent_task_id;
-            if (!match)
-                v_add(&ctx, C30E_V_FK_EXPECTED_RELATIONSHIP_MISSING,
-                      C30E_V_SEV_WARNING, C30E_V_BASIS_ASSERTION,
-                      SIZE_MAX, 0, 0, ep->task_id, ep->parent_task_id);
-        }
-    }
-
-    /* ---- E2.2c dependency DAG: deduplicate, build adjacency, topologically check */
-    memset(edge_in, 0, C30E_V_MAX_RELATIONSHIP_LINKS * sizeof(*edge_in));
-    memset(edge_table, 0, edge_n * sizeof(*edge_table));
-    for (size_t i = 0; i < edge_count; i++) {
-        v_dep_edge *e = &dep_edges[i];
-        if (e->predecessor == SIZE_MAX || e->successor == SIZE_MAX) continue;
-        size_t pi = e->predecessor, si = e->successor;
-        if (pi == si) continue;
-        int er = v_edge_insert(edge_table, edge_n, edge_mask,
-                               task_nodes[pi].task_id,
-                               task_nodes[si].task_id,
-                               e->edge_type, i);
-        if (er < 0) goto budget_fail;
-        if (er == 1)
+        int ir = v_edge_insert(edge_table, edge_n, edge_mask,
+                               e->predecessor_task_id,
+                               e->successor_task_id, e->edge_type,
+                               e->source_index,
+                               e->evidence, e->edge_request_id,
+                               e->edge_forward_id);
+        if (ir < 0) goto budget_fail;
+        if (ir > 0)
             v_add(&ctx, C30E_V_FK_EDGE_REPEATED, C30E_V_SEV_INFO,
                   C30E_V_BASIS_OBSERVED, e->source_index,
-                  0, 0, task_nodes[pi].task_id,
-                  task_nodes[si].task_id);
-        if (er == 2)
-            v_add(&ctx, C30E_V_FK_EDGE_CONFLICT, C30E_V_SEV_ERROR,
-                  C30E_V_BASIS_OBSERVED, e->source_index,
-                  0, 0, task_nodes[pi].task_id,
-                  task_nodes[si].task_id);
+                  0, 0, e->predecessor_task_id, e->successor_task_id);
+        if (ir > 0) {
+            size_t slot = 0;
+            int fr = v_edge_find(edge_table, edge_n, edge_mask,
+                                 e->predecessor_task_id,
+                                 e->successor_task_id, e->edge_type, &slot);
+            if (fr < 0) goto budget_fail;
+            if (fr == 0 && edge_table[slot].context_conflict) {
+                v_add(&ctx, C30E_V_FK_EDGE_EVIDENCE_CONFLICT,
+                      C30E_V_SEV_WARNING, C30E_V_BASIS_INFERENCE,
+                      e->source_index, 0, 0, e->predecessor_task_id,
+                      e->successor_task_id);
+                ctx.relationship_unqualified = 1;
+            }
+        }
     }
 
+    if (p->dependency_coverage == C30E_V_REL_COVERAGE_UNKNOWN ||
+        p->dependency_coverage == C30E_V_REL_COVERAGE_PARTIAL) {
+        v_add(&ctx, C30E_V_FK_DEPENDENCY_COVERAGE_MISSING,
+              C30E_V_SEV_WARNING, C30E_V_BASIS_ASSERTION,
+              SIZE_MAX, 0, 0, 0, p->dependency_coverage);
+        ctx.relationship_unqualified = 1;
+    }
+
+    /* Validate every supplied dependency expectation, even under PARTIAL or UNKNOWN coverage. */
+    memset(expected_edge_table, 0, edge_n * sizeof(*expected_edge_table));
+    for (size_t i = 0; i < in->expected_dependency_count; i++) {
+        const c30e_v_expected_dependency *ed =
+            &in->expected_dependencies[i];
+        if (ed->predecessor_task_id == 0 || ed->successor_task_id == 0 ||
+            ed->predecessor_task_id == ed->successor_task_id ||
+            ed->edge_type < C30E_EDGE_DATA ||
+            ed->edge_type > C30E_EDGE_POLICY ||
+            ed->evidence > C30E_V_EDGE_EVIDENCE_UNAVAILABLE ||
+            ed->scope_set != 1) {
+            v_add(&ctx, C30E_V_FK_RELATIONSHIP_EXPECTATION_MALFORMED,
+                  C30E_V_SEV_ERROR, C30E_V_BASIS_ASSERTION,
+                  SIZE_MAX, 0, 0, ed->predecessor_task_id,
+                  ed->successor_task_id);
+            continue;
+        }
+        if (ed->evidence != C30E_V_EDGE_EVIDENCE_OBSERVED)
+            ctx.relationship_unqualified = 1;
+        size_t pred_index = 0, succ_index = 0;
+        int pred_rc = v_task_find(task_table, task_n, task_mask,
+                                  ed->predecessor_task_id, &pred_index);
+        int succ_rc = v_task_find(task_table, task_n, task_mask,
+                                  ed->successor_task_id, &succ_index);
+        if (pred_rc < 0 || succ_rc < 0) goto budget_fail;
+        if (pred_rc == 0 && succ_rc == 0) {
+            int scope = v_scope_check(
+                p->cross_scope_policy, &task_nodes[pred_index],
+                &task_nodes[succ_index], context_table, context_n,
+                context_mask, ed->request_id, ed->forward_id);
+            if (scope < 0) goto budget_fail;
+            if (scope != 0) {
+                v_add(&ctx, C30E_V_FK_RELATIONSHIP_EXPECTATION_MALFORMED,
+                      C30E_V_SEV_ERROR, C30E_V_BASIS_ASSERTION,
+                      SIZE_MAX, 0, 0, ed->predecessor_task_id,
+                      ed->successor_task_id);
+                continue;
+            }
+        }
+        int ir = v_edge_insert(expected_edge_table, edge_n, edge_mask,
+                               ed->predecessor_task_id,
+                               ed->successor_task_id, ed->edge_type, i,
+                               ed->evidence, ed->request_id, ed->forward_id);
+        if (ir < 0) goto budget_fail;
+        if (ir == 1)
+            v_add(&ctx, C30E_V_FK_RELATIONSHIP_EXPECTATION_MALFORMED,
+                  C30E_V_SEV_ERROR, C30E_V_BASIS_ASSERTION,
+                  SIZE_MAX, 0, 0, ed->predecessor_task_id,
+                  ed->successor_task_id);
+    }
+    for (size_t i = 0; i < edge_n; i++) {
+        v_edge_slot *actual = &edge_table[i];
+        if (!actual->occupied || actual->edge_type == 0) continue;
+        size_t slot = 0;
+        int fr = v_edge_find(expected_edge_table, edge_n, edge_mask,
+                             actual->predecessor, actual->successor,
+                             actual->edge_type, &slot);
+        if (fr < 0) goto budget_fail;
+        if (fr == 1) {
+            if (actual->evidence_mask !=
+                    (uint8_t)(1u << C30E_V_EDGE_EVIDENCE_UNAVAILABLE) &&
+                (p->dependency_coverage == C30E_V_REL_COVERAGE_COMPLETE ||
+                p->dependency_coverage == C30E_V_REL_COVERAGE_EMPTY)
+               )
+                v_add(&ctx, C30E_V_FK_EXPECTED_RELATIONSHIP_UNEXPECTED,
+                      C30E_V_SEV_WARNING, C30E_V_BASIS_ASSERTION,
+                      actual->edge_index,
+                      0, 0, actual->predecessor, actual->successor);
+            continue;
+        }
+        v_edge_slot *expected = &expected_edge_table[slot];
+        if ((actual->evidence_mask & expected->evidence_mask) !=
+            expected->evidence_mask) {
+            ctx.relationship_unqualified = 1;
+            continue;
+        }
+        if (!actual->context_conflict &&
+            actual->forward_id == expected->forward_id &&
+            memcmp(actual->request_id, expected->request_id,
+                   C30E_CCTV_REQUEST_ID_BYTES) == 0)
+            expected->matched_evidence_mask |= actual->evidence_mask;
+    }
+    for (size_t i = 0; i < edge_n; i++) {
+        v_edge_slot *expected = &expected_edge_table[i];
+        if (!expected->occupied) continue;
+        if ((expected->matched_evidence_mask & expected->evidence_mask) !=
+            expected->evidence_mask) {
+            v_add(&ctx, C30E_V_FK_EXPECTED_RELATIONSHIP_MISSING,
+                  C30E_V_SEV_WARNING, C30E_V_BASIS_ASSERTION,
+                  SIZE_MAX, 0, 0, expected->predecessor,
+                  expected->successor);
+            ctx.relationship_unqualified = 1;
+        }
+    }
+
+    /* Build causal adjacency from observed and inferred evidence only. */
     size_t unique_edges = 0;
     for (size_t i = 0; i < node_count; i++) {
         task_nodes[i].first_out = SIZE_MAX;
         task_nodes[i].first_in = SIZE_MAX;
     }
     for (size_t i = 0; i < edge_n; i++) {
-        v_edge_slot *s = &edge_table[i];
-        if (!s->occupied) continue;
-        size_t pi, si;
+        v_edge_slot *slot = &edge_table[i];
+        if (!slot->occupied || slot->edge_type == 0) continue;
+        size_t pi = 0, si = 0;
         int pr = v_task_find(task_table, task_n, task_mask,
-                             s->predecessor, &pi);
+                             slot->predecessor, &pi);
         int sr = v_task_find(task_table, task_n, task_mask,
-                             s->successor, &si);
-        if (pr != 0 || sr != 0) continue;
+                             slot->successor, &si);
+        if (pr < 0 || sr < 0) goto budget_fail;
+        if (pr != 0 || sr != 0) goto budget_fail;
+        if ((slot->evidence_mask &
+             ((1u << C30E_V_EDGE_EVIDENCE_OBSERVED) |
+              (1u << C30E_V_EDGE_EVIDENCE_INFERRED))) == 0)
+            continue;
+        if (unique_edges >= C30E_V_MAX_RELATIONSHIP_LINKS) goto limit;
         size_t ei = unique_edges++;
-        if (ei >= C30E_V_MAX_RELATIONSHIP_LINKS) goto limit;
         dep_edges[ei].predecessor = pi;
         dep_edges[ei].successor = si;
-        dep_edges[ei].edge_type = s->edge_type;
-        dep_edges[ei].next_out = task_nodes[pi].first_out;
-        task_nodes[pi].first_out = ei;
-        dep_edges[ei].next_in = task_nodes[si].first_in;
-        task_nodes[si].first_in = ei;
-        edge_in[si]++;
+        dep_edges[ei].edge_type = slot->edge_type;
+        dep_edges[ei].evidence = slot->evidence_mask;
+        dep_edges[ei].next_out = SIZE_MAX;
+        dep_edges[ei].next_in = SIZE_MAX;
     }
-    edge_count = unique_edges;
-
-    size_t edge_queue_count = 0, edge_processed = 0;
-    for (size_t i = 0; i < node_count; i++)
-        if (edge_in[i] == 0)
-            edge_queue[edge_queue_count++] = i;
-    for (size_t q = 0; q < edge_queue_count; q++) {
-        size_t ni = edge_queue[q];
-        edge_processed++;
-        for (size_t ei = task_nodes[ni].first_out;
-             ei != SIZE_MAX; ei = dep_edges[ei].next_out) {
-            size_t si = dep_edges[ei].successor;
-            if (edge_in[si] > 0 && --edge_in[si] == 0)
-                edge_queue[edge_queue_count++] = si;
-        }
+    int any_cycle = v_dependency_cycle(
+        task_nodes, node_count, dep_edges, unique_edges, edge_in, edge_queue,
+        (uint8_t)((1u << C30E_V_EDGE_EVIDENCE_OBSERVED) |
+                  (1u << C30E_V_EDGE_EVIDENCE_INFERRED)));
+    if (any_cycle < 0) goto budget_fail;
+    if (any_cycle) {
+        int observed_cycle = v_dependency_cycle(
+            task_nodes, node_count, dep_edges, unique_edges, edge_in, edge_queue,
+            (uint8_t)(1u << C30E_V_EDGE_EVIDENCE_OBSERVED));
+        if (observed_cycle < 0) goto budget_fail;
+        v_add(&ctx, C30E_V_FK_EDGE_CYCLE,
+              observed_cycle ? C30E_V_SEV_ERROR : C30E_V_SEV_WARNING,
+              observed_cycle ? C30E_V_BASIS_OBSERVED :
+                               C30E_V_BASIS_INFERENCE,
+              SIZE_MAX, 0, 0, 0, 1);
+        ctx.relationship_unqualified = 1;
     }
-    if (edge_processed != node_count)
-        v_add(&ctx, C30E_V_FK_EDGE_CYCLE, C30E_V_SEV_ERROR,
-              C30E_V_BASIS_INFERENCE, SIZE_MAX, 0, 0, 0,
-              node_count - edge_processed);
 
-    if (p->dependency_coverage == C30E_V_REL_COVERAGE_PARTIAL)
-        v_add(&ctx, C30E_V_FK_DEPENDENCY_COVERAGE_MISSING,
-              C30E_V_SEV_WARNING, C30E_V_BASIS_ASSERTION,
-              SIZE_MAX, 0, 0, 0, p->dependency_coverage);
-
-    if (p->dependency_coverage == C30E_V_REL_COVERAGE_COMPLETE ||
-        p->dependency_coverage == C30E_V_REL_COVERAGE_EMPTY) {
-        memset(edge_table, 0, edge_n * sizeof(*edge_table));
-        for (size_t i = 0; i < in->expected_dependency_count; i++) {
-            const c30e_v_expected_dependency *ed =
-                &in->expected_dependencies[i];
-            (void)v_edge_insert(edge_table, edge_n, edge_mask,
-                                ed->predecessor_task_id,
-                                ed->successor_task_id,
-                                ed->edge_type, i);
-        }
-        for (size_t i = 0; i < edge_count; i++) {
-            v_dep_edge *e = &dep_edges[i];
-            size_t pi = e->predecessor, si = e->successor;
-            int found = v_edge_find(edge_table, edge_n, edge_mask,
-                                    task_nodes[pi].task_id,
-                                    task_nodes[si].task_id,
-                                    e->edge_type);
-            if (found != 0 &&
-                (p->dependency_coverage ==
-                     C30E_V_REL_COVERAGE_COMPLETE ||
-                 p->dependency_coverage ==
-                     C30E_V_REL_COVERAGE_EMPTY))
-                v_add(&ctx, C30E_V_FK_EXPECTED_RELATIONSHIP_UNEXPECTED,
-                      C30E_V_SEV_WARNING, C30E_V_BASIS_ASSERTION,
-                      e->source_index, 0, 0,
-                      task_nodes[pi].task_id,
-                      task_nodes[si].task_id);
-        }
-        for (size_t i = 0; i < in->expected_dependency_count; i++) {
-            const c30e_v_expected_dependency *ed =
-                &in->expected_dependencies[i];
-            int observed = 0;
-            for (size_t j = 0; j < edge_count; j++) {
-                v_dep_edge *e = &dep_edges[j];
-                if (task_nodes[e->predecessor].task_id ==
-                        ed->predecessor_task_id &&
-                    task_nodes[e->successor].task_id ==
-                        ed->successor_task_id &&
-                    e->edge_type == ed->edge_type) {
-                    observed = 1;
-                    break;
-                }
-            }
-            if (!observed)
-                v_add(&ctx, C30E_V_FK_EXPECTED_RELATIONSHIP_MISSING,
-                      C30E_V_SEV_WARNING, C30E_V_BASIS_ASSERTION,
-                      SIZE_MAX, 0, 0, ed->predecessor_task_id,
-                      ed->successor_task_id);
-        }
-    }
+    if (p->parent_coverage == C30E_V_REL_COVERAGE_UNKNOWN ||
+        p->parent_coverage == C30E_V_REL_COVERAGE_PARTIAL ||
+        p->dependency_coverage == C30E_V_REL_COVERAGE_UNKNOWN ||
+        p->dependency_coverage == C30E_V_REL_COVERAGE_PARTIAL ||
+        !relationship_provenance)
+        ctx.relationship_unqualified = 1;
 
     /* ---- Sequence gaps: sorted per producer; cause remains unknown -------- */
     if (npairs > 1) {
@@ -1717,7 +2247,7 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
     /* ---- Positive completeness: mandatory evidence cannot be disabled -----
      * Overall completeness additionally requires that no dimension remains
      * unqualified. Conservation and the remaining semantic dimensions are
-     * unevaluated in E2.2b, so this branch cannot be taken here. Implemented-
+     * unevaluated in E2.2c, so this branch cannot be taken here. Implemented-
      * dimension success is reported independently via dimensions_evaluated /
      * implemented_dimensions_valid and is not a completeness claim. */
     if (status == C30E_V_OK && !ctx.decisive && !ctx.incomplete &&
@@ -1738,9 +2268,11 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
     report->api_status = status;
     v_finalize(&ctx);
 
-    free(obs); free(exp); free(pstate); free(pairs);
-    free(task_table); free(task_nodes); free(edge_table); free(dep_edges);
-    free(node_in); free(node_out); free(node_queue);
+    free(obs); free(exp); free(pstate); free(pairs); free(record_valid);
+    free(context_table); free(parent_observations);
+    free(task_table); free(task_nodes); free(edge_table);
+    free(expected_edge_table); free(dep_edges);
+    free(node_in); free(node_queue);
     free(edge_in); free(edge_queue);
     return status;
 
@@ -1758,9 +2290,11 @@ limit:
     /* No dimension was successfully evaluated when a limit cut work short;
      * unqualified_dimensions (via v_finalize) records the interruption. */
     report->dimensions_evaluated = 0;
-    free(obs); free(exp); free(pstate); free(pairs);
-    free(task_table); free(task_nodes); free(edge_table); free(dep_edges);
-    free(node_in); free(node_out); free(node_queue);
+    free(obs); free(exp); free(pstate); free(pairs); free(record_valid);
+    free(context_table); free(parent_observations);
+    free(task_table); free(task_nodes); free(edge_table);
+    free(expected_edge_table); free(dep_edges);
+    free(node_in); free(node_queue);
     free(edge_in); free(edge_queue);
     report->api_status = status = C30E_V_LIMIT;
     v_finalize(&ctx);
