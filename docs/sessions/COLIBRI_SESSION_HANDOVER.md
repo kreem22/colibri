@@ -1,12 +1,12 @@
 # Colibri session handover
 
 **Document ID:** COLIBRI_SESSION_HANDOVER  
-**Revision:** 1.4 (M4 qualification checkpoint, 2026-12-13, IST)
+**Revision:** 1.5 (E2.2f independent qualification checkpoint, 2026-12-13, IST)
 **Intended repository path:** `docs/sessions/COLIBRI_SESSION_HANDOVER.md`  
 **Project architect / approval owner:** Shilajit  
 **Repository:** [kreem22/colibri](https://github.com/kreem22/colibri) (fork of [JustVugg/colibri](https://github.com/JustVugg/colibri))  
-**Active workstream:** C30e E2.2e-M4, integrated conservation/completeness qualification
-**Status:** M3-R2 is independently accepted within its corrective-development scope; M3-F01 through M3-F06 are technically closed. M4 qualification campaigns and scoped corrections are complete. Candidate `b9a2d250a3f3afe553c8234be23ed2fa6191007a` is proposed for independent review; independent E2.2e acceptance remains outstanding.
+**Active workstream:** C30e E2.2f, independent standalone validator qualification
+**Status:** E2.2e is independently accepted within its tested implementation scope at `b9a2d250a3f3afe553c8234be23ed2fa6191007a`. E2.2f is authorized and in progress; its qualification disposition is not yet established. Production observer integration remains unauthorized.
 
 > **Read this first in a fresh session.** This is the authoritative continuity record for engineering intent, decision history, approvals, scope and next action. It is not an override of source truth or a substitute for experiment-specific evidence. Reconcile it against the actual checkout, local continuation ledger and committed evidence before issuing or executing a new assignment. Do not reproduce this entire document into a new prompt. Retrieve the relevant detailed artifact. Do not restart closed experiments or assume pending work is authorized.
 
@@ -16,29 +16,29 @@
 |---|---|
 | Active development branch | `feature-C30E-CCTV` |
 | Last independently accepted source | [`4266c15a8053ab32d1079c2f8f764534edd2cd5f`](https://github.com/kreem22/colibri/commit/4266c15a8053ab32d1079c2f8f764534edd2cd5f), E2.2d-R3 |
-| Remote active branch | `fork/feature-C30E-CCTV`; source and evidence commits through `651ee8f98ff194b4c03f23012a57838627b09c91` were pushed and verified; this pointer update is a docs-only follow-up |
+| Remote active branch | `fork/feature-C30E-CCTV`; reviewed remote HEAD at E2.2f start: `9b768d37eef776facc4e41cecd17589904f70471` |
 | Frozen E1 branch | `feature-IQ2_XXS`, [`ca54aed12a9556d479917631c3cee006e0852ce8`](https://github.com/kreem22/colibri/commit/ca54aed12a9556d479917631c3cee006e0852ce8); remote comparison identical on 2026-12-13 |
 | Accepted standalone recorder | `e817e3c5fde0283fa7d975d6894486ae51fe31cd`, schema v1 `c30e-cctv/v1` |
-| Accepted validator interface | Contract v6 / profile v5 / provenance v5 at R3; E2.2e's proposed v7 interface is unfinished and not an accepted ABI |
+| Accepted validator interface | E2.2e contract v7 / profile v6 / provenance v6, accepted within tested implementation scope |
 | Accepted validator qualification | 115/115 normal and fail-fast ASan+UBSan; manifest compatibility PASS; baseline counterexample fails as expected |
-| Current local development checkpoint | M4 source commit `b9a2d250a3f3afe553c8234be23ed2fa6191007a`; evidence commit `651ee8f98ff194b4c03f23012a57838627b09c91` is pushed and verified; this final handover follow-up is documentation-only |
+| Current local development checkpoint | Reviewed remote HEAD at E2.2f start: `9b768d37eef776facc4e41cecd17589904f70471`; E2.2e implementation accepted at `b9a2d250a3f3afe553c8234be23ed2fa6191007a` |
 | Working-tree continuity | M4 source, evidence, ledger and handover are committed and pushed normally to `fork/feature-C30E-CCTV`. Unrelated artifacts were preserved unstaged. |
 | Local ledger | `docs/experiments/C30E_E2_2E_CONTINUATION_LEDGER.md`; M1-M3 evidence is retained; M4 qualification candidate and its evidence are recorded |
 | Protected source | `c/Makefile`, `c/colibri.c`, `c/qwen36.c`, `c/backend_metal.mm` at frozen E1; `c/c30e_cctv_observer.c`, `c/c30e_cctv_observer.h` at recorder baseline |
 | Aggregate scratch | Last accepted 62,980,096 bytes = 60.0625 MiB; hard ceiling 67,108,864 bytes = 64 MiB; headroom 4,128,768 bytes = 3.9375 MiB |
-| Completeness | CONSERVATION is in `C30E_V_IMPLEMENTED_DIMENSIONS` and mandatory. M3-R2 corrects residual skipped-accounting and final-decision defects; development pass is not qualification. |
-| Critical-path eligibility | `C30E_V_ELIG_UNKNOWN` on every result throughout E2.2e, even if a future M3 positive fixture returns `COMPLETE_FOR_PROFILE` |
-| Immediate next action | Independent review of the proposed E2.2e qualification candidate; do not begin E2.2f until accepted. |
-| New work authorized by this handover | E2.2e-M4 integrated validator qualification and scoped corrections/evidence/docs, with ordinary commit and push to `fork/feature-C30E-CCTV`; no E2.2f, production integration, service action or model launch. |
+| Completeness | CONSERVATION is implemented and mandatory. E2.2e acceptance is limited to tested implementation scope; independent standalone qualification is the active assignment. |
+| Critical-path eligibility | `C30E_V_ELIG_UNKNOWN` on every result, including `COMPLETE_FOR_PROFILE` |
+| Immediate next action | Complete bounded independent E2.2f examination; stop before E2.3 and do not integrate the observer into production. |
+| New work authorized by this handover | Isolated E2.2f qualification harnesses, evidence artifacts and supporting documentation; validator and recorder implementation files remain read-only. |
 
 ### Revision pointers (this document)
 
 | Identity | Revision | Meaning |
 |---|---|---|
-| Development HEAD | `b9a2d250a3f3afe553c8234be23ed2fa6191007a` | M4 source-bearing commit, tested after commit; later evidence/documentation-only commits contain no source changes |
+| Development HEAD | `9b768d37eef776facc4e41cecd17589904f70471` | Reviewed remote HEAD at E2.2f start; E2.2e source is the accepted commit below |
 | Evidence/documentation commit | `651ee8f98ff194b4c03f23012a57838627b09c91` | Contains the verified 86-artifact M4 evidence package and ledger/handover update; pushed and verified on `fork/feature-C30E-CCTV` |
-| Current M4 source binding | `b9a2d250a3f3afe553c8234be23ed2fa6191007a`; exact source and executable hashes are in `docs/experiments/evidence/C30E_E2_2E_M4/source-and-executables.sha256` | Strict normal and fail-fast ASan+UBSan suites both pass 188/188; qualification evidence and limitations are recorded in the M4 package |
-| Qualification candidate | `b9a2d250a3f3afe553c8234be23ed2fa6191007a` | Proposed E2.2e integrated qualification disposition, pending independent review; not independently accepted |
+| Accepted E2.2e implementation | `b9a2d250a3f3afe553c8234be23ed2fa6191007a` | Independently accepted within tested implementation scope; contract v7 / profile v6 / provenance v6 |
+| E2.2f qualification disposition | Not established | Independent standalone qualification is in progress; do not infer acceptance from E2.2e's 188 development fixtures |
 | Independently accepted HEAD | `4266c15a8053ab32d1079c2f8f764534edd2cd5f` | E2.2d-R3 baseline; last independently accepted engineering baseline |
 
 A commit or successful push does not establish qualification or independent acceptance.
@@ -685,3 +685,40 @@ for every result, including `COMPLETE_FOR_PROFILE`. No E2.2f or production
 integration work is authorized here. Evidence commit
 `651ee8f98ff194b4c03f23012a57838627b09c91` was pushed normally and verified as
 the remote tip. This final handover follow-up contains no source changes.
+
+## 19. E2.2f independent standalone qualification checkpoint
+
+Independent review has accepted E2.2e within the tested implementation scope:
+revision `b9a2d250a3f3afe553c8234be23ed2fa6191007a`, contract v7, profile v6,
+provenance v6. The accepted M4 evidence is 188/188 strict normal fixtures,
+188/188 fail-fast ASan+UBSan fixtures, the 18-site allocation-failure
+campaign, accepted-recorder manifest compatibility, and 62,980,096 bytes of
+aggregate validator scratch. Analysis/critical-path eligibility remains
+UNKNOWN. This is not the E2.2f qualification decision.
+
+E2.2f is authorized on `feature-C30E-CCTV` from reviewed remote HEAD
+`9b768d37eef776facc4e41cecd17589904f70471`. The independent matrix was
+written before its harness execution at
+`docs/experiments/evidence/C30E_E2_2F/qualification-matrix.md`.
+Validator and recorder implementation files are read-only; permitted changes
+are limited to isolated harnesses, E2.2f evidence and documentation.
+
+Initial evidence-integrity review verified all 86 entries in the M4
+`SHA256SUMS`. The M4 `source-and-executables.sha256` omits
+`c/c30e_cctv_validator.h`; the accepted source commit's header hash is
+`73688a8ffbf4cc24a76272c8d770a3bca9372dac576ba7318ebfb38953b9e05c`, while
+the validator source hash matches the recorded value. The original normal,
+ASan+UBSan and manifest executables available on this host match their
+recorded hashes. The manifest retry log binds
+`/tmp/c30e-m4-final-manifest` (hash
+`ca632390fa6b4bc7ec4332137a044eb20a1b3fcaccb85ff7de25c08053cfc1d4`),
+whereas the final committed status binds
+`/tmp/c30e-m4-final-manifest-committed` (hash
+`a267ff86148d3887deaafb40d0d216ea9a40bfc3622a243969195870ef542675`).
+The equal run-log bytes do not establish which exact historical build command
+created the latter executable; a fresh E2.2f manifest/integration run will
+provide an independently bound command, source, executable, output and status.
+Original M4 artifacts remain unchanged.
+
+**Current E2.2f disposition:** pending. No E2.2f result is claimed yet. Stop
+before E2.3 and do not perform production observer integration.

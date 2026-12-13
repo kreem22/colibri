@@ -3,10 +3,15 @@
 Baseline `4266c15a8053ab32d1079c2f8f764534edd2cd5f`, branch
 `feature-C30E-CCTV`. This is not an acceptance or qualification record. M1,
 M2, M3 and M3-R1 sections preserve checkpoint-era reports; M3-R2 is accepted
-only within its corrective-development scope. M4 execution is complete on
-source commit `b9a2d250a3f3afe553c8234be23ed2fa6191007a`; the integrated
-qualification candidate is proposed pending independent review. Nothing here
-establishes independent E2.2e acceptance. Preserve unrelated modified and
+only within its corrective-development scope. E2.2e was subsequently
+independently accepted within its tested implementation scope at
+`b9a2d250a3f3afe553c8234be23ed2fa6191007a` (contract v7 / profile v6 /
+provenance v6). The 188 normal and 188 fail-fast ASan+UBSan fixtures, dedicated
+18-site allocation campaign, accepted-recorder manifest compatibility and
+62,980,096-byte scratch payload are accepted evidence for that bounded scope.
+Critical-path eligibility remains UNKNOWN. E2.2f independent standalone
+qualification is now authorized and is tracked in the master handover; its
+disposition remains separate and unresolved. Preserve unrelated modified and
 untracked files; do not reset, stash or clean.
 
 At the historical M1 checkpoint, 132 development fixtures passed. Its
@@ -590,4 +595,21 @@ The verified 86-entry `SHA256SUMS` has SHA-256
 * `analysis_eligibility` remains UNKNOWN for every result, including
   `COMPLETE_FOR_PROFILE`. No E2.2f, production integration, live inspection,
   optimization, calibration, model launch or service operation is in scope.
+
+## E2.2e acceptance recorded for E2.2f
+
+Independent review accepted the E2.2e implementation within its tested scope:
+source revision `b9a2d250a3f3afe553c8234be23ed2fa6191007a`, contract v7,
+profile v6, provenance v6. The bounded evidence accepted for that scope is
+188/188 strict normal fixtures, 188/188 fail-fast ASan+UBSan fixtures, the
+dedicated 18-site allocation-failure campaign, accepted-recorder manifest
+compatibility, and aggregate validator scratch payload 62,980,096 bytes.
+`analysis_eligibility` remains UNKNOWN, including for COMPLETE_FOR_PROFILE.
+This acceptance does not decide the separate E2.2f independent qualification.
+
+At E2.2f start the reviewed remote HEAD is
+`9b768d37eef776facc4e41cecd17589904f70471` on
+`feature-C30E-CCTV` (`fork`). The E2.2f matrix is recorded before its
+execution in `docs/experiments/evidence/C30E_E2_2F/qualification-matrix.md`.
+No validator or recorder implementation file is authorized to change.
 
