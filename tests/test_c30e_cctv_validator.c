@@ -1,11 +1,11 @@
 /*
- * C30e E2.2d - standalone temporal validator fixtures (v01-v149).
+ * C30e E2.2e - standalone validator fixtures (v01-v186).
  * v01-v92 retain the accepted E2.2b/E2.2c-R2 obligations; v93-v112 cover
  * temporal evidence, clock uncertainty, field availability and command identity;
  * v113-v132 retain the E2.2e-M1 accounting obligations; v133-v149 cover the
  * E2.2e-M2 recorder-to-evidence reconciliation contract; v150-v178 cover the
  * E2.2e-M3 independent conservation qualification and positive completeness
- * gate.
+ * gate; v181-v186 close residual decision-integrity findings.
  *
  * Build (no production binaries, no recorder linkage, no service):
  *   clang -std=c11 -Wall -Wextra -Wno-unused-parameter -I../c \
@@ -333,6 +333,14 @@ static void fx_stats(fixture *f, uint64_t n) {
     f->st.committed = n; f->st.collected = n;
     f->st.drop_epoch = 0;
 }
+static void fx_account_authority(fixture *f) {
+    f->p.accounting_policy = C30E_V_ACCOUNTING_REQUIRED;
+    f->pv.accounting_counters_trusted = 1;
+    f->pv.accounting_scope_established = 1;
+    f->pv.accounting_capture_coherent = 1;
+    f->pv.accounting_no_counter_wrap = 1;
+    f->pv.snapshot_kind = C30E_V_SNAPSHOT_FINAL;
+}
 static void fx_exp(fixture *f, uint32_t pid, uint32_t seq, uint64_t task) {
     c30e_v_expected_event e;
     memset(&e, 0, sizeof(e));
@@ -447,6 +455,7 @@ static int v01(void) {
     ev_add(&f.s, 2, 1, 200, C30E_EV_TASK, 0);
     ev_add(&f.s, 2, 2, 201, C30E_EV_TASK, 0);
     fx_stats(&f, 5);
+    fx_account_authority(&f);
     fx_exp(&f, 1, 1, 100); fx_exp(&f, 1, 2, 101); fx_exp(&f, 1, 3, 102);
     fx_exp(&f, 2, 1, 200); fx_exp(&f, 2, 2, 201);
     c30e_v_report r = mk_report();
@@ -868,19 +877,30 @@ static int v26(void) {
         fixture f; fx_init(&f);
         ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
         fx_stats(&f, 1); fx_exp(&f, 1, 1, 10);
-        /* CLOCK is implemented in v5; CONSERVATION is implemented in E2.2e M3
-         * and not applicable under NONE policy — it is neither qualified nor
-         * unqualified, so it does not appear in the unqualified mask. */
+        /* ACCOUNTING_NONE skips the mandatory conservation evaluator; it
+         * cannot qualify conservation or aggregate implemented dimensions. */
         f.p.required_dimensions |= C30E_V_DIM_CONSERVATION;
         c30e_v_report r = mk_report();
         (void)c30e_v_validate(fx_input(&f), &r);
         CHECK(!has_finding(&r, C30E_V_FK_DIMENSION_NOT_IMPLEMENTED),
               "no unimplemented-dim finding for implemented dimensions");
-        CHECK((r.unqualified_dimensions & C30E_V_DIM_CONSERVATION) == 0,
-              "conservation vacuously qualified under NONE policy");
-        CHECK(r.implemented_dimensions_valid == 1,
-              "implemented dimensions remain valid");
-        CHECK(r.completeness_established == 0, "no completeness without reconciliation");
+        CHECK((r.unqualified_dimensions & C30E_V_DIM_CONSERVATION) != 0,
+              "skipped conservation remains unqualified under NONE policy");
+        CHECK((r.dimensions_evaluated & C30E_V_DIM_CONSERVATION) == 0,
+              "skipped conservation is not reported as evaluated");
+        CHECK(r.dimensions_interrupted == 0,
+              "skipped conservation is distinct from interrupted evaluation");
+        CHECK(r.implemented_dimensions_valid == 0,
+              "unqualified mandatory conservation prevents aggregate validity");
+        CHECK((r.unqualified_dimensions & C30E_V_DIM_IDENTITY) == 0 &&
+                  (r.unqualified_dimensions & C30E_V_DIM_SEQUENCE) == 0,
+              "qualified sibling dimensions remain independently qualified");
+        CHECK(r.dimensions_evaluated ==
+                  (C30E_V_IMPLEMENTED_DIMENSIONS & ~C30E_V_DIM_CONSERVATION),
+              "only the policy-skipped conservation dimension is unevaluated");
+        CHECK(r.completeness_established == 0 &&
+                  !has_finding(&r, C30E_V_FK_EVIDENCE_COMPLETE),
+              "no completeness without mandatory conservation and reconciliation");
         CHECK(r.classification == C30E_V_INDETERMINATE, "indeterminate");
     }
     {
@@ -903,7 +923,7 @@ static int v26(void) {
         CHECK(has_finding(&r, C30E_V_FK_SNAPSHOT_LIVE), "live snapshot reported");
         CHECK(r.completeness_established == 0, "no completeness from live snapshot");
     }
-    OK("false completeness blocked for unimplemented dims, weak provenance and live snapshot");
+    OK("false completeness blocked for skipped conservation, weak provenance and live snapshot");
     return 0;
 }
 
@@ -1065,6 +1085,7 @@ static int v36(void) {
         for (uint32_t seq = 1; seq <= 10; seq++)
             ev_add(&f.s, pid, seq, 100 + pid * 10 + seq, C30E_EV_TASK, 0);
     fx_stats(&f, 20);
+    fx_account_authority(&f);
     for (uint32_t pid = 0; pid < 2; pid++)
         for (uint32_t seq = 1; seq <= 10; seq++)
             fx_exp(&f, pid, seq, 100 + pid * 10 + seq);
@@ -1307,6 +1328,7 @@ static int v50(void) {
     begin("v50 explicitly declared independent empty expectation set");
     fixture f; fx_init(&f);
     fx_stats(&f, 0);
+    fx_account_authority(&f);
     f.pv.empty_expectations_declared = 1;
     c30e_v_report r = mk_report();
     (void)c30e_v_validate(fx_input(&f), &r);
@@ -1347,6 +1369,7 @@ static int v52(void) {
         for (uint32_t seq = 1; seq <= 32; seq++)
             ev_add(&f.s, pid, seq, pid * 100 + seq, C30E_EV_TASK, 0);
     fx_stats(&f, 256);
+    fx_account_authority(&f);
     for (uint32_t pid = 0; pid < 8; pid++)
         for (uint32_t seq = 1; seq <= 32; seq++)
             fx_exp(&f, pid, seq, pid * 100 + seq);
@@ -1393,6 +1416,7 @@ static int v55(void) {
     f.m.buffer_capacity_bytes = 131072ULL * C30E_CCTV_MAX_EVENT_SIZE + 512;
     f.m.byte_budget = 2ULL * C30E_CCTV_DEFAULT_BYTE_BUDGET;
     f.pv.empty_expectations_declared = 1;
+    fx_account_authority(&f);
     c30e_v_report r = mk_report();
     CHECK(c30e_v_validate(fx_input(&f), &r) == C30E_V_OK, "status OK");
     CHECK(!has_finding(&r, C30E_V_FK_MALFORMED_INPUT), "large valid aggregate");
@@ -2847,9 +2871,12 @@ static int v92(void) {
     c30e_v_report r = mk_report();
     CHECK(c30e_v_validate(fx_input(&f), &r) == C30E_V_OK,
           "validation checks execute");
-    CHECK(r.dimensions_evaluated == C30E_V_IMPLEMENTED_DIMENSIONS &&
+    CHECK(r.dimensions_evaluated ==
+              (C30E_V_IMPLEMENTED_DIMENSIONS & ~C30E_V_DIM_CONSERVATION) &&
           r.dimensions_interrupted == 0,
-          "execution completed without interruption");
+          "other checks completed; disabled accounting skipped conservation");
+    CHECK(r.unqualified_dimensions & C30E_V_DIM_CONSERVATION,
+          "skipped mandatory conservation is unqualified, not interrupted");
     CHECK((r.unqualified_dimensions & C30E_V_DIM_RELATIONSHIP) != 0 &&
           !r.implemented_dimensions_valid,
           "unqualified task coverage cannot produce valid qualification");
@@ -2897,6 +2924,7 @@ static int v93(void) {
         (uint16_t)~(C30E_V_TIME_CPU_SCHEDULED_IN |
                     C30E_V_TIME_CPU_SCHEDULED_OUT));
     fx_stats(&f, 4);
+    fx_account_authority(&f);
     for (size_t k = 0; k < 4; k++) fx_exp(&f, 1, (uint32_t)(k + 1), 100);
     c30e_v_report r = mk_report();
     c30e_v_status s = c30e_v_validate(fx_input(&f), &r);
@@ -3010,6 +3038,7 @@ static int v96(void) {
         C30E_V_TIME_GPU_HOST_SCHEDULED | C30E_V_TIME_GPU_HOST_COMPLETED |
         C30E_V_TIME_GPU_HOST_CONSUMED);
     fx_stats(&f, 3);
+    fx_account_authority(&f);
     fx_exp(&f, 1, 1, 100); fx_exp(&f, 2, 1, 100); fx_exp(&f, 2, 2, 100);
     c30e_v_report r = mk_report();
     c30e_v_status s = c30e_v_validate(fx_input(&f), &r);
@@ -3046,6 +3075,7 @@ static int v97(void) {
     ev_set_task_state(&f.s, 3, C30E_TASK_END);
     ev_patch_timestamp(&f.s, 3, 400);
     fx_stats(&f, 4);
+    fx_account_authority(&f);
     for (size_t k = 0; k < 4; k++) fx_exp(&f, 1, (uint32_t)(k + 1), 100);
     c30e_v_report r = mk_report();
     c30e_v_status s = c30e_v_validate(fx_input(&f), &r);
@@ -3155,6 +3185,7 @@ static int v100(void) {
         (uint16_t)~(C30E_V_TIME_CPU_SCHEDULED_IN |
                     C30E_V_TIME_CPU_SCHEDULED_OUT));
     fx_stats(&f, 3);
+    fx_account_authority(&f);
     for (size_t k = 0; k < 3; k++) fx_exp(&f, 1, (uint32_t)(k + 1), 100);
     c30e_v_report r = mk_report();
     c30e_v_status s = c30e_v_validate(fx_input(&f), &r);
@@ -3384,6 +3415,7 @@ static int v105(void) {
         memcpy(f.s.data[2], &e, sizeof(e));
     }
     fx_stats(&f, 3);
+    fx_account_authority(&f);
     fx_exp(&f, 1, 1, 10); fx_exp(&f, 1, 2, 20); fx_exp(&f, 1, 3, 0);
     c30e_v_expected_parent par;
     fx_parent_expect(&par, 20, 10);
@@ -5511,6 +5543,8 @@ static int v168(void) {  /* equal counts, conflicting identities cannot reconcil
     CHECK(r.classification == C30E_V_DESCRIPTIVE_INCOMPLETE,
           "classification DESCRIPTIVE_INCOMPLETE");
     CHECK(has_finding(&r, C30E_V_FK_EXPECTED_CONFLICT), "conflicting identity finding");
+    CHECK(!has_finding(&r, C30E_V_FK_EVIDENCE_COMPLETE),
+          "conflicting identities cannot satisfy the positive decision");
     CHECK(has_finding_with_severity(&r, C30E_V_FK_RECONCILIATION_BALANCED,
                                     C30E_V_SEV_INFO),
           "numerically balanced reconciliation still present");
@@ -5613,17 +5647,275 @@ static int v179(void) {  /* genuine CLOCK qualification failure blocks completen
     return 0;
 }
 
-static int v180(void) {  /* legitimate optional timing absence does not block completeness */
-    begin("v180 optional timing absence with CLOCK_SCOPE_NONE");
+static int v180(void) {  /* no applicable timing obligation is not a failure */
+    begin("v180 no temporal rule means timing is not required");
     fixture f; fx_gate_base(&f);
     fx_exp(&f, 1, 1, 100);
-    /* clock_scope defaults to NONE; no clock evidence is required */
+    /* No GPU record or temporal rule makes timing evidence applicable. */
     c30e_v_report r = mk_report();
     (void)c30e_v_validate(fx_input(&f), &r);
     CHECK(r.completeness_established == 1, "completeness established");
     CHECK(r.classification == C30E_V_COMPLETE_FOR_PROFILE,
           "classification COMPLETE_FOR_PROFILE");
-    OK("optional timing absence permits completeness when clock scope is NONE");
+    CHECK(!has_finding(&r, C30E_V_FK_GPU_TIMING_UNAVAILABLE),
+          "no absent-timing finding without an applicable GPU obligation");
+    OK("profiles with no applicable temporal rule do not require timing");
+    return 0;
+}
+
+static int v181(void) {  /* terminal finding boundary: no stale positive result */
+    begin("v181 terminal EVIDENCE_COMPLETE diagnostic-capacity boundary");
+    fixture f; fx_gate_base(&f);
+    fx_exp(&f, 1, 1, 100);
+    c30e_v_report full = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &full);
+    CHECK(full.api_status == C30E_V_OK &&
+              full.classification == C30E_V_COMPLETE_FOR_PROFILE &&
+              full.completeness_established,
+          "untruncated control fixture is positively qualified");
+    CHECK(!full.findings_truncated &&
+              full.findings_total == full.findings_written,
+          "control report retains every finding");
+    const size_t terminal_capacity = full.findings_total;
+    CHECK(terminal_capacity > 0 &&
+              has_finding(&full, C30E_V_FK_EVIDENCE_COMPLETE),
+          "control identifies terminal positive finding");
+    CHECK(full.implemented_dimensions_valid == 1 &&
+              full.dimensions_evaluated == C30E_V_IMPLEMENTED_DIMENSIONS &&
+              full.dimensions_interrupted == 0 &&
+              full.unqualified_dimensions == 0,
+          "untruncated control has fully qualified dimension masks");
+    const size_t capacities[] = {
+        terminal_capacity - 1, terminal_capacity, terminal_capacity + 1
+    };
+    for (size_t i = 0; i < sizeof(capacities) / sizeof(capacities[0]); i++) {
+        c30e_v_report r = mk_report();
+        r.findings_capacity = capacities[i];
+        (void)c30e_v_validate(fx_input(&f), &r);
+        fprintf(stderr,
+                "  boundary capacity=%zu total=%zu written=%zu truncated=%u "
+                "complete=%u classification=%u terminal=%u\n",
+                capacities[i], r.findings_total, r.findings_written,
+                (unsigned)r.findings_truncated,
+                (unsigned)r.completeness_established,
+                (unsigned)r.classification,
+                (unsigned)has_finding(&r, C30E_V_FK_EVIDENCE_COMPLETE));
+        CHECK(r.api_status == C30E_V_OK &&
+                  r.dimensions_interrupted == 0,
+              "API and interruption results are stable at boundary");
+#ifdef C30E_R2_BASELINE_REPRO
+        if (i == 0) {
+            CHECK(r.findings_truncated && r.findings_written == capacities[i],
+                  "baseline below-boundary report is truncated");
+            CHECK(r.completeness_established == 1 &&
+                      r.classification == C30E_V_INDETERMINATE &&
+                      !has_finding(&r, C30E_V_FK_EVIDENCE_COMPLETE),
+                  "baseline reproduces stale completeness before terminal finding");
+        } else {
+            CHECK(!r.findings_truncated &&
+                      r.classification == C30E_V_COMPLETE_FOR_PROFILE &&
+                      r.completeness_established == 1 &&
+                      has_finding(&r, C30E_V_FK_EVIDENCE_COMPLETE),
+                  "baseline at/above terminal capacity is complete");
+        }
+#else
+        if (i == 0) {
+            CHECK(r.findings_truncated && r.findings_written == capacities[i],
+                  "below-boundary report is truncated");
+            CHECK(!r.completeness_established &&
+                      r.classification == C30E_V_INDETERMINATE &&
+                      !has_finding(&r, C30E_V_FK_EVIDENCE_COMPLETE),
+                  "truncating terminal finding cannot leave a stale verdict");
+        } else {
+            CHECK(!r.findings_truncated &&
+                      r.classification == C30E_V_COMPLETE_FOR_PROFILE &&
+                      r.completeness_established == 1 &&
+                      has_finding(&r, C30E_V_FK_EVIDENCE_COMPLETE),
+                  "at/above terminal capacity retains consistent positive result");
+        }
+#endif
+        if (i == 0) {
+            CHECK(!r.implemented_dimensions_valid &&
+                      (r.unqualified_dimensions &
+                       C30E_V_IMPLEMENTED_DIMENSIONS) ==
+                          C30E_V_IMPLEMENTED_DIMENSIONS,
+                  "truncation invalidates the aggregate and dimension masks");
+        } else {
+            CHECK(r.implemented_dimensions_valid == 1 &&
+                      r.dimensions_evaluated ==
+                          C30E_V_IMPLEMENTED_DIMENSIONS &&
+                      r.unqualified_dimensions == 0,
+                  "complete terminal evidence retains qualified dimensions");
+        }
+        CHECK(r.analysis_eligibility == C30E_V_ELIG_UNKNOWN,
+              "analysis eligibility remains UNKNOWN at every boundary");
+    }
+    OK("terminal diagnostic boundary keeps classification and completeness consistent");
+    return 0;
+}
+
+static int v182(void) {  /* unsettled QUIESCENT reservations block completeness */
+    begin("v182 QUIESCENT outstanding reservation blocks completeness");
+    fixture f; fx_gate_base(&f); fx_exp(&f, 1, 1, 100);
+    f.pv.snapshot_kind = C30E_V_SNAPSHOT_QUIESCENT;
+    f.st.attempted = f.st.accepted = 2;
+    f.st.committed = f.st.collected = 1;
+    f.st.outstanding = 1;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(r.api_status == C30E_V_OK, "API evaluation succeeds");
+    for (size_t i = 0; i < 4; i++)
+        CHECK(eq_result(&r, i, C30E_V_ACCOUNT_RESULT_BALANCED),
+              "all applicable conservation equations balance");
+    CHECK(has_finding(&r, C30E_V_FK_SNAPSHOT_QUIESCENT),
+          "QUIESCENT snapshot is disclosed");
+    CHECK(finding_of(&r, C30E_V_FK_SNAPSHOT_QUIESCENT)->detail == 1u,
+          "snapshot finding identifies outstanding reservation");
+    CHECK(!r.completeness_established &&
+              r.classification == C30E_V_INDETERMINATE,
+          "outstanding reservation blocks overall completeness");
+    CHECK(r.implemented_dimensions_valid == 1 &&
+              r.dimensions_evaluated == C30E_V_IMPLEMENTED_DIMENSIONS &&
+              r.dimensions_interrupted == 0 &&
+              r.unqualified_dimensions == 0,
+          "balanced accounting dimension validity is distinct from unsettled work");
+    CHECK(has_finding(&r, C30E_V_FK_TRACE_COMPLETION_UNQUALIFIED) &&
+              !has_finding(&r, C30E_V_FK_EVIDENCE_COMPLETE),
+          "no positive finding is emitted for unsettled snapshot");
+    CHECK(r.analysis_eligibility == C30E_V_ELIG_UNKNOWN,
+          "analysis eligibility UNKNOWN");
+    OK("balanced arithmetic does not hide a QUIESCENT outstanding reservation");
+    return 0;
+}
+
+static int v183(void) {  /* unsettled QUIESCENT committed work blocks completeness */
+    begin("v183 QUIESCENT pending committed event blocks completeness");
+    fixture f; fx_gate_base(&f); fx_exp(&f, 1, 1, 100);
+    f.pv.snapshot_kind = C30E_V_SNAPSHOT_QUIESCENT;
+    f.st.attempted = f.st.accepted = f.st.committed = 2;
+    f.st.collected = 1;
+    f.st.pending = 1;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(r.api_status == C30E_V_OK, "API evaluation succeeds");
+    for (size_t i = 0; i < 4; i++)
+        CHECK(eq_result(&r, i, C30E_V_ACCOUNT_RESULT_BALANCED),
+              "all applicable conservation equations balance");
+    CHECK(has_finding(&r, C30E_V_FK_SNAPSHOT_QUIESCENT),
+          "QUIESCENT snapshot is disclosed");
+    CHECK(finding_of(&r, C30E_V_FK_SNAPSHOT_QUIESCENT)->detail == 2u,
+          "snapshot finding identifies pending committed event");
+    CHECK(!r.completeness_established &&
+              r.classification == C30E_V_INDETERMINATE,
+          "pending committed event blocks overall completeness");
+    CHECK(r.implemented_dimensions_valid == 1 &&
+              r.dimensions_evaluated == C30E_V_IMPLEMENTED_DIMENSIONS &&
+              r.dimensions_interrupted == 0 &&
+              r.unqualified_dimensions == 0,
+          "balanced accounting dimension validity is distinct from pending work");
+    CHECK(has_finding(&r, C30E_V_FK_TRACE_COMPLETION_UNQUALIFIED) &&
+              !has_finding(&r, C30E_V_FK_EVIDENCE_COMPLETE),
+          "no positive finding is emitted for unsettled snapshot");
+    CHECK(r.analysis_eligibility == C30E_V_ELIG_UNKNOWN,
+          "analysis eligibility UNKNOWN");
+    OK("balanced arithmetic does not hide pending committed work");
+    return 0;
+}
+
+static void fx_gpu_absent_base(fixture *f, uint8_t grade) {
+    fx_gate_base(f);
+    ev_add(&f->s, 1, 2, 100, C30E_EV_GPU, 0);
+    ev_set_gpu_identity(&f->s, 1, C30E_GPU_COMMIT, 1, 200);
+    if (grade == C30E_GRADE_INFERRED)
+        ev_patch_hdr(&f->s, 1, set_grade_inferred);
+    f->p.gpu_rule_mask = C30E_V_GPU_RULE_HOST_STAGE_ORDER;
+    f->pv.gpu_timing_origin_qualified = 1;
+    f->st.attempted = f->st.accepted = f->st.committed = f->st.collected = 2;
+    fx_exp(f, 1, 1, 100);
+    fx_exp(f, 1, 2, 100);
+}
+
+static int v184(void) {  /* optional absence on admitted GPU evidence is informational */
+    begin("v184 optional absent GPU timing on qualified GPU observation");
+    fixture f; fx_gpu_absent_base(&f, C30E_GRADE_DIRECT);
+    f.p.gpu_timing_policy = C30E_V_GPU_TIMING_OPTIONAL;
+    ev_set_timing_availability(&f.s, 1, 0);
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(r.api_status == C30E_V_OK, "API evaluation succeeds");
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_GPU_TIMING_UNAVAILABLE,
+                                    C30E_V_SEV_INFO),
+          "explicitly absent optional GPU timing is informational");
+    CHECK(!(r.unqualified_dimensions & C30E_V_DIM_CLOCK),
+          "optional absence does not unqualify CLOCK");
+    CHECK(r.completeness_established == 1 &&
+              r.classification == C30E_V_COMPLETE_FOR_PROFILE &&
+              has_finding(&r, C30E_V_FK_EVIDENCE_COMPLETE),
+          "otherwise qualified profile remains complete");
+    CHECK(r.implemented_dimensions_valid == 1 &&
+              r.dimensions_evaluated == C30E_V_IMPLEMENTED_DIMENSIONS &&
+              r.dimensions_interrupted == 0 &&
+              r.unqualified_dimensions == 0,
+          "informational absence leaves aggregate dimension masks qualified");
+    CHECK(r.analysis_eligibility == C30E_V_ELIG_UNKNOWN,
+          "analysis eligibility UNKNOWN");
+    OK("optional missing timing is disclosed without blocking independent completeness");
+    return 0;
+}
+
+static int v185(void) {  /* required timing absence remains unqualified */
+    begin("v185 required absent GPU timing blocks completeness");
+    fixture f; fx_gpu_absent_base(&f, C30E_GRADE_DIRECT);
+    f.p.gpu_timing_policy = C30E_V_GPU_TIMING_REQUIRED;
+    ev_set_timing_availability(&f.s, 1, 0);
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(r.api_status == C30E_V_OK, "API evaluation succeeds");
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_GPU_TIMING_UNAVAILABLE,
+                                    C30E_V_SEV_WARNING),
+          "required absent timing is warning evidence");
+    CHECK(r.unqualified_dimensions & C30E_V_DIM_CLOCK,
+          "required absence unqualifies CLOCK");
+    CHECK(!r.completeness_established &&
+              r.classification == C30E_V_INDETERMINATE &&
+              !has_finding(&r, C30E_V_FK_EVIDENCE_COMPLETE),
+          "required timing absence blocks completeness");
+    CHECK(!r.implemented_dimensions_valid &&
+              r.dimensions_evaluated == C30E_V_IMPLEMENTED_DIMENSIONS &&
+              r.dimensions_interrupted == 0,
+          "required absence leaves completed but unqualified dimensions");
+    CHECK(r.analysis_eligibility == C30E_V_ELIG_UNKNOWN,
+          "analysis eligibility UNKNOWN");
+    OK("required timing absence remains unqualified");
+    return 0;
+}
+
+static int v186(void) {  /* inferred timing cannot become direct authority */
+    begin("v186 inferred GPU timing cannot qualify CLOCK");
+    fixture f; fx_gpu_absent_base(&f, C30E_GRADE_INFERRED);
+    f.p.gpu_timing_policy = C30E_V_GPU_TIMING_OPTIONAL;
+    ev_set_gpu_times(&f.s, 1, 10, 20, 0, 0, 0, 0, 0, 0, 0);
+    ev_set_timing_availability(&f.s, 1,
+                               C30E_V_TIME_GPU_HOST_ENCODE |
+                               C30E_V_TIME_GPU_HOST_COMMIT);
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(r.api_status == C30E_V_OK, "API evaluation succeeds");
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_INTERVAL_UNCERTAIN,
+                                    C30E_V_SEV_WARNING),
+          "inferred timing is explicitly uncertain");
+    CHECK(r.unqualified_dimensions & C30E_V_DIM_CLOCK,
+          "inferred timing does not qualify CLOCK");
+    CHECK(!r.completeness_established &&
+              r.classification == C30E_V_INDETERMINATE,
+          "inferred timing blocks completeness");
+    CHECK(!r.implemented_dimensions_valid &&
+              r.dimensions_evaluated == C30E_V_IMPLEMENTED_DIMENSIONS &&
+              r.dimensions_interrupted == 0,
+          "inferred timing leaves completed but unqualified dimensions");
+    CHECK(r.analysis_eligibility == C30E_V_ELIG_UNKNOWN,
+          "analysis eligibility UNKNOWN");
+    OK("inferred timing evidence never gains direct authority");
     return 0;
 }
 
@@ -5712,7 +6004,12 @@ int main(int argc, char **argv) {
         fprintf(stderr, "usage: %s (no arguments)\n", argv[0]);
         return 2;
     }
-    fprintf(stderr, "C30e E2.2d standalone temporal validator fixtures (v01-v178)\n");
+#if defined(C30E_R2_BOUNDARY_ONLY)
+    RUN(v181);
+#elif defined(C30E_R2_RESIDUAL_ONLY)
+    RUN(v26); RUN(v181); RUN(v182); RUN(v183); RUN(v184); RUN(v185); RUN(v186);
+#else
+    fprintf(stderr, "C30e standalone validator fixtures (v01-v186)\n");
     RUN(v01); RUN(v02); RUN(v03); RUN(v04); RUN(v05); RUN(v06);
     RUN(v07); RUN(v08); RUN(v09); RUN(v10); RUN(v11); RUN(v12);
     RUN(v13); RUN(v14); RUN(v15); RUN(v16); RUN(v17); RUN(v18);
@@ -5748,7 +6045,9 @@ int main(int argc, char **argv) {
     RUN(v163); RUN(v164); RUN(v165); RUN(v166); RUN(v167);
     RUN(v168); RUN(v169); RUN(v170); RUN(v171); RUN(v172);
     RUN(v173); RUN(v174); RUN(v175); RUN(v176); RUN(v177);
-    RUN(v178); RUN(v179); RUN(v180);
+    RUN(v178); RUN(v179); RUN(v180); RUN(v181); RUN(v182); RUN(v183);
+    RUN(v184); RUN(v185); RUN(v186);
+#endif
     fprintf(stderr, "\nResults: %d passed, %d failed\n", g_pass, g_fail);
     if (g_fail) { fprintf(stderr, "OVERALL: FAIL\n"); return 1; }
     fprintf(stderr, "OVERALL: PASS\n");

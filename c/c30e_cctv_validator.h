@@ -31,25 +31,23 @@
  *   - independent expected-event comparison (missing / unexpected / conflicts);
  *   - sequence-gap, evidence-based wrap and drop-epoch uncertainty reporting;
  *   - explicit accounting-snapshot availability, provenance and run binding;
+ *   - four checked conservation equations and recorder-to-footage reconciliation;
  *   - independently indexed parent/child containment and execution-dependency
  *     DAG validation with explicit evidence grades and coverage.
  *
- * Explicitly NOT in this increment (remain UNQUALIFIED):
- *   - conservation-equation / completeness accounting (E2.2e);
- *   - critical-path / recoverable-time eligibility (still UNKNOWN).
- * A profile that requires one of those dimensions can never be reported
- * COMPLETE_FOR_PROFILE: a DIMENSION_NOT_IMPLEMENTED finding is emitted.
- * report->unqualified_dimensions preserves that limitation on every result,
- * dimensions_evaluated distinguishes completed checks from evidence
- * qualification, and report->implemented_dimensions_valid is false when any
- * implemented dimension remains unqualified. Because conservation
- * and the remaining semantic coverage are unevaluated in E2.2c, overall trace
- * completeness is never positively established here, even when every
- * implemented check passes: TRACE_COMPLETION_UNQUALIFIED is emitted instead.
- * Execution and qualification are preserved independently in
- * dimensions_evaluated / implemented_dimensions_valid;
- * dimensions_interrupted records checks cut short by a bounded-probe or
- * resource limit.
+ * The mandatory CONSERVATION dimension is implemented in E2.2e. ACCOUNTING_NONE
+ * skips its evaluation and leaves it unqualified; it cannot establish aggregate
+ * dimension validity or profile completeness. A COMPLETE_FOR_PROFILE result
+ * requires positive, independently scoped evidence across accounting,
+ * reconciliation, identity, ordering, relationship, temporal and coverage
+ * obligations. An absence of findings is not sufficient.
+ *
+ * report->dimensions_evaluated distinguishes completed checks from evidence
+ * qualification, report->unqualified_dimensions records mandatory checks not
+ * established, and report->implemented_dimensions_valid is false if any
+ * implemented dimension remains unqualified. dimensions_interrupted records
+ * checks cut short by a bounded-probe or resource limit. Critical-path and
+ * recoverable-time eligibility remain UNKNOWN for every result.
  *
  * Architectural invariants:
  *   - INDETERMINATE is the zero/default classification; completeness is only
@@ -121,7 +119,7 @@ extern "C" {
 #define C30E_V_DIM_LOSS         (1u << 2)
 #define C30E_V_DIM_RELATIONSHIP (1u << 3) /* implemented in E2.2c */
 #define C30E_V_DIM_CLOCK        (1u << 4) /* implemented in E2.2d */
-#define C30E_V_DIM_CONSERVATION (1u << 5) /* implemented in E2.2e M3: conservation qualification wired to the M1/M2 pass results */
+#define C30E_V_DIM_CONSERVATION (1u << 5) /* implemented in E2.2e M3; mandatory even when accounting policy is NONE */
 
 #define C30E_V_ALL_DEFINED_DIMENSIONS \
     (C30E_V_DIM_IDENTITY | C30E_V_DIM_SEQUENCE | C30E_V_DIM_LOSS | \
@@ -129,9 +127,9 @@ extern "C" {
 #define C30E_V_IMPLEMENTED_DIMENSIONS \
     (C30E_V_DIM_IDENTITY | C30E_V_DIM_SEQUENCE | C30E_V_DIM_LOSS | \
      C30E_V_DIM_RELATIONSHIP | C30E_V_DIM_CLOCK | C30E_V_DIM_CONSERVATION)
-/* Nothing unimplemented: every defined dimension now has an evaluation path.
- * Fail-closed is preserved by v_unqualified_mask(), which still reports the
- * CONSERVATION bit whenever conservation is applicable but not qualified. */
+/* Nothing unimplemented: every defined dimension has an evaluation path.
+ * The CONSERVATION evaluator is skipped under ACCOUNTING_NONE, so that
+ * mandatory dimension remains unevaluated and unqualified in the report. */
 #define C30E_V_UNIMPLEMENTED_DIMENSIONS \
     (C30E_V_ALL_DEFINED_DIMENSIONS & ~C30E_V_IMPLEMENTED_DIMENSIONS)
 

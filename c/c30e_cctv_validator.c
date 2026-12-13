@@ -913,13 +913,15 @@ typedef struct {
     int reconciliation_match;       /* comparison consistent when performed */
     /* E2.2e-M3 conservation qualification state. conservation_applicable is
      * 1 when the accounting policy imposed conservation checking; 0 means
-     * accounting is not imposed and conservation is vacuously qualified.
+     * the mandatory conservation check was skipped and remains unqualified.
      * conservation_evaluated records that the conservation pass ran.
      * conservation_qualified requires evaluated balanced equations under
      * accounting authority. Plain ints; no dynamic allocation. */
     int conservation_applicable;    /* conservation checking imposed by policy */
     int conservation_evaluated;     /* the conservation pass ran */
     int conservation_qualified;     /* all applicable equations balanced */
+    int completeness_candidate;     /* all non-dimension positive evidence holds */
+    int final_decision_pending;     /* normal-path final decision not yet emitted */
 } v_ctx;
 
 /* Findings that qualify a specific dimension through loss_unqualified, global
@@ -1041,7 +1043,7 @@ static uint32_t v_unqualified_mask(const v_ctx *ctx) {
         m |= C30E_V_DIM_RELATIONSHIP;
     if (ctx->clock_bad || ctx->clock_unqualified)
         m |= C30E_V_DIM_CLOCK;
-    if (ctx->conservation_applicable && !ctx->conservation_qualified)
+    if (!ctx->conservation_qualified)
         m |= C30E_V_DIM_CONSERVATION;
     return m & C30E_V_ALL_DEFINED_DIMENSIONS;
 }
@@ -1136,7 +1138,6 @@ static void v_add(v_ctx *ctx, c30e_v_finding_kind kind, c30e_v_severity sev,
         case C30E_V_FK_TEMPORAL_ARITHMETIC_BOUNDARY:
         case C30E_V_FK_LIFECYCLE_TEMPORAL_UNCERTAIN:
         case C30E_V_FK_TEMPORAL_COVERAGE_MISSING:
-        case C30E_V_FK_GPU_TIMING_UNAVAILABLE:
         case C30E_V_FK_GPU_CLOCK_ERROR_UNQUALIFIED:
         case C30E_V_FK_GPU_CLOCK_ERROR_BOUND_EXCEEDED:
         case C30E_V_FK_TEMPORAL_LIMIT:
@@ -1144,6 +1145,10 @@ static void v_add(v_ctx *ctx, c30e_v_finding_kind kind, c30e_v_severity sev,
         case C30E_V_FK_CONSERVATION_UNAVAILABLE:
         case C30E_V_FK_CONSERVATION_UNQUALIFIED:
             ctx->uncertain = 1;
+            break;
+        case C30E_V_FK_GPU_TIMING_UNAVAILABLE:
+            if (sev != C30E_V_SEV_INFO)
+                ctx->uncertain = 1;
             break;
         default:
             break;
@@ -1393,20 +1398,56 @@ static void v_reconciliation_pass(v_ctx *ctx, const c30e_cctv_stats *s,
     ctx->reconciliation_match = reconciliation_match;
 }
 
-static void v_finalize(v_ctx *ctx) {
+static void v_refresh_dimension_state(v_ctx *ctx) {
     c30e_v_report *r = ctx->rep;
+    r->unqualified_dimensions = v_unqualified_mask(ctx) |
+        (C30E_V_IMPLEMENTED_DIMENSIONS & ~r->dimensions_evaluated);
+    if (r->findings_truncated)
+        r->unqualified_dimensions |= C30E_V_IMPLEMENTED_DIMENSIONS;
+
     r->implemented_dimensions_valid =
         (uint8_t)(ctx->dim_bad == 0 && ctx->loss_unqualified == 0 &&
                   !ctx->relationship_bad && !ctx->relationship_unqualified &&
                   !ctx->clock_bad && !ctx->clock_unqualified &&
                   !ctx->interrupted &&
                   r->dimensions_evaluated == C30E_V_IMPLEMENTED_DIMENSIONS &&
-                  !r->findings_truncated &&
-                  (!ctx->conservation_applicable || ctx->conservation_qualified));
-    r->unqualified_dimensions = v_unqualified_mask(ctx);
-    if (r->dimensions_evaluated != C30E_V_IMPLEMENTED_DIMENSIONS ||
-        r->findings_truncated)
-        r->unqualified_dimensions |= C30E_V_IMPLEMENTED_DIMENSIONS;
+                  !(r->unqualified_dimensions & C30E_V_IMPLEMENTED_DIMENSIONS) &&
+                  !r->findings_truncated);
+}
+
+static void v_finalize(v_ctx *ctx) {
+    c30e_v_report *r = ctx->rep;
+    v_refresh_dimension_state(ctx);
+
+    r->completeness_established = 0;
+    if (ctx->final_decision_pending) {
+        int positive =
+            ctx->completeness_candidate &&
+            r->api_status == C30E_V_OK &&
+            !ctx->decisive && !ctx->incomplete && !ctx->uncertain &&
+            !ctx->loss_unqualified && !ctx->interrupted &&
+            !r->findings_truncated &&
+            r->dimensions_evaluated == C30E_V_IMPLEMENTED_DIMENSIONS &&
+            !(r->unqualified_dimensions & C30E_V_IMPLEMENTED_DIMENSIONS) &&
+            r->implemented_dimensions_valid;
+        if (positive) {
+            v_add(ctx, C30E_V_FK_EVIDENCE_COMPLETE, C30E_V_SEV_INFO,
+                  C30E_V_BASIS_OBSERVED, SIZE_MAX, 0, 0, 0, 0);
+            if (!r->findings_truncated)
+                r->completeness_established = 1;
+        } else {
+            v_add(ctx, C30E_V_FK_TRACE_COMPLETION_UNQUALIFIED,
+                  C30E_V_SEV_INFO, C30E_V_BASIS_INFERENCE, SIZE_MAX,
+                  0, 0, 0, r->unqualified_dimensions);
+        }
+
+        /* The terminal diagnostic can itself exhaust capacity. Reconcile all
+         * public result fields after it has been emitted. */
+        v_refresh_dimension_state(ctx);
+        if (r->findings_truncated)
+            r->completeness_established = 0;
+    }
+
     if (ctx->decisive) {
         r->classification = C30E_V_INVALID;
     } else if (ctx->incomplete) {
@@ -1414,8 +1455,7 @@ static void v_finalize(v_ctx *ctx) {
     } else if (ctx->uncertain || r->findings_truncated) {
         r->classification = C30E_V_INDETERMINATE;
     } else if (r->completeness_established && r->api_status == C30E_V_OK &&
-               r->dimensions_evaluated == C30E_V_IMPLEMENTED_DIMENSIONS &&
-               !(r->unqualified_dimensions & C30E_V_IMPLEMENTED_DIMENSIONS)) {
+               r->implemented_dimensions_valid) {
         r->classification = C30E_V_COMPLETE_FOR_PROFILE;
     } else {
         r->classification = C30E_V_INDETERMINATE;
@@ -2062,6 +2102,10 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
     ctx.reconciliation_done = 0;
     ctx.reconciliation_match = 0;
     ctx.conservation_evaluated = 0;
+    ctx.conservation_applicable = 0;
+    ctx.conservation_qualified = 0;
+    ctx.completeness_candidate = 0;
+    ctx.final_decision_pending = 0;
 
     if (in == NULL) return C30E_V_BAD_ARGUMENT;
     if (in->contract_version != C30E_V_CONTRACT_VERSION) return C30E_V_BAD_ARGUMENT;
@@ -3560,10 +3604,15 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
         /* Snapshot-kind distinctions: QUIESCENT permits nonzero
          * outstanding/pending; FINAL requires both to be zero because
          * shutdown freezes the recorder only once no reservation is open
-         * and no pending slot remains. */
-        if (provenance_usable && prov->snapshot_kind == C30E_V_SNAPSHOT_QUIESCENT)
+         * and no pending slot remains. The later completeness decision
+         * requires either snapshot kind to have no unsettled work. */
+        if (provenance_usable && prov->snapshot_kind == C30E_V_SNAPSHOT_QUIESCENT) {
+            uint64_t unsettled =
+                (in->stats->outstanding != 0u ? 1u : 0u) |
+                (in->stats->pending != 0u ? 2u : 0u);
             v_add(&ctx, C30E_V_FK_SNAPSHOT_QUIESCENT, C30E_V_SEV_INFO,
-                  C30E_V_BASIS_ASSERTION, SIZE_MAX, 0, 0, 0, 0);
+                  C30E_V_BASIS_ASSERTION, SIZE_MAX, 0, 0, 0, unsettled);
+        }
         if (snapshot_final && prov->snapshot_kind == C30E_V_SNAPSHOT_FINAL) {
             const c30e_cctv_stats *s = in->stats;
             uint8_t conflict = 0u;
@@ -3607,9 +3656,8 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
     ctx.conservation_applicable =
         (p->accounting_policy != C30E_V_ACCOUNTING_NONE);
     ctx.conservation_qualified = 0;
-    /* This accounting evaluator is in the implemented mask: conservation
-     * qualification is computed below from its results. NONE preserves the
-     * accepted baseline path (conservation vacuously qualified). */
+    /* Conservation is mandatory. NONE skips its evaluation and therefore
+     * cannot qualify the dimension or aggregate implemented-dimension result. */
     if (p->accounting_policy != C30E_V_ACCOUNTING_NONE) {
         int authority = stats_present && stats_run_ok && snapshot_final &&
             provenance_usable && prov->accounting_counters_trusted == 1 &&
@@ -3660,7 +3708,10 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
             a[3].result == C30E_V_ACCOUNT_RESULT_BALANCED && e5_ok;
     }
 
-    report->dimensions_evaluated = C30E_V_IMPLEMENTED_DIMENSIONS;
+    report->dimensions_evaluated =
+        C30E_V_IMPLEMENTED_DIMENSIONS & ~C30E_V_DIM_CONSERVATION;
+    if (ctx.conservation_evaluated)
+        report->dimensions_evaluated |= C30E_V_DIM_CONSERVATION;
     /* ---- E2.2e-M3 positive completeness gate ----------------------------
      * COMPLETE_FOR_PROFILE requires explicit positive evidence for every
      * mandatory obligation. Balanced arithmetic or matching counts alone are
@@ -3697,23 +3748,12 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
         ctx.reconciliation_done && ctx.reconciliation_match &&
         /* Qualified task and relationship coverage: PARTIAL/UNKNOWN coverage
          * or a failed relationship check blocks completeness. */
-        !ctx.relationship_unqualified) {
-        /* Emit the terminal evidence finding before establishing completeness.
-         * If the diagnostic buffer exhausts on this finding, completeness
-         * must not be asserted — v_finalize will classify accordingly. */
-        v_add(&ctx, C30E_V_FK_EVIDENCE_COMPLETE, C30E_V_SEV_INFO,
-              C30E_V_BASIS_OBSERVED, SIZE_MAX, 0, 0, 0, 0);
-        if (report->findings_truncated) {
-            report->completeness_established = 0;
-        } else {
-            report->completeness_established = 1;
-        }
-    } else {
-        v_add(&ctx, C30E_V_FK_TRACE_COMPLETION_UNQUALIFIED, C30E_V_SEV_INFO,
-              C30E_V_BASIS_INFERENCE, SIZE_MAX, 0, 0, 0,
-              v_unqualified_mask(&ctx));
-        report->completeness_established = 0;
-    }
+        !ctx.relationship_unqualified &&
+        /* A quiescent cutoff is complete only after its reservations and
+         * committed queue have settled; balance alone does not close work. */
+        in->stats->outstanding == 0 && in->stats->pending == 0)
+        ctx.completeness_candidate = 1;
+    ctx.final_decision_pending = 1;
 
     report->api_status = status;
     v_finalize(&ctx);

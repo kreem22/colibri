@@ -1,0 +1,9 @@
+
+=== v181 terminal EVIDENCE_COMPLETE diagnostic-capacity boundary ===
+  boundary capacity=7 total=8 written=7 truncated=1 complete=1 classification=0 terminal=0
+  boundary capacity=8 total=8 written=8 truncated=0 complete=1 classification=2 terminal=1
+  boundary capacity=9 total=8 written=8 truncated=0 complete=1 classification=2 terminal=1
+  PASS: terminal diagnostic boundary keeps classification and completeness consistent
+
+Results: 1 passed, 0 failed
+OVERALL: PASS

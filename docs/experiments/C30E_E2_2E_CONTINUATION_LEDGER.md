@@ -1,10 +1,15 @@
-# E2.2e continuation ledger — milestone M1 complete
+# E2.2e continuation ledger — historical milestones and M3-R2
 
 Baseline `4266c15a8053ab32d1079c2f8f764534edd2cd5f`, branch
-`feature-C30E-CCTV`. This is not an acceptance or qualification record.
-Preserve unrelated modified and untracked files; do not reset, stash or clean.
-M1 is COMPLETE: all 132 development fixtures pass; stop here — do not commit,
-do not push, do not proceed into M2.
+`feature-C30E-CCTV`. This is not an acceptance or qualification record. M1,
+M2, M3 and M3-R1 sections preserve checkpoint-era reports; the final M3-R2
+section is the current development state. Nothing here establishes independent
+E2.2e qualification or acceptance. Preserve unrelated modified and untracked
+files; do not reset, stash or clean.
+
+At the historical M1 checkpoint, 132 development fixtures passed. Its
+"stop here" instructions applied only to that checkpoint and are superseded by
+the later milestone records below.
 
 ## Files modified (this milestone segment)
 
@@ -298,9 +303,11 @@ declared loss.
 
 ---
 
-## Milestone M3 complete — independent conservation qualification and positive completeness gate
+## Historical M3 implementation checkpoint — superseded by M3-R2
 
-M3 is COMPLETE: all 178 development fixtures pass (149 retained M1/M2 + v150–v178 new); exit 0; clean compile with `-Wall -Wextra -Wno-unused-parameter`; do not commit, do not push, do not proceed into M4.
+M3 recorded 178 passing development fixtures. Later M3-R1 and M3-R2
+corrections supersede its implementation and qualification claims; this
+checkpoint is retained as historical evidence only.
 
 ### Files modified (M3 segment)
 
@@ -309,11 +316,11 @@ M3 is COMPLETE: all 178 development fixtures pass (149 retained M1/M2 + v150–v
 
 ### Completed accounting obligations (M3)
 
-* CONSERVATION qualification: all applicable equations balanced under accounting authority — E1–E4 BALANCED, E5 BALANCED or NONE (E5 applies only under drop-epoch policy with proven scope). Qualified via `ctx.conservation_qualified` in the completeness gate; `v_unqualified_mask()` records the CONSERVATION bit in `unqualified_dimensions` when conservation is unqualified, while `implemented_dimensions_valid` remains 1 (CONSERVATION excluded from aggregate validity).
-* Positive completeness gate (single path in `c30e_v_validate`, before `v_finalize`): requires `status == OK`, no `decisive`/`incomplete`/`uncertain`/`loss_unqualified`, `!findings_truncated`, `no_wrap_evidence`, `order_guaranteed`, `expectations_declared`, `expectations_independent`, `expectations_complete`, `stats_present`, `snapshot_final`, `stats_run_ok`, `provenance_usable`, `accounting_counters_trusted==1`, `accounting_scope_established==1`, `accounting_capture_coherent==1`, `accounting_no_counter_wrap==1`, `conservation_qualified`, `footage_scope_qualified==1`, `footage_scope == COMPLETE_CUMULATIVE`, `reconciliation_done && reconciliation_match`, `!relationship_unqualified`. Empty required-dimension mask / cleared caller flags cannot bypass; no caller flag is consulted by the gate.
+* Conservation requires all applicable equations balanced under accounting authority — E1–E4 BALANCED, E5 BALANCED or NONE (E5 applies only under drop-epoch policy with proven scope). R1's `!conservation_applicable` bypass and blanket evaluated-mask assignment were residual defects; M3-R2 leaves CONSERVATION unevaluated and unqualified under ACCOUNTING_NONE, and aggregate validity requires every implemented dimension evaluated and qualified.
+* R1's positive gate checked accounting, footage, expectation and relationship evidence but did not make its dimension qualification checks part of the positive decision. M3-R2 moves the terminal decision into `v_finalize()`: it combines the evidence candidate with final masks and aggregate validity, emits either the terminal positive or unqualified finding, then recomputes dimension state after diagnostic emission.
 * Classification precedence (`v_finalize`): decisive → INVALID; incomplete → DESCRIPTIVE_INCOMPLETE; uncertain or truncated → INDETERMINATE; `completeness_established && api_status==OK` → COMPLETE_FOR_PROFILE; else INDETERMINATE. Absence of error findings is not positive evidence.
 * `analysis_eligibility` stays `C30E_V_ELIG_UNKNOWN` on every result; no new dynamic indexes/scratch allocations; single 64 MiB aggregate scratch ceiling (last accepted payload 60.0625 MiB); input immutability and initialized outputs on every return path; recorder/E1 production files untouched.
-* Fail-closed preserved: `CONSERVATION` remains outside `C30E_V_IMPLEMENTED_DIMENSIONS`; overall completeness unqualified; critical-path eligibility UNKNOWN; no positive completeness gate bypass; development result is not independent E2.2e qualification.
+* CONSERVATION is in `C30E_V_IMPLEMENTED_DIMENSIONS`; it is unqualified when skipped or when its evidence is insufficient. Positive completeness is supported only when the final authoritative decision succeeds. `analysis_eligibility` remains UNKNOWN; no critical-path inference is implemented. Development results are not independent E2.2e qualification.
 
 ### Semantic decisions and source references (M3)
 
@@ -353,16 +360,83 @@ None known — full suite green.
 4. Only once complete and qualified: commit scoped files and push to
    `fork/feature-C30E-CCTV`; stop for independent review before E2.2f.
 
-### Precise next implementation entry point (M4)
+### Historical next implementation entry point (M4)
 
-Resume at `docs/experiments/C30E_E2_2E_CONTINUATION_LEDGER.md` outstanding obligations 1–4 above; no source work is pending at the M3 checkpoint — the gate is implemented, qualified, and covered by v150–v178. M4 begins with fixture completion (v26 assumption update) and ASan/UBSan qualification.
+The M3-era M4 entry point and claims that no source work remained are
+superseded by M3-R2. Do not start M4: this checkpoint awaits independent review
+and separate authorization.
+
+---
+
+## M3-R2 residual decision-integrity closure — proposed for independent review
+
+Starting reviewed source: `767cc820a2dc8eddad6adb7df955249ec15bd0ec`.
+Last independently accepted baseline remains
+`4266c15a8053ab32d1079c2f8f764534edd2cd5f`. The exact code commit is recorded
+in the change history after creation; the handover-only follow-up commit is
+separately identified there. This is corrective development, not independent
+qualification. M4 remains unauthorized.
+
+### Files changed
+
+* `c/c30e_cctv_validator.c` — mandatory conservation and single final-decision
+  handling; settled-work requirement for QUIESCENT snapshots; severity-aware
+  handling of optional GPU timing absence.
+* `c/c30e_cctv_validator.h` — current capability and dimension comments corrected.
+* `tests/test_c30e_cctv_validator.c` — retained v01-v180; corrected only
+  assumptions contradicted by mandatory conservation; added v181-v186.
+* `docs/experiments/evidence/C30E_E2_2E_M3_R2/` — raw command output,
+  resource preflight and source/executable hashes.
+* This ledger and `docs/sessions/COLIBRI_SESSION_HANDOVER.md`.
+
+### M3-F01 through M3-F06 dispositions
+
+| Finding | R2 disposition and evidence |
+|---|---|
+| M3-F01 | Closed in development: `v_refresh_dimension_state()` requires every implemented dimension evaluated, no mandatory unqualified bits, and no generic dimension failure for `implemented_dimensions_valid`. The R1 `!conservation_applicable` bypass is gone. v26 and v155-v157 cover skipped/unqualified conservation while preserving independently qualified siblings. |
+| M3-F02 | Closed in development: ACCOUNTING_NONE skips `v_account_pass`; it no longer sets the CONSERVATION evaluated bit, the CONSERVATION unqualified bit is set, and aggregate validity is false. `dimensions_interrupted` remains zero to distinguish skipped from interrupted. v26 asserts masks, aggregate validity, no false completeness and sibling state. |
+| M3-F03 | Closed in development: v181 permanently tests capacity 7/8/9 for a positive report requiring 8 findings. Against unchanged source extracted from `bfe3261d011246f3e8d26325dba1d9dcf8668090`, capacity 7 reproduced `truncated=1, complete=1, classification=INDETERMINATE, terminal=0`; corrected source reports `complete=0` at capacity 7 and consistent positive results at 8 and 9. Complete outputs and hashes: `evidence/C30E_E2_2E_M3_R2/`. |
+| M3-F04 | Closed in development: `v_finalize()` owns the single terminal positive decision and classification-consistency path. It combines the evidence candidate with final masks and aggregate validity, emits the positive finding only for qualified results, and refreshes masks after terminal diagnostic emission. COMPLETE requires zero outstanding reservations and pending committed events for both FINAL and QUIESCENT snapshots. v182/v183 use balanced counters and matching footage but unsettled QUIESCENT state; v152 retains the settled cutoff positive. v168 preserves conflicting-identity rejection. |
+| M3-F05 | Closed in development: v179 remains the genuine CLOCK-scope regression. v180 is accurately described as no applicable timing rule, not absent timing. v184 adds an admitted GPU observation with explicitly absent OPTIONAL timing and qualified completeness; v185 proves REQUIRED absence blocks; v186 proves INFERRED timing remains uncertain and cannot qualify CLOCK. |
+| M3-F06 | Current header, ledger and handover now state CONSERVATION is implemented and mandatory. The R1 commit message is immutable historical evidence and was not rewritten. Prior contradictory checkpoint text is labelled historical or corrected in place. |
+
+### Regression and resource results
+
+Strict build, exit 0:
+
+```sh
+clang -std=c11 -Wall -Wextra -Werror -Wno-unused-parameter -Ic -o /tmp/c30e-m3-r2-final tests/test_c30e_cctv_validator.c c/c30e_cctv_validator.c
+```
+
+Bounded execution, exit 0: `perl -e 'alarm shift; exec @ARGV' 30 /tmp/c30e-m3-r2-final`.
+Output: `Results: 186 passed, 0 failed`, `OVERALL: PASS`. This retains all 180
+prior obligations and adds v181-v186. Complete outputs and source/executable
+SHA-256 values are in
+`docs/experiments/evidence/C30E_E2_2E_M3_R2/`.
+
+Fresh preflight: Darwin 27.2 arm64, 16 GiB RAM, 10 CPUs, 47 GiB available disk;
+full limits and exact output are retained in `resource-preflight.txt`. No new
+dynamic indexes or scratch allocations; 64 MiB ceiling unchanged. Protected
+observer/E1 production files are untouched.
+
+### Remaining limitations and next step
+
+The normal strict development suite is not independent E2.2e qualification.
+Sanitizer, manifest-compatibility and integrated qualification remain
+unperformed. Qualification candidate is not established; independently
+accepted HEAD remains `4266c15a8053ab32d1079c2f8f764534edd2cd5f`. Proposed
+disposition: stop for independent review of M3-R2. Do not start M4 without a
+separate authorization.
 
 
 ---
 
-## Milestone M3-R1 complete — correctness fixes for reviewer findings M3-F01 through M3-F06
+## Historical M3-R1 checkpoint report — residual review supersedes dispositions
 
-M3-R1 is COMPLETE: all 180 development fixtures pass (178 retained M1/M2/M3 + v179, v180 new M3-F05 regressions); exit 0; clean compile with `-Wall -Wextra -Wno-unused-parameter`.
+M3-R1 recorded 180 passing development fixtures and a clean compile. M3-R2
+subsequently found that several R1 closure claims were incomplete or lacked
+retained execution evidence. Use the M3-R2 section below for current
+dispositions; preserve this section as the historical R1 report.
 
 ### Files modified (M3-R1 segment)
 
@@ -381,8 +455,8 @@ M3-R1 is COMPLETE: all 180 development fixtures pass (178 retained M1/M2/M3 + v1
 
 ### Semantic decisions and source references (M3-R1)
 
-* CONSERVATION is now qualified when all applicable equations BALANCED under authority; positive COMPLETE_FOR_PROFILE results are supported and reachable. The M3 commit message and earlier ledger text that claimed the opposite are corrected in this ledger update; historical reports and commits are preserved unchanged as historical evidence.
-* All original E2.2e safeguards retained: fail-closed `CONSERVATION` outside `C30E_V_IMPLEMENTED_DIMENSIONS`, completeness unqualified outside genuinely qualified gate, `analysis_eligibility` UNKNOWN on every result, no new dynamic indexes/scratch allocations, 64 MiB ceiling preserved, recorder/E1 production files untouched.
+* R1 made qualified positive results reachable, but its commit message was not rewritten; the earlier ledger still had contrary current-tense statements. M3-R2 corrects the current documentation while preserving the immutable commit message and historical text.
+* CONSERVATION is in `C30E_V_IMPLEMENTED_DIMENSIONS`. R1 left a skip/non-applicability bypass in aggregate validity and its public masks; M3-R2 closes it. `analysis_eligibility` remains UNKNOWN; no dynamic indexes or scratch allocations were added; the 64 MiB ceiling and protected recorder/E1 production files are unchanged.
 
 ### Regression results (M3-R1)
 
@@ -396,7 +470,8 @@ Run:
   → "Results: 180 passed, 0 failed", "OVERALL: PASS", exit 0
 Retained v01–v178: 178/178 pass. New v179 and v180 pass.
 
-### Next implementation entry point (M4)
+### Historical next implementation entry point (M4)
 
-Resume at outstanding obligations 1–4 above. M4 begins with fixture completion (v26 assumption update), ASan/UBSan qualification, manifest compatibility, and integrated qualification evidence review before E2.2f. Do not commit or push incomplete E2.2e work; M4 not authorized within this execution.
+Superseded by the M3-R2 record below. M4 is not authorized and must not begin
+before independent review of the corrective checkpoint.
 
