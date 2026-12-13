@@ -582,8 +582,11 @@ The verified 86-entry `SHA256SUMS` has SHA-256
   proposed E2.2e integrated disposition pending independent review.
 * **Independently accepted integrated HEAD:** unchanged R3
   `4266c15a8053ab32d1079c2f8f764534edd2cd5f`.
-* Push verification and the evidence/documentation containing commit are
-  recorded after the final scoped commit. Preserve all unrelated files.
+* **Evidence/documentation commit:** `651ee8f98ff194b4c03f23012a57838627b09c91`;
+  it contains the complete evidence package and was pushed and verified as
+  `fork/feature-C30E-CCTV` remote HEAD before this final handover-only update.
+  The current handover follow-up is documentation-only and does not change the
+  source candidate. Preserve all unrelated files.
 * `analysis_eligibility` remains UNKNOWN for every result, including
   `COMPLETE_FOR_PROFILE`. No E2.2f, production integration, live inspection,
   optimization, calibration, model launch or service operation is in scope.
