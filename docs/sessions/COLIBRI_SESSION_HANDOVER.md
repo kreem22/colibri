@@ -16,7 +16,7 @@
 |---|---|
 | Active development branch | `feature-C30E-CCTV` |
 | Last independently accepted source | [`b9a2d250a3f3afe553c8234be23ed2fa6191007a`](https://github.com/kreem22/colibri/commit/b9a2d250a3f3afe553c8234be23ed2fa6191007a), E2.2e within tested implementation scope |
-| Remote active branch | `fork/feature-C30E-CCTV`; checkout and remote verified at R1 start: `204f62be115af4a7eca5c9fe78a77ffe4fa9f529`; R1 source and handover checkpoints are pending normal push |
+| Remote active branch | `fork/feature-C30E-CCTV`; R1 source checkpoint `ab9bbd80896c82ab5a14d1a6978e5dcf3c9c9cca` pushed normally and verified as remote HEAD |
 | Frozen E1 branch | `feature-IQ2_XXS`, [`ca54aed12a9556d479917631c3cee006e0852ce8`](https://github.com/kreem22/colibri/commit/ca54aed12a9556d479917631c3cee006e0852ce8); remote comparison identical on 2026-12-13 |
 | Accepted standalone recorder | `e817e3c5fde0283fa7d975d6894486ae51fe31cd`, schema v1 `c30e-cctv/v1` |
 | Accepted validator interface | E2.2e contract v7 / profile v6 / provenance v6, accepted within tested implementation scope |
@@ -43,7 +43,7 @@
 | E2.2f qualification disposition | Independently accepted within bounded standalone scope | 235 independent checks in normal and fail-fast ASan/UBSan; real-recorder integration and 18-site allocation campaign passed. Leak detection not qualified; see §19 and evidence package. |
 | E2.3a architecture proposal | `docs/experiments/C30E_E2_3_PRODUCTION_OBSERVER_INTEGRATION_PLAN.md` | Complete for independent architecture review only; implementation and runtime remain unauthorized. See §20. |
 | E2.3b1 capture adapter foundation | `6ce24d116e4cf86cdb12a9ae211c354c54f556fc` | Generic capture adapter, one-shot lifecycle, identity, explicit capture status, bounded resources; 11 offline fixtures; pending independent review. See §21. |
-| E2.3b1-R1 corrective development | Pending source checkpoint | B1-F01 through B1-F06 corrections, bounded evidence run `docs/experiments/evidence/C30E_E2_3B1_R1/run-20261213T195800Z`; independent review pending. See §22. |
+| E2.3b1-R1 corrective development | `ab9bbd80896c82ab5a14d1a6978e5dcf3c9c9cca` | B1-F01 through B1-F06 corrections, bounded evidence run `docs/experiments/evidence/C30E_E2_3B1_R1/run-20261213T195800Z`; pushed and verified on `fork/feature-C30E-CCTV`; independent review pending. See §22. |
 | Independently accepted HEAD | `4266c15a8053ab32d1079c2f8f764534edd2cd5f` | E2.2d-R3 baseline; last independently accepted engineering baseline |
 
 A commit or successful push does not establish qualification or independent acceptance.
@@ -58,7 +58,7 @@ A commit or successful push does not establish qualification or independent acce
 | E2.2e-M4 integrated qualification | Hy | P1 | Qualification | Scoped campaign accepted within tested implementation scope at `b9a2d250a3f3afe553c8234be23ed2fa6191007a` |
 | E2.2f independent standalone qualification | Independent architectural review | P1 | Validation / Qualification | Accepted within tested standalone scope; no production observation claim |
 | E2.3a production camera placement and integration architecture | Current examiner; independent reviewer to be selected | P1 | Analysis / Design | Review proposal complete; no E2.3b implementation authorization |
-| E2.3b1 generic capture adapter foundation | Current executor; independent reviewer to be selected | P1 | Corrective implementation / Validation | R1 corrections complete as reported; 11/11 normal and fail-fast ASan+UBSan, compile-off, resource and C/C++ controls passed; pending independent review; stop before E2.3b2 |
+| E2.3b1 generic capture adapter foundation | Current executor; independent reviewer to be selected | P1 | Corrective implementation / Validation | R1 source checkpoint `ab9bbd80896c82ab5a14d1a6978e5dcf3c9c9cca` pushed and remote-verified; 11/11 normal and fail-fast ASan+UBSan, compile-off, resource and C/C++ controls passed; pending independent review; stop before E2.3b2 |
 
 For every future copyable engineer assignment, place **Assigned engineer**, **Resource tier** and **Type of work** outside the prompt area. Use an appropriate label (Research, Analysis, Design, Development, Debugging, Validation, Qualification, Optimization, Documentation, Code Review); a secondary type may be added where useful. Do not insert these routing labels into the copyable prompt unless separately required by its own contract. The current M3 prompt is already delivered; this convention is prospective.
 
@@ -880,6 +880,8 @@ Review the source-bound integration boundaries in the E2.3a plan and §21.5; iss
 
 ## 22. E2.3b1-R1 corrective development (complete, independent review pending)
 
+R1 source checkpoint: `ab9bbd80896c82ab5a14d1a6978e5dcf3c9c9cca`, pushed
+normally to `fork/feature-C30E-CCTV` and verified as the remote branch tip.
 R1 preserves §21 as the historical B0 implementation record and its original
 qualification claims. The reviewed B0 source at
 `6ce24d116e4cf86cdb12a9ae211c354c54f556fc` was used unchanged to reproduce
