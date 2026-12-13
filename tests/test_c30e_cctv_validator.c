@@ -204,6 +204,9 @@ static void set_grade_inferred(c30e_cctv_event_header *h) {
 static void set_grade_unavailable(c30e_cctv_event_header *h) {
     h->observation_grade = C30E_GRADE_UNAVAILABLE;
 }
+static void set_grade_invalid(c30e_cctv_event_header *h) {
+    h->observation_grade = UINT8_MAX;
+}
 
 static void ev_patch_task_work(evset *s, size_t idx, uint64_t v) {
     c30e_cctv_task_event r;
@@ -3776,7 +3779,9 @@ static int v112(void) {
         c30e_v_report r = mk_report();
         (void)c30e_v_validate(fx_input(&f), &r);
         CHECK(has_finding(&r, C30E_V_FK_GPU_COMMAND_IDENTITY_CONFLICT) &&
-              !has_finding(&r, C30E_V_FK_GPU_LIFECYCLE_CONFLICT),
+              !has_finding(&r, C30E_V_FK_GPU_LIFECYCLE_CONFLICT) &&
+              (r.unqualified_dimensions & C30E_V_DIM_CLOCK) != 0 &&
+              r.classification == C30E_V_INDETERMINATE,
               "conflicting queue identity is not silently combined");
     }
     {
@@ -3809,6 +3814,9 @@ static int v112(void) {
         CHECK(!has_finding(&r, C30E_V_FK_GPU_LIFECYCLE_CONFLICT) &&
               !has_finding(&r, C30E_V_FK_TEMPORAL_COVERAGE_MISSING),
               "completion followed by discard remains a valid terminal outcome");
+        CHECK((r.unqualified_dimensions & C30E_V_DIM_CLOCK) == 0 &&
+              r.classification != C30E_V_INVALID,
+              "valid completion followed by discard preserves CLOCK qualification");
     }
     {
         fixture f; fx_init(&f);
@@ -3821,7 +3829,9 @@ static int v112(void) {
         c30e_v_report r = mk_report();
         (void)c30e_v_validate(fx_input(&f), &r);
         CHECK(has_finding(&r, C30E_V_FK_GPU_COMMAND_IDENTITY_UNAVAILABLE) &&
-              !has_finding(&r, C30E_V_FK_GPU_LIFECYCLE_CONFLICT),
+              !has_finding(&r, C30E_V_FK_GPU_LIFECYCLE_CONFLICT) &&
+              (r.unqualified_dimensions & C30E_V_DIM_CLOCK) != 0 &&
+              r.classification == C30E_V_INDETERMINATE,
               "absent primary command identity cannot establish an outcome conflict");
     }
     {
@@ -3843,12 +3853,211 @@ static int v112(void) {
     return 0;
 }
 
+static int v113(void) {
+    begin("v113 singleton and multi-stage GPU field availability");
+    {
+        fixture f; fx_init(&f);
+        f.p.gpu_rule_mask = C30E_V_GPU_RULE_HOST_STAGE_ORDER;
+        f.p.gpu_timing_policy = C30E_V_GPU_TIMING_REQUIRED;
+        f.pv.gpu_timing_origin_qualified = 1;
+        ev_add(&f.s, 1, 1, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_identity(&f.s, 0, C30E_GPU_ENCODE, 1, 1000);
+        fx_stats(&f, 1); fx_exp(&f, 1, 1, 100);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        const c30e_v_finding *missing =
+            finding_of(&r, C30E_V_FK_GPU_TIMING_UNAVAILABLE);
+        CHECK(missing != NULL && missing->severity == C30E_V_SEV_WARNING &&
+              (r.unqualified_dimensions & C30E_V_DIM_CLOCK) != 0 &&
+              r.classification == C30E_V_INDETERMINATE,
+              "missing ENCODE singleton timestamp unqualifies REQUIRED timing");
+    }
+    {
+        fixture f; fx_init(&f);
+        f.p.gpu_rule_mask = C30E_V_GPU_RULE_HOST_STAGE_ORDER;
+        f.p.gpu_timing_policy = C30E_V_GPU_TIMING_REQUIRED;
+        f.pv.gpu_timing_origin_qualified = 1;
+        ev_add(&f.s, 1, 1, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_identity(&f.s, 0, C30E_GPU_ENCODE, 1, 1001);
+        ev_set_gpu_times(&f.s, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        ev_set_timing_availability(&f.s, 0, C30E_V_TIME_GPU_HOST_ENCODE);
+        fx_stats(&f, 1); fx_exp(&f, 1, 1, 100);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(!has_finding(&r, C30E_V_FK_GPU_TIMING_UNAVAILABLE) &&
+              (r.unqualified_dimensions & C30E_V_DIM_CLOCK) == 0 &&
+              r.classification != C30E_V_INVALID,
+              "explicitly available zero ENCODE timestamp qualifies");
+    }
+    {
+        fixture f; fx_init(&f);
+        f.p.gpu_rule_mask = C30E_V_GPU_RULE_HOST_STAGE_ORDER;
+        f.p.gpu_timing_policy = C30E_V_GPU_TIMING_OPTIONAL;
+        f.pv.gpu_timing_origin_qualified = 1;
+        ev_add(&f.s, 1, 1, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_identity(&f.s, 0, C30E_GPU_ENCODE, 1, 1002);
+        fx_stats(&f, 1); fx_exp(&f, 1, 1, 100);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        const c30e_v_finding *missing =
+            finding_of(&r, C30E_V_FK_GPU_TIMING_UNAVAILABLE);
+        CHECK(missing != NULL && missing->severity == C30E_V_SEV_INFO &&
+              (r.unqualified_dimensions & C30E_V_DIM_CLOCK) == 0 &&
+              r.classification != C30E_V_INVALID,
+              "OPTIONAL missing ENCODE singleton is informational only");
+    }
+    {
+        fixture f; fx_init(&f);
+        f.p.gpu_rule_mask = C30E_V_GPU_RULE_HOST_STAGE_ORDER;
+        f.p.gpu_timing_policy = C30E_V_GPU_TIMING_REQUIRED;
+        f.pv.gpu_timing_origin_qualified = 1;
+        ev_add(&f.s, 1, 1, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_identity(&f.s, 0, C30E_GPU_ERROR, 1, 1005);
+        fx_stats(&f, 1); fx_exp(&f, 1, 1, 100);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(!has_finding(&r, C30E_V_FK_GPU_TIMING_UNAVAILABLE) &&
+              (r.unqualified_dimensions & C30E_V_DIM_CLOCK) == 0,
+              "valid no-timestamp GPU outcome has no applicable timing field");
+    }
+    {
+        fixture f; fx_init(&f);
+        f.p.gpu_rule_mask = C30E_V_GPU_RULE_HOST_STAGE_ORDER;
+        f.p.gpu_timing_policy = C30E_V_GPU_TIMING_REQUIRED;
+        f.pv.gpu_timing_origin_qualified = 1;
+        ev_add(&f.s, 1, 1, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_identity(&f.s, 0, C30E_GPU_COMPLETED, 1, 1003);
+        ev_set_gpu_times(&f.s, 0, 10, 20, 30, 0, 0, 40, 0, 0, 0);
+        ev_set_timing_availability(&f.s, 0,
+            C30E_V_TIME_GPU_HOST_ENCODE | C30E_V_TIME_GPU_HOST_COMMIT |
+            C30E_V_TIME_GPU_HOST_SCHEDULED);
+        fx_stats(&f, 1); fx_exp(&f, 1, 1, 100);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        const c30e_v_finding *missing =
+            finding_of(&r, C30E_V_FK_GPU_TIMING_UNAVAILABLE);
+        CHECK(missing != NULL && missing->severity == C30E_V_SEV_WARNING &&
+              (r.unqualified_dimensions & C30E_V_DIM_CLOCK) != 0 &&
+              r.classification == C30E_V_INDETERMINATE,
+              "partial completed snapshot reports its missing applicable field");
+    }
+    {
+        fixture f; fx_init(&f);
+        f.p.gpu_rule_mask = C30E_V_GPU_RULE_HOST_STAGE_ORDER;
+        f.p.gpu_timing_policy = C30E_V_GPU_TIMING_REQUIRED;
+        f.pv.gpu_timing_origin_qualified = 1;
+        ev_add(&f.s, 1, 1, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_identity(&f.s, 0, C30E_GPU_COMPLETED, 1, 1004);
+        ev_set_gpu_times(&f.s, 0, 10, 20, 30, 0, 0, 40, 0, 0, 0);
+        ev_set_timing_availability(&f.s, 0,
+            C30E_V_TIME_GPU_HOST_ENCODE | C30E_V_TIME_GPU_HOST_COMMIT |
+            C30E_V_TIME_GPU_HOST_SCHEDULED | C30E_V_TIME_GPU_HOST_COMPLETED);
+        fx_stats(&f, 1); fx_exp(&f, 1, 1, 100);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(!has_finding(&r, C30E_V_FK_GPU_TIMING_UNAVAILABLE) &&
+              (r.unqualified_dimensions & C30E_V_DIM_CLOCK) == 0 &&
+              r.classification != C30E_V_INVALID,
+              "complete completed snapshot qualifies without requiring consumption");
+    }
+    OK("GPU timing coverage checks each applicable field independently of pairs");
+    return 0;
+}
+
+static int v114(void) {
+    begin("v114 GPU state and grade qualification for all temporal rules");
+    {
+        fixture f; fx_init(&f);
+        f.p.gpu_rule_mask = C30E_V_GPU_RULE_TERMINAL_EXCL;
+        ev_add(&f.s, 1, 1, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_identity(&f.s, 0, C30E_GPU_DISCARDED, 1, 1100);
+        ev_patch_hdr(&f.s, 0, set_grade_inferred);
+        fx_stats(&f, 1); fx_exp(&f, 1, 1, 100);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding_with_severity(&r, C30E_V_FK_TEMPORAL_COVERAGE_MISSING,
+                                       C30E_V_SEV_WARNING) &&
+              !has_finding(&r, C30E_V_FK_GPU_LIFECYCLE_CONFLICT) &&
+              (r.unqualified_dimensions & C30E_V_DIM_CLOCK) != 0 &&
+              r.classification == C30E_V_INDETERMINATE,
+              "inferred-only terminal states cannot qualify exclusivity");
+    }
+    {
+        fixture f; fx_init(&f);
+        f.p.gpu_rule_mask = C30E_V_GPU_RULE_TERMINAL_EXCL;
+        ev_add(&f.s, 1, 1, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_identity(&f.s, 0, C30E_GPU_DISCARDED, 1, 1101);
+        ev_patch_hdr(&f.s, 0, set_grade_unavailable);
+        fx_stats(&f, 1); fx_exp(&f, 1, 1, 100);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding_with_severity(&r, C30E_V_FK_GPU_STATE_UNAVAILABLE,
+                                       C30E_V_SEV_WARNING) &&
+              has_finding_with_severity(&r, C30E_V_FK_TEMPORAL_COVERAGE_MISSING,
+                                       C30E_V_SEV_WARNING) &&
+              (r.unqualified_dimensions & C30E_V_DIM_CLOCK) != 0 &&
+              r.classification == C30E_V_INDETERMINATE,
+              "unavailable command state cannot qualify terminal exclusivity");
+    }
+    {
+        fixture f; fx_init(&f);
+        f.p.gpu_rule_mask = C30E_V_GPU_RULE_HOST_STAGE_ORDER;
+        f.pv.gpu_timing_origin_qualified = 1;
+        ev_add(&f.s, 1, 1, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_identity(&f.s, 0, UINT8_MAX, 1, 1102);
+        ev_set_timing_availability(&f.s, 0, C30E_V_TIME_ALL);
+        fx_stats(&f, 1); fx_exp(&f, 1, 1, 100);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding_with_severity(&r, C30E_V_FK_GPU_STATE_INVALID,
+                                       C30E_V_SEV_ERROR) &&
+              (r.unqualified_dimensions & C30E_V_DIM_CLOCK) != 0 &&
+              r.classification == C30E_V_INVALID,
+              "timing-only rules reject malformed GPU state decisively");
+    }
+    {
+        fixture f; fx_init(&f);
+        f.p.gpu_rule_mask = C30E_V_GPU_RULE_HOST_STAGE_ORDER;
+        f.pv.gpu_timing_origin_qualified = 1;
+        ev_add(&f.s, 1, 1, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_identity(&f.s, 0, C30E_GPU_ENCODE, 1, 1103);
+        ev_patch_hdr(&f.s, 0, set_grade_invalid);
+        ev_set_timing_availability(&f.s, 0, C30E_V_TIME_GPU_HOST_ENCODE);
+        fx_stats(&f, 1); fx_exp(&f, 1, 1, 100);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding_with_severity(&r, C30E_V_FK_GPU_STATE_INVALID,
+                                       C30E_V_SEV_ERROR) &&
+              (r.unqualified_dimensions & C30E_V_DIM_CLOCK) != 0 &&
+              r.classification == C30E_V_INVALID,
+              "timing-only rules reject malformed observation grade decisively");
+    }
+    {
+        fixture f; fx_init(&f);
+        f.p.gpu_rule_mask = C30E_V_GPU_RULE_TERMINAL_EXCL;
+        ev_add(&f.s, 1, 1, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_identity(&f.s, 0, C30E_GPU_DISCARDED, 1, 1104);
+        ev_add(&f.s, 1, 2, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_identity(&f.s, 1, C30E_GPU_CONSUMED, 1, 1104);
+        fx_stats(&f, 2); fx_exp(&f, 1, 1, 100); fx_exp(&f, 1, 2, 100);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding_with_severity(&r, C30E_V_FK_GPU_LIFECYCLE_CONFLICT,
+                                       C30E_V_SEV_ERROR) &&
+              (r.unqualified_dimensions & C30E_V_DIM_CLOCK) != 0 &&
+              r.classification == C30E_V_INVALID,
+              "direct observed terminal contradiction remains decisive");
+    }
+    OK("GPU state rules require valid authoritative evidence across profiles");
+    return 0;
+}
+
 int main(int argc, char **argv) {
     if (argc != 1) {
         fprintf(stderr, "usage: %s (no arguments)\n", argv[0]);
         return 2;
     }
-    fprintf(stderr, "C30e E2.2d standalone temporal validator fixtures (v01-v112)\n");
+    fprintf(stderr, "C30e E2.2d standalone temporal validator fixtures (v01-v114)\n");
     RUN(v01); RUN(v02); RUN(v03); RUN(v04); RUN(v05); RUN(v06);
     RUN(v07); RUN(v08); RUN(v09); RUN(v10); RUN(v11); RUN(v12);
     RUN(v13); RUN(v14); RUN(v15); RUN(v16); RUN(v17); RUN(v18);
@@ -3870,6 +4079,7 @@ int main(int argc, char **argv) {
     RUN(v99); RUN(v100); RUN(v101); RUN(v102); RUN(v103); RUN(v104);
     RUN(v105); RUN(v106); RUN(v107); RUN(v108);
     RUN(v109); RUN(v110); RUN(v111); RUN(v112);
+    RUN(v113); RUN(v114);
     fprintf(stderr, "\nResults: %d passed, %d failed\n", g_pass, g_fail);
     if (g_fail) { fprintf(stderr, "OVERALL: FAIL\n"); return 1; }
     fprintf(stderr, "OVERALL: PASS\n");

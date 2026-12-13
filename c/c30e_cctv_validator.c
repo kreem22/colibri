@@ -1432,14 +1432,35 @@ static int v_temporal_pass(v_ctx *ctx, const c30e_v_input *in,
                 C30E_V_GPU_RULE_COMPLETED_PUBLISHED |
                 C30E_V_GPU_RULE_PUBLISHED_CONSUMED |
                 C30E_V_GPU_RULE_TERMINAL_EXCL;
-            if (p->gpu_rule_mask & gpu_state_rules) {
-                size_t gslot = 0;
-                if (ev.gpu.gpu_state < C30E_GPU_ENCODE ||
-                    ev.gpu.gpu_state > C30E_GPU_REFUSED) {
+            const uint32_t gpu_timing_rules =
+                C30E_V_GPU_RULE_HOST_STAGE_ORDER |
+                C30E_V_GPU_RULE_EXEC_INTERVAL;
+            const uint32_t gpu_temporal_rules =
+                gpu_state_rules | gpu_timing_rules;
+            int gpu_state_valid =
+                ev.gpu.gpu_state >= C30E_GPU_ENCODE &&
+                ev.gpu.gpu_state <= C30E_GPU_REFUSED;
+            int gpu_grade_valid =
+                h->observation_grade == C30E_GRADE_DIRECT ||
+                h->observation_grade == C30E_GRADE_INFERRED ||
+                h->observation_grade == C30E_GRADE_UNAVAILABLE;
+
+            if ((p->gpu_rule_mask & gpu_temporal_rules) != 0) {
+                if (!gpu_state_valid)
                     v_add(ctx, C30E_V_FK_GPU_STATE_INVALID, C30E_V_SEV_ERROR,
                           C30E_V_BASIS_OBSERVED, i, h->producer_id,
                           h->producer_sequence, h->task_id, ev.gpu.gpu_state);
-                } else if (h->observation_grade == C30E_GRADE_UNAVAILABLE) {
+                if (!gpu_grade_valid)
+                    v_add(ctx, C30E_V_FK_GPU_STATE_INVALID, C30E_V_SEV_ERROR,
+                          C30E_V_BASIS_OBSERVED, i, h->producer_id,
+                          h->producer_sequence, h->task_id,
+                          h->observation_grade);
+            }
+
+            if ((p->gpu_rule_mask & gpu_state_rules) != 0 &&
+                gpu_state_valid && gpu_grade_valid) {
+                size_t gslot = 0;
+                if (h->observation_grade == C30E_GRADE_UNAVAILABLE) {
                     v_add(ctx, C30E_V_FK_GPU_STATE_UNAVAILABLE,
                           C30E_V_SEV_WARNING, C30E_V_BASIS_OBSERVED, i,
                           h->producer_id, h->producer_sequence, h->task_id,
@@ -1448,12 +1469,6 @@ static int v_temporal_pass(v_ctx *ctx, const c30e_v_input *in,
                           C30E_V_SEV_WARNING, C30E_V_BASIS_INFERENCE, i,
                           h->producer_id, h->producer_sequence, h->task_id,
                           ev.gpu.gpu_state);
-                } else if (h->observation_grade != C30E_GRADE_DIRECT &&
-                           h->observation_grade != C30E_GRADE_INFERRED) {
-                    v_add(ctx, C30E_V_FK_GPU_STATE_INVALID, C30E_V_SEV_ERROR,
-                          C30E_V_BASIS_OBSERVED, i, h->producer_id,
-                          h->producer_sequence, h->task_id,
-                          h->observation_grade);
                 } else {
                     rc = v_gpu_insert(gpu_table, gpu_n, gpu_mask,
                                       &ev.gpu, h, &gslot);
@@ -1483,9 +1498,13 @@ static int v_temporal_pass(v_ctx *ctx, const c30e_v_input *in,
                 }
             }
 
-            if (p->gpu_rule_mask &
-                (C30E_V_GPU_RULE_HOST_STAGE_ORDER |
-                 C30E_V_GPU_RULE_EXEC_INTERVAL)) {
+            if ((p->gpu_rule_mask & gpu_timing_rules) != 0 &&
+                (!gpu_state_valid || !gpu_grade_valid))
+                v_timing_coverage(ctx, p, 1, i, h,
+                                  gpu_state_valid ? h->observation_grade
+                                                  : ev.gpu.gpu_state);
+            if ((p->gpu_rule_mask & gpu_timing_rules) != 0 &&
+                gpu_state_valid && gpu_grade_valid) {
                 uint64_t err = ev.gpu.clock_error_ns;
                 int host_origin_ok = provenance_usable &&
                                      pv->gpu_timing_origin_qualified == 1;
@@ -1532,7 +1551,7 @@ static int v_temporal_pass(v_ctx *ctx, const c30e_v_input *in,
                     };
                     uint16_t applicable =
                         v_gpu_host_applicable(ev.gpu.gpu_state);
-                    int missing = applicable == 0;
+                    int missing = 0;
                     if (!host_origin_ok && !origin_unproven_emitted) {
                         origin_unproven_emitted = 1;
                         v_add(ctx, C30E_V_FK_CLOCK_SCOPE_UNPROVEN,
@@ -1540,15 +1559,20 @@ static int v_temporal_pass(v_ctx *ctx, const c30e_v_input *in,
                               h->producer_id, h->producer_sequence, h->task_id,
                               C30E_V_CLOCK_SCOPE_RUN);
                     }
+                    for (size_t j = 0; j < sizeof(stage_bits) /
+                                                   sizeof(stage_bits[0]); j++) {
+                        if ((applicable & stage_bits[j]) != 0 &&
+                            ((field_mask & stage_bits[j]) == 0 ||
+                             h->observation_grade == C30E_GRADE_UNAVAILABLE))
+                            missing = 1;
+                    }
                     for (size_t j = 0; j + 1 < sizeof(stage_bits) /
                                                    sizeof(stage_bits[0]); j++) {
                         uint16_t pair = stage_bits[j] | stage_bits[j + 1];
                         if ((applicable & pair) != pair) continue;
                         if ((field_mask & pair) != pair ||
-                            h->observation_grade == C30E_GRADE_UNAVAILABLE) {
-                            missing = 1;
+                            h->observation_grade == C30E_GRADE_UNAVAILABLE)
                             continue;
-                        }
                         v_tpair(ctx, stage_values[j], stage_values[j + 1],
                                 err, host_origin_ok, err_ok, direct, i,
                                 h->producer_id, h->producer_sequence,
@@ -1655,6 +1679,17 @@ static int v_temporal_pass(v_ctx *ctx, const c30e_v_input *in,
             direct = s->states_direct;
             all = (uint16_t)(direct | s->states_inferred);
             terminal_direct = (direct & terminal) != 0;
+            if (!coverage_emitted &&
+                (p->gpu_rule_mask &
+                 (C30E_V_GPU_RULE_COMPLETED_PUBLISHED |
+                  C30E_V_GPU_RULE_PUBLISHED_CONSUMED |
+                  C30E_V_GPU_RULE_TERMINAL_EXCL)) != 0 &&
+                all != 0 && direct == 0) {
+                coverage_emitted = 1;
+                v_add(ctx, C30E_V_FK_TEMPORAL_COVERAGE_MISSING,
+                      C30E_V_SEV_WARNING, C30E_V_BASIS_INFERENCE, SIZE_MAX,
+                      0, 0, s->command_id, all);
+            }
             if ((p->gpu_rule_mask & C30E_V_GPU_RULE_TERMINAL_EXCL) &&
                 (direct & discarded) && (direct & consumed))
                 v_add(ctx, C30E_V_FK_GPU_LIFECYCLE_CONFLICT,

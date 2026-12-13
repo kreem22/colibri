@@ -1,0 +1,64 @@
+UTC time: 2026-12-13T06:25:41Z
+
+OS:
+Darwin Shilajits-MacBook-Air.local 27.2.0 Darwin Kernel Version 27.2.0: Wed Oct 14 23:47:07 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T8132 arm64
+ProductName:		macOS
+ProductVersion:		27.2.1
+BuildVersion:		26B131
+
+Memory:
+hw.memsize: 17179869184
+
+Disk:
+Filesystem      Size    Used   Avail Capacity iused ifree %iused  Mounted on
+/dev/disk3s5   460Gi   384Gi    46Gi    90%    2.5M  481M    1%   /System/Volumes/Data
+
+Resource limits:
+core file size          (blocks, -c) 0
+data seg size           (kbytes, -d) unlimited
+file size               (blocks, -f) unlimited
+max locked memory       (kbytes, -l) unlimited
+max memory size         (kbytes, -m) unlimited
+open files                      (-n) 1048576
+pipe size            (512 bytes, -p) 1
+stack size              (kbytes, -s) 8176
+cpu time               (seconds, -t) unlimited
+max user processes              (-u) 2666
+virtual memory          (kbytes, -v) unlimited
+
+Compiler:
+Apple clang version 21.0.0 (clang-2100.4.1.1)
+Target: arm64-apple-darwin27.2.0
+Thread model: posix
+InstalledDir: /Library/Developer/CommandLineTools/usr/bin
+
+Base revision:
+5a1eabc16252e6b9d19282854537e462faf04968
+
+Current source revision:
+## feature-C30E-CCTV
+ M c/c30e_cctv_validator.c
+ M docs/experiments/C30E_CPU_METAL_EXECUTION_SURVEILLANCE.md
+ M tests/test_c30e_cctv_validator.c
+?? .meta-store/
+?? brewer-src.zip
+?? build_err.txt
+?? c/.c30e-build/
+?? c/.c30e-validator-build/
+?? c/qwen36.c30d
+?? c/qwen36.c30e
+?? c/qwen36.c30e-base
+?? docs/experiments/C30E_E2_1_STANDALONE_ACCEPTANCE.md
+?? docs/experiments/C30E_E2_2A_SEMANTIC_CONTRACT.md
+?? docs/experiments/C30E_E2_2D_R2_EVIDENCE/
+?? docs/experiments/C30E_E2_2D_R2_TEMPORAL_QUALIFICATION.md
+?? docs/experiments/C30E_E2_2_STANDALONE_VALIDATION_PLAN.md
+?? docs/experiments/C30E_INDEPENDENT_INVESTIGATION_REPORT.md
+?? docs/plans/assets/
+?? logs/
+?? researchLogs/logs/c30d-baseline-20261201T065800Z/
+?? researchLogs/logs/c30d-qualification-20261201T071335Z/
+?? researchLogs/logs/c30d-runtime-20261202/
+?? researchLogs/logs/c30d-runtime-r2-20261202/
+?? researchLogs/logs/real-agent/
+?? test_c30e_cctv_fixtures

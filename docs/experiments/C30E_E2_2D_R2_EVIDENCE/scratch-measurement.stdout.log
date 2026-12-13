@@ -1,0 +1,2 @@
+sizeof task_time=16 gpu=80
+maximum validator scratch bytes=62980096 MiB=60.062500 ceiling=67108864
