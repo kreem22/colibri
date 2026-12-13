@@ -1,0 +1,62 @@
+UTC 2026-12-13T05:18:14Z
+
+Source HEAD: 309b6a6f7c3e35d74f6bbdf28d4b6f613ce927e9
+Branch: feature-C30E-CCTV
+
+Compiler:
+Apple clang version 21.0.0 (clang-2100.4.1.1)
+Target: arm64-apple-darwin27.2.0
+Thread model: posix
+InstalledDir: /Library/Developer/CommandLineTools/usr/bin
+
+Host:
+Darwin Shilajits-MacBook-Air.local 27.2.0 Darwin Kernel Version 27.2.0: Wed Oct 14 23:47:07 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T8132 arm64
+
+Memory bytes:
+17179869184
+
+Stack limit: 8176
+
+Resource limits:
+core file size          (blocks, -c) 0
+data seg size           (kbytes, -d) unlimited
+file size               (blocks, -f) unlimited
+max locked memory       (kbytes, -l) unlimited
+max memory size         (kbytes, -m) unlimited
+open files                      (-n) 1048576
+pipe size            (512 bytes, -p) 1
+stack size              (kbytes, -s) 8176
+cpu time               (seconds, -t) unlimited
+max user processes              (-u) 2666
+virtual memory          (kbytes, -v) unlimited
+
+Timeout utility: /usr/bin/timeout
+
+Filesystem:
+Filesystem      Size    Used   Avail Capacity iused ifree %iused  Mounted on
+/dev/disk3s5   460Gi   384Gi    47Gi    90%    2.5M  492M    1%   /System/Volumes/Data
+
+VM summary:
+Mach Virtual Memory Statistics: (page size of 16384 bytes)
+Pages free:                                     5283.
+Pages active:                                 142029.
+Pages inactive:                               140359.
+Pages speculative:                               381.
+Pages throttled:                                   0.
+Pages wired down:                             355801.
+Pages purgeable:                                   2.
+"Translation faults":                      711540368.
+Pages copy-on-write:                        34886073.
+Pages zero filled:                         250669700.
+Pages reactivated:                         273352333.
+Pages purged:                               17246935.
+File-backed pages:                            101545.
+Anonymous pages:                              181224.
+Pages stored in compressor:                   682355.
+Pages occupied by compressor:                 366017.
+Decompressions:                            140630210.
+Compressions:                              151806465.
+Pageins:                                    85121913.
+Pageouts:                                     152889.
+Swapins:                                      852758.
+Swapouts:                                    1611303.

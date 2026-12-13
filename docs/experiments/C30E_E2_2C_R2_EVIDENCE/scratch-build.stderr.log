@@ -1,0 +1,4 @@
+docs/experiments/C30E_E2_2C_R2_EVIDENCE/scratch_measurement.c:1:10: fatal error: 'c/c30e_cctv_validator.c' file not found
+    1 | #include "c/c30e_cctv_validator.c"
+      |          ^~~~~~~~~~~~~~~~~~~~~~~~~
+1 error generated.
