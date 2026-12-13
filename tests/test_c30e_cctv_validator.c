@@ -4052,12 +4052,111 @@ static int v114(void) {
     return 0;
 }
 
+static int v115(void) {
+    typedef struct {
+        const char *name;
+        uint8_t state;
+        uint8_t grade;
+        uint8_t timing_policy;
+        uint16_t availability;
+        uint64_t encode_ns;
+        uint64_t commit_ns;
+        c30e_v_finding_kind expected_kind;
+        c30e_v_severity expected_severity;
+        c30e_v_basis expected_basis;
+        uint8_t clock_unqualified;
+    } timing_case;
+    static const timing_case cases[] = {
+        {"DIRECT singleton zero", C30E_GPU_ENCODE, C30E_GRADE_DIRECT,
+         C30E_V_GPU_TIMING_REQUIRED, C30E_V_TIME_GPU_HOST_ENCODE,
+         0, 0, C30E_V_FK_NONE, C30E_V_SEV_INFO, C30E_V_BASIS_OBSERVED, 0},
+        {"DIRECT singleton nonzero", C30E_GPU_ENCODE, C30E_GRADE_DIRECT,
+         C30E_V_GPU_TIMING_REQUIRED, C30E_V_TIME_GPU_HOST_ENCODE,
+         42, 0, C30E_V_FK_NONE, C30E_V_SEV_INFO, C30E_V_BASIS_OBSERVED, 0},
+        {"DIRECT singleton unavailable REQUIRED", C30E_GPU_ENCODE,
+         C30E_GRADE_DIRECT, C30E_V_GPU_TIMING_REQUIRED, 0,
+         0, 0, C30E_V_FK_GPU_TIMING_UNAVAILABLE, C30E_V_SEV_WARNING,
+         C30E_V_BASIS_INFERENCE, 1},
+        {"INFERRED singleton zero REQUIRED", C30E_GPU_ENCODE,
+         C30E_GRADE_INFERRED, C30E_V_GPU_TIMING_REQUIRED,
+         C30E_V_TIME_GPU_HOST_ENCODE, 0, 0,
+         C30E_V_FK_TEMPORAL_COVERAGE_MISSING, C30E_V_SEV_WARNING,
+         C30E_V_BASIS_INFERENCE, 1},
+        {"INFERRED singleton nonzero REQUIRED", C30E_GPU_ENCODE,
+         C30E_GRADE_INFERRED, C30E_V_GPU_TIMING_REQUIRED,
+         C30E_V_TIME_GPU_HOST_ENCODE, 42, 0,
+         C30E_V_FK_TEMPORAL_COVERAGE_MISSING, C30E_V_SEV_WARNING,
+         C30E_V_BASIS_INFERENCE, 1},
+        {"UNAVAILABLE grade with populated field", C30E_GPU_ENCODE,
+         C30E_GRADE_UNAVAILABLE, C30E_V_GPU_TIMING_REQUIRED,
+         C30E_V_TIME_GPU_HOST_ENCODE, 42, 0,
+         C30E_V_FK_GPU_TIMING_UNAVAILABLE, C30E_V_SEV_WARNING,
+         C30E_V_BASIS_INFERENCE, 1},
+        {"DIRECT singleton unavailable OPTIONAL", C30E_GPU_ENCODE,
+         C30E_GRADE_DIRECT, C30E_V_GPU_TIMING_OPTIONAL, 0,
+         0, 0, C30E_V_FK_GPU_TIMING_UNAVAILABLE, C30E_V_SEV_INFO,
+         C30E_V_BASIS_INFERENCE, 0},
+        {"INFERRED singleton OPTIONAL", C30E_GPU_ENCODE,
+         C30E_GRADE_INFERRED, C30E_V_GPU_TIMING_OPTIONAL,
+         C30E_V_TIME_GPU_HOST_ENCODE, 0, 0,
+         C30E_V_FK_TEMPORAL_COVERAGE_MISSING, C30E_V_SEV_WARNING,
+         C30E_V_BASIS_INFERENCE, 1},
+        {"INFERRED multi-stage interval", C30E_GPU_COMMIT,
+         C30E_GRADE_INFERRED, C30E_V_GPU_TIMING_REQUIRED,
+         C30E_V_TIME_GPU_HOST_ENCODE | C30E_V_TIME_GPU_HOST_COMMIT,
+         10, 20, C30E_V_FK_INTERVAL_UNCERTAIN, C30E_V_SEV_WARNING,
+         C30E_V_BASIS_INFERENCE, 1},
+        {"valid outcome with no timing fields", C30E_GPU_ERROR,
+         C30E_GRADE_DIRECT, C30E_V_GPU_TIMING_REQUIRED, 0,
+         0, 0, C30E_V_FK_NONE, C30E_V_SEV_INFO, C30E_V_BASIS_OBSERVED, 0}
+    };
+
+    begin("v115 singleton timing evidence requires authoritative grade");
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        fixture f; fx_init(&f);
+        f.p.gpu_rule_mask = C30E_V_GPU_RULE_HOST_STAGE_ORDER;
+        f.p.gpu_timing_policy = cases[i].timing_policy;
+        f.pv.gpu_timing_origin_qualified = 1;
+        ev_add(&f.s, 1, 1, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_identity(&f.s, 0, cases[i].state, 1, 1200 + i);
+        ev_set_gpu_times(&f.s, 0, cases[i].encode_ns, cases[i].commit_ns,
+                         0, 0, 0, 0, 0, 0, 0);
+        if (cases[i].availability != 0)
+            ev_set_timing_availability(&f.s, 0, cases[i].availability);
+        if (cases[i].grade == C30E_GRADE_INFERRED)
+            ev_patch_hdr(&f.s, 0, set_grade_inferred);
+        else if (cases[i].grade == C30E_GRADE_UNAVAILABLE)
+            ev_patch_hdr(&f.s, 0, set_grade_unavailable);
+        fx_stats(&f, 1); fx_exp(&f, 1, 1, 100);
+
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        if (cases[i].expected_kind == C30E_V_FK_NONE) {
+            CHECK(!has_finding(&r, C30E_V_FK_GPU_TIMING_UNAVAILABLE) &&
+                  !has_finding(&r, C30E_V_FK_TEMPORAL_COVERAGE_MISSING),
+                  cases[i].name);
+        } else {
+            const c30e_v_finding *finding =
+                finding_of(&r, cases[i].expected_kind);
+            CHECK(finding != NULL &&
+                  finding->severity == cases[i].expected_severity &&
+                  finding->basis == cases[i].expected_basis,
+                  cases[i].name);
+        }
+        CHECK(((r.unqualified_dimensions & C30E_V_DIM_CLOCK) != 0) ==
+                  (cases[i].clock_unqualified != 0),
+              cases[i].name);
+    }
+    OK("singleton presence, evidence grade and policy remain distinct");
+    return 0;
+}
+
 int main(int argc, char **argv) {
     if (argc != 1) {
         fprintf(stderr, "usage: %s (no arguments)\n", argv[0]);
         return 2;
     }
-    fprintf(stderr, "C30e E2.2d standalone temporal validator fixtures (v01-v114)\n");
+    fprintf(stderr, "C30e E2.2d standalone temporal validator fixtures (v01-v115)\n");
     RUN(v01); RUN(v02); RUN(v03); RUN(v04); RUN(v05); RUN(v06);
     RUN(v07); RUN(v08); RUN(v09); RUN(v10); RUN(v11); RUN(v12);
     RUN(v13); RUN(v14); RUN(v15); RUN(v16); RUN(v17); RUN(v18);
@@ -4080,6 +4179,7 @@ int main(int argc, char **argv) {
     RUN(v105); RUN(v106); RUN(v107); RUN(v108);
     RUN(v109); RUN(v110); RUN(v111); RUN(v112);
     RUN(v113); RUN(v114);
+    RUN(v115);
     fprintf(stderr, "\nResults: %d passed, %d failed\n", g_pass, g_fail);
     if (g_fail) { fprintf(stderr, "OVERALL: FAIL\n"); return 1; }
     fprintf(stderr, "OVERALL: PASS\n");

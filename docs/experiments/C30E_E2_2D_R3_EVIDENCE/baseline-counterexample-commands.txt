@@ -1,0 +1,7 @@
+Baseline production source is unchanged at commit 22f35e194331c2cf2d8d6790ecc6d0b3db775d4d.
+The R3 regression is added to the test driver and run against that baseline before validator implementation changes.
+
+git rev-parse HEAD
+git diff --quiet HEAD -- c/c30e_cctv_validator.c
+timeout 60s clang -std=c11 -O0 -g -Wall -Wextra -Werror -Wno-unused-parameter -Ic tests/test_c30e_cctv_validator.c c/c30e_cctv_validator.c c/c30e_cctv_observer.c -lm -o /tmp/c30e_e2d_r3_baseline
+timeout 60s /tmp/c30e_e2d_r3_baseline

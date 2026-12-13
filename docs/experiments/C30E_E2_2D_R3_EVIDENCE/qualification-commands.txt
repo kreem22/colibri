@@ -1,0 +1,37 @@
+All commands run from the repository root. Qualification runs follow the fresh
+resource preflight captured in resource-preflight.log.
+
+Fresh resource preflight:
+date -u
+uname -a
+sw_vers
+sysctl -n hw.memsize
+vm_stat
+memory_pressure -Q
+df -h .
+ulimit -a
+clang --version
+git rev-parse HEAD
+git status --short
+
+Normal validator suite:
+timeout 60s clang -std=c11 -O0 -g -Wall -Wextra -Werror -Wno-unused-parameter -Ic tests/test_c30e_cctv_validator.c c/c30e_cctv_validator.c c/c30e_cctv_observer.c -lm -o /tmp/c30e_e2d_r3_normal
+timeout 60s /tmp/c30e_e2d_r3_normal
+
+Fail-fast AddressSanitizer + UndefinedBehaviorSanitizer suite:
+timeout 60s clang -std=c11 -O0 -g -Wall -Wextra -Werror -Wno-unused-parameter -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -Ic tests/test_c30e_cctv_validator.c c/c30e_cctv_validator.c c/c30e_cctv_observer.c -lm -o /tmp/c30e_e2d_r3_asan_ubsan
+ASAN_OPTIONS=halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 timeout 60s /tmp/c30e_e2d_r3_asan_ubsan
+
+Accepted-recorder manifest compatibility:
+timeout 60s clang -std=c11 -O0 -g -Wall -Wextra -Werror -Ic tests/test_c30e_cctv_validator_manifest.c c/c30e_cctv_validator.c c/c30e_cctv_observer.c -lm -o /tmp/c30e_e2d_r3_manifest
+timeout 60s /tmp/c30e_e2d_r3_manifest
+
+Maximum aggregate scratch measurement using the preserved R1 helper:
+timeout 60s clang -std=c11 -O0 -g -Wall -Wextra -Werror -I. docs/experiments/C30E_E2_2D_R1_EVIDENCE/scratch_measurement.c -o /tmp/c30e_e2d_r3_scratch
+timeout 60s /tmp/c30e_e2d_r3_scratch
+
+Source and executable hash verification:
+shasum -a 256 -c docs/experiments/C30E_E2_2D_R3_EVIDENCE/source-and-executables.sha256
+
+Evidence manifest verification (manifest excludes itself):
+shasum -a 256 -c docs/experiments/C30E_E2_2D_R3_EVIDENCE/SHA256SUMS

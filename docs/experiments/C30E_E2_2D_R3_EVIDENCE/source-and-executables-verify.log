@@ -1,0 +1,10 @@
+c/c30e_cctv_validator.c: OK
+c/c30e_cctv_validator.h: OK
+tests/test_c30e_cctv_validator.c: OK
+tests/test_c30e_cctv_validator_manifest.c: OK
+docs/experiments/C30E_E2_2D_R1_EVIDENCE/scratch_measurement.c: OK
+/tmp/c30e_e2d_r3_baseline: OK
+/tmp/c30e_e2d_r3_normal: OK
+/tmp/c30e_e2d_r3_asan_ubsan: OK
+/tmp/c30e_e2d_r3_manifest: OK
+/tmp/c30e_e2d_r3_scratch: OK

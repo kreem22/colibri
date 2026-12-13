@@ -157,7 +157,9 @@ extern "C" {
 #define C30E_V_VALIDITY_BASELINE     0u /* whole byte must equal recorder's 1 */
 #define C30E_V_VALIDITY_UNSPECIFIED  1u /* any byte accepted, but UNCERTAIN */
 
-#define C30E_V_GPU_TIMING_OPTIONAL   0u /* check only explicitly available fields */
+/* OPTIONAL changes absent-field severity only; inferred evidence still
+ * unqualifies authoritative timing. */
+#define C30E_V_GPU_TIMING_OPTIONAL   0u
 #define C30E_V_GPU_TIMING_REQUIRED   1u /* missing applicable fields unqualify CLOCK */
 
 #define C30E_V_CLOCK_ERROR_OPTIONAL  0u

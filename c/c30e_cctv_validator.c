@@ -1552,6 +1552,9 @@ static int v_temporal_pass(v_ctx *ctx, const c30e_v_input *in,
                     uint16_t applicable =
                         v_gpu_host_applicable(ev.gpu.gpu_state);
                     int missing = 0;
+                    int authority_missing =
+                        applicable != 0 &&
+                        h->observation_grade == C30E_GRADE_INFERRED;
                     if (!host_origin_ok && !origin_unproven_emitted) {
                         origin_unproven_emitted = 1;
                         v_add(ctx, C30E_V_FK_CLOCK_SCOPE_UNPROVEN,
@@ -1578,6 +1581,11 @@ static int v_temporal_pass(v_ctx *ctx, const c30e_v_input *in,
                                 h->producer_id, h->producer_sequence,
                                 h->task_id, 3);
                     }
+                    if (authority_missing)
+                        v_add(ctx, C30E_V_FK_TEMPORAL_COVERAGE_MISSING,
+                              C30E_V_SEV_WARNING, C30E_V_BASIS_INFERENCE, i,
+                              h->producer_id, h->producer_sequence, h->task_id,
+                              applicable);
                     if (missing && !timing_unavail_emitted) {
                         timing_unavail_emitted = 1;
                         v_timing_coverage(ctx, p, 1, i, h, applicable);
