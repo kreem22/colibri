@@ -99,9 +99,9 @@ extern "C" {
 #endif
 
 /* ---- Versions and bounds ---- */
-#define C30E_V_CONTRACT_VERSION   5u
+#define C30E_V_CONTRACT_VERSION   6u
 #define C30E_V_PROFILE_VERSION    5u
-#define C30E_V_PROVENANCE_VERSION 4u
+#define C30E_V_PROVENANCE_VERSION 5u
 
 #define C30E_V_MAX_EVENTS             65536u
 #define C30E_V_MAX_EXPECTED           65536u
@@ -142,9 +142,10 @@ extern "C" {
 
 /* ---- Versioned temporal policy enums (E2.2d) ----
  * A clock-domain byte or a run ID is never sufficient to establish a shared
- * clock origin. Comparable scope requires BOTH a profile mode and a run-bound
- * provenance assertion. All values below are explicit policy choices; none
- * invents a meaning for the recorder's unenumerated validity_flags byte. */
+ * clock origin. Reservation scope requires BOTH a profile mode and a run-bound
+ * provenance assertion. Payload timing rules are record-local checks only;
+ * enabling a rule is their explicit interpretation contract, not task or
+ * cross-record ordering. No value invents validity_flags semantics. */
 #define C30E_V_CLOCK_SCOPE_NONE      0u /* no cross-record comparison licensed */
 #define C30E_V_CLOCK_SCOPE_PRODUCER  1u /* compare only within one producer_id */
 #define C30E_V_CLOCK_SCOPE_RUN       2u /* compare across producers of the run */
@@ -156,13 +157,18 @@ extern "C" {
 #define C30E_V_VALIDITY_BASELINE     0u /* whole byte must equal recorder's 1 */
 #define C30E_V_VALIDITY_UNSPECIFIED  1u /* any byte accepted, but UNCERTAIN */
 
-#define C30E_V_GPU_TIMING_OPTIONAL   0u
-#define C30E_V_GPU_TIMING_REQUIRED   1u /* gpu_time_valid == 1 for checks */
+#define C30E_V_GPU_TIMING_OPTIONAL   0u /* check only explicitly available fields */
+#define C30E_V_GPU_TIMING_REQUIRED   1u /* missing applicable fields unqualify CLOCK */
 
 #define C30E_V_CLOCK_ERROR_OPTIONAL  0u
-#define C30E_V_CLOCK_ERROR_REQUIRED  1u /* qualified metadata + declared bound */
+/* Under REQUIRED, the GPU payload's clock_error_ns is interpreted as one
+ * aggregate bound on the absolute difference of a compared timestamp pair.
+ * It is not a per-endpoint uncertainty to be doubled; provenance must qualify
+ * the measure before either ordered or reversed pairs can qualify. */
+#define C30E_V_CLOCK_ERROR_REQUIRED  1u
 
-/* TASK lifecycle rules. None is implied by the numeric state values. */
+/* TASK lifecycle rules. GPU_COMPLETE_DISCARD_EXCL is retained as a profile
+ * value but is coverage-only: TASK records do not bind outcomes to commands. */
 #define C30E_V_LIFE_RULE_BEGIN_BEFORE_END        (1u << 0)
 #define C30E_V_LIFE_RULE_END_BEFORE_COMPLETED    (1u << 1)
 #define C30E_V_LIFE_RULE_BEGIN_BEFORE_TERMINAL   (1u << 2)
@@ -170,13 +176,31 @@ extern "C" {
 #define C30E_V_LIFE_RULE_GPU_COMPLETE_DISCARD_EXCL (1u << 4)
 
 /* GPU / CPU timing rules. Publication, consumption, discard, error and
- * refusal have no timestamp fields and are handled as state facts only. */
+ * refusal have no timestamp fields and are handled as state facts only.
+ * GPU lifecycle aggregation is command-scoped within the validated run:
+ * device_id and command_id must be nonzero, and queue/encoder/dispatch plus
+ * task/context identity must remain consistent across the command. */
 #define C30E_V_GPU_RULE_CPU_SCHEDULE_INTERVAL (1u << 0)
 #define C30E_V_GPU_RULE_HOST_STAGE_ORDER      (1u << 1)
 #define C30E_V_GPU_RULE_EXEC_INTERVAL         (1u << 2)
 #define C30E_V_GPU_RULE_COMPLETED_PUBLISHED   (1u << 3)
 #define C30E_V_GPU_RULE_PUBLISHED_CONSUMED    (1u << 4)
 #define C30E_V_GPU_RULE_TERMINAL_EXCL         (1u << 5)
+
+/* Per-record timing field availability, indexed exactly like input.events.
+ * A set bit asserts that the named payload field is populated; zero is still
+ * a valid timestamp when its bit is set. A NULL map declares no timing fields
+ * available, and gpu_time_valid does not establish host-stage availability. */
+#define C30E_V_TIME_CPU_SCHEDULED_IN  (1u << 0)
+#define C30E_V_TIME_CPU_SCHEDULED_OUT (1u << 1)
+#define C30E_V_TIME_GPU_HOST_ENCODE   (1u << 2)
+#define C30E_V_TIME_GPU_HOST_COMMIT   (1u << 3)
+#define C30E_V_TIME_GPU_HOST_SCHEDULED (1u << 4)
+#define C30E_V_TIME_GPU_HOST_COMPLETED (1u << 5)
+#define C30E_V_TIME_GPU_HOST_CONSUMED (1u << 6)
+#define C30E_V_TIME_GPU_START         (1u << 7)
+#define C30E_V_TIME_GPU_END           (1u << 8)
+#define C30E_V_TIME_ALL               ((1u << 9) - 1u)
 
 /* Internal temporal evidence classes (also carried in finding.detail). */
 #define C30E_V_TS_COMPARABLE   0u
@@ -363,7 +387,12 @@ typedef enum {
     C30E_V_FK_RESERVATION_TIME_NOT_OPERATION,
     C30E_V_FK_TEMPORAL_DEPENDENCY_NO_CONSTRAINT,
     C30E_V_FK_TEMPORAL_LIMIT,
-    C30E_V_FK_TEMPORAL_PROBE_EXHAUSTED
+    C30E_V_FK_TEMPORAL_PROBE_EXHAUSTED,
+    C30E_V_FK_GPU_TIMING_MALFORMED,
+    C30E_V_FK_GPU_STATE_INVALID,
+    C30E_V_FK_GPU_STATE_UNAVAILABLE,
+    C30E_V_FK_GPU_COMMAND_IDENTITY_UNAVAILABLE,
+    C30E_V_FK_GPU_COMMAND_IDENTITY_CONFLICT
 } c30e_v_finding_kind;
 
 /* ---- Versioned, bounded analysis profile (caller-owned, immutable) ---- */
@@ -394,7 +423,7 @@ typedef struct {
     uint8_t require_temporal_lifecycle; /* make unresolved lifecycle coverage decisive */
     uint32_t lifecycle_rule_mask;    /* C30E_V_LIFE_RULE_* */
     uint32_t gpu_rule_mask;          /* C30E_V_GPU_RULE_* */
-    uint64_t max_clock_error_ns;     /* declared bound for REQUIRED clock-error policy */
+    uint64_t max_clock_error_ns;     /* bound for REQUIRED aggregate pairwise error */
 } c30e_v_profile;
 
 /* ---- Versioned, bounded provenance assertions (caller-owned, immutable) ----
@@ -417,8 +446,10 @@ typedef struct {
     /* E2.2d scoped assertions. A shared domain byte or run ID never replaces
      * clock_scope_comparable. These are caller assertions, not authenticated. */
     uint8_t clock_scope_comparable;   /* declared scope shares one clock origin */
-    uint8_t gpu_timing_origin_qualified; /* host stage fields share declared origin */
-    uint8_t clock_error_qualified;    /* clock_error_ns is qualified metadata */
+    uint8_t gpu_timing_origin_qualified; /* host-stage fields share host origin */
+    uint8_t clock_error_qualified;    /* bound on pairwise delta, not endpoints */
+    uint8_t cpu_timing_origin_qualified; /* CPU schedule fields share host origin */
+    uint8_t gpu_execution_origin_qualified; /* GPU start/end share one device origin */
 } c30e_v_provenance;
 
 /* ---- Input components ---- */
@@ -475,6 +506,8 @@ typedef struct {
     size_t expected_parent_count;
     const c30e_v_expected_dependency *expected_dependencies;
     size_t expected_dependency_count;
+    const uint16_t *timing_availability; /* optional explicit per-event field presence */
+    size_t timing_availability_count;     /* must equal event_count when present */
 } c30e_v_input;
 
 /* ---- Bounded, deterministic diagnostic finding ---- */

@@ -1,0 +1,28 @@
+All commands run from the repository root after resource preflight.
+
+Normal validator suite:
+timeout 60s clang -std=c11 -O0 -g -Wall -Wextra -Werror -Wno-unused-parameter -Ic tests/test_c30e_cctv_validator.c c/c30e_cctv_validator.c c/c30e_cctv_observer.c -lm -o /tmp/c30e_e2d_r1_normal
+timeout 60s /tmp/c30e_e2d_r1_normal
+
+Fail-fast AddressSanitizer + UndefinedBehaviorSanitizer suite:
+timeout 60s clang -std=c11 -O0 -g -Wall -Wextra -Werror -Wno-unused-parameter -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -Ic tests/test_c30e_cctv_validator.c c/c30e_cctv_validator.c c/c30e_cctv_observer.c -lm -o /tmp/c30e_e2d_r1_asan_ubsan
+ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 timeout 60s /tmp/c30e_e2d_r1_asan_ubsan
+The preceding run was unsupported by this Apple sanitizer runtime (it exited with status 134 because leak detection is unavailable). Its complete output and status are preserved in asan-ubsan-run.*.
+Fresh resource preflight was recorded in resource-preflight-sanitizer-retry.log before the successful fail-fast retry:
+ASAN_OPTIONS=halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 timeout 60s /tmp/c30e_e2d_r1_asan_ubsan
+The successful retry output and status are preserved in asan-ubsan-run-retry.*.
+ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 timeout 60s /tmp/c30e_e2d_r1_asan_ubsan
+
+Accepted-recorder manifest compatibility:
+timeout 60s clang -std=c11 -O0 -g -Wall -Wextra -Werror -Ic tests/test_c30e_cctv_validator_manifest.c c/c30e_cctv_validator.c c/c30e_cctv_observer.c -lm -o /tmp/c30e_e2d_r1_manifest
+timeout 60s /tmp/c30e_e2d_r1_manifest
+
+Maximum aggregate scratch measurement:
+timeout 60s clang -std=c11 -O0 -g -Wall -Wextra -Werror -I. docs/experiments/C30E_E2_2D_R1_EVIDENCE/scratch_measurement.c -o /tmp/c30e_e2d_r1_scratch
+timeout 60s /tmp/c30e_e2d_r1_scratch
+
+Source and executable hash verification:
+shasum -a 256 -c docs/experiments/C30E_E2_2D_R1_EVIDENCE/source-and-executables.sha256
+
+Evidence manifest verification (manifest excludes itself):
+shasum -a 256 -c docs/experiments/C30E_E2_2D_R1_EVIDENCE/SHA256SUMS

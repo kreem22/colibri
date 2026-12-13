@@ -1,7 +1,7 @@
 /*
- * C30e E2.2d - standalone temporal validator fixtures (v01-v108).
- * v01-v92 retain the accepted E2.2b/E2.2c-R2 obligations; v93-v108 are the
- * temporal evidence and clock regressions.
+ * C30e E2.2d - standalone temporal validator fixtures (v01-v112).
+ * v01-v92 retain the accepted E2.2b/E2.2c-R2 obligations; v93-v112 cover
+ * temporal evidence, clock uncertainty, field availability and command identity.
  *
  * Build (no production binaries, no recorder linkage, no service):
  *   clang -std=c11 -Wall -Wextra -Wno-unused-parameter -I../c \
@@ -40,6 +40,7 @@ static uint8_t g_unaligned[4][RECSZ + 8]; /* genuinely unaligned storage slots *
 typedef struct {
     uint8_t data[MAXV][RECSZ];
     c30e_v_event_view views[MAXV];
+    uint16_t timing_availability[MAXV];
     size_t n;
 } evset;
 
@@ -89,7 +90,8 @@ static void ev_add(evset *s, uint32_t pid, uint32_t seq, uint64_t task,
             ev.sync.sync_type = 1; ev.sync.owner_task_id = task;
             break;
         case C30E_EV_GPU:
-            ev.gpu.gpu_state = C30E_GPU_COMMIT; ev.gpu.command_id = task;
+            ev.gpu.gpu_state = C30E_GPU_COMMIT;
+            ev.gpu.device_id = 1; ev.gpu.command_id = task;
             ev.gpu.queue_id = 1; memcpy(ev.gpu.pipeline_label, "fixture", 7);
             break;
         case C30E_EV_RESOURCE:
@@ -157,6 +159,15 @@ static void ev_set_gpu_identity(evset *s, size_t idx, uint8_t state,
     memcpy(&g, s->data[idx], sizeof(g));
     g.gpu_state = state; g.device_id = device; g.command_id = command;
     memcpy(s->data[idx], &g, sizeof(g));
+}
+static void ev_set_gpu_queue(evset *s, size_t idx, uint64_t queue) {
+    c30e_cctv_gpu_event g;
+    memcpy(&g, s->data[idx], sizeof(g));
+    g.queue_id = queue;
+    memcpy(s->data[idx], &g, sizeof(g));
+}
+static void ev_set_timing_availability(evset *s, size_t idx, uint16_t mask) {
+    s->timing_availability[idx] = mask;
 }
 static void ev_set_cpu_schedule(evset *s, size_t idx, uint64_t begin, uint64_t end) {
     c30e_cctv_cpu_event c;
@@ -347,12 +358,27 @@ static c30e_v_input *fx_input(fixture *f) {
     g_in.contract_version = C30E_V_CONTRACT_VERSION;
     g_in.manifest = &f->m; g_in.manifest_length = sizeof(f->m);
     g_in.events = f->s.views; g_in.event_count = f->s.n;
+    g_in.timing_availability = f->s.n ? f->s.timing_availability : NULL;
+    g_in.timing_availability_count = f->s.n;
     g_in.stats = &f->st; g_in.stats_length = sizeof(f->st);
     g_in.stats_run_id = f->st_run; g_in.stats_run_id_length = 16;
     g_in.expected = f->nex ? f->ex : NULL; g_in.expected_count = f->nex;
     g_in.profile = &f->p; g_in.profile_length = sizeof(f->p);
     g_in.provenance = &f->pv; g_in.provenance_length = sizeof(f->pv);
     return &g_in;
+}
+static void fx_gpu_host_pair(fixture *f, uint64_t first, uint64_t second,
+                             uint64_t error_ns) {
+    f->p.gpu_rule_mask |= C30E_V_GPU_RULE_HOST_STAGE_ORDER;
+    f->pv.gpu_timing_origin_qualified = 1;
+    ev_add(&f->s, 1, 1, 100, C30E_EV_GPU, 0);
+    ev_set_gpu_identity(&f->s, 0, C30E_GPU_COMMIT, 1, 200);
+    ev_set_gpu_times(&f->s, 0, first, second, 0, 0, 0, 0, 0, 0, error_ns);
+    ev_set_timing_availability(&f->s, 0,
+                               C30E_V_TIME_GPU_HOST_ENCODE |
+                               C30E_V_TIME_GPU_HOST_COMMIT);
+    fx_stats(f, 1);
+    fx_exp(f, 1, 1, 100);
 }
 
 static c30e_v_finding g_findings[8192];
@@ -376,6 +402,12 @@ static int has_finding_with_severity(const c30e_v_report *r,
             r->findings[i].severity == (uint32_t)severity)
             return 1;
     return 0;
+}
+static const c30e_v_finding *finding_of(const c30e_v_report *r,
+                                        c30e_v_finding_kind k) {
+    for (size_t i = 0; i < r->findings_written; i++)
+        if (r->findings[i].kind == (uint32_t)k) return &r->findings[i];
+    return NULL;
 }
 static size_t count_findings(const c30e_v_report *r, c30e_v_finding_kind k) {
     size_t n = 0;
@@ -2833,14 +2865,23 @@ static int v93(void) {
                         C30E_V_GPU_RULE_EXEC_INTERVAL;
     f.pv.clock_scope_comparable = 1;
     f.pv.gpu_timing_origin_qualified = 1;
+    f.pv.cpu_timing_origin_qualified = 1;
+    f.pv.gpu_execution_origin_qualified = 1;
     ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0); /* zero reservation */
     ev_add(&f.s, 1, 2, 100, C30E_EV_TASK, 0); /* equal zero reservation */
     ev_add(&f.s, 1, 3, 100, C30E_EV_CPU, 0);
     ev_add(&f.s, 1, 4, 100, C30E_EV_GPU, 0);
+    ev_set_gpu_identity(&f.s, 3, C30E_GPU_CONSUMED, 1, 100);
     ev_patch_timestamp(&f.s, 2, 100);
     ev_patch_timestamp(&f.s, 3, 200);
     ev_set_cpu_schedule(&f.s, 2, 100, 200);
     ev_set_gpu_times(&f.s, 3, 10, 20, 30, 40, 50, 60, 70, 1, 0);
+    ev_set_timing_availability(&f.s, 2,
+                               C30E_V_TIME_CPU_SCHEDULED_IN |
+                               C30E_V_TIME_CPU_SCHEDULED_OUT);
+    ev_set_timing_availability(&f.s, 3, C30E_V_TIME_ALL &
+        (uint16_t)~(C30E_V_TIME_CPU_SCHEDULED_IN |
+                    C30E_V_TIME_CPU_SCHEDULED_OUT));
     fx_stats(&f, 4);
     for (size_t k = 0; k < 4; k++) fx_exp(&f, 1, (uint32_t)(k + 1), 100);
     c30e_v_report r = mk_report();
@@ -2947,8 +2988,13 @@ static int v96(void) {
     ev_add(&f.s, 2, 1, 100, C30E_EV_TASK, 0);
     ev_patch_timestamp(&f.s, 1, 100);
     ev_add(&f.s, 2, 2, 100, C30E_EV_GPU, 0);
+    ev_set_gpu_identity(&f.s, 2, C30E_GPU_CONSUMED, 1, 100);
     ev_patch_timestamp(&f.s, 2, 200);
     ev_set_gpu_times(&f.s, 2, 10, 20, 30, 40, 50, 60, 70, 1, 0);
+    ev_set_timing_availability(&f.s, 2,
+        C30E_V_TIME_GPU_HOST_ENCODE | C30E_V_TIME_GPU_HOST_COMMIT |
+        C30E_V_TIME_GPU_HOST_SCHEDULED | C30E_V_TIME_GPU_HOST_COMPLETED |
+        C30E_V_TIME_GPU_HOST_CONSUMED);
     fx_stats(&f, 3);
     fx_exp(&f, 1, 1, 100); fx_exp(&f, 2, 1, 100); fx_exp(&f, 2, 2, 100);
     c30e_v_report r = mk_report();
@@ -2972,8 +3018,7 @@ static int v96(void) {
 static int v97(void) {
     begin("v97 valid lifecycle timing and repeated observations");
     fixture f; fx_init(&f);
-    f.p.lifecycle_rule_mask = C30E_V_LIFE_RULE_CANCEL_COMPLETED_EXCL |
-                              C30E_V_LIFE_RULE_GPU_COMPLETE_DISCARD_EXCL;
+    f.p.lifecycle_rule_mask = C30E_V_LIFE_RULE_CANCEL_COMPLETED_EXCL;
     ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);
     ev_set_task_state(&f.s, 0, C30E_TASK_BEGIN);
     ev_patch_timestamp(&f.s, 0, 100);
@@ -3025,6 +3070,9 @@ static int v98(void) {
         ev_add(&f.s, 1, 1, 100, C30E_EV_GPU, 0);
         ev_set_gpu_identity(&f.s, 0, C30E_GPU_COMPLETED, 1, 5);
         ev_set_gpu_times(&f.s, 0, 1000, 1100, 1200, 1300, 1400, 900, 1500, 1, 0);
+        ev_set_timing_availability(&f.s, 0,
+            C30E_V_TIME_GPU_HOST_ENCODE | C30E_V_TIME_GPU_HOST_COMMIT |
+            C30E_V_TIME_GPU_HOST_SCHEDULED | C30E_V_TIME_GPU_HOST_COMPLETED);
         fx_stats(&f, 1); fx_exp(&f, 1, 1, 100);
         c30e_v_report r = mk_report();
         (void)c30e_v_validate(fx_input(&f), &r);
@@ -3040,8 +3088,7 @@ static int v98(void) {
 static int v99(void) {
     begin("v99 cancellation, recomputation and missing transitions");
     fixture f; fx_init(&f);
-    f.p.lifecycle_rule_mask = C30E_V_LIFE_RULE_CANCEL_COMPLETED_EXCL |
-                              C30E_V_LIFE_RULE_GPU_COMPLETE_DISCARD_EXCL;
+    f.p.lifecycle_rule_mask = C30E_V_LIFE_RULE_CANCEL_COMPLETED_EXCL;
     f.p.gpu_rule_mask = C30E_V_GPU_RULE_COMPLETED_PUBLISHED;
     ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
     ev_set_task_state(&f.s, 0, C30E_TASK_CANCELLED);
@@ -3073,11 +3120,11 @@ static int v99(void) {
 static int v100(void) {
     begin("v100 recording time differs from operation time");
     fixture f; fx_init(&f);
-    f.p.lifecycle_rule_mask = C30E_V_LIFE_RULE_CANCEL_COMPLETED_EXCL |
-                              C30E_V_LIFE_RULE_GPU_COMPLETE_DISCARD_EXCL;
+    f.p.lifecycle_rule_mask = C30E_V_LIFE_RULE_CANCEL_COMPLETED_EXCL;
     f.p.gpu_rule_mask = C30E_V_GPU_RULE_HOST_STAGE_ORDER |
                         C30E_V_GPU_RULE_EXEC_INTERVAL;
     f.pv.gpu_timing_origin_qualified = 1;
+    f.pv.gpu_execution_origin_qualified = 1;
     ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);
     ev_set_task_state(&f.s, 0, C30E_TASK_BEGIN);
     ev_patch_timestamp(&f.s, 0, 5000);
@@ -3085,10 +3132,14 @@ static int v100(void) {
     ev_set_task_state(&f.s, 1, C30E_TASK_END);
     ev_patch_timestamp(&f.s, 1, 100);
     ev_add(&f.s, 1, 3, 100, C30E_EV_GPU, 0);
+    ev_set_gpu_identity(&f.s, 2, C30E_GPU_CONSUMED, 1, 100);
     ev_patch_timestamp(&f.s, 2, 50);
     ev_set_gpu_times(&f.s, 2, 1000000000ULL, 1000000100ULL, 1000000200ULL,
                      1000000300ULL, 1000000400ULL, 1000000500ULL,
                      1000000600ULL, 1, 0);
+    ev_set_timing_availability(&f.s, 2, C30E_V_TIME_ALL &
+        (uint16_t)~(C30E_V_TIME_CPU_SCHEDULED_IN |
+                    C30E_V_TIME_CPU_SCHEDULED_OUT));
     fx_stats(&f, 3);
     for (size_t k = 0; k < 3; k++) fx_exp(&f, 1, (uint32_t)(k + 1), 100);
     c30e_v_report r = mk_report();
@@ -3157,20 +3208,31 @@ static int v102(void) {
         f.p.gpu_rule_mask = C30E_V_GPU_RULE_HOST_STAGE_ORDER;
         f.pv.gpu_timing_origin_qualified = 1;
         ev_add(&f.s, 1, 1, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_identity(&f.s, 0, C30E_GPU_COMPLETED, 1, 5);
         ev_set_gpu_times(&f.s, 0, 5000, 4000, 6000, 7000, 8000, 9000, 10000, 1, 0);
+        ev_set_timing_availability(&f.s, 0,
+            C30E_V_TIME_GPU_HOST_ENCODE | C30E_V_TIME_GPU_HOST_COMMIT);
         fx_stats(&f, 1); fx_exp(&f, 1, 1, 100);
         c30e_v_report r = mk_report();
         (void)c30e_v_validate(fx_input(&f), &r);
-        CHECK(has_finding_with_severity(&r, C30E_V_FK_INTERVAL_REVERSED,
-                                       C30E_V_SEV_ERROR),
-              "reversed comparable interval is decisive");
+        const c30e_v_finding *rev = finding_of(&r, C30E_V_FK_INTERVAL_REVERSED);
+        CHECK(rev != NULL && rev->severity == C30E_V_SEV_ERROR &&
+              rev->basis == C30E_V_BASIS_OBSERVED &&
+              rev->event_index == 0 && rev->detail == 1000,
+              "unresolved-task record-local reversal retains exact finding detail");
+        CHECK(has_finding(&r, C30E_V_FK_TEMPORAL_TASK_UNRESOLVED) &&
+              (r.unqualified_dimensions & C30E_V_DIM_CLOCK) != 0,
+              "record-local interval does not establish a task lifecycle conclusion");
     }
     {
         fixture f; fx_init(&f);
         f.p.gpu_rule_mask = C30E_V_GPU_RULE_HOST_STAGE_ORDER;
         f.pv.gpu_timing_origin_qualified = 0;
         ev_add(&f.s, 1, 1, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_identity(&f.s, 0, C30E_GPU_COMPLETED, 1, 5);
         ev_set_gpu_times(&f.s, 0, 5000, 4000, 6000, 7000, 8000, 9000, 10000, 1, 0);
+        ev_set_timing_availability(&f.s, 0,
+            C30E_V_TIME_GPU_HOST_ENCODE | C30E_V_TIME_GPU_HOST_COMMIT);
         fx_stats(&f, 1); fx_exp(&f, 1, 1, 100);
         c30e_v_report r = mk_report();
         (void)c30e_v_validate(fx_input(&f), &r);
@@ -3253,6 +3315,8 @@ static int v104(void) {
         f.pv.clock_error_qualified = 0;
         ev_add(&f.s, 1, 1, 100, C30E_EV_GPU, 0);
         ev_set_gpu_times(&f.s, 0, 200, 190, 300, 400, 500, 600, 700, 1, 50);
+        ev_set_timing_availability(&f.s, 0,
+            C30E_V_TIME_GPU_HOST_ENCODE | C30E_V_TIME_GPU_HOST_COMMIT);
         fx_stats(&f, 1); fx_exp(&f, 1, 1, 100);
         c30e_v_report r = mk_report();
         (void)c30e_v_validate(fx_input(&f), &r);
@@ -3270,6 +3334,8 @@ static int v104(void) {
         f.pv.clock_error_qualified = 1;
         ev_add(&f.s, 1, 1, 100, C30E_EV_GPU, 0);
         ev_set_gpu_times(&f.s, 0, 200, 190, 300, 400, 500, 600, 700, 1, 1000);
+        ev_set_timing_availability(&f.s, 0,
+            C30E_V_TIME_GPU_HOST_ENCODE | C30E_V_TIME_GPU_HOST_COMMIT);
         fx_stats(&f, 1); fx_exp(&f, 1, 1, 100);
         c30e_v_report r = mk_report();
         (void)c30e_v_validate(fx_input(&f), &r);
@@ -3284,8 +3350,7 @@ static int v104(void) {
 static int v105(void) {
     begin("v105 dependency and containment impose no temporal constraint");
     fixture f; fx_init(&f);
-    f.p.lifecycle_rule_mask = C30E_V_LIFE_RULE_CANCEL_COMPLETED_EXCL |
-                              C30E_V_LIFE_RULE_GPU_COMPLETE_DISCARD_EXCL;
+    f.p.lifecycle_rule_mask = C30E_V_LIFE_RULE_CANCEL_COMPLETED_EXCL;
     f.p.parent_coverage = C30E_V_REL_COVERAGE_COMPLETE;
     f.p.dependency_coverage = C30E_V_REL_COVERAGE_COMPLETE;
     ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
@@ -3330,26 +3395,26 @@ static int v105(void) {
 }
 
 static int v106(void) {
-    begin("v106 temporal arithmetic boundaries");
+    begin("v106 UINT64 interval magnitude boundary");
     fixture f; fx_init(&f);
     f.p.gpu_rule_mask = C30E_V_GPU_RULE_EXEC_INTERVAL;
-    f.p.clock_error_policy = C30E_V_CLOCK_ERROR_REQUIRED;
-    f.p.max_clock_error_ns = UINT64_MAX;
-    f.pv.gpu_timing_origin_qualified = 1;
-    f.pv.clock_error_qualified = 1;
+    f.pv.gpu_execution_origin_qualified = 1;
     ev_add(&f.s, 1, 1, 100, C30E_EV_GPU, 0);
-    ev_set_gpu_times(&f.s, 0, 10, 20, 30, 200, 100, 300, 400, 1, UINT64_MAX);
+    ev_set_gpu_identity(&f.s, 0, C30E_GPU_COMPLETED, 1, 100);
+    ev_set_gpu_times(&f.s, 0, 10, 20, 30, UINT64_MAX, 0, 300, 400, 1, 0);
+    ev_set_timing_availability(&f.s, 0,
+                               C30E_V_TIME_GPU_START | C30E_V_TIME_GPU_END);
     fx_stats(&f, 1); fx_exp(&f, 1, 1, 100);
     c30e_v_report r = mk_report();
     c30e_v_status s = c30e_v_validate(fx_input(&f), &r);
     CHECK(s == C30E_V_OK, "status OK");
-    CHECK(has_finding(&r, C30E_V_FK_TEMPORAL_ARITHMETIC_BOUNDARY) &&
-          has_finding(&r, C30E_V_FK_INTERVAL_UNCERTAIN) &&
-          !has_finding(&r, C30E_V_FK_INTERVAL_REVERSED),
-          "uncertainty overflow is checked and never wraps");
-    CHECK(r.classification != C30E_V_INVALID,
-          "arithmetic boundary is not a wrapped contradiction");
-    OK("checked arithmetic prevents underflow and uncertainty overflow");
+    const c30e_v_finding *rev = finding_of(&r, C30E_V_FK_INTERVAL_REVERSED);
+    CHECK(rev != NULL && rev->severity == C30E_V_SEV_ERROR &&
+          rev->detail == UINT64_MAX,
+          "reversed magnitude spans the full uint64 range without wrap");
+    CHECK((r.unqualified_dimensions & C30E_V_DIM_CLOCK) != 0,
+          "qualified boundary reversal unqualifies CLOCK");
+    OK("checked subtraction reports the full UINT64 reversal magnitude");
     return 0;
 }
 
@@ -3357,11 +3422,12 @@ static int v107(void) {
     begin("v107 bounded GPU temporal probe exhaustion");
     uint64_t commands[65];
     size_t found = 0;
-    size_t target = fixture_gpu_bucket(1, 0);
-    for (uint64_t c = 0; found < 65 && c < 200000; c++)
+    size_t target = fixture_gpu_bucket(1, 1);
+    for (uint64_t c = 1; found < 65 && c < 200000; c++)
         if (fixture_gpu_bucket(1, c) == target) commands[found++] = c;
     CHECK(found == 65, "found 65 colliding GPU command keys");
     fixture f; fx_init(&f);
+    f.p.gpu_rule_mask = C30E_V_GPU_RULE_TERMINAL_EXCL;
     for (size_t k = 0; k < 65; k++) {
         ev_add(&f.s, 1, (uint32_t)(k + 1), 0, C30E_EV_GPU, 0);
         ev_set_gpu_identity(&f.s, k, C30E_GPU_ENCODE, 1, commands[k]);
@@ -3414,12 +3480,375 @@ static int v108(void) {
     return 0;
 }
 
+static int v109(void) {
+    begin("v109 symmetric uncertainty bounds and exact reversal findings");
+    {
+        fixture f; fx_init(&f);
+        fx_gpu_host_pair(&f, 20, 11, 10);
+        f.p.clock_error_policy = C30E_V_CLOCK_ERROR_REQUIRED;
+        f.p.max_clock_error_ns = 10;
+        f.pv.clock_error_qualified = 1;
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        const c30e_v_finding *uncertain =
+            finding_of(&r, C30E_V_FK_INTERVAL_UNCERTAIN);
+        CHECK(uncertain != NULL && uncertain->severity == C30E_V_SEV_WARNING &&
+              uncertain->basis == C30E_V_BASIS_INFERENCE &&
+              uncertain->event_index == 0 && uncertain->detail == 9 &&
+              !has_finding(&r, C30E_V_FK_INTERVAL_REVERSED),
+              "magnitude below the qualified aggregate error bound is uncertain");
+        CHECK((r.unqualified_dimensions & C30E_V_DIM_CLOCK) != 0,
+              "uncertainty prevents CLOCK qualification");
+    }
+    {
+        fixture f; fx_init(&f);
+        fx_gpu_host_pair(&f, 20, 10, 10);
+        f.p.clock_error_policy = C30E_V_CLOCK_ERROR_REQUIRED;
+        f.p.max_clock_error_ns = 10;
+        f.pv.clock_error_qualified = 1;
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        const c30e_v_finding *uncertain =
+            finding_of(&r, C30E_V_FK_INTERVAL_UNCERTAIN);
+        CHECK(uncertain != NULL && uncertain->detail == 10 &&
+              !has_finding(&r, C30E_V_FK_INTERVAL_REVERSED),
+              "magnitude equal to the qualified aggregate error bound is uncertain");
+    }
+    {
+        fixture f; fx_init(&f);
+        fx_gpu_host_pair(&f, 20, 9, 10);
+        f.p.clock_error_policy = C30E_V_CLOCK_ERROR_REQUIRED;
+        f.p.max_clock_error_ns = 10;
+        f.pv.clock_error_qualified = 1;
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        const c30e_v_finding *reversed =
+            finding_of(&r, C30E_V_FK_INTERVAL_REVERSED);
+        CHECK(reversed != NULL && reversed->severity == C30E_V_SEV_ERROR &&
+              reversed->basis == C30E_V_BASIS_OBSERVED &&
+              reversed->event_index == 0 && reversed->detail == 11,
+              "magnitude above the qualified bound reports the actual reversal");
+        CHECK((r.unqualified_dimensions & C30E_V_DIM_CLOCK) != 0,
+              "a qualified contradiction invalidates CLOCK evidence");
+    }
+    {
+        fixture f; fx_init(&f);
+        fx_gpu_host_pair(&f, 2, 1, 0);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        const c30e_v_finding *reversed =
+            finding_of(&r, C30E_V_FK_INTERVAL_REVERSED);
+        CHECK(reversed != NULL && reversed->detail == 1 &&
+              reversed->severity == C30E_V_SEV_ERROR,
+              "zero error supports a direct reversal with its actual magnitude");
+        CHECK((r.unqualified_dimensions & C30E_V_DIM_CLOCK) != 0,
+              "observed reversal prevents CLOCK qualification");
+    }
+    {
+        fixture f; fx_init(&f);
+        fx_gpu_host_pair(&f, 10, 11, 0);
+        f.p.clock_error_policy = C30E_V_CLOCK_ERROR_REQUIRED;
+        f.p.max_clock_error_ns = 10;
+        f.pv.clock_error_qualified = 0;
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        const c30e_v_finding *uncertain =
+            finding_of(&r, C30E_V_FK_INTERVAL_UNCERTAIN);
+        CHECK(uncertain != NULL && uncertain->detail == 1 &&
+              !has_finding(&r, C30E_V_FK_INTERVAL_REVERSED) &&
+              has_finding(&r, C30E_V_FK_GPU_CLOCK_ERROR_UNQUALIFIED),
+              "unqualified error prevents a numerically ordered interval from qualifying");
+        CHECK((r.unqualified_dimensions & C30E_V_DIM_CLOCK) != 0,
+              "unqualified error keeps CLOCK unqualified");
+    }
+    {
+        fixture f; fx_init(&f);
+        fx_gpu_host_pair(&f, 10, 11, 0);
+        ev_patch_hdr(&f.s, 0, set_grade_inferred);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        const c30e_v_finding *uncertain =
+            finding_of(&r, C30E_V_FK_INTERVAL_UNCERTAIN);
+        CHECK(uncertain != NULL && uncertain->detail == 1 &&
+              !has_finding(&r, C30E_V_FK_INTERVAL_REVERSED) &&
+              (r.unqualified_dimensions & C30E_V_DIM_CLOCK) != 0,
+              "inferred numeric order is uncertain rather than silently qualified");
+    }
+    {
+        fixture f; fx_init(&f);
+        fx_gpu_host_pair(&f, 10, 11, 0);
+        f.pv.gpu_timing_origin_qualified = 0;
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding(&r, C30E_V_FK_INTERVAL_INCOMPARABLE) &&
+              has_finding(&r, C30E_V_FK_CLOCK_SCOPE_UNPROVEN) &&
+              !has_finding(&r, C30E_V_FK_INTERVAL_REVERSED) &&
+              (r.unqualified_dimensions & C30E_V_DIM_CLOCK) != 0,
+              "unproven ordered timestamps stay incomparable and unqualified");
+    }
+    {
+        fixture f; fx_init(&f);
+        fx_gpu_host_pair(&f, UINT64_MAX, 0, UINT64_MAX);
+        f.p.clock_error_policy = C30E_V_CLOCK_ERROR_REQUIRED;
+        f.p.max_clock_error_ns = UINT64_MAX;
+        f.pv.clock_error_qualified = 1;
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        const c30e_v_finding *uncertain =
+            finding_of(&r, C30E_V_FK_INTERVAL_UNCERTAIN);
+        CHECK(uncertain != NULL && uncertain->detail == UINT64_MAX &&
+              !has_finding(&r, C30E_V_FK_INTERVAL_REVERSED) &&
+              !has_finding(&r, C30E_V_FK_TEMPORAL_ARITHMETIC_BOUNDARY),
+              "UINT64 error and reversal magnitudes are compared without overflow");
+    }
+    {
+        fixture f; fx_init(&f);
+        f.p.clock_scope = C30E_V_CLOCK_SCOPE_PRODUCER;
+        f.pv.clock_scope_comparable = 1;
+        ev_add(&f.s, 0, 1, 100, C30E_EV_TASK, 0);
+        ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);
+        fx_stats(&f, 2);
+        fx_exp(&f, 0, 1, 100); fx_exp(&f, 1, 1, 100);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding(&r, C30E_V_FK_CLOCK_SCOPE_MISMATCH),
+              "producer zero is a present identity, not an initialization sentinel");
+    }
+    {
+        fixture f; fx_init(&f);
+        f.p.clock_scope = C30E_V_CLOCK_SCOPE_PRODUCER;
+        f.pv.clock_scope_comparable = 1;
+        ev_add(&f.s, 0, 1, 100, C30E_EV_TASK, 0);
+        ev_patch_hdr(&f.s, 0, set_grade_unavailable);
+        ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);
+        fx_stats(&f, 2);
+        fx_exp(&f, 0, 1, 100); fx_exp(&f, 1, 1, 100);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(!has_finding(&r, C30E_V_FK_CLOCK_SCOPE_MISMATCH),
+              "unavailable task evidence cannot establish producer scope identity");
+    }
+    OK("reversal magnitude, symmetric uncertainty and zero-valued identities are explicit");
+    return 0;
+}
+
+static int v110(void) {
+    begin("v110 record-local evidence and task admission remain separate");
+    {
+        fixture f; fx_init(&f);
+        f.p.lifecycle_rule_mask = C30E_V_LIFE_RULE_CANCEL_COMPLETED_EXCL;
+        f.p.gpu_rule_mask = C30E_V_GPU_RULE_CPU_SCHEDULE_INTERVAL;
+        f.pv.cpu_timing_origin_qualified = 1;
+        ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);
+        ev_set_task_state(&f.s, 0, C30E_TASK_CANCELLED);
+        ev_patch_context(&f.s, 0, 1, 1);
+        ev_add(&f.s, 1, 2, 100, C30E_EV_TASK, 0);
+        ev_set_task_state(&f.s, 1, C30E_TASK_COMPLETED);
+        ev_patch_context(&f.s, 1, 2, 2);
+        ev_add(&f.s, 1, 3, 100, C30E_EV_CPU, 0);
+        ev_patch_context(&f.s, 2, 1, 1);
+        ev_set_cpu_schedule(&f.s, 2, 200, 100);
+        ev_set_timing_availability(&f.s, 2,
+            C30E_V_TIME_CPU_SCHEDULED_IN | C30E_V_TIME_CPU_SCHEDULED_OUT);
+        fx_stats(&f, 3);
+        fx_exp(&f, 1, 1, 100); fx_exp(&f, 1, 2, 100); fx_exp(&f, 1, 3, 100);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        const c30e_v_finding *reversed =
+            finding_of(&r, C30E_V_FK_INTERVAL_REVERSED);
+        CHECK(reversed != NULL && reversed->event_index == 2 &&
+              reversed->detail == 100 &&
+              has_finding(&r, C30E_V_FK_TEMPORAL_CONTEXT_AMBIGUOUS),
+              "ambiguous task association does not suppress record-local CPU checking");
+        CHECK(!has_finding(&r, C30E_V_FK_LIFECYCLE_TEMPORAL_CONFLICT),
+              "ambiguous task states do not produce task-level conclusions");
+    }
+    {
+        fixture f; fx_init(&f);
+        f.p.gpu_rule_mask = C30E_V_GPU_RULE_COMPLETED_PUBLISHED;
+        ev_add(&f.s, 1, 1, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_identity(&f.s, 0, C30E_GPU_COMPLETED, 1, 400);
+        ev_add(&f.s, 1, 2, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_identity(&f.s, 1, C30E_GPU_PUBLISHED, 1, 400);
+        fx_stats(&f, 2); fx_exp(&f, 1, 1, 100); fx_exp(&f, 1, 2, 100);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding(&r, C30E_V_FK_TEMPORAL_TASK_UNRESOLVED) &&
+              !has_finding(&r, C30E_V_FK_TEMPORAL_COVERAGE_MISSING),
+              "explicit command-scoped GPU state rules do not require TASK existence");
+    }
+    OK("record-local and explicitly command-scoped evidence never implies task association");
+    return 0;
+}
+
+static int v111(void) {
+    begin("v111 individual timing availability and policy enforcement");
+    {
+        fixture f; fx_init(&f);
+        fx_gpu_host_pair(&f, 100, 0, 0);
+        ev_set_timing_availability(&f.s, 0, C30E_V_TIME_GPU_HOST_ENCODE);
+        ev_set_gpu_times(&f.s, 0, 100, 0, 0, 0, 0, 0, 0, 1, 0);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        const c30e_v_finding *missing =
+            finding_of(&r, C30E_V_FK_GPU_TIMING_UNAVAILABLE);
+        CHECK(missing != NULL && missing->severity == C30E_V_SEV_INFO &&
+              !has_finding(&r, C30E_V_FK_INTERVAL_REVERSED) &&
+              (r.unqualified_dimensions & C30E_V_DIM_CLOCK) == 0,
+              "OPTIONAL checks only declared fields and reports partial coverage");
+    }
+    {
+        fixture f; fx_init(&f);
+        fx_gpu_host_pair(&f, 100, 0, 0);
+        ev_set_timing_availability(&f.s, 0, C30E_V_TIME_GPU_HOST_ENCODE);
+        ev_set_gpu_times(&f.s, 0, 100, 0, 0, 0, 0, 0, 0, 1, 0);
+        f.p.gpu_timing_policy = C30E_V_GPU_TIMING_REQUIRED;
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        const c30e_v_finding *missing =
+            finding_of(&r, C30E_V_FK_GPU_TIMING_UNAVAILABLE);
+        CHECK(missing != NULL && missing->severity == C30E_V_SEV_WARNING &&
+              (r.unqualified_dimensions & C30E_V_DIM_CLOCK) != 0,
+              "REQUIRED timing policy makes missing applicable fields unqualifying");
+    }
+    {
+        fixture f; fx_init(&f);
+        fx_gpu_host_pair(&f, 0, 0, 0);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(!has_finding(&r, C30E_V_FK_GPU_TIMING_UNAVAILABLE) &&
+              !has_finding(&r, C30E_V_FK_INTERVAL_REVERSED) &&
+              (r.unqualified_dimensions & C30E_V_DIM_CLOCK) == 0,
+              "explicitly available zero timestamps are measurements, not missing values");
+    }
+    {
+        fixture f; fx_init(&f);
+        f.p.gpu_rule_mask = C30E_V_GPU_RULE_HOST_STAGE_ORDER;
+        f.p.gpu_timing_policy = C30E_V_GPU_TIMING_REQUIRED;
+        f.pv.gpu_timing_origin_qualified = 1;
+        ev_add(&f.s, 1, 1, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_identity(&f.s, 0, C30E_GPU_COMPLETED, 1, 500);
+        ev_set_gpu_times(&f.s, 0, 10, 20, 30, 0, 0, 40, 0, 0, 0);
+        ev_set_timing_availability(&f.s, 0,
+            C30E_V_TIME_GPU_HOST_ENCODE | C30E_V_TIME_GPU_HOST_COMMIT |
+            C30E_V_TIME_GPU_HOST_SCHEDULED | C30E_V_TIME_GPU_HOST_COMPLETED);
+        fx_stats(&f, 1); fx_exp(&f, 1, 1, 100);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(!has_finding(&r, C30E_V_FK_GPU_TIMING_UNAVAILABLE) &&
+              !has_finding(&r, C30E_V_FK_INTERVAL_REVERSED) &&
+              (r.unqualified_dimensions & C30E_V_DIM_CLOCK) == 0,
+              "COMPLETED snapshot ignores the future, unavailable CONSUMED field");
+    }
+    {
+        fixture f; fx_init(&f);
+        f.p.gpu_rule_mask = C30E_V_GPU_RULE_EXEC_INTERVAL;
+        f.pv.gpu_execution_origin_qualified = 1;
+        ev_add(&f.s, 1, 1, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_identity(&f.s, 0, C30E_GPU_COMPLETED, 1, 501);
+        ev_set_gpu_times(&f.s, 0, 0, 0, 0, 10, 20, 0, 0, 0, 0);
+        ev_set_timing_availability(&f.s, 0,
+                                   C30E_V_TIME_GPU_START |
+                                   C30E_V_TIME_GPU_END);
+        fx_stats(&f, 1); fx_exp(&f, 1, 1, 100);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding_with_severity(&r, C30E_V_FK_GPU_TIMING_MALFORMED,
+                                       C30E_V_SEV_ERROR) &&
+              !has_finding(&r, C30E_V_FK_INTERVAL_REVERSED),
+              "field-presence declaration conflicting with gpu_time_valid is malformed");
+    }
+    OK("GPU stage applicability is field-specific and preserves valid zero values");
+    return 0;
+}
+
+static int v112(void) {
+    begin("v112 GPU command identity, grade and outcome scopes");
+    {
+        fixture f; fx_init(&f);
+        f.p.gpu_rule_mask = C30E_V_GPU_RULE_TERMINAL_EXCL;
+        ev_add(&f.s, 1, 1, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_identity(&f.s, 0, C30E_GPU_DISCARDED, 1, 600);
+        ev_add(&f.s, 1, 2, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_identity(&f.s, 1, C30E_GPU_CONSUMED, 1, 600);
+        ev_set_gpu_queue(&f.s, 1, 2);
+        fx_stats(&f, 2); fx_exp(&f, 1, 1, 100); fx_exp(&f, 1, 2, 100);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding(&r, C30E_V_FK_GPU_COMMAND_IDENTITY_CONFLICT) &&
+              !has_finding(&r, C30E_V_FK_GPU_LIFECYCLE_CONFLICT),
+              "conflicting queue identity is not silently combined");
+    }
+    {
+        fixture f; fx_init(&f);
+        f.p.gpu_rule_mask = C30E_V_GPU_RULE_COMPLETED_PUBLISHED;
+        ev_add(&f.s, 1, 1, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_identity(&f.s, 0, C30E_GPU_COMPLETED, 1, 700);
+        ev_patch_hdr(&f.s, 0, set_grade_inferred);
+        ev_add(&f.s, 1, 2, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_identity(&f.s, 1, C30E_GPU_PUBLISHED, 1, 700);
+        ev_patch_hdr(&f.s, 1, set_grade_inferred);
+        fx_stats(&f, 2); fx_exp(&f, 1, 1, 100); fx_exp(&f, 1, 2, 100);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding_with_severity(&r, C30E_V_FK_TEMPORAL_COVERAGE_MISSING,
+                                       C30E_V_SEV_WARNING),
+              "inferred GPU states cannot satisfy authoritative coverage");
+    }
+    {
+        fixture f; fx_init(&f);
+        f.p.gpu_rule_mask = C30E_V_GPU_RULE_COMPLETED_PUBLISHED |
+                            C30E_V_GPU_RULE_TERMINAL_EXCL;
+        ev_add(&f.s, 1, 1, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_identity(&f.s, 0, C30E_GPU_COMPLETED, 1, 800);
+        ev_add(&f.s, 1, 2, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_identity(&f.s, 1, C30E_GPU_DISCARDED, 1, 800);
+        fx_stats(&f, 2); fx_exp(&f, 1, 1, 100); fx_exp(&f, 1, 2, 100);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(!has_finding(&r, C30E_V_FK_GPU_LIFECYCLE_CONFLICT) &&
+              !has_finding(&r, C30E_V_FK_TEMPORAL_COVERAGE_MISSING),
+              "completion followed by discard remains a valid terminal outcome");
+    }
+    {
+        fixture f; fx_init(&f);
+        f.p.gpu_rule_mask = C30E_V_GPU_RULE_TERMINAL_EXCL;
+        ev_add(&f.s, 1, 1, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_identity(&f.s, 0, C30E_GPU_DISCARDED, 0, 900);
+        ev_add(&f.s, 1, 2, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_identity(&f.s, 1, C30E_GPU_CONSUMED, 0, 900);
+        fx_stats(&f, 2); fx_exp(&f, 1, 1, 100); fx_exp(&f, 1, 2, 100);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding(&r, C30E_V_FK_GPU_COMMAND_IDENTITY_UNAVAILABLE) &&
+              !has_finding(&r, C30E_V_FK_GPU_LIFECYCLE_CONFLICT),
+              "absent primary command identity cannot establish an outcome conflict");
+    }
+    {
+        fixture f; fx_init(&f);
+        f.p.lifecycle_rule_mask = C30E_V_LIFE_RULE_GPU_COMPLETE_DISCARD_EXCL;
+        ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);
+        ev_set_task_state(&f.s, 0, C30E_TASK_GPU_COMPLETED);
+        ev_add(&f.s, 1, 2, 100, C30E_EV_TASK, 0);
+        ev_set_task_state(&f.s, 1, C30E_TASK_GPU_DISCARDED);
+        fx_stats(&f, 2); fx_exp(&f, 1, 1, 100); fx_exp(&f, 1, 2, 100);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding_with_severity(&r, C30E_V_FK_TEMPORAL_COVERAGE_MISSING,
+                                       C30E_V_SEV_WARNING) &&
+              !has_finding(&r, C30E_V_FK_LIFECYCLE_TEMPORAL_CONFLICT),
+              "task GPU terminal states lack command outcome scope and stay unqualified");
+    }
+    OK("GPU states aggregate only within a validated command and outcome scope");
+    return 0;
+}
+
 int main(int argc, char **argv) {
     if (argc != 1) {
         fprintf(stderr, "usage: %s (no arguments)\n", argv[0]);
         return 2;
     }
-    fprintf(stderr, "C30e E2.2d standalone temporal validator fixtures (v01-v108)\n");
+    fprintf(stderr, "C30e E2.2d standalone temporal validator fixtures (v01-v112)\n");
     RUN(v01); RUN(v02); RUN(v03); RUN(v04); RUN(v05); RUN(v06);
     RUN(v07); RUN(v08); RUN(v09); RUN(v10); RUN(v11); RUN(v12);
     RUN(v13); RUN(v14); RUN(v15); RUN(v16); RUN(v17); RUN(v18);
@@ -3440,6 +3869,7 @@ int main(int argc, char **argv) {
     RUN(v93); RUN(v94); RUN(v95); RUN(v96); RUN(v97); RUN(v98);
     RUN(v99); RUN(v100); RUN(v101); RUN(v102); RUN(v103); RUN(v104);
     RUN(v105); RUN(v106); RUN(v107); RUN(v108);
+    RUN(v109); RUN(v110); RUN(v111); RUN(v112);
     fprintf(stderr, "\nResults: %d passed, %d failed\n", g_pass, g_fail);
     if (g_fail) { fprintf(stderr, "OVERALL: FAIL\n"); return 1; }
     fprintf(stderr, "OVERALL: PASS\n");
