@@ -6,7 +6,8 @@ validator and its supplied inputs.
 
 | Binding | Value |
 |---|---|
-| E2.2d implementation commit | `c1b8e5393dca1a4822fe66a8459c765dc9d27752` |
+| E2.2d implementation commit | `ad3f392d12c24280bfd94d85c939cd0d43932d33` |
+| Earlier E2.2d source commits | `c1b8e5393dca1a4822fe66a8459c765dc9d27752` (initial), `cd9fa33aed175ae30b481f6a6d7404d3adaa9e53`, `f5619ea6766a6c5d9c5c1a7845d2bad61a15fa7c` (evidence only) |
 | Branch | `feature-C30E-CCTV` |
 | Accepted E2.2c-R2 implementation | `97a4ef6e72fc73fbfec101b857b52c5f048e49f8` |
 | Accepted E2.2c-R2 evidence HEAD | `6c85b2576a17584375154af48d5ca8b008b9ad0d` |
@@ -29,7 +30,7 @@ initial invocation error are in `C30E_E2_2D_EVIDENCE/qualification-commands.txt`
 `SHA256SUMS` binds every evidence artifact except itself; its SHA-256 is
 `324fcac59e9cb761d9d98706f0cc8d6212368aeaf064e35a13f2da1ddb9258a8`.
 
-Fresh preflight (`resource-preflight.log`, `2026-12-13T05:51:51Z`): Apple clang
+Fresh preflight (`resource-preflight.log`, `2026-12-13T05:55:33Z`): Apple clang
 21.0.0 (`clang-2100.4.1.1`), target `arm64-apple-darwin27.2.0`, macOS `27.2.0`,
 16 GiB physical memory, 47 GiB filesystem free, default 8,176 KiB stack. No
 nonstandard stack setting was used. Every build and run had a 60-second hard

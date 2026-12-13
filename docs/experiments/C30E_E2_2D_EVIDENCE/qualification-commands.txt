@@ -1,7 +1,10 @@
 Preflight
 ---------
-Recorded in resource-preflight.log on 2026-12-13T05:51:51Z before qualification.
-Checkout HEAD at preflight: 6c85b2576a17584375154af48d5ca8b008b9ad0d
+Recorded in resource-preflight.log on 2026-12-13T05:55:33Z before qualification.
+Checkout HEAD at preflight: f5619ea6766a6c5d9c5c1a7845d2bad61a15fa7c
+(The final implementation commit is recorded in C30E_E2_2D_QUALIFICATION.md;
+ the source-file hashes in source-and-executables.sha256 are unchanged by
+ committing and are the binding artifacts.)
 Compiler: Apple clang 21.0.0 (clang-2100.4.1.1), arm64-apple-darwin27.2.0
 Default stack limit: 8176 KiB
 Hard timeout for every build and run: 60 seconds
