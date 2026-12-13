@@ -1,0 +1,17 @@
+preflight_utc=2026-12-13T05:51:51Z
+checkout_head=6c85b2576a17584375154af48d5ca8b008b9ad0d
+branch=feature-C30E-CCTV
+fork_tracking=6c85b2576a17584375154af48d5ca8b008b9ad0d
+compiler=Apple clang version 21.0.0 (clang-2100.4.1.1)
+target=arm64-apple-darwin27.2.0
+stack_limit_kib=8176
+physical_mem_bytes=17179869184
+os=Darwin 27.2.0
+filesystem=/dev/disk3s5 free=47Gi capacity=90%
+source_hashes:
+  98a2db987c2d0259a581353af54bb4e3eb6c25f2daa2279e9d2cabf32599782b  c/c30e_cctv_validator.c
+  c8db23776486783f11e2f8cb45cd160a01f1cebb694714c21eaf4879bfab0221  c/c30e_cctv_validator.h
+  8b8cafdd612d08bbd3029ffdaa6b90d4005bf56931c08f734f39895e6eebe922  c/c30e_cctv_observer.c
+  092cb7f17fc995f03b8cd90a9bcaec9274a8e0e03c68e22dc06cafe04320695b  c/c30e_cctv_observer.h
+  5267fd90e243d1341e87ee04b8826c6bd7a969409bada1f383a7204dba9e7461  tests/test_c30e_cctv_validator.c
+  11eec08c8fe1e6782beb44bdd7f142779928b6052def9b50d045d4168e147e26  tests/test_c30e_cctv_validator_manifest.c

@@ -1,0 +1,2 @@
+sizeof temporal=32 task_time=32 gpu=24
+maximum validator scratch bytes=58785792 MiB=56.062500 ceiling=67108864
