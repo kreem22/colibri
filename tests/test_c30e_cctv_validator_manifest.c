@@ -34,6 +34,9 @@ int main(void) {
     profile.task_coverage = C30E_V_REL_COVERAGE_EMPTY;
     profile.parent_coverage = C30E_V_REL_COVERAGE_EMPTY;
     profile.dependency_coverage = C30E_V_REL_COVERAGE_EMPTY;
+    profile.supported_clock_domains = C30E_V_CLOCK_DOMAIN_ALL;
+    profile.clock_scope = C30E_V_CLOCK_SCOPE_NONE;
+    profile.validity_policy = C30E_V_VALIDITY_BASELINE;
     memset(&provenance, 0, sizeof(provenance));
     provenance.version = C30E_V_PROVENANCE_VERSION;
     provenance.source_id[0] = 1;

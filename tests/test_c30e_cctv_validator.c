@@ -1,5 +1,7 @@
 /*
- * C30e E2.2b-R2 - standalone validator fixtures (v01-v59).
+ * C30e E2.2d - standalone temporal validator fixtures (v01-v108).
+ * v01-v92 retain the accepted E2.2b/E2.2c-R2 obligations; v93-v108 are the
+ * temporal evidence and clock regressions.
  *
  * Build (no production binaries, no recorder linkage, no service):
  *   clang -std=c11 -Wall -Wextra -Wno-unused-parameter -I../c \
@@ -118,6 +120,56 @@ static void ev_patch_hdr(evset *s, size_t idx, void (*fn)(c30e_cctv_event_header
     fn(&h);
     memcpy(s->data[idx], &h, sizeof(h));
 }
+/* E2.2d direct field patchers (bounded memcpy, no typed untrusted deref). */
+static void ev_patch_timestamp(evset *s, size_t idx, uint64_t v) {
+    c30e_cctv_event_header h;
+    memcpy(&h, s->data[idx], sizeof(h));
+    h.timestamp_ns = v;
+    memcpy(s->data[idx], &h, sizeof(h));
+}
+static void ev_patch_clock_domain(evset *s, size_t idx, uint8_t v) {
+    c30e_cctv_event_header h;
+    memcpy(&h, s->data[idx], sizeof(h));
+    h.clock_domain = v;
+    memcpy(s->data[idx], &h, sizeof(h));
+}
+static void ev_patch_validity(evset *s, size_t idx, uint8_t v) {
+    c30e_cctv_event_header h;
+    memcpy(&h, s->data[idx], sizeof(h));
+    h.validity_flags = v;
+    memcpy(s->data[idx], &h, sizeof(h));
+}
+static void ev_set_gpu_times(evset *s, size_t idx,
+                             uint64_t enc, uint64_t com, uint64_t sch,
+                             uint64_t gst, uint64_t gen, uint64_t cmp,
+                             uint64_t con, uint8_t valid, uint64_t err) {
+    c30e_cctv_gpu_event g;
+    memcpy(&g, s->data[idx], sizeof(g));
+    g.host_encode_ns = enc; g.host_commit_ns = com; g.host_scheduled_ns = sch;
+    g.gpu_start_ns = gst; g.gpu_end_ns = gen;
+    g.host_completed_ns = cmp; g.host_consumed_ns = con;
+    g.gpu_time_valid = valid; g.clock_error_ns = err;
+    memcpy(s->data[idx], &g, sizeof(g));
+}
+static void ev_set_gpu_identity(evset *s, size_t idx, uint8_t state,
+                                uint64_t device, uint64_t command) {
+    c30e_cctv_gpu_event g;
+    memcpy(&g, s->data[idx], sizeof(g));
+    g.gpu_state = state; g.device_id = device; g.command_id = command;
+    memcpy(s->data[idx], &g, sizeof(g));
+}
+static void ev_set_cpu_schedule(evset *s, size_t idx, uint64_t begin, uint64_t end) {
+    c30e_cctv_cpu_event c;
+    memcpy(&c, s->data[idx], sizeof(c));
+    c.scheduled_in_ns = begin; c.scheduled_out_ns = end;
+    memcpy(s->data[idx], &c, sizeof(c));
+}
+static void ev_set_task_state(evset *s, size_t idx, uint8_t state) {
+    c30e_cctv_task_event t;
+    memcpy(&t, s->data[idx], sizeof(t));
+    t.task_state = state;
+    memcpy(s->data[idx], &t, sizeof(t));
+}
 static void ev_patch_task_parent(evset *s, size_t idx, uint64_t parent) {
     c30e_cctv_event_header h;
     memcpy(&h, s->data[idx], sizeof(h));
@@ -234,6 +286,13 @@ static void fx_init(fixture *f) {
     f->p.task_coverage = C30E_V_REL_COVERAGE_COMPLETE;
     f->p.parent_coverage = C30E_V_REL_COVERAGE_EMPTY;
     f->p.dependency_coverage = C30E_V_REL_COVERAGE_EMPTY;
+    /* E2.2d defaults: no cross-record scope, recorder-baseline validity,
+     * both named domains supported, and no temporal rule enabled. */
+    f->p.clock_scope = C30E_V_CLOCK_SCOPE_NONE;
+    f->p.supported_clock_domains = C30E_V_CLOCK_DOMAIN_ALL;
+    f->p.validity_policy = C30E_V_VALIDITY_BASELINE;
+    f->p.gpu_timing_policy = C30E_V_GPU_TIMING_OPTIONAL;
+    f->p.clock_error_policy = C30E_V_CLOCK_ERROR_OPTIONAL;
     memset(&f->pv, 0, sizeof(f->pv));
     f->pv.version = C30E_V_PROVENANCE_VERSION;
     memcpy(f->pv.source_id, g_src, sizeof(f->pv.source_id));
@@ -333,6 +392,10 @@ static uint64_t fixture_mix64(uint64_t x) {
 static size_t fixture_task_bucket(uint64_t task_id) {
     return (size_t)(fixture_mix64(task_id ^ 0xd1b54a32d192ed03ULL) &
                     (131072u - 1u));
+}
+static size_t fixture_gpu_bucket(uint64_t device, uint64_t command) {
+    return (size_t)(fixture_mix64(device ^ (command * 0x9e3779b97f4a7c15ULL)) &
+                    255u); /* mirrors gpu_n = pow2(2*65) = 256 */
 }
 
 /* ---- v01: valid multi-producer, complete-for-profile ----------------------- */
@@ -766,7 +829,8 @@ static int v26(void) {
         fixture f; fx_init(&f);
         ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
         fx_stats(&f, 1); fx_exp(&f, 1, 1, 10);
-        f.p.required_dimensions |= C30E_V_DIM_CLOCK;
+        /* CLOCK is implemented in v5; CONSERVATION remains unimplemented. */
+        f.p.required_dimensions |= C30E_V_DIM_CONSERVATION;
         c30e_v_report r = mk_report();
         (void)c30e_v_validate(fx_input(&f), &r);
         CHECK(has_finding(&r, C30E_V_FK_DIMENSION_NOT_IMPLEMENTED), "unimplemented dim reported");
@@ -1212,13 +1276,15 @@ static int v51(void) {
     ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
     fx_stats(&f, 1); fx_exp(&f, 1, 1, 10);
     f.p.required_dimensions |= C30E_V_DIM_CLOCK;
+    /* CLOCK is implemented in v5: qualify it only with a supported domain. */
+    ev_patch_clock_domain(&f.s, 0, 77);
     c30e_v_report r = mk_report();
     (void)c30e_v_validate(fx_input(&f), &r);
-    CHECK(has_finding(&r, C30E_V_FK_DIMENSION_NOT_IMPLEMENTED), "unimplemented clock dimension");
+    CHECK(has_finding(&r, C30E_V_FK_CLOCK_UNSUPPORTED_DOMAIN), "unsupported clock domain reported");
     CHECK((r.unqualified_dimensions & C30E_V_DIM_CLOCK) != 0, "clock remains unqualified");
     CHECK((r.unqualified_dimensions & C30E_V_DIM_RELATIONSHIP) == 0,
-          "explicit independently declared empty relationship sets qualify");
-    CHECK(r.implemented_dimensions_valid == 1, "implemented checks still valid");
+          "explicit independently declared empty relationship sets still qualify independently");
+    CHECK(r.implemented_dimensions_valid == 0, "an unqualified implemented clock dimension invalidates the aggregate");
     CHECK(r.classification == C30E_V_INDETERMINATE, "overall not complete");
     OK("implemented validation is separated from overall trace completeness");
     return 0;
@@ -2757,12 +2823,603 @@ static int v92(void) {
     return 0;
 }
 
+/* ---- E2.2d temporal evidence and clock fixtures (v93-v108) ------------------ */
+static int v93(void) {
+    begin("v93 valid same-clock intervals, zero and equal timestamps");
+    fixture f; fx_init(&f);
+    f.p.clock_scope = C30E_V_CLOCK_SCOPE_RUN;
+    f.p.gpu_rule_mask = C30E_V_GPU_RULE_CPU_SCHEDULE_INTERVAL |
+                        C30E_V_GPU_RULE_HOST_STAGE_ORDER |
+                        C30E_V_GPU_RULE_EXEC_INTERVAL;
+    f.pv.clock_scope_comparable = 1;
+    f.pv.gpu_timing_origin_qualified = 1;
+    ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0); /* zero reservation */
+    ev_add(&f.s, 1, 2, 100, C30E_EV_TASK, 0); /* equal zero reservation */
+    ev_add(&f.s, 1, 3, 100, C30E_EV_CPU, 0);
+    ev_add(&f.s, 1, 4, 100, C30E_EV_GPU, 0);
+    ev_patch_timestamp(&f.s, 2, 100);
+    ev_patch_timestamp(&f.s, 3, 200);
+    ev_set_cpu_schedule(&f.s, 2, 100, 200);
+    ev_set_gpu_times(&f.s, 3, 10, 20, 30, 40, 50, 60, 70, 1, 0);
+    fx_stats(&f, 4);
+    for (size_t k = 0; k < 4; k++) fx_exp(&f, 1, (uint32_t)(k + 1), 100);
+    c30e_v_report r = mk_report();
+    c30e_v_status s = c30e_v_validate(fx_input(&f), &r);
+    CHECK(s == C30E_V_OK, "status OK");
+    CHECK(!has_finding(&r, C30E_V_FK_CLOCK_UNSUPPORTED_DOMAIN), "supported domain");
+    CHECK(!has_finding(&r, C30E_V_FK_CLOCK_SCOPE_UNPROVEN), "scope established");
+    CHECK(!has_finding(&r, C30E_V_FK_INTERVAL_REVERSED), "no reversed interval");
+    CHECK(has_finding(&r, C30E_V_FK_RESERVATION_TIME_NOT_OPERATION),
+          "reservation time is explicitly not operation time");
+    CHECK((r.unqualified_dimensions & C30E_V_DIM_CLOCK) == 0,
+          "temporal dimension actually qualifies");
+    CHECK(r.implemented_dimensions_valid == 1, "implemented dimensions valid");
+    CHECK(r.dimensions_evaluated == C30E_V_IMPLEMENTED_DIMENSIONS,
+          "all implemented dimensions evaluated");
+    CHECK(r.completeness_established == 0 &&
+          r.analysis_eligibility == C30E_V_ELIG_UNKNOWN,
+          "overall completeness and critical path remain unqualified");
+    OK("valid same-clock intervals, zero and equal timestamps qualify CLOCK");
+    return 0;
+}
+
+static int v94(void) {
+    begin("v94 invalid flags, unsupported domains and unavailable timestamps");
+    {
+        fixture f; fx_init(&f);
+        ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+        ev_patch_validity(&f.s, 0, 2);
+        fx_stats(&f, 1); fx_exp(&f, 1, 1, 10);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding_with_severity(&r, C30E_V_FK_TIMESTAMP_VALIDITY_INVALID,
+                                       C30E_V_SEV_ERROR) &&
+              r.classification == C30E_V_INVALID,
+              "invalid validity byte is decisive");
+        CHECK((r.unqualified_dimensions & C30E_V_DIM_CLOCK) != 0,
+              "invalid validity unqualifies CLOCK");
+    }
+    {
+        fixture f; fx_init(&f);
+        ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+        ev_patch_clock_domain(&f.s, 0, 77);
+        fx_stats(&f, 1); fx_exp(&f, 1, 1, 10);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding(&r, C30E_V_FK_CLOCK_UNSUPPORTED_DOMAIN) &&
+              !has_finding(&r, C30E_V_FK_INTERVAL_REVERSED),
+              "unsupported domain is explicit and non-definitive");
+        CHECK(r.classification != C30E_V_INVALID &&
+              (r.unqualified_dimensions & C30E_V_DIM_CLOCK) != 0,
+              "unsupported domain unqualifies without a false contradiction");
+    }
+    {
+        fixture f; fx_init(&f);
+        ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+        ev_patch_clock_domain(&f.s, 0, (uint8_t)C30E_CLOCK_UNAVAILABLE);
+        ev_patch_timestamp(&f.s, 0, 999);
+        fx_stats(&f, 1); fx_exp(&f, 1, 1, 10);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding(&r, C30E_V_FK_TIMESTAMP_UNAVAILABLE),
+              "unavailable timestamp stays unavailable, not zero");
+        CHECK(!has_finding(&r, C30E_V_FK_CLOCK_UNSUPPORTED_DOMAIN) &&
+              (r.unqualified_dimensions & C30E_V_DIM_CLOCK) != 0,
+              "supported-but-unavailable domain is distinct from unsupported");
+    }
+    OK("invalid flags, unsupported domains and unavailable timestamps are distinct");
+    return 0;
+}
+
+static int v95(void) {
+    begin("v95 identical domain labels with unproven shared scope");
+    fixture f; fx_init(&f);
+    f.p.clock_scope = C30E_V_CLOCK_SCOPE_RUN; /* no comparable assertion */
+    ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);
+    ev_patch_timestamp(&f.s, 0, 900);
+    ev_add(&f.s, 2, 1, 100, C30E_EV_TASK, 0);
+    ev_patch_timestamp(&f.s, 1, 100);
+    fx_stats(&f, 2); fx_exp(&f, 1, 1, 100); fx_exp(&f, 2, 1, 100);
+    c30e_v_report r = mk_report();
+    c30e_v_status s = c30e_v_validate(fx_input(&f), &r);
+    CHECK(s == C30E_V_OK, "status OK");
+    CHECK(has_finding(&r, C30E_V_FK_CLOCK_SCOPE_UNPROVEN),
+          "matching domain byte and run ID do not prove shared origin");
+    CHECK(!has_finding(&r, C30E_V_FK_LIFECYCLE_TEMPORAL_CONFLICT) &&
+          !has_finding(&r, C30E_V_FK_INTERVAL_REVERSED),
+          "no definitive contradiction without comparable scope");
+    CHECK((r.unqualified_dimensions & C30E_V_DIM_CLOCK) != 0 &&
+          !r.implemented_dimensions_valid,
+          "unproven scope unqualifies only the temporal dimension");
+    OK("identical clock-domain labels with unproven shared scope stay incomparable");
+    return 0;
+}
+
+static int v96(void) {
+    begin("v96 cross-producer observations with established comparable scope");
+    fixture f; fx_init(&f);
+    f.p.clock_scope = C30E_V_CLOCK_SCOPE_RUN;
+    f.pv.clock_scope_comparable = 1;
+    f.pv.gpu_timing_origin_qualified = 1;
+    f.p.gpu_rule_mask = C30E_V_GPU_RULE_HOST_STAGE_ORDER;
+    ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);
+    ev_patch_timestamp(&f.s, 0, 900);
+    ev_add(&f.s, 2, 1, 100, C30E_EV_TASK, 0);
+    ev_patch_timestamp(&f.s, 1, 100);
+    ev_add(&f.s, 2, 2, 100, C30E_EV_GPU, 0);
+    ev_patch_timestamp(&f.s, 2, 200);
+    ev_set_gpu_times(&f.s, 2, 10, 20, 30, 40, 50, 60, 70, 1, 0);
+    fx_stats(&f, 3);
+    fx_exp(&f, 1, 1, 100); fx_exp(&f, 2, 1, 100); fx_exp(&f, 2, 2, 100);
+    c30e_v_report r = mk_report();
+    c30e_v_status s = c30e_v_validate(fx_input(&f), &r);
+    CHECK(s == C30E_V_OK, "status OK");
+    CHECK(!has_finding(&r, C30E_V_FK_CLOCK_SCOPE_UNPROVEN) &&
+          !has_finding(&r, C30E_V_FK_CLOCK_SCOPE_MISMATCH),
+          "established run scope admits both producers");
+    CHECK(has_finding(&r, C30E_V_FK_RESERVATION_TIME_NOT_OPERATION),
+          "reversed reservation values are not operation-ordered");
+    CHECK(!has_finding(&r, C30E_V_FK_INTERVAL_REVERSED) &&
+          !has_finding(&r, C30E_V_FK_LIFECYCLE_TEMPORAL_CONFLICT),
+          "no false contradiction from producer or reservation order");
+    CHECK((r.unqualified_dimensions & C30E_V_DIM_CLOCK) == 0 &&
+          r.implemented_dimensions_valid == 1,
+          "established cross-producer scope qualifies CLOCK");
+    OK("cross-producer observations qualify only with established comparable scope");
+    return 0;
+}
+
+static int v97(void) {
+    begin("v97 valid lifecycle timing and repeated observations");
+    fixture f; fx_init(&f);
+    f.p.lifecycle_rule_mask = C30E_V_LIFE_RULE_CANCEL_COMPLETED_EXCL |
+                              C30E_V_LIFE_RULE_GPU_COMPLETE_DISCARD_EXCL;
+    ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);
+    ev_set_task_state(&f.s, 0, C30E_TASK_BEGIN);
+    ev_patch_timestamp(&f.s, 0, 100);
+    ev_add(&f.s, 1, 2, 100, C30E_EV_TASK, 0);
+    ev_set_task_state(&f.s, 1, C30E_TASK_END);
+    ev_patch_timestamp(&f.s, 1, 200);
+    ev_add(&f.s, 1, 3, 100, C30E_EV_TASK, 0);
+    ev_set_task_state(&f.s, 2, C30E_TASK_COMPLETED);
+    ev_patch_timestamp(&f.s, 2, 300);
+    ev_add(&f.s, 1, 4, 100, C30E_EV_TASK, 0); /* repeated END observation */
+    ev_set_task_state(&f.s, 3, C30E_TASK_END);
+    ev_patch_timestamp(&f.s, 3, 400);
+    fx_stats(&f, 4);
+    for (size_t k = 0; k < 4; k++) fx_exp(&f, 1, (uint32_t)(k + 1), 100);
+    c30e_v_report r = mk_report();
+    c30e_v_status s = c30e_v_validate(fx_input(&f), &r);
+    CHECK(s == C30E_V_OK, "status OK");
+    CHECK(!has_finding(&r, C30E_V_FK_LIFECYCLE_TEMPORAL_CONFLICT) &&
+          !has_finding(&r, C30E_V_FK_TEMPORAL_COVERAGE_MISSING),
+          "no numeric-enum linearization and no false conflict on repeats");
+    CHECK((r.unqualified_dimensions & C30E_V_DIM_CLOCK) == 0 &&
+          r.implemented_dimensions_valid == 1,
+          "valid lifecycle timing qualifies CLOCK");
+    OK("valid lifecycle timing and repeated observations are non-contradictory");
+    return 0;
+}
+
+static int v98(void) {
+    begin("v98 contradictory lifecycle timing");
+    {
+        fixture f; fx_init(&f);
+        f.p.lifecycle_rule_mask = C30E_V_LIFE_RULE_CANCEL_COMPLETED_EXCL;
+        ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);
+        ev_set_task_state(&f.s, 0, C30E_TASK_CANCELLED);
+        ev_add(&f.s, 1, 2, 100, C30E_EV_TASK, 0);
+        ev_set_task_state(&f.s, 1, C30E_TASK_COMPLETED);
+        fx_stats(&f, 2); fx_exp(&f, 1, 1, 100); fx_exp(&f, 1, 2, 100);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding_with_severity(&r, C30E_V_FK_LIFECYCLE_TEMPORAL_CONFLICT,
+                                       C30E_V_SEV_ERROR) &&
+              r.classification == C30E_V_INVALID,
+              "mutually exclusive direct terminal states are decisive");
+    }
+    {
+        fixture f; fx_init(&f);
+        f.p.gpu_rule_mask = C30E_V_GPU_RULE_HOST_STAGE_ORDER;
+        f.pv.gpu_timing_origin_qualified = 1;
+        ev_add(&f.s, 1, 1, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_identity(&f.s, 0, C30E_GPU_COMPLETED, 1, 5);
+        ev_set_gpu_times(&f.s, 0, 1000, 1100, 1200, 1300, 1400, 900, 1500, 1, 0);
+        fx_stats(&f, 1); fx_exp(&f, 1, 1, 100);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding_with_severity(&r, C30E_V_FK_INTERVAL_REVERSED,
+                                       C30E_V_SEV_ERROR) &&
+              r.classification == C30E_V_INVALID,
+              "reversed qualified host-stage interval is decisive");
+    }
+    OK("contradictory lifecycle timing is asserted only with qualified evidence");
+    return 0;
+}
+
+static int v99(void) {
+    begin("v99 cancellation, recomputation and missing transitions");
+    fixture f; fx_init(&f);
+    f.p.lifecycle_rule_mask = C30E_V_LIFE_RULE_CANCEL_COMPLETED_EXCL |
+                              C30E_V_LIFE_RULE_GPU_COMPLETE_DISCARD_EXCL;
+    f.p.gpu_rule_mask = C30E_V_GPU_RULE_COMPLETED_PUBLISHED;
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+    ev_set_task_state(&f.s, 0, C30E_TASK_CANCELLED);
+    ev_add(&f.s, 1, 2, 10, C30E_EV_TASK, 0); /* repeated cancellation */
+    ev_set_task_state(&f.s, 1, C30E_TASK_CANCELLED);
+    ev_add(&f.s, 1, 3, 20, C30E_EV_TASK, 0);
+    ev_set_task_state(&f.s, 2, C30E_TASK_CPU_RECOMPUTED);
+    ev_add(&f.s, 1, 4, 30, C30E_EV_TASK, 0);
+    ev_set_task_state(&f.s, 3, C30E_TASK_BEGIN);
+    ev_add(&f.s, 1, 5, 40, C30E_EV_GPU, 0);
+    ev_set_gpu_identity(&f.s, 4, C30E_GPU_COMPLETED, 1, 7);
+    fx_stats(&f, 5);
+    for (size_t k = 0; k < 5; k++) fx_exp(&f, 1, (uint32_t)(k + 1), k < 4 ? (100 - k * 10) : 40);
+    c30e_v_report r = mk_report();
+    c30e_v_status s = c30e_v_validate(fx_input(&f), &r);
+    CHECK(s == C30E_V_OK, "status OK");
+    CHECK(has_finding(&r, C30E_V_FK_TEMPORAL_COVERAGE_MISSING),
+          "missing publication is a coverage limitation");
+    CHECK(!has_finding(&r, C30E_V_FK_LIFECYCLE_TEMPORAL_CONFLICT) &&
+          !has_finding(&r, C30E_V_FK_GPU_LIFECYCLE_CONFLICT),
+          "cancellation, recomputation and missing states are not contradictions");
+    CHECK(r.classification != C30E_V_INVALID &&
+          (r.unqualified_dimensions & C30E_V_DIM_CLOCK) != 0,
+          "missing transitions remain explicit and unqualifying");
+    OK("cancellation, recomputation and missing transitions stay distinct");
+    return 0;
+}
+
+static int v100(void) {
+    begin("v100 recording time differs from operation time");
+    fixture f; fx_init(&f);
+    f.p.lifecycle_rule_mask = C30E_V_LIFE_RULE_CANCEL_COMPLETED_EXCL |
+                              C30E_V_LIFE_RULE_GPU_COMPLETE_DISCARD_EXCL;
+    f.p.gpu_rule_mask = C30E_V_GPU_RULE_HOST_STAGE_ORDER |
+                        C30E_V_GPU_RULE_EXEC_INTERVAL;
+    f.pv.gpu_timing_origin_qualified = 1;
+    ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);
+    ev_set_task_state(&f.s, 0, C30E_TASK_BEGIN);
+    ev_patch_timestamp(&f.s, 0, 5000);
+    ev_add(&f.s, 1, 2, 100, C30E_EV_TASK, 0);
+    ev_set_task_state(&f.s, 1, C30E_TASK_END);
+    ev_patch_timestamp(&f.s, 1, 100);
+    ev_add(&f.s, 1, 3, 100, C30E_EV_GPU, 0);
+    ev_patch_timestamp(&f.s, 2, 50);
+    ev_set_gpu_times(&f.s, 2, 1000000000ULL, 1000000100ULL, 1000000200ULL,
+                     1000000300ULL, 1000000400ULL, 1000000500ULL,
+                     1000000600ULL, 1, 0);
+    fx_stats(&f, 3);
+    for (size_t k = 0; k < 3; k++) fx_exp(&f, 1, (uint32_t)(k + 1), 100);
+    c30e_v_report r = mk_report();
+    c30e_v_status s = c30e_v_validate(fx_input(&f), &r);
+    CHECK(s == C30E_V_OK, "status OK");
+    CHECK(has_finding(&r, C30E_V_FK_RESERVATION_TIME_NOT_OPERATION),
+          "reservation semantics are explicit");
+    CHECK(!has_finding(&r, C30E_V_FK_INTERVAL_REVERSED) &&
+          !has_finding(&r, C30E_V_FK_LIFECYCLE_TEMPORAL_CONFLICT),
+          "reservation order never becomes operation order");
+    CHECK((r.unqualified_dimensions & C30E_V_DIM_CLOCK) == 0 &&
+          r.implemented_dimensions_valid == 1,
+          "operation-time evidence still qualifies CLOCK");
+    OK("recording time and operation time remain separate facts");
+    return 0;
+}
+
+static int v101(void) {
+    begin("v101 inferred observations and ambiguous task bindings");
+    {
+        fixture f; fx_init(&f);
+        f.p.lifecycle_rule_mask = C30E_V_LIFE_RULE_CANCEL_COMPLETED_EXCL;
+        ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0); /* direct establishment */
+        ev_set_task_state(&f.s, 0, C30E_TASK_BEGIN);
+        ev_add(&f.s, 1, 2, 100, C30E_EV_TASK, 0);
+        ev_set_task_state(&f.s, 1, C30E_TASK_CANCELLED);
+        ev_patch_hdr(&f.s, 1, set_grade_inferred);
+        ev_add(&f.s, 1, 3, 100, C30E_EV_TASK, 0);
+        ev_set_task_state(&f.s, 2, C30E_TASK_COMPLETED);
+        ev_patch_hdr(&f.s, 2, set_grade_inferred);
+        fx_stats(&f, 3);
+        for (size_t k = 0; k < 3; k++) fx_exp(&f, 1, (uint32_t)(k + 1), 100);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding_with_severity(&r, C30E_V_FK_LIFECYCLE_TEMPORAL_UNCERTAIN,
+                                       C30E_V_SEV_WARNING) &&
+              !has_finding(&r, C30E_V_FK_LIFECYCLE_TEMPORAL_CONFLICT),
+              "inferred terminal states remain uncertain, not decisive");
+    }
+    {
+        fixture f; fx_init(&f);
+        f.p.lifecycle_rule_mask = C30E_V_LIFE_RULE_CANCEL_COMPLETED_EXCL;
+        ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);
+        ev_patch_context(&f.s, 0, 1, 1);
+        ev_add(&f.s, 1, 2, 100, C30E_EV_TASK, 0);
+        ev_set_task_state(&f.s, 1, C30E_TASK_COMPLETED);
+        ev_patch_context(&f.s, 1, 2, 2);
+        ev_add(&f.s, 1, 3, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_times(&f.s, 2, 10, 20, 30, 40, 50, 60, 70, 1, 0);
+        fx_stats(&f, 3);
+        for (size_t k = 0; k < 3; k++) fx_exp(&f, 1, (uint32_t)(k + 1), 100);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding(&r, C30E_V_FK_TEMPORAL_CONTEXT_AMBIGUOUS) &&
+              !has_finding(&r, C30E_V_FK_LIFECYCLE_TEMPORAL_CONFLICT),
+              "ambiguous context binding suppresses definitive temporal facts");
+    }
+    OK("inferred and ambiguous evidence never establishes authoritative temporal facts");
+    return 0;
+}
+
+static int v102(void) {
+    begin("v102 reversed comparable and incomparable intervals");
+    {
+        fixture f; fx_init(&f);
+        f.p.gpu_rule_mask = C30E_V_GPU_RULE_HOST_STAGE_ORDER;
+        f.pv.gpu_timing_origin_qualified = 1;
+        ev_add(&f.s, 1, 1, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_times(&f.s, 0, 5000, 4000, 6000, 7000, 8000, 9000, 10000, 1, 0);
+        fx_stats(&f, 1); fx_exp(&f, 1, 1, 100);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding_with_severity(&r, C30E_V_FK_INTERVAL_REVERSED,
+                                       C30E_V_SEV_ERROR),
+              "reversed comparable interval is decisive");
+    }
+    {
+        fixture f; fx_init(&f);
+        f.p.gpu_rule_mask = C30E_V_GPU_RULE_HOST_STAGE_ORDER;
+        f.pv.gpu_timing_origin_qualified = 0;
+        ev_add(&f.s, 1, 1, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_times(&f.s, 0, 5000, 4000, 6000, 7000, 8000, 9000, 10000, 1, 0);
+        fx_stats(&f, 1); fx_exp(&f, 1, 1, 100);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding(&r, C30E_V_FK_INTERVAL_INCOMPARABLE) &&
+              has_finding(&r, C30E_V_FK_CLOCK_SCOPE_UNPROVEN) &&
+              !has_finding(&r, C30E_V_FK_INTERVAL_REVERSED),
+              "incomparable reversal is not a contradiction");
+    }
+    OK("reversed comparable intervals are decisive; incomparable ones are not");
+    return 0;
+}
+
+static int v103(void) {
+    begin("v103 GPU completed, published, consumed and discarded distinctions");
+    {
+        fixture f; fx_init(&f);
+        f.p.gpu_rule_mask = C30E_V_GPU_RULE_COMPLETED_PUBLISHED;
+        ev_add(&f.s, 1, 1, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_identity(&f.s, 0, C30E_GPU_COMPLETED, 1, 1);
+        fx_stats(&f, 1); fx_exp(&f, 1, 1, 100);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding(&r, C30E_V_FK_TEMPORAL_COVERAGE_MISSING) &&
+              !has_finding(&r, C30E_V_FK_GPU_LIFECYCLE_CONFLICT),
+              "completed does not imply published");
+    }
+    {
+        fixture f; fx_init(&f);
+        f.p.gpu_rule_mask = C30E_V_GPU_RULE_PUBLISHED_CONSUMED;
+        ev_add(&f.s, 1, 1, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_identity(&f.s, 0, C30E_GPU_PUBLISHED, 1, 2);
+        ev_add(&f.s, 1, 2, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_identity(&f.s, 1, C30E_GPU_CONSUMED, 1, 2);
+        fx_stats(&f, 2); fx_exp(&f, 1, 1, 100); fx_exp(&f, 1, 2, 100);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(!has_finding(&r, C30E_V_FK_TEMPORAL_COVERAGE_MISSING) &&
+              !has_finding(&r, C30E_V_FK_GPU_LIFECYCLE_CONFLICT),
+              "published and consumed are distinct observed states");
+    }
+    {
+        fixture f; fx_init(&f);
+        f.p.gpu_rule_mask = C30E_V_GPU_RULE_TERMINAL_EXCL;
+        ev_add(&f.s, 1, 1, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_identity(&f.s, 0, C30E_GPU_DISCARDED, 1, 3);
+        ev_add(&f.s, 1, 2, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_identity(&f.s, 1, C30E_GPU_CONSUMED, 1, 3);
+        fx_stats(&f, 2); fx_exp(&f, 1, 1, 100); fx_exp(&f, 1, 2, 100);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding_with_severity(&r, C30E_V_FK_GPU_LIFECYCLE_CONFLICT,
+                                       C30E_V_SEV_ERROR),
+              "discard and consumption of one command are exclusive");
+    }
+    OK("GPU completion, publication, consumption and discard stay separate");
+    return 0;
+}
+
+static int v104(void) {
+    begin("v104 unavailable GPU timing and unqualified clock-error metadata");
+    {
+        fixture f; fx_init(&f);
+        f.p.gpu_rule_mask = C30E_V_GPU_RULE_HOST_STAGE_ORDER;
+        f.pv.gpu_timing_origin_qualified = 1;
+        ev_add(&f.s, 1, 1, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_times(&f.s, 0, 5000, 4000, 6000, 7000, 8000, 9000, 10000, 0, 0);
+        fx_stats(&f, 1); fx_exp(&f, 1, 1, 100);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding(&r, C30E_V_FK_GPU_TIMING_UNAVAILABLE) &&
+              !has_finding(&r, C30E_V_FK_INTERVAL_REVERSED),
+              "unavailable GPU timing is not a negative measurement");
+    }
+    {
+        fixture f; fx_init(&f);
+        f.p.gpu_rule_mask = C30E_V_GPU_RULE_HOST_STAGE_ORDER;
+        f.p.clock_error_policy = C30E_V_CLOCK_ERROR_REQUIRED;
+        f.p.max_clock_error_ns = 100;
+        f.pv.gpu_timing_origin_qualified = 1;
+        f.pv.clock_error_qualified = 0;
+        ev_add(&f.s, 1, 1, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_times(&f.s, 0, 200, 190, 300, 400, 500, 600, 700, 1, 50);
+        fx_stats(&f, 1); fx_exp(&f, 1, 1, 100);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding(&r, C30E_V_FK_GPU_CLOCK_ERROR_UNQUALIFIED) &&
+              has_finding(&r, C30E_V_FK_INTERVAL_UNCERTAIN) &&
+              !has_finding(&r, C30E_V_FK_INTERVAL_REVERSED),
+              "unqualified clock-error metadata cannot make a reversal decisive");
+    }
+    {
+        fixture f; fx_init(&f);
+        f.p.gpu_rule_mask = C30E_V_GPU_RULE_HOST_STAGE_ORDER;
+        f.p.clock_error_policy = C30E_V_CLOCK_ERROR_REQUIRED;
+        f.p.max_clock_error_ns = 100;
+        f.pv.gpu_timing_origin_qualified = 1;
+        f.pv.clock_error_qualified = 1;
+        ev_add(&f.s, 1, 1, 100, C30E_EV_GPU, 0);
+        ev_set_gpu_times(&f.s, 0, 200, 190, 300, 400, 500, 600, 700, 1, 1000);
+        fx_stats(&f, 1); fx_exp(&f, 1, 1, 100);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding(&r, C30E_V_FK_GPU_CLOCK_ERROR_BOUND_EXCEEDED) &&
+              !has_finding(&r, C30E_V_FK_INTERVAL_REVERSED),
+              "out-of-bound clock error stays non-definitive");
+    }
+    OK("GPU timing availability and clock-error qualification remain explicit");
+    return 0;
+}
+
+static int v105(void) {
+    begin("v105 dependency and containment impose no temporal constraint");
+    fixture f; fx_init(&f);
+    f.p.lifecycle_rule_mask = C30E_V_LIFE_RULE_CANCEL_COMPLETED_EXCL |
+                              C30E_V_LIFE_RULE_GPU_COMPLETE_DISCARD_EXCL;
+    f.p.parent_coverage = C30E_V_REL_COVERAGE_COMPLETE;
+    f.p.dependency_coverage = C30E_V_REL_COVERAGE_COMPLETE;
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+    ev_set_task_state(&f.s, 0, C30E_TASK_BEGIN);
+    ev_patch_timestamp(&f.s, 0, 5000);
+    ev_add(&f.s, 1, 2, 20, C30E_EV_TASK, 0);
+    ev_set_task_state(&f.s, 1, C30E_TASK_END);
+    ev_patch_task_parent(&f.s, 1, 10); /* containment, not causality */
+    ev_patch_timestamp(&f.s, 1, 100);
+    ev_add(&f.s, 1, 3, 0, C30E_EV_EDGE, 0);
+    ev_patch_edge_pred(&f.s, 2, 10);
+    {
+        c30e_cctv_edge_event e;
+        memcpy(&e, f.s.data[2], sizeof(e));
+        e.successor_task_id = 20;
+        e.edge_type = C30E_EDGE_DATA;
+        memcpy(f.s.data[2], &e, sizeof(e));
+    }
+    fx_stats(&f, 3);
+    fx_exp(&f, 1, 1, 10); fx_exp(&f, 1, 2, 20); fx_exp(&f, 1, 3, 0);
+    c30e_v_expected_parent par;
+    fx_parent_expect(&par, 20, 10);
+    c30e_v_expected_dependency dep;
+    fx_dependency_expect(&dep, 10, 20, C30E_EDGE_DATA,
+                         C30E_V_EDGE_EVIDENCE_OBSERVED);
+    c30e_v_input *in = fx_input(&f);
+    in->expected_parents = &par; in->expected_parent_count = 1;
+    in->expected_dependencies = &dep; in->expected_dependency_count = 1;
+    c30e_v_report r = mk_report();
+    c30e_v_status s = c30e_v_validate(in, &r);
+    CHECK(s == C30E_V_OK, "status OK");
+    CHECK(has_finding(&r, C30E_V_FK_TEMPORAL_DEPENDENCY_NO_CONSTRAINT),
+          "no predecessor-END/before-successor-BEGIN rule is invented");
+    CHECK(!has_finding(&r, C30E_V_FK_INTERVAL_REVERSED) &&
+          !has_finding(&r, C30E_V_FK_LIFECYCLE_TEMPORAL_CONFLICT),
+          "containment and dependency do not create temporal contradictions");
+    CHECK((r.unqualified_dimensions & C30E_V_DIM_CLOCK) == 0 &&
+          r.implemented_dimensions_valid == 1,
+          "CLOCK remains qualified without dependency constraint claims");
+    OK("dependency and containment relationships impose no temporal rule");
+    return 0;
+}
+
+static int v106(void) {
+    begin("v106 temporal arithmetic boundaries");
+    fixture f; fx_init(&f);
+    f.p.gpu_rule_mask = C30E_V_GPU_RULE_EXEC_INTERVAL;
+    f.p.clock_error_policy = C30E_V_CLOCK_ERROR_REQUIRED;
+    f.p.max_clock_error_ns = UINT64_MAX;
+    f.pv.gpu_timing_origin_qualified = 1;
+    f.pv.clock_error_qualified = 1;
+    ev_add(&f.s, 1, 1, 100, C30E_EV_GPU, 0);
+    ev_set_gpu_times(&f.s, 0, 10, 20, 30, 200, 100, 300, 400, 1, UINT64_MAX);
+    fx_stats(&f, 1); fx_exp(&f, 1, 1, 100);
+    c30e_v_report r = mk_report();
+    c30e_v_status s = c30e_v_validate(fx_input(&f), &r);
+    CHECK(s == C30E_V_OK, "status OK");
+    CHECK(has_finding(&r, C30E_V_FK_TEMPORAL_ARITHMETIC_BOUNDARY) &&
+          has_finding(&r, C30E_V_FK_INTERVAL_UNCERTAIN) &&
+          !has_finding(&r, C30E_V_FK_INTERVAL_REVERSED),
+          "uncertainty overflow is checked and never wraps");
+    CHECK(r.classification != C30E_V_INVALID,
+          "arithmetic boundary is not a wrapped contradiction");
+    OK("checked arithmetic prevents underflow and uncertainty overflow");
+    return 0;
+}
+
+static int v107(void) {
+    begin("v107 bounded GPU temporal probe exhaustion");
+    uint64_t commands[65];
+    size_t found = 0;
+    size_t target = fixture_gpu_bucket(1, 0);
+    for (uint64_t c = 0; found < 65 && c < 200000; c++)
+        if (fixture_gpu_bucket(1, c) == target) commands[found++] = c;
+    CHECK(found == 65, "found 65 colliding GPU command keys");
+    fixture f; fx_init(&f);
+    for (size_t k = 0; k < 65; k++) {
+        ev_add(&f.s, 1, (uint32_t)(k + 1), 0, C30E_EV_GPU, 0);
+        ev_set_gpu_identity(&f.s, k, C30E_GPU_ENCODE, 1, commands[k]);
+    }
+    fx_stats(&f, 65);
+    for (size_t k = 0; k < 65; k++) fx_exp(&f, 1, (uint32_t)(k + 1), 0);
+    c30e_v_report r = mk_report();
+    c30e_v_status s = c30e_v_validate(fx_input(&f), &r);
+    CHECK(s == C30E_V_LIMIT, "probe exhaustion fails closed with LIMIT");
+    CHECK(has_finding(&r, C30E_V_FK_TEMPORAL_PROBE_EXHAUSTED) &&
+          has_finding(&r, C30E_V_FK_PROBE_BUDGET_EXHAUSTED),
+          "temporal probe exhaustion is explicit");
+    CHECK(r.dimensions_evaluated == 0 &&
+          r.dimensions_interrupted == C30E_V_IMPLEMENTED_DIMENSIONS,
+          "interrupted dimensions are distinct from evaluated ones");
+    CHECK(!r.implemented_dimensions_valid &&
+          (r.unqualified_dimensions & C30E_V_DIM_CLOCK) != 0 &&
+          r.classification != C30E_V_COMPLETE_FOR_PROFILE,
+          "probe exhaustion never qualifies CLOCK or overall completeness");
+    OK("temporal probe exhaustion remains a bounded fail-closed outcome");
+    return 0;
+}
+
+static int v108(void) {
+    begin("v108 temporal diagnostic truncation fails closed");
+    fixture f; fx_init(&f);
+    for (size_t k = 0; k < 60; k++) {
+        ev_add(&f.s, 1, (uint32_t)(k + 1), (uint64_t)(100 + k), C30E_EV_TASK, 0);
+        ev_patch_clock_domain(&f.s, k, 77);
+    }
+    fx_stats(&f, 60);
+    for (size_t k = 0; k < 60; k++)
+        fx_exp(&f, 1, (uint32_t)(k + 1), (uint64_t)(100 + k));
+    c30e_v_finding small[10];
+    c30e_v_report r = mk_report();
+    r.findings = small;
+    r.findings_capacity = 10;
+    c30e_v_status s = c30e_v_validate(fx_input(&f), &r);
+    CHECK(s == C30E_V_OK, "status OK");
+    CHECK(r.findings_truncated && r.findings_written == 10 && r.findings_total > 10,
+          "truncation is reported with consistent counts");
+    CHECK(count_findings(&r, C30E_V_FK_CLOCK_UNSUPPORTED_DOMAIN) >= 8 &&
+          has_finding(&r, C30E_V_FK_CLOCK_UNSUPPORTED_DOMAIN),
+          "retained temporal findings are preserved up to capacity");
+    CHECK(!r.implemented_dimensions_valid &&
+          (r.unqualified_dimensions & C30E_V_DIM_CLOCK) != 0 &&
+          r.classification != C30E_V_COMPLETE_FOR_PROFILE,
+          "truncation never qualifies CLOCK or overall completeness");
+    OK("temporal diagnostic truncation remains explicit and fail-closed");
+    return 0;
+}
+
 int main(int argc, char **argv) {
     if (argc != 1) {
         fprintf(stderr, "usage: %s (no arguments)\n", argv[0]);
         return 2;
     }
-    fprintf(stderr, "C30e E2.2c standalone validator fixtures (v01-v92)\n");
+    fprintf(stderr, "C30e E2.2d standalone temporal validator fixtures (v01-v108)\n");
     RUN(v01); RUN(v02); RUN(v03); RUN(v04); RUN(v05); RUN(v06);
     RUN(v07); RUN(v08); RUN(v09); RUN(v10); RUN(v11); RUN(v12);
     RUN(v13); RUN(v14); RUN(v15); RUN(v16); RUN(v17); RUN(v18);
@@ -2780,6 +3437,9 @@ int main(int argc, char **argv) {
     RUN(v78); RUN(v79); RUN(v80); RUN(v81); RUN(v82); RUN(v83);
     RUN(v84); RUN(v85); RUN(v86); RUN(v87); RUN(v88); RUN(v89);
     RUN(v90); RUN(v91); RUN(v92);
+    RUN(v93); RUN(v94); RUN(v95); RUN(v96); RUN(v97); RUN(v98);
+    RUN(v99); RUN(v100); RUN(v101); RUN(v102); RUN(v103); RUN(v104);
+    RUN(v105); RUN(v106); RUN(v107); RUN(v108);
     fprintf(stderr, "\nResults: %d passed, %d failed\n", g_pass, g_fail);
     if (g_fail) { fprintf(stderr, "OVERALL: FAIL\n"); return 1; }
     fprintf(stderr, "OVERALL: PASS\n");

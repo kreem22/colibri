@@ -2,14 +2,26 @@
 #define C30E_CCTV_VALIDATOR_H
 
 /*
- * C30e E2.2c - independent OFFLINE relationship graph validator (standalone; hardened).
+ * C30e E2.2d - independent OFFLINE relationship graph and temporal validator.
  *
  * Separate consumer of copied evidence. No recorder calls, no live inspection,
  * no authentication, no production integration. The accepted recorder
  * (c/c30e_cctv_observer.[ch], source e817e3c5...) is reused only for its data
  * types and constants; it is not modified by this file.
  *
- * Scope of this increment (E2.2c):
+ * Scope added in this increment (E2.2d):
+ *   - versioned clock scope, supported domains, validity declaration and
+ *     availability checks on the accepted record boundary;
+ *   - reservation-time vs operation-time separation (the recorder stamps
+ *     header.timestamp_ns from CLOCK_MONOTONIC at reservation, not at the
+ *     instant of the underlying operation);
+ *   - host-monotonic CPU/GPU interval validation with checked arithmetic and
+ *     explicit incomparable / uncertain / unavailable classes;
+ *   - GPU timing availability, clock-error qualification and TASK/GPU
+ *     lifecycle state constraints without numeric-enum linearization;
+ *   - no GPU/host conversion, calibration, critical path or conservation.
+ *
+ * Prior scope (E2.2c, retained):
  *   - bounded, immutable evidence input;
  *   - manifest / schema / family-aware structural validation;
  *   - safe handling of truncated, unaligned and non-aliased records;
@@ -23,8 +35,8 @@
  *     DAG validation with explicit evidence grades and coverage.
  *
  * Explicitly NOT in this increment (remain UNQUALIFIED):
- *   - timestamp validity and clock domains (E2.2d);
- *   - conservation-equation / completeness accounting (E2.2e).
+ *   - conservation-equation / completeness accounting (E2.2e);
+ *   - critical-path / recoverable-time eligibility (still UNKNOWN).
  * A profile that requires one of those dimensions can never be reported
  * COMPLETE_FOR_PROFILE: a DIMENSION_NOT_IMPLEMENTED finding is emitted.
  * report->unqualified_dimensions preserves that limitation on every result,
@@ -87,9 +99,9 @@ extern "C" {
 #endif
 
 /* ---- Versions and bounds ---- */
-#define C30E_V_CONTRACT_VERSION   4u
-#define C30E_V_PROFILE_VERSION    4u
-#define C30E_V_PROVENANCE_VERSION 3u
+#define C30E_V_CONTRACT_VERSION   5u
+#define C30E_V_PROFILE_VERSION    5u
+#define C30E_V_PROVENANCE_VERSION 4u
 
 #define C30E_V_MAX_EVENTS             65536u
 #define C30E_V_MAX_EXPECTED           65536u
@@ -108,15 +120,15 @@ extern "C" {
 #define C30E_V_DIM_SEQUENCE     (1u << 1)
 #define C30E_V_DIM_LOSS         (1u << 2)
 #define C30E_V_DIM_RELATIONSHIP (1u << 3) /* implemented in E2.2c */
-#define C30E_V_DIM_CLOCK        (1u << 4) /* not implemented in E2.2c */
-#define C30E_V_DIM_CONSERVATION (1u << 5) /* not implemented in E2.2c */
+#define C30E_V_DIM_CLOCK        (1u << 4) /* implemented in E2.2d */
+#define C30E_V_DIM_CONSERVATION (1u << 5) /* not implemented; E2.2e */
 
 #define C30E_V_ALL_DEFINED_DIMENSIONS \
     (C30E_V_DIM_IDENTITY | C30E_V_DIM_SEQUENCE | C30E_V_DIM_LOSS | \
      C30E_V_DIM_RELATIONSHIP | C30E_V_DIM_CLOCK | C30E_V_DIM_CONSERVATION)
 #define C30E_V_IMPLEMENTED_DIMENSIONS \
     (C30E_V_DIM_IDENTITY | C30E_V_DIM_SEQUENCE | C30E_V_DIM_LOSS | \
-     C30E_V_DIM_RELATIONSHIP)
+     C30E_V_DIM_RELATIONSHIP | C30E_V_DIM_CLOCK)
 #define C30E_V_UNIMPLEMENTED_DIMENSIONS \
     (C30E_V_ALL_DEFINED_DIMENSIONS & ~C30E_V_IMPLEMENTED_DIMENSIONS)
 
@@ -127,6 +139,51 @@ extern "C" {
  * nonwrapping assertion in valid provenance). */
 #define C30E_V_WRAP_UNKNOWN           0u
 #define C30E_V_WRAP_NONWRAPPING_SCOPE 1u
+
+/* ---- Versioned temporal policy enums (E2.2d) ----
+ * A clock-domain byte or a run ID is never sufficient to establish a shared
+ * clock origin. Comparable scope requires BOTH a profile mode and a run-bound
+ * provenance assertion. All values below are explicit policy choices; none
+ * invents a meaning for the recorder's unenumerated validity_flags byte. */
+#define C30E_V_CLOCK_SCOPE_NONE      0u /* no cross-record comparison licensed */
+#define C30E_V_CLOCK_SCOPE_PRODUCER  1u /* compare only within one producer_id */
+#define C30E_V_CLOCK_SCOPE_RUN       2u /* compare across producers of the run */
+
+#define C30E_V_CLOCK_DOMAIN_HOST_MONOTONIC (1u << 0)
+#define C30E_V_CLOCK_DOMAIN_UNAVAILABLE    (1u << 1)
+#define C30E_V_CLOCK_DOMAIN_ALL            0x3u
+
+#define C30E_V_VALIDITY_BASELINE     0u /* whole byte must equal recorder's 1 */
+#define C30E_V_VALIDITY_UNSPECIFIED  1u /* any byte accepted, but UNCERTAIN */
+
+#define C30E_V_GPU_TIMING_OPTIONAL   0u
+#define C30E_V_GPU_TIMING_REQUIRED   1u /* gpu_time_valid == 1 for checks */
+
+#define C30E_V_CLOCK_ERROR_OPTIONAL  0u
+#define C30E_V_CLOCK_ERROR_REQUIRED  1u /* qualified metadata + declared bound */
+
+/* TASK lifecycle rules. None is implied by the numeric state values. */
+#define C30E_V_LIFE_RULE_BEGIN_BEFORE_END        (1u << 0)
+#define C30E_V_LIFE_RULE_END_BEFORE_COMPLETED    (1u << 1)
+#define C30E_V_LIFE_RULE_BEGIN_BEFORE_TERMINAL   (1u << 2)
+#define C30E_V_LIFE_RULE_CANCEL_COMPLETED_EXCL   (1u << 3)
+#define C30E_V_LIFE_RULE_GPU_COMPLETE_DISCARD_EXCL (1u << 4)
+
+/* GPU / CPU timing rules. Publication, consumption, discard, error and
+ * refusal have no timestamp fields and are handled as state facts only. */
+#define C30E_V_GPU_RULE_CPU_SCHEDULE_INTERVAL (1u << 0)
+#define C30E_V_GPU_RULE_HOST_STAGE_ORDER      (1u << 1)
+#define C30E_V_GPU_RULE_EXEC_INTERVAL         (1u << 2)
+#define C30E_V_GPU_RULE_COMPLETED_PUBLISHED   (1u << 3)
+#define C30E_V_GPU_RULE_PUBLISHED_CONSUMED    (1u << 4)
+#define C30E_V_GPU_RULE_TERMINAL_EXCL         (1u << 5)
+
+/* Internal temporal evidence classes (also carried in finding.detail). */
+#define C30E_V_TS_COMPARABLE   0u
+#define C30E_V_TS_MALFORMED    1u
+#define C30E_V_TS_UNAVAILABLE  2u
+#define C30E_V_TS_INCOMPARABLE 3u
+#define C30E_V_TS_UNCERTAIN    4u
 
 /* ---- Analysis eligibility (critical path / recoverable time) ---- */
 #define C30E_V_ELIG_UNKNOWN 0u
@@ -282,7 +339,31 @@ typedef enum {
     C30E_V_FK_TASK_EXISTENCE_UNRESOLVED,
     C30E_V_FK_TASK_COVERAGE_MISSING,
     C30E_V_FK_TASK_COVERAGE_UNQUALIFIED,
-    C30E_V_FK_TASK_COVERAGE_CONFLICT
+    C30E_V_FK_TASK_COVERAGE_CONFLICT,
+    /* E2.2d temporal / clock findings */
+    C30E_V_FK_CLOCK_UNSUPPORTED_DOMAIN,
+    C30E_V_FK_TIMESTAMP_UNAVAILABLE,
+    C30E_V_FK_TIMESTAMP_VALIDITY_INVALID,
+    C30E_V_FK_TIMESTAMP_VALIDITY_UNSPECIFIED,
+    C30E_V_FK_CLOCK_SCOPE_UNPROVEN,
+    C30E_V_FK_CLOCK_SCOPE_MISMATCH,
+    C30E_V_FK_TEMPORAL_TASK_UNRESOLVED,
+    C30E_V_FK_TEMPORAL_CONTEXT_AMBIGUOUS,
+    C30E_V_FK_INTERVAL_REVERSED,
+    C30E_V_FK_INTERVAL_UNCERTAIN,
+    C30E_V_FK_INTERVAL_INCOMPARABLE,
+    C30E_V_FK_TEMPORAL_ARITHMETIC_BOUNDARY,
+    C30E_V_FK_LIFECYCLE_TEMPORAL_CONFLICT,
+    C30E_V_FK_LIFECYCLE_TEMPORAL_UNCERTAIN,
+    C30E_V_FK_TEMPORAL_COVERAGE_MISSING,
+    C30E_V_FK_GPU_TIMING_UNAVAILABLE,
+    C30E_V_FK_GPU_CLOCK_ERROR_UNQUALIFIED,
+    C30E_V_FK_GPU_CLOCK_ERROR_BOUND_EXCEEDED,
+    C30E_V_FK_GPU_LIFECYCLE_CONFLICT,
+    C30E_V_FK_RESERVATION_TIME_NOT_OPERATION,
+    C30E_V_FK_TEMPORAL_DEPENDENCY_NO_CONSTRAINT,
+    C30E_V_FK_TEMPORAL_LIMIT,
+    C30E_V_FK_TEMPORAL_PROBE_EXHAUSTED
 } c30e_v_finding_kind;
 
 /* ---- Versioned, bounded analysis profile (caller-owned, immutable) ---- */
@@ -303,6 +384,17 @@ typedef struct {
     uint8_t task_coverage;           /* TASK definition coverage; requires provenance */
     uint8_t parent_coverage;
     uint8_t dependency_coverage;
+    /* E2.2d temporal policy. All new fields are explicit and versioned; a
+     * zero value is a conservative "do not assert" mode, not a claim. */
+    uint8_t clock_scope;             /* C30E_V_CLOCK_SCOPE_* */
+    uint8_t supported_clock_domains; /* C30E_V_CLOCK_DOMAIN_* bitmask */
+    uint8_t validity_policy;         /* C30E_V_VALIDITY_* */
+    uint8_t gpu_timing_policy;       /* C30E_V_GPU_TIMING_* */
+    uint8_t clock_error_policy;      /* C30E_V_CLOCK_ERROR_* */
+    uint8_t require_temporal_lifecycle; /* make unresolved lifecycle coverage decisive */
+    uint32_t lifecycle_rule_mask;    /* C30E_V_LIFE_RULE_* */
+    uint32_t gpu_rule_mask;          /* C30E_V_GPU_RULE_* */
+    uint64_t max_clock_error_ns;     /* declared bound for REQUIRED clock-error policy */
 } c30e_v_profile;
 
 /* ---- Versioned, bounded provenance assertions (caller-owned, immutable) ----
@@ -322,6 +414,11 @@ typedef struct {
     uint8_t empty_expectations_declared; /* explicit independent empty set */
     uint8_t relationship_expectations_independent; /* scoped assertion */
     uint8_t task_existence_independent; /* task_coverage assertion is scoped */
+    /* E2.2d scoped assertions. A shared domain byte or run ID never replaces
+     * clock_scope_comparable. These are caller assertions, not authenticated. */
+    uint8_t clock_scope_comparable;   /* declared scope shares one clock origin */
+    uint8_t gpu_timing_origin_qualified; /* host stage fields share declared origin */
+    uint8_t clock_error_qualified;    /* clock_error_ns is qualified metadata */
 } c30e_v_provenance;
 
 /* ---- Input components ---- */
