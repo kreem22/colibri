@@ -28,14 +28,16 @@
  * A profile that requires one of those dimensions can never be reported
  * COMPLETE_FOR_PROFILE: a DIMENSION_NOT_IMPLEMENTED finding is emitted.
  * report->unqualified_dimensions preserves that limitation on every result,
- * and report->implemented_dimensions_valid distinguishes validation of the
- * implemented dimensions from overall trace completeness. Because conservation
+ * dimensions_evaluated distinguishes completed checks from evidence
+ * qualification, and report->implemented_dimensions_valid is false when any
+ * implemented dimension remains unqualified. Because conservation
  * and the remaining semantic coverage are unevaluated in E2.2c, overall trace
  * completeness is never positively established here, even when every
  * implemented check passes: TRACE_COMPLETION_UNQUALIFIED is emitted instead.
- * Dimension-level success is preserved independently in dimensions_evaluated /
- * implemented_dimensions_valid; dimensions_interrupted records checks cut
- * short by a bounded-probe or resource limit.
+ * Execution and qualification are preserved independently in
+ * dimensions_evaluated / implemented_dimensions_valid;
+ * dimensions_interrupted records checks cut short by a bounded-probe or
+ * resource limit.
  *
  * Architectural invariants:
  *   - INDETERMINATE is the zero/default classification; completeness is only
@@ -46,8 +48,9 @@
  *   - event identity is (run_id, producer_id, producer_sequence); logical task
  *     identity is (run_id, task_id) for nonzero task IDs. Request and forward
  *     identifiers remain contextual attributes, not identity components.
- *   - only structurally validated C30E_EV_TASK records establish task nodes;
- *     zero task IDs are absence only where the versioned profile permits them.
+ *   - only structurally validated direct C30E_EV_TASK evidence establishes
+ *     authoritative task nodes; inferred/unavailable records remain candidates
+ *     and zero task IDs are absence, never graph nodes.
  *   - containment and execution dependency are separate relationship graphs.
  *     Unavailable evidence is never inserted as an authoritative causal edge.
  *   - recorder capacity (ring/storage) constrains simultaneous storage, NOT
@@ -84,9 +87,9 @@ extern "C" {
 #endif
 
 /* ---- Versions and bounds ---- */
-#define C30E_V_CONTRACT_VERSION   3u
-#define C30E_V_PROFILE_VERSION    3u
-#define C30E_V_PROVENANCE_VERSION 2u
+#define C30E_V_CONTRACT_VERSION   4u
+#define C30E_V_PROFILE_VERSION    4u
+#define C30E_V_PROVENANCE_VERSION 3u
 
 #define C30E_V_MAX_EVENTS             65536u
 #define C30E_V_MAX_EXPECTED           65536u
@@ -275,7 +278,11 @@ typedef enum {
     C30E_V_FK_TASK_STATE_INVALID,
     C30E_V_FK_TASK_LIFECYCLE_COVERAGE_MISSING,
     C30E_V_FK_RELATIONSHIP_EXPECTATION_MALFORMED,
-    C30E_V_FK_ROOT_PARENT_CONFLICT
+    C30E_V_FK_ROOT_PARENT_CONFLICT,
+    C30E_V_FK_TASK_EXISTENCE_UNRESOLVED,
+    C30E_V_FK_TASK_COVERAGE_MISSING,
+    C30E_V_FK_TASK_COVERAGE_UNQUALIFIED,
+    C30E_V_FK_TASK_COVERAGE_CONFLICT
 } c30e_v_finding_kind;
 
 /* ---- Versioned, bounded analysis profile (caller-owned, immutable) ---- */
@@ -289,10 +296,11 @@ typedef struct {
     uint8_t require_expectations;    /* additional requirement flag */
     uint8_t require_snapshot;        /* additional requirement flag */
     uint8_t expectations_complete;   /* expected set claims to enumerate all events */
-    uint32_t task_existence_family_mask; /* must be TASK-only in profile v3 */
+    uint32_t task_existence_family_mask; /* must be TASK-only in profile v4 */
     uint32_t task_required_lifecycle_mask; /* bit (state - 1), TASK states 1..11 */
     uint8_t parent_absence_mode;     /* zero root, unresolved, or explicit roots */
     uint8_t cross_scope_policy;      /* forbidden, same context, or permitted */
+    uint8_t task_coverage;           /* TASK definition coverage; requires provenance */
     uint8_t parent_coverage;
     uint8_t dependency_coverage;
 } c30e_v_profile;
@@ -300,7 +308,8 @@ typedef struct {
 /* ---- Versioned, bounded provenance assertions (caller-owned, immutable) ----
  * Every flag is a SCOPED CALLER ASSERTION, not an independently authenticated
  * fact. Flags are honored only when the structure is well formed, run-bound
- * and has nonzero source identity. Boolean fields must be 0 or 1. */
+ * and has nonzero source identity. Boolean fields must be 0 or 1. In
+ * particular, task_coverage is usable only with task_existence_independent. */
 typedef struct {
     uint32_t version;                /* C30E_V_PROVENANCE_VERSION */
     uint8_t source_id[16];           /* identity of the evidence source */
@@ -312,6 +321,7 @@ typedef struct {
     uint8_t aggregate_count_trusted; /* scoped assertion for stats.accepted */
     uint8_t empty_expectations_declared; /* explicit independent empty set */
     uint8_t relationship_expectations_independent; /* scoped assertion */
+    uint8_t task_existence_independent; /* task_coverage assertion is scoped */
 } c30e_v_provenance;
 
 /* ---- Input components ---- */
@@ -388,7 +398,7 @@ typedef struct {
     uint32_t dimensions_evaluated;         /* mask whose checks ran to completion */
     uint32_t dimensions_interrupted;       /* implemented checks cut short by a limit */
     uint32_t unqualified_dimensions;       /* mask explicitly NOT established */
-    uint8_t implemented_dimensions_valid; /* implemented checks passed */
+    uint8_t implemented_dimensions_valid; /* checks completed and evidence qualified */
     uint32_t analysis_eligibility;         /* C30E_V_ELIG_* (UNKNOWN here) */
     uint8_t completeness_established;     /* 0 unless positively established */
     uint8_t independent_corroboration;    /* 0 for offline validation */

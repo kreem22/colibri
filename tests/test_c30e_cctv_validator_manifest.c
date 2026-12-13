@@ -31,6 +31,7 @@ int main(void) {
     profile.task_existence_family_mask = (1u << (C30E_EV_TASK - 1));
     profile.parent_absence_mode = C30E_V_PARENT_ZERO_ROOT;
     profile.cross_scope_policy = C30E_V_CROSS_SCOPE_FORBIDDEN;
+    profile.task_coverage = C30E_V_REL_COVERAGE_EMPTY;
     profile.parent_coverage = C30E_V_REL_COVERAGE_EMPTY;
     profile.dependency_coverage = C30E_V_REL_COVERAGE_EMPTY;
     memset(&provenance, 0, sizeof(provenance));
@@ -41,6 +42,7 @@ int main(void) {
     provenance.expectations_independent = 1;
     provenance.empty_expectations_declared = 1;
     provenance.relationship_expectations_independent = 1;
+    provenance.task_existence_independent = 1;
     provenance.order_guaranteed = 1;
     provenance.aggregate_count_trusted = 1;
     memset(&in, 0, sizeof(in));

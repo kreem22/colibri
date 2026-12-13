@@ -118,6 +118,12 @@ static void ev_patch_hdr(evset *s, size_t idx, void (*fn)(c30e_cctv_event_header
     fn(&h);
     memcpy(s->data[idx], &h, sizeof(h));
 }
+static void ev_patch_task_parent(evset *s, size_t idx, uint64_t parent) {
+    c30e_cctv_event_header h;
+    memcpy(&h, s->data[idx], sizeof(h));
+    h.parent_task_id = parent;
+    memcpy(s->data[idx], &h, sizeof(h));
+}
 static void set_schema2(c30e_cctv_event_header *h) { h->schema_version = 99; }
 static void set_family99(c30e_cctv_event_header *h) { h->event_family = 99; }
 static void set_family77(c30e_cctv_event_header *h) { h->event_family = 77; }
@@ -225,6 +231,7 @@ static void fx_init(fixture *f) {
     f->p.task_required_lifecycle_mask = 0;
     f->p.parent_absence_mode = C30E_V_PARENT_ZERO_ROOT;
     f->p.cross_scope_policy = C30E_V_CROSS_SCOPE_FORBIDDEN;
+    f->p.task_coverage = C30E_V_REL_COVERAGE_COMPLETE;
     f->p.parent_coverage = C30E_V_REL_COVERAGE_EMPTY;
     f->p.dependency_coverage = C30E_V_REL_COVERAGE_EMPTY;
     memset(&f->pv, 0, sizeof(f->pv));
@@ -238,6 +245,7 @@ static void fx_init(fixture *f) {
     f->pv.aggregate_count_trusted = 1;
     f->pv.empty_expectations_declared = 0;
     f->pv.relationship_expectations_independent = 1;
+    f->pv.task_existence_independent = 1;
     memset(&f->st, 0, sizeof(f->st));
     memcpy(f->st_run, g_run, sizeof(f->st_run));
     f->nex = 0;
@@ -299,6 +307,15 @@ static c30e_v_report mk_report(void) {
 static int has_finding(const c30e_v_report *r, c30e_v_finding_kind k) {
     for (size_t i = 0; i < r->findings_written; i++)
         if (r->findings[i].kind == (uint32_t)k) return 1;
+    return 0;
+}
+static int has_finding_with_severity(const c30e_v_report *r,
+                                     c30e_v_finding_kind k,
+                                     c30e_v_severity severity) {
+    for (size_t i = 0; i < r->findings_written; i++)
+        if (r->findings[i].kind == (uint32_t)k &&
+            r->findings[i].severity == (uint32_t)severity)
+            return 1;
     return 0;
 }
 static size_t count_findings(const c30e_v_report *r, c30e_v_finding_kind k) {
@@ -916,7 +933,9 @@ static int v35(void) {
         (void)i;
     }
     CHECK(!has_finding(&r, C30E_V_FK_FAMILY_PAYLOAD_TRUNCATED), "payloads complete");
-    CHECK(r.implemented_dimensions_valid == 1, "implemented checks valid");
+    CHECK(!r.implemented_dimensions_valid &&
+          (r.unqualified_dimensions & C30E_V_DIM_RELATIONSHIP) != 0,
+          "partial relationship coverage is evaluated but not qualified");
     CHECK(r.completeness_established == 0, "no overall completeness");
     OK("positive fixture uses structurally valid family payloads");
     return 0;
@@ -1132,6 +1151,13 @@ static int v47(void) {
     (void)c30e_v_validate(fx_input(&f), &r);
     CHECK(has_finding(&r, C30E_V_FK_MALFORMED_PROVENANCE), "malformed flag reported");
     CHECK(r.classification == C30E_V_INVALID, "decisive invalid");
+    f.pv.order_guaranteed = 1;
+    f.pv.task_existence_independent = 2;
+    c30e_v_report tr = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &tr);
+    CHECK(has_finding(&tr, C30E_V_FK_MALFORMED_PROVENANCE) &&
+          tr.classification == C30E_V_INVALID,
+          "task-coverage provenance flag is range checked");
     OK("malformed provenance flags rejected");
     return 0;
 }
@@ -1708,7 +1734,8 @@ static int v71(void) {
     fx_exp(&f, 1, 1, 10);
     c30e_v_report r = mk_report();
     c30e_v_status s = c30e_v_validate(fx_input(&f), &r);
-    CHECK(s == C30E_V_OK && r.classification == C30E_V_INVALID, "ambiguous endpoint -> INVALID");
+    CHECK(s == C30E_V_OK && r.classification != C30E_V_INVALID,
+          "fully ambiguous zero endpoints are not a decisive missing-task proof");
     CHECK(has_finding(&r, C30E_V_FK_EDGE_ENDPOINT_AMBIGUOUS), "ambiguous endpoint reported");
     OK("ambiguous dependency endpoint detected"); return 0;
 }
@@ -2523,12 +2550,219 @@ static int v89(void) {
     return 0;
 }
 
+static int v90(void) {
+    begin("v90 task evidence grades do not establish unavailable facts");
+    {
+        fixture f; fx_init(&f);
+        f.p.parent_coverage = C30E_V_REL_COVERAGE_PARTIAL;
+        ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+        ev_patch_task_parent(&f.s, 0, 20);
+        ev_add(&f.s, 1, 2, 20, C30E_EV_TASK, 0);
+        ev_add(&f.s, 1, 3, 10, C30E_EV_TASK, 0);
+        ev_patch_task_parent(&f.s, 2, 30);
+        ev_patch_hdr(&f.s, 2, set_grade_unavailable);
+        ev_add(&f.s, 1, 4, 30, C30E_EV_TASK, 0);
+        c30e_v_expected_parent parent;
+        fx_parent_expect(&parent, 10, 20);
+        fx_stats(&f, 4);
+        for (uint32_t i = 1; i <= 4; i++)
+            fx_exp(&f, 1, i, i == 2 ? 20 : (i == 4 ? 30 : 10));
+        c30e_v_input *in = fx_input(&f);
+        in->expected_parents = &parent;
+        in->expected_parent_count = 1;
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(in, &r);
+        CHECK(!has_finding_with_severity(&r, C30E_V_FK_PARENT_CONFLICT,
+                                        C30E_V_SEV_ERROR),
+              "unavailable parent observation cannot contradict direct parent");
+        CHECK(!has_finding(&r, C30E_V_FK_EXPECTED_RELATIONSHIP_MISSING),
+              "direct parent assignment remains the matched relationship");
+        CHECK((r.unqualified_dimensions & C30E_V_DIM_RELATIONSHIP) != 0,
+              "unavailable task evidence remains unqualified");
+    }
+    {
+        fixture f; fx_init(&f);
+        f.p.parent_coverage = C30E_V_REL_COVERAGE_PARTIAL;
+        ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+        ev_patch_task_parent(&f.s, 0, 20);
+        ev_patch_hdr(&f.s, 0, set_grade_inferred);
+        ev_add(&f.s, 1, 2, 10, C30E_EV_TASK, 0);
+        ev_patch_task_parent(&f.s, 1, 30);
+        ev_patch_hdr(&f.s, 1, set_grade_inferred);
+        ev_add(&f.s, 1, 3, 10, C30E_EV_TASK, 0);
+        ev_add(&f.s, 1, 4, 20, C30E_EV_TASK, 0);
+        ev_add(&f.s, 1, 5, 30, C30E_EV_TASK, 0);
+        fx_stats(&f, 5);
+        for (uint32_t i = 1; i <= 5; i++)
+            fx_exp(&f, 1, i, i <= 3 ? 10 : (i == 4 ? 20 : 30));
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding_with_severity(&r, C30E_V_FK_PARENT_CONFLICT,
+                                        C30E_V_SEV_WARNING),
+              "inferred conflicting parents are retained as uncertain");
+        CHECK(!has_finding_with_severity(&r, C30E_V_FK_PARENT_CONFLICT,
+                                         C30E_V_SEV_ERROR) &&
+              r.classification != C30E_V_INVALID,
+              "inferred parent disagreement is not a decisive contradiction");
+    }
+    {
+        fixture f; fx_init(&f);
+        f.p.task_required_lifecycle_mask =
+            (1u << (C30E_TASK_BEGIN - 1u)) |
+            (1u << (C30E_TASK_END - 1u));
+        ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+        ev_add(&f.s, 1, 2, 10, C30E_EV_TASK, 0);
+        ev_patch_task_state(&f.s, 1, C30E_TASK_END);
+        ev_patch_hdr(&f.s, 1, set_grade_unavailable);
+        fx_stats(&f, 2); fx_exp(&f, 1, 1, 10); fx_exp(&f, 1, 2, 10);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding(&r, C30E_V_FK_TASK_LIFECYCLE_COVERAGE_MISSING),
+              "unavailable completion does not satisfy lifecycle coverage");
+        CHECK(!r.implemented_dimensions_valid,
+              "unavailable lifecycle evidence leaves qualification unresolved");
+    }
+    {
+        fixture f; fx_init(&f);
+        f.p.dependency_coverage = C30E_V_REL_COVERAGE_PARTIAL;
+        f.p.cross_scope_policy = C30E_V_CROSS_SCOPE_PERMITTED;
+        ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+        ev_patch_hdr(&f.s, 0, set_grade_unavailable);
+        ev_add(&f.s, 1, 2, 20, C30E_EV_TASK, 0);
+        ev_patch_hdr(&f.s, 1, set_grade_unavailable);
+        ev_add(&f.s, 1, 3, 0, C30E_EV_EDGE, 0);
+        ev_patch_edge_pred(&f.s, 2, 10); ev_patch_edge_succ(&f.s, 2, 20);
+        ev_add(&f.s, 1, 4, 0, C30E_EV_EDGE, 0);
+        ev_patch_edge_pred(&f.s, 3, 20); ev_patch_edge_succ(&f.s, 3, 10);
+        fx_stats(&f, 4);
+        for (uint32_t i = 1; i <= 4; i++)
+            fx_exp(&f, 1, i, i <= 2 ? i * 10 : 0);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding(&r, C30E_V_FK_TASK_EXISTENCE_UNRESOLVED) &&
+              has_finding(&r, C30E_V_FK_EDGE_ENDPOINT_AMBIGUOUS),
+              "unavailable task definitions remain candidate endpoints only");
+        CHECK(!has_finding(&r, C30E_V_FK_EDGE_ENDPOINT_MISSING) &&
+              !has_finding(&r, C30E_V_FK_EDGE_CYCLE) &&
+              r.classification != C30E_V_INVALID,
+              "unavailable task records cannot prove missing nodes or cycles");
+    }
+    OK("task existence, lifecycle, context, and parent evidence grades stay distinct");
+    return 0;
+}
+
+static int v91(void) {
+    begin("v91 unresolved endpoints cannot establish definitive cycles");
+    {
+        fixture f; fx_init(&f);
+        f.p.dependency_coverage = C30E_V_REL_COVERAGE_PARTIAL;
+        f.p.cross_scope_policy = C30E_V_CROSS_SCOPE_PERMITTED;
+        ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+        ev_patch_context(&f.s, 0, 0, 0);
+        ev_add(&f.s, 1, 2, 10, C30E_EV_TASK, 0);
+        ev_patch_context(&f.s, 1, 1, 7);
+        ev_add(&f.s, 1, 3, 20, C30E_EV_TASK, 0);
+        ev_add(&f.s, 1, 4, 30, C30E_EV_TASK, 0);
+        ev_add(&f.s, 1, 5, 0, C30E_EV_EDGE, 0);
+        ev_patch_edge_pred(&f.s, 4, 10); ev_patch_edge_succ(&f.s, 4, 20);
+        ev_add(&f.s, 1, 6, 0, C30E_EV_EDGE, 0);
+        ev_patch_edge_pred(&f.s, 5, 20); ev_patch_edge_succ(&f.s, 5, 30);
+        ev_add(&f.s, 1, 7, 0, C30E_EV_EDGE, 0);
+        ev_patch_edge_pred(&f.s, 6, 30); ev_patch_edge_succ(&f.s, 6, 10);
+        fx_stats(&f, 7);
+        for (uint32_t i = 1; i <= 7; i++)
+            fx_exp(&f, 1, i, i <= 4 ? 10 * (i <= 2 ? 1 : i - 1) : 0);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding(&r, C30E_V_FK_TASK_CONTEXT_CONFLICT) &&
+              has_finding(&r, C30E_V_FK_EDGE_ENDPOINT_AMBIGUOUS),
+              "conflicting context definition marks cycle endpoints ambiguous");
+        CHECK(!has_finding(&r, C30E_V_FK_EDGE_CYCLE) &&
+              r.classification != C30E_V_INVALID,
+              "ambiguous endpoint cycle is not definitive");
+    }
+    {
+        fixture f; fx_init(&f);
+        f.p.parent_coverage = C30E_V_REL_COVERAGE_PARTIAL;
+        ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+        ev_patch_task_parent(&f.s, 0, 20);
+        ev_patch_context(&f.s, 0, 0, 0);
+        ev_add(&f.s, 1, 2, 10, C30E_EV_TASK, 0);
+        ev_patch_task_parent(&f.s, 1, 20);
+        ev_patch_context(&f.s, 1, 1, 7);
+        ev_add(&f.s, 1, 3, 20, C30E_EV_TASK, 0);
+        ev_patch_task_parent(&f.s, 2, 10);
+        fx_stats(&f, 3);
+        fx_exp(&f, 1, 1, 10); fx_exp(&f, 1, 2, 10); fx_exp(&f, 1, 3, 20);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding(&r, C30E_V_FK_PARENT_AMBIGUOUS) &&
+              !has_finding(&r, C30E_V_FK_CONTAINMENT_CYCLE),
+              "ambiguous containment endpoint is excluded from definitive cycle");
+        CHECK(r.classification != C30E_V_INVALID,
+              "ambiguous parent definitions remain non-decisive");
+    }
+    {
+        fixture f; fx_init(&f);
+        f.p.dependency_coverage = C30E_V_REL_COVERAGE_COMPLETE;
+        f.pv.task_existence_independent = 0;
+        f.p.cross_scope_policy = C30E_V_CROSS_SCOPE_PERMITTED;
+        ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+        ev_add(&f.s, 1, 2, 20, C30E_EV_TASK, 0);
+        ev_add(&f.s, 1, 3, 0, C30E_EV_EDGE, 0);
+        ev_patch_edge_pred(&f.s, 2, 10); ev_patch_edge_succ(&f.s, 2, 99);
+        fx_stats(&f, 3);
+        fx_exp(&f, 1, 1, 10); fx_exp(&f, 1, 2, 20); fx_exp(&f, 1, 3, 0);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding_with_severity(&r, C30E_V_FK_EDGE_ENDPOINT_MISSING,
+                                        C30E_V_SEV_WARNING),
+              "complete relationship coverage alone cannot prove a missing task");
+        CHECK(r.classification != C30E_V_INVALID &&
+              !r.implemented_dimensions_valid,
+              "weak task-coverage provenance leaves evidence unqualified");
+    }
+    OK("only established task endpoints and relationships can prove graph cycles");
+    return 0;
+}
+
+static int v92(void) {
+    begin("v92 execution completion differs from evidence qualification");
+    fixture f; fx_init(&f);
+    f.p.task_coverage = C30E_V_REL_COVERAGE_PARTIAL;
+    ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
+    fx_stats(&f, 1); fx_exp(&f, 1, 1, 10);
+    c30e_v_report r = mk_report();
+    CHECK(c30e_v_validate(fx_input(&f), &r) == C30E_V_OK,
+          "validation checks execute");
+    CHECK(r.dimensions_evaluated == C30E_V_IMPLEMENTED_DIMENSIONS &&
+          r.dimensions_interrupted == 0,
+          "execution completed without interruption");
+    CHECK((r.unqualified_dimensions & C30E_V_DIM_RELATIONSHIP) != 0 &&
+          !r.implemented_dimensions_valid,
+          "unqualified task coverage cannot produce valid qualification");
+    {
+        fixture contradiction; fx_init(&contradiction);
+        contradiction.p.task_coverage = C30E_V_REL_COVERAGE_EMPTY;
+        ev_add(&contradiction.s, 1, 1, 10, C30E_EV_TASK, 0);
+        fx_stats(&contradiction, 1); fx_exp(&contradiction, 1, 1, 10);
+        c30e_v_report cr = mk_report();
+        (void)c30e_v_validate(fx_input(&contradiction), &cr);
+        CHECK(has_finding_with_severity(
+                  &cr, C30E_V_FK_TASK_COVERAGE_CONFLICT, C30E_V_SEV_ERROR) &&
+              cr.classification == C30E_V_INVALID,
+              "independently declared empty task set conflicts with direct task evidence");
+    }
+    OK("completed execution remains distinct from qualified evidence");
+    return 0;
+}
+
 int main(int argc, char **argv) {
     if (argc != 1) {
         fprintf(stderr, "usage: %s (no arguments)\n", argv[0]);
         return 2;
     }
-    fprintf(stderr, "C30e E2.2c standalone validator fixtures (v01-v89)\n");
+    fprintf(stderr, "C30e E2.2c standalone validator fixtures (v01-v92)\n");
     RUN(v01); RUN(v02); RUN(v03); RUN(v04); RUN(v05); RUN(v06);
     RUN(v07); RUN(v08); RUN(v09); RUN(v10); RUN(v11); RUN(v12);
     RUN(v13); RUN(v14); RUN(v15); RUN(v16); RUN(v17); RUN(v18);
@@ -2545,6 +2779,7 @@ int main(int argc, char **argv) {
     RUN(v72); RUN(v73); RUN(v74); RUN(v75); RUN(v76); RUN(v77);
     RUN(v78); RUN(v79); RUN(v80); RUN(v81); RUN(v82); RUN(v83);
     RUN(v84); RUN(v85); RUN(v86); RUN(v87); RUN(v88); RUN(v89);
+    RUN(v90); RUN(v91); RUN(v92);
     fprintf(stderr, "\nResults: %d passed, %d failed\n", g_pass, g_fail);
     if (g_fail) { fprintf(stderr, "OVERALL: FAIL\n"); return 1; }
     fprintf(stderr, "OVERALL: PASS\n");
