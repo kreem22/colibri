@@ -2,7 +2,7 @@
 #define C30E_CCTV_VALIDATOR_H
 
 /*
- * C30e E2.2b-R2 - independent OFFLINE trace validator (standalone; hardened).
+ * C30e E2.2c - independent OFFLINE relationship graph validator (standalone; hardened).
  *
  * Separate consumer of copied evidence. No recorder calls, no live inspection,
  * no authentication, no production integration. The accepted recorder
@@ -18,10 +18,11 @@
  *   - per-producer sequence and declared publication-order validation;
  *   - independent expected-event comparison (missing / unexpected / conflicts);
  *   - sequence-gap, evidence-based wrap and drop-epoch uncertainty reporting;
- *   - explicit accounting-snapshot availability, provenance and run binding.
+ *   - explicit accounting-snapshot availability, provenance and run binding;
+ *   - parent/child containment graphs and execution-dependency DAG validation.
  *
  * Explicitly NOT in this increment (remain UNQUALIFIED):
- *   - parent/child and execution-dependency graphs (E2.2c);
+ *   - parent/child and execution-dependency graphs (implemented in E2.2c);
  *   - timestamp validity and clock domains (E2.2d);
  *   - conservation-equation / completeness accounting (E2.2e).
  * A profile that requires one of those dimensions can never be reported
@@ -81,12 +82,15 @@ extern "C" {
 #endif
 
 /* ---- Versions and bounds ---- */
-#define C30E_V_CONTRACT_VERSION   1u
-#define C30E_V_PROFILE_VERSION    1u
+#define C30E_V_CONTRACT_VERSION   2u
+#define C30E_V_PROFILE_VERSION    2u
 #define C30E_V_PROVENANCE_VERSION 1u
 
 #define C30E_V_MAX_EVENTS             65536u
 #define C30E_V_MAX_EXPECTED           65536u
+#define C30E_V_MAX_TASK_NODES         65536u
+#define C30E_V_MAX_RELATIONSHIP_LINKS 65536u
+#define C30E_V_MAX_RELATIONSHIPS      65536u
 #define C30E_V_MAX_FINDINGS_RETAINED  8192u
 #define C30E_V_MAX_SCRATCH_BYTES      (64ULL * 1024ULL * 1024ULL)
 #define C30E_V_MAX_TEXT_BYTES         256u
@@ -98,7 +102,7 @@ extern "C" {
 #define C30E_V_DIM_IDENTITY     (1u << 0)
 #define C30E_V_DIM_SEQUENCE     (1u << 1)
 #define C30E_V_DIM_LOSS         (1u << 2)
-#define C30E_V_DIM_RELATIONSHIP (1u << 3) /* not implemented in E2.2b */
+#define C30E_V_DIM_RELATIONSHIP (1u << 3) /* implemented in E2.2c */
 #define C30E_V_DIM_CLOCK        (1u << 4) /* not implemented in E2.2b */
 #define C30E_V_DIM_CONSERVATION (1u << 5) /* not implemented in E2.2b */
 
@@ -106,7 +110,8 @@ extern "C" {
     (C30E_V_DIM_IDENTITY | C30E_V_DIM_SEQUENCE | C30E_V_DIM_LOSS | \
      C30E_V_DIM_RELATIONSHIP | C30E_V_DIM_CLOCK | C30E_V_DIM_CONSERVATION)
 #define C30E_V_IMPLEMENTED_DIMENSIONS \
-    (C30E_V_DIM_IDENTITY | C30E_V_DIM_SEQUENCE | C30E_V_DIM_LOSS)
+    (C30E_V_DIM_IDENTITY | C30E_V_DIM_SEQUENCE | C30E_V_DIM_LOSS | \
+     C30E_V_DIM_RELATIONSHIP)
 #define C30E_V_UNIMPLEMENTED_DIMENSIONS \
     (C30E_V_ALL_DEFINED_DIMENSIONS & ~C30E_V_IMPLEMENTED_DIMENSIONS)
 
@@ -146,6 +151,31 @@ typedef enum {
     C30E_V_SNAPSHOT_QUIESCENT = 2,
     C30E_V_SNAPSHOT_LIVE = 3
 } c30e_v_snapshot_kind;
+
+typedef enum {
+    C30E_V_PARENT_ZERO_ROOT = 0,
+    C30E_V_PARENT_ZERO_UNRESOLVED = 1,
+    C30E_V_PARENT_EXTERNAL_ROOTS = 2
+} c30e_v_parent_absence_mode;
+
+typedef enum {
+    C30E_V_CROSS_SCOPE_FORBIDDEN = 0,
+    C30E_V_CROSS_SCOPE_SAME_CONTEXT = 1,
+    C30E_V_CROSS_SCOPE_PERMITTED = 2
+} c30e_v_cross_scope_policy;
+
+typedef enum {
+    C30E_V_REL_COVERAGE_UNKNOWN = 0,
+    C30E_V_REL_COVERAGE_EMPTY = 1,
+    C30E_V_REL_COVERAGE_COMPLETE = 2,
+    C30E_V_REL_COVERAGE_PARTIAL = 3
+} c30e_v_relationship_coverage;
+
+typedef enum {
+    C30E_V_EDGE_EVIDENCE_OBSERVED = 0,
+    C30E_V_EDGE_EVIDENCE_INFERRED = 1,
+    C30E_V_EDGE_EVIDENCE_UNAVAILABLE = 2
+} c30e_v_edge_evidence;
 
 typedef enum {
     C30E_V_SEV_INFO = 0,
@@ -206,7 +236,30 @@ typedef enum {
     C30E_V_FK_REGISTRATION_EVIDENCE_ABSENT,
     C30E_V_FK_TRACE_COMPLETION_UNQUALIFIED,
     C30E_V_FK_WRAP_DECLARATION_CONFLICT,
-    C30E_V_FK_EMPTY_EXPECTATIONS_CONFLICT
+    C30E_V_FK_EMPTY_EXPECTATIONS_CONFLICT,
+    /* E2.2c relationship findings */
+    C30E_V_FK_TASK_EXISTENCE_MISSING,
+    C30E_V_FK_TASK_CONTEXT_CONFLICT,
+    C30E_V_FK_PARENT_MISSING,
+    C30E_V_FK_PARENT_AMBIGUOUS,
+    C30E_V_FK_PARENT_CONFLICT,
+    C30E_V_FK_PARENT_SELF,
+    C30E_V_FK_PARENT_ABSENCE_UNRESOLVED,
+    C30E_V_FK_EXTERNAL_ROOT_NOT_DECLARED,
+    C30E_V_FK_CONTAINMENT_CYCLE,
+    C30E_V_FK_EDGE_ENDPOINT_MISSING,
+    C30E_V_FK_EDGE_ENDPOINT_AMBIGUOUS,
+    C30E_V_FK_EDGE_SELF_LINK,
+    C30E_V_FK_EDGE_CONFLICT,
+    C30E_V_FK_EDGE_REPEATED,
+    C30E_V_FK_EDGE_EVIDENCE_CONFLICT,
+    C30E_V_FK_EDGE_CYCLE,
+    C30E_V_FK_CROSS_SCOPE_FORBIDDEN,
+    C30E_V_FK_PARENT_COVERAGE_MISSING,
+    C30E_V_FK_DEPENDENCY_COVERAGE_MISSING,
+    C30E_V_FK_EXPECTED_RELATIONSHIP_MISSING,
+    C30E_V_FK_EXPECTED_RELATIONSHIP_UNEXPECTED,
+    C30E_V_FK_RELATIONSHIP_LIMIT
 } c30e_v_finding_kind;
 
 /* ---- Versioned, bounded analysis profile (caller-owned, immutable) ---- */
@@ -220,6 +273,12 @@ typedef struct {
     uint8_t require_expectations;    /* additional requirement flag */
     uint8_t require_snapshot;        /* additional requirement flag */
     uint8_t expectations_complete;   /* expected set claims to enumerate all events */
+    uint32_t task_existence_family_mask;
+    uint32_t task_required_lifecycle_mask;
+    uint8_t parent_absence_mode;
+    uint8_t cross_scope_policy;
+    uint8_t parent_coverage;
+    uint8_t dependency_coverage;
 } c30e_v_profile;
 
 /* ---- Versioned, bounded provenance assertions (caller-owned, immutable) ----
@@ -252,6 +311,18 @@ typedef struct {
 } c30e_v_expected_event;
 
 typedef struct {
+    uint64_t task_id;
+    uint64_t parent_task_id; /* zero is an explicitly declared root */
+} c30e_v_expected_parent;
+
+typedef struct {
+    uint64_t predecessor_task_id;
+    uint64_t successor_task_id;
+    uint32_t edge_type;
+    uint8_t evidence; /* c30e_v_edge_evidence */
+} c30e_v_expected_dependency;
+
+typedef struct {
     uint32_t contract_version;      /* C30E_V_CONTRACT_VERSION */
     const c30e_cctv_run_manifest *manifest;
     size_t manifest_length;         /* must be sizeof(c30e_cctv_run_manifest) */
@@ -267,6 +338,12 @@ typedef struct {
     size_t profile_length;          /* must be sizeof(c30e_v_profile) */
     const c30e_v_provenance *provenance;
     size_t provenance_length;       /* must be sizeof(c30e_v_provenance) */
+    const uint64_t *root_task_ids;
+    size_t root_task_count;
+    const c30e_v_expected_parent *expected_parents;
+    size_t expected_parent_count;
+    const c30e_v_expected_dependency *expected_dependencies;
+    size_t expected_dependency_count;
 } c30e_v_input;
 
 /* ---- Bounded, deterministic diagnostic finding ---- */

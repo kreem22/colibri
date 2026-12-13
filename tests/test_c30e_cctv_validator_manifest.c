@@ -28,6 +28,11 @@ int main(void) {
     profile.required_dimensions = C30E_V_IMPLEMENTED_DIMENSIONS;
     profile.wrap_policy = C30E_V_WRAP_NONWRAPPING_SCOPE;
     profile.expectations_complete = 1;
+    profile.task_existence_family_mask = (1u << (C30E_EV_TASK - 1));
+    profile.parent_absence_mode = C30E_V_PARENT_ZERO_ROOT;
+    profile.cross_scope_policy = C30E_V_CROSS_SCOPE_FORBIDDEN;
+    profile.parent_coverage = C30E_V_REL_COVERAGE_EMPTY;
+    profile.dependency_coverage = C30E_V_REL_COVERAGE_EMPTY;
     memset(&provenance, 0, sizeof(provenance));
     provenance.version = C30E_V_PROVENANCE_VERSION;
     provenance.source_id[0] = 1;
