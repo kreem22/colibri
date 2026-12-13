@@ -28,7 +28,7 @@ Exact source and executable SHA-256 bindings are in
 timeouts, environment, streams, status files, preflight and the preserved
 initial invocation error are in `C30E_E2_2D_EVIDENCE/qualification-commands.txt`.
 `SHA256SUMS` binds every evidence artifact except itself; its SHA-256 is
-`324fcac59e9cb761d9d98706f0cc8d6212368aeaf064e35a13f2da1ddb9258a8`.
+`9cd86f3f418b92393640b26ec795dd9762bb8cb5e109ae98911a9649046a796f`.
 
 Fresh preflight (`resource-preflight.log`, `2026-12-13T05:55:33Z`): Apple clang
 21.0.0 (`clang-2100.4.1.1`), target `arm64-apple-darwin27.2.0`, macOS `27.2.0`,
