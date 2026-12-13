@@ -1,0 +1,53 @@
+Preflight
+---------
+Recorded in resource-preflight.log on 2026-12-13 before qualification.
+Source checkout HEAD at preflight: 309b6a6f7c3e35d74f6bbdf28d4b6f613ce927e9
+R2 implementation source commit: 97a4ef6e72fc73fbfec101b857b52c5f048e49f8
+Compiler: Apple clang 21.0.0 (clang-2100.4.1.1), arm64-apple-darwin27.2.0
+Default stack limit: 8176 KiB
+Hard timeout for every build and run: 60 seconds
+
+Normal validator fixtures
+-------------------------
+Build:
+timeout 60s clang -std=c11 -O0 -g -Wall -Wextra -Werror -Ic tests/test_c30e_cctv_validator.c c/c30e_cctv_validator.c c/c30e_cctv_observer.c -lm -o /tmp/test_c30e_r2
+Run:
+timeout 60s /tmp/test_c30e_r2
+Build status: normal-build.status
+Run status: normal.status
+Result: 92 passed, 0 failed
+
+Fail-fast ASan and UBSan validator fixtures
+-------------------------------------------
+Build:
+timeout 60s clang -std=c11 -O0 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -Ic tests/test_c30e_cctv_validator.c c/c30e_cctv_validator.c c/c30e_cctv_observer.c -lm -o /tmp/test_c30e_r2_san
+Run:
+ASAN_OPTIONS=halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 timeout 60s /tmp/test_c30e_r2_san
+Build status: asan-ubsan-build.status
+Run status: asan-ubsan.status
+Result: 92 passed, 0 failed; no sanitizer report
+
+Accepted-recorder manifest compatibility
+----------------------------------------
+Build:
+timeout 60s clang -std=c11 -O0 -g -Wall -Wextra -Werror -Ic tests/test_c30e_cctv_validator_manifest.c c/c30e_cctv_validator.c c/c30e_cctv_observer.c -lm -o /tmp/test_c30e_manifest_r2
+Run:
+timeout 60s /tmp/test_c30e_manifest_r2
+Build status: manifest-build.status
+Run status: manifest.status
+Result: PASS after recorder shutdown
+
+Maximum scratch payload measurement
+-----------------------------------
+Initial build attempt (failed because the nested measurement source needed the
+repository root include path):
+timeout 60s clang -std=c11 -O0 -g -Wall -Wextra -Werror -Ic docs/experiments/C30E_E2_2C_R2_EVIDENCE/scratch_measurement.c -o /tmp/c30e_r2_sizes
+Initial status/logs: scratch-build.status and scratch-build.*.log (exit 1).
+
+Corrected build:
+timeout 60s clang -std=c11 -O0 -g -Wall -Wextra -Werror -I. docs/experiments/C30E_E2_2C_R2_EVIDENCE/scratch_measurement.c -o /tmp/c30e_r2_sizes
+Run:
+timeout 60s /tmp/c30e_r2_sizes
+Build status: scratch-measurement-build.status
+Run status: scratch-measurement.status
+Result: 51,445,760 bytes (49.062500 MiB)
