@@ -16,10 +16,19 @@ int main(void) {
     c30e_v_finding findings[32];
     c30e_v_report report;
     if (c30e_cctv_init(&cfg) != C30E_CCTV_OK) return 1;
-    int manifest_status = c30e_cctv_get_manifest(&manifest);
     int shutdown_status = c30e_cctv_shutdown();
-    if (manifest_status != C30E_CCTV_OK || shutdown_status != C30E_CCTV_OK) return 2;
+    if (shutdown_status != C30E_CCTV_OK) return 2;
+    int manifest_status = c30e_cctv_get_manifest(&manifest);
+    if (manifest_status != C30E_CCTV_OK) return 2;
     c30e_cctv_get_final_stats(&stats);
+    if (manifest.schema_version != C30E_CCTV_SCHEMA_VERSION ||
+        manifest.registry_slots != cfg.max_producers ||
+        manifest.ring_capacity != cfg.ring_capacity ||
+        manifest.buffer_capacity_bytes > manifest.byte_budget ||
+        stats.outstanding != 0 || stats.pending != 0 ||
+        stats.attempted != 0 || stats.accepted != 0 ||
+        stats.committed != 0 || stats.collected != 0)
+        return 2;
     memset(&profile, 0, sizeof(profile));
     profile.version = C30E_V_PROFILE_VERSION;
     profile.schema_version = C30E_CCTV_SCHEMA_VERSION;
@@ -27,6 +36,8 @@ int main(void) {
     profile.supported_family_mask = 0x1ff;
     profile.required_dimensions = C30E_V_IMPLEMENTED_DIMENSIONS;
     profile.wrap_policy = C30E_V_WRAP_NONWRAPPING_SCOPE;
+    profile.accounting_policy = C30E_V_ACCOUNTING_REQUIRED;
+    profile.footage_scope = C30E_V_FOOTAGE_SCOPE_COMPLETE_CUMULATIVE;
     profile.expectations_complete = 1;
     profile.task_existence_family_mask = (1u << (C30E_EV_TASK - 1));
     profile.parent_absence_mode = C30E_V_PARENT_ZERO_ROOT;
@@ -48,6 +59,11 @@ int main(void) {
     provenance.task_existence_independent = 1;
     provenance.order_guaranteed = 1;
     provenance.aggregate_count_trusted = 1;
+    provenance.footage_scope_qualified = 1;
+    provenance.accounting_counters_trusted = 1;
+    provenance.accounting_scope_established = 1;
+    provenance.accounting_capture_coherent = 1;
+    provenance.accounting_no_counter_wrap = 1;
     memset(&in, 0, sizeof(in));
     in.contract_version = C30E_V_CONTRACT_VERSION;
     in.manifest = &manifest; in.manifest_length = sizeof(manifest);
@@ -59,7 +75,17 @@ int main(void) {
     report.findings = findings; report.findings_capacity = 32;
     int validate_status = c30e_v_validate(&in, &report);
     if (validate_status != C30E_V_OK ||
-        !report.implemented_dimensions_valid || report.completeness_established ||
+        report.classification != C30E_V_COMPLETE_FOR_PROFILE ||
+        !report.implemented_dimensions_valid || !report.completeness_established ||
+        report.dimensions_evaluated != C30E_V_IMPLEMENTED_DIMENSIONS ||
+        report.dimensions_interrupted != 0 ||
+        report.unqualified_dimensions != 0 ||
+        report.analysis_eligibility != C30E_V_ELIG_UNKNOWN ||
+        report.accounting[0].result != C30E_V_ACCOUNT_RESULT_BALANCED ||
+        report.accounting[1].result != C30E_V_ACCOUNT_RESULT_BALANCED ||
+        report.accounting[2].result != C30E_V_ACCOUNT_RESULT_BALANCED ||
+        report.accounting[3].result != C30E_V_ACCOUNT_RESULT_BALANCED ||
+        report.accounting[4].result != C30E_V_ACCOUNT_RESULT_NONE ||
         report.findings_truncated ||
         manifest.buffer_capacity_events != (uint64_t)manifest.registry_slots * manifest.ring_capacity ||
         manifest.byte_budget != cfg.byte_budget) {
@@ -79,6 +105,37 @@ int main(void) {
     }
     for (size_t i = 0; i < report.findings_written; ++i)
         if (findings[i].kind == C30E_V_FK_MALFORMED_INPUT) return 4;
-    fprintf(stderr, "PASS: copied accepted-recorder manifest validated after shutdown\n");
+    fprintf(stderr,
+            "manifest: sizeof=%zu schema_version=%u schema=%s registry_slots=%u "
+            "ring_capacity=%u capacity_events=%llu capacity_bytes=%llu budget=%llu\n",
+            sizeof(manifest), manifest.schema_version, manifest.schema_string,
+            manifest.registry_slots, manifest.ring_capacity,
+            (unsigned long long)manifest.buffer_capacity_events,
+            (unsigned long long)manifest.buffer_capacity_bytes,
+            (unsigned long long)manifest.byte_budget);
+    fprintf(stderr,
+            "snapshot: sizeof=%zu attempted=%llu accepted=%llu committed=%llu "
+            "collected=%llu pending=%llu outstanding=%llu\n",
+            sizeof(stats), (unsigned long long)stats.attempted,
+            (unsigned long long)stats.accepted,
+            (unsigned long long)stats.committed,
+            (unsigned long long)stats.collected,
+            (unsigned long long)stats.pending,
+            (unsigned long long)stats.outstanding);
+    fprintf(stderr,
+            "validation: status=%d classification=%u complete=%u valid=%u "
+            "evaluated=%u interrupted=%u unqualified=%u equations=%u/%u/%u/%u/%u "
+            "eligibility=%u\n",
+            validate_status, report.classification,
+            report.completeness_established,
+            report.implemented_dimensions_valid,
+            report.dimensions_evaluated, report.dimensions_interrupted,
+            report.unqualified_dimensions,
+            report.accounting[0].result, report.accounting[1].result,
+            report.accounting[2].result, report.accounting[3].result,
+            report.accounting[4].result, report.analysis_eligibility);
+    fprintf(stderr,
+            "PASS: post-shutdown accepted-recorder manifest and FINAL empty "
+            "snapshot validate as COMPLETE_FOR_PROFILE\n");
     return 0;
 }

@@ -899,6 +899,7 @@ static int v_payload_equal(uint32_t family, const c30e_cctv_event *a,
 typedef struct {
     c30e_v_report *rep;
     int decisive, incomplete, uncertain, dim_bad;
+    uint32_t finding_unqualified_dimensions;
     int loss_unqualified;           /* loss evidence without exact accounting */
     int relationship_unqualified;   /* relationship evidence not qualified */
     int relationship_bad;           /* relationship validation found an error */
@@ -1028,9 +1029,45 @@ static int v_is_dim_finding(uint32_t k) {
     }
 }
 
+static uint32_t v_finding_unqualified_dimensions(uint32_t k) {
+    if (v_is_relationship_finding(k)) return C30E_V_DIM_RELATIONSHIP;
+    if (v_is_clock_finding(k)) return C30E_V_DIM_CLOCK;
+
+    switch (k) {
+        case C30E_V_FK_ORDER_VIOLATION:
+        case C30E_V_FK_ORDER_INDETERMINATE:
+        case C30E_V_FK_SEQUENCE_GAP:
+        case C30E_V_FK_AMBIGUOUS_WRAP:
+        case C30E_V_FK_WRAP_UNESTABLISHED:
+            return C30E_V_DIM_SEQUENCE;
+        case C30E_V_FK_DUPLICATE_WRAP_AMBIGUOUS:
+        case C30E_V_FK_WRAP_DECLARATION_CONFLICT:
+        case C30E_V_FK_RUN_MISMATCH:
+            return C30E_V_DIM_IDENTITY | C30E_V_DIM_SEQUENCE;
+        case C30E_V_FK_DECLARED_LOSS:
+        case C30E_V_FK_DROP_EPOCH_UNCERTAIN:
+        case C30E_V_FK_DROP_EPOCH_EVIDENCE:
+        case C30E_V_FK_LOSS_AGGREGATE_OVERFLOW:
+            return C30E_V_DIM_LOSS;
+        case C30E_V_FK_SNAPSHOT_MISSING:
+        case C30E_V_FK_SNAPSHOT_RUN_MISMATCH:
+        case C30E_V_FK_SNAPSHOT_PROVENANCE_MISSING:
+        case C30E_V_FK_SNAPSHOT_KIND_UNSPECIFIED:
+        case C30E_V_FK_SNAPSHOT_LIVE:
+        case C30E_V_FK_SNAPSHOT_BINDING_MISSING:
+        case C30E_V_FK_MALFORMED_PROVENANCE:
+        case C30E_V_FK_UNSUPPORTED_SNAPSHOT_KIND:
+        case C30E_V_FK_FINAL_SNAPSHOT_STATE_CONFLICT:
+            return C30E_V_DIM_CONSERVATION;
+        default:
+            return v_is_dim_finding(k) ? C30E_V_DIM_IDENTITY : 0u;
+    }
+}
+
 /* Explicitly unqualified dimensions, restricted to the defined set. */
 static uint32_t v_unqualified_mask(const v_ctx *ctx) {
-    uint32_t m = C30E_V_UNIMPLEMENTED_DIMENSIONS;
+    uint32_t m = C30E_V_UNIMPLEMENTED_DIMENSIONS |
+                 ctx->finding_unqualified_dimensions;
     /* An interrupted evaluation leaves every implemented dimension
      * unqualified. A merely dirty dimension invalidates the aggregate
      * (implemented_dimensions_valid) but does not poison sibling bits:
@@ -1067,6 +1104,9 @@ static void v_add(v_ctx *ctx, c30e_v_finding_kind kind, c30e_v_severity sev,
     size_t cap = r->findings_capacity;
 
     if (sev == C30E_V_SEV_ERROR) ctx->decisive = 1;
+    if (sev != C30E_V_SEV_INFO)
+        ctx->finding_unqualified_dimensions |=
+            v_finding_unqualified_dimensions((uint32_t)kind);
     if (v_is_relationship_finding((uint32_t)kind) && sev != C30E_V_SEV_INFO) {
         ctx->relationship_unqualified = 1;
         if (sev == C30E_V_SEV_ERROR) ctx->relationship_bad = 1;
@@ -2084,6 +2124,7 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
     int expectations_present = 0, expectations_independent = 0;
     int expectations_declared = 0, empty_declared = 0;
     int stats_present = 0, stats_run_ok = 0, snapshot_final = 0;
+    int snapshot_accounting_usable = 0;
     int source_source_id_nonzero = 0;
 
     if (report == NULL) return C30E_V_BAD_ARGUMENT;
@@ -2091,6 +2132,7 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
     report->api_status = C30E_V_BAD_ARGUMENT;
     ctx.rep = report;
     ctx.decisive = ctx.incomplete = ctx.uncertain = ctx.dim_bad = 0;
+    ctx.finding_unqualified_dimensions = 0;
     ctx.loss_unqualified = 0;
     ctx.relationship_unqualified = 0;
     ctx.relationship_bad = 0;
@@ -3623,6 +3665,12 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
                       C30E_V_SEV_ERROR, C30E_V_BASIS_OBSERVED,
                       SIZE_MAX, 0, 0, 0, conflict);
         }
+        if (snapshot_final) {
+            snapshot_accounting_usable =
+                prov->snapshot_kind == C30E_V_SNAPSHOT_QUIESCENT ||
+                (prov->snapshot_kind == C30E_V_SNAPSHOT_FINAL &&
+                 in->stats->outstanding == 0u && in->stats->pending == 0u);
+        }
 
         /* Control-category counters are out of band: they never appear in
          * conservation equations E1-E4 or the drop-epoch equation E5. */
@@ -3659,7 +3707,8 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
     /* Conservation is mandatory. NONE skips its evaluation and therefore
      * cannot qualify the dimension or aggregate implemented-dimension result. */
     if (p->accounting_policy != C30E_V_ACCOUNTING_NONE) {
-        int authority = stats_present && stats_run_ok && snapshot_final &&
+        int authority = stats_present && stats_run_ok &&
+            snapshot_accounting_usable &&
             provenance_usable && prov->accounting_counters_trusted == 1 &&
             prov->accounting_scope_established == 1 &&
             prov->accounting_capture_coherent == 1 &&

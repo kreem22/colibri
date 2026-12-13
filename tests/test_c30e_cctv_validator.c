@@ -1,11 +1,14 @@
 /*
- * C30e E2.2e - standalone validator fixtures (v01-v186).
+ * C30e E2.2e - standalone validator fixtures (v01-v188).
  * v01-v92 retain the accepted E2.2b/E2.2c-R2 obligations; v93-v112 cover
  * temporal evidence, clock uncertainty, field availability and command identity;
  * v113-v132 retain the E2.2e-M1 accounting obligations; v133-v149 cover the
  * E2.2e-M2 recorder-to-evidence reconciliation contract; v150-v178 cover the
  * E2.2e-M3 independent conservation qualification and positive completeness
- * gate; v181-v186 close residual decision-integrity findings.
+ * gate; v181-v186 close residual decision-integrity findings, v187 covers
+ * cumulative footage beyond the per-ring capacity; v188 covers conflicting
+ * and ambiguous duplicate identity invalidation; v189 injects allocation
+ * failures in a dedicated test build.
  *
  * Build (no production binaries, no recorder linkage, no service):
  *   clang -std=c11 -Wall -Wextra -Wno-unused-parameter -I../c \
@@ -5016,6 +5019,9 @@ static int v142(void) {  /* matching raw count with rejected duplicate identitie
           "admitted identities (1) below collected (2) contradict");
     CHECK(finding_of(&r, C30E_V_FK_RECONCILIATION_CONTRADICTION)->detail == 1u,
           "discrepancy excludes the rejected duplicate");
+    for (unsigned j = 0; j < 4; ++j)
+        CHECK(eq_balanced(&r, j),
+              "raw counter equations balance despite missing unique identity");
     OK("raw count match containing rejected/duplicate identities contradicts");
     return 0;
 }
@@ -5152,6 +5158,46 @@ static void fx_gate_base(fixture *f) {
     ev_add(&f->s, 1, 1, 100, C30E_EV_TASK, 0);
     f->st.attempted = f->st.accepted = f->st.committed = f->st.collected = 1;
 }
+
+static c30e_v_status m4_validate(const c30e_v_input *input,
+                                 c30e_v_report *report) {
+    c30e_v_status status = (c30e_v_validate)(input, report);
+    size_t complete_findings = 0;
+    for (size_t i = 0; i < report->findings_written; ++i)
+        if (report->findings[i].kind == C30E_V_FK_EVIDENCE_COMPLETE &&
+            report->findings[i].severity == C30E_V_SEV_INFO)
+            complete_findings++;
+
+    int is_complete =
+        report->classification == C30E_V_COMPLETE_FOR_PROFILE;
+    int coherent = report->analysis_eligibility == C30E_V_ELIG_UNKNOWN &&
+        report->completeness_established == (uint8_t)is_complete &&
+        complete_findings == (size_t)is_complete;
+    if (is_complete)
+        coherent = coherent && status == C30E_V_OK &&
+            report->implemented_dimensions_valid &&
+            report->dimensions_evaluated == C30E_V_IMPLEMENTED_DIMENSIONS &&
+            report->dimensions_interrupted == 0 &&
+            (report->unqualified_dimensions &
+             C30E_V_IMPLEMENTED_DIMENSIONS) == 0 &&
+            !report->findings_truncated;
+    if (!coherent) {
+        fprintf(stderr,
+                "  FAIL: M4 decision coherence status=%u class=%u complete=%u "
+                "complete_findings=%zu evaluated=%u interrupted=%u "
+                "unqualified=%u valid=%u truncated=%u eligibility=%u\n",
+                (unsigned)status, report->classification,
+                report->completeness_established, complete_findings,
+                report->dimensions_evaluated, report->dimensions_interrupted,
+                report->unqualified_dimensions,
+                report->implemented_dimensions_valid,
+                report->findings_truncated, report->analysis_eligibility);
+        g_fail++;
+    }
+    return status;
+}
+
+#define c30e_v_validate m4_validate
 
 static int v150(void) {  /* genuinely qualified nonempty COMPLETE_FOR_PROFILE */
     begin("v150 qualified nonempty complete for profile");
@@ -5388,6 +5434,8 @@ static int v160(void) {  /* FINAL snapshot with outstanding reservations -> INVA
     begin("v160 final snapshot outstanding reservations");
     fixture f; fx_gate_base(&f);
     fx_exp(&f, 1, 1, 100);
+    f.st.attempted = f.st.accepted = 2;
+    f.st.committed = f.st.collected = 1;
     f.st.outstanding = 1;
     c30e_v_report r = mk_report();
     (void)c30e_v_validate(fx_input(&f), &r);
@@ -5396,6 +5444,13 @@ static int v160(void) {  /* FINAL snapshot with outstanding reservations -> INVA
     CHECK(has_finding_with_severity(&r, C30E_V_FK_FINAL_SNAPSHOT_STATE_CONFLICT,
                                     C30E_V_SEV_ERROR),
           "decisive outstanding-reservation conflict");
+    for (unsigned j = 0; j < 4; ++j)
+        CHECK(r.accounting[j].result == C30E_V_ACCOUNT_RESULT_UNQUALIFIED,
+              "inconsistent FINAL snapshot cannot qualify balanced equations");
+    CHECK((r.unqualified_dimensions & C30E_V_DIM_CONSERVATION) != 0 &&
+              !r.implemented_dimensions_valid &&
+              !has_finding(&r, C30E_V_FK_CONSERVATION_ATTEMPTED_CONTRADICTION),
+          "FINAL-state conflict unqualifies conservation without equation corruption");
     OK("outstanding reservations contradict FINAL snapshot finality");
     return 0;
 }
@@ -5404,6 +5459,8 @@ static int v161(void) {  /* FINAL snapshot with pending committed events -> INVA
     begin("v161 final snapshot pending committed events");
     fixture f; fx_gate_base(&f);
     fx_exp(&f, 1, 1, 100);
+    f.st.attempted = f.st.accepted = f.st.committed = 2;
+    f.st.collected = 1;
     f.st.pending = 1;
     c30e_v_report r = mk_report();
     (void)c30e_v_validate(fx_input(&f), &r);
@@ -5412,6 +5469,13 @@ static int v161(void) {  /* FINAL snapshot with pending committed events -> INVA
     CHECK(has_finding_with_severity(&r, C30E_V_FK_FINAL_SNAPSHOT_STATE_CONFLICT,
                                     C30E_V_SEV_ERROR),
           "decisive pending-committed conflict");
+    for (unsigned j = 0; j < 4; ++j)
+        CHECK(r.accounting[j].result == C30E_V_ACCOUNT_RESULT_UNQUALIFIED,
+              "inconsistent FINAL snapshot cannot qualify balanced equations");
+    CHECK((r.unqualified_dimensions & C30E_V_DIM_CONSERVATION) != 0 &&
+              !r.implemented_dimensions_valid &&
+              !has_finding(&r, C30E_V_FK_CONSERVATION_COMMITTED_CONTRADICTION),
+          "FINAL-state conflict unqualifies conservation without equation corruption");
     OK("pending committed events contradict FINAL snapshot finality");
     return 0;
 }
@@ -5455,6 +5519,9 @@ static int v163(void) {  /* qualified complete footage, admitted != collected */
           "qualified reconciliation contradiction");
     CHECK(!has_finding(&r, C30E_V_FK_RECONCILIATION_BALANCED),
           "no balanced reconciliation on mismatch");
+    for (unsigned j = 0; j < 4; ++j)
+        CHECK(eq_balanced(&r, j),
+              "count reconciliation fails independently of balanced accounting");
     OK("qualified count mismatch blocks completeness while equations stay balanced");
     return 0;
 }
@@ -5474,6 +5541,12 @@ static int v164(void) {  /* balanced declared subset + matching expectations sti
           "subset reconciliation reported balanced");
     CHECK(!has_finding(&r, C30E_V_FK_RECONCILIATION_CONTRADICTION),
           "declared-subset shortfall is not a contradiction");
+    for (unsigned j = 0; j < 4; ++j)
+        CHECK(eq_balanced(&r, j),
+              "all conservation equations balance for the declared subset");
+    CHECK((r.unqualified_dimensions & C30E_V_DIM_CONSERVATION) == 0 &&
+              !r.completeness_established,
+          "balanced conservation does not turn a subset into completeness");
     OK("balanced declared subset + matching expectations do not establish completeness");
     return 0;
 }
@@ -5594,6 +5667,12 @@ static int v171(void) {  /* weak expectation provenance */
     CHECK(has_finding_with_severity(&r, C30E_V_FK_EXPECTED_PROVENANCE_WEAK,
                                     C30E_V_SEV_WARNING),
           "weak expectation provenance finding");
+    CHECK((r.unqualified_dimensions & C30E_V_DIM_IDENTITY) != 0 &&
+              (r.unqualified_dimensions & C30E_V_DIM_SEQUENCE) == 0,
+          "identity qualification fails without poisoning sequence");
+    CHECK(!r.implemented_dimensions_valid &&
+              r.analysis_eligibility == C30E_V_ELIG_UNKNOWN,
+          "aggregate validity fails while analysis eligibility stays UNKNOWN");
     OK("expectations not independently established cannot establish completeness");
     return 0;
 }
@@ -5625,6 +5704,12 @@ static int v173(void) {  /* sequence-order provenance unqualified (not CLOCK) */
     CHECK(has_finding_with_severity(&r, C30E_V_FK_ORDER_INDETERMINATE,
                                     C30E_V_SEV_WARNING),
           "ordering evidence indeterminate finding");
+    CHECK((r.unqualified_dimensions & C30E_V_DIM_SEQUENCE) != 0 &&
+              (r.unqualified_dimensions & C30E_V_DIM_IDENTITY) == 0,
+          "sequence qualification fails without poisoning identity");
+    CHECK(!r.implemented_dimensions_valid &&
+              r.analysis_eligibility == C30E_V_ELIG_UNKNOWN,
+          "aggregate validity fails while analysis eligibility stays UNKNOWN");
     OK("unqualified sequence-order provenance keeps completeness closed");
     return 0;
 }
@@ -5919,6 +6004,130 @@ static int v186(void) {  /* inferred timing cannot become direct authority */
     return 0;
 }
 
+static int v187(void) {  /* cumulative evidence may exceed per-ring capacity */
+    begin("v187 cumulative footage exceeds per-ring capacity");
+    fixture f; fx_recon_base(&f);
+    for (uint32_t seq = 1; seq <= 9; ++seq) {
+        ev_add(&f.s, 1, seq, 100 + seq, C30E_EV_TASK, 0);
+        fx_exp(&f, 1, seq, 100 + seq);
+    }
+    f.st.attempted = f.st.accepted = f.st.committed = f.st.collected = 9;
+    CHECK(f.s.n > f.m.ring_capacity &&
+              f.s.n <= f.m.buffer_capacity_events,
+          "cumulative capture exceeds one ring but fits aggregate recorder capacity");
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(r.api_status == C30E_V_OK &&
+              r.classification == C30E_V_COMPLETE_FOR_PROFILE &&
+              r.completeness_established,
+          "cumulative records are not rejected at the single-ring boundary");
+    CHECK(r.implemented_dimensions_valid &&
+              r.dimensions_evaluated == C30E_V_IMPLEMENTED_DIMENSIONS &&
+              r.dimensions_interrupted == 0 &&
+              r.unqualified_dimensions == 0,
+          "all dimensions stay qualified for the cumulative capture");
+    CHECK(eq_balanced(&r, 0) && eq_balanced(&r, 1) &&
+              eq_balanced(&r, 2) && eq_balanced(&r, 3),
+          "four accounting equations balance for cumulative evidence");
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_RECONCILIATION_BALANCED,
+                                    C30E_V_SEV_INFO),
+          "all unique cumulative identities reconcile");
+    CHECK(r.analysis_eligibility == C30E_V_ELIG_UNKNOWN,
+          "analysis eligibility remains UNKNOWN");
+    OK("cumulative footage may exceed ring capacity without exceeding aggregate capacity");
+    return 0;
+}
+
+static int v188(void) {  /* duplicate collisions invalidate every indexed record */
+    begin("v188 duplicate collisions invalidate the original indexed identity");
+    for (unsigned ambiguous = 0; ambiguous < 2; ++ambiguous) {
+        fixture f; fx_recon_base(&f);
+        ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);
+        ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);
+        ev_patch_task_work(&f.s, 1, 999);
+        fx_exp(&f, 1, 1, 100);
+        f.st.attempted = f.st.accepted = f.st.committed = f.st.collected = 2;
+        if (ambiguous) {
+            f.p.wrap_policy = C30E_V_WRAP_UNKNOWN;
+            f.pv.no_wrap_certified = 0;
+            f.pv.aggregate_count_trusted = 0;
+        }
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding(&r, ambiguous ? C30E_V_FK_DUPLICATE_WRAP_AMBIGUOUS
+                                        : C30E_V_FK_DUPLICATE_KEY),
+              "duplicate identity is classified by wrap authority");
+        CHECK(has_finding(&r, C30E_V_FK_CONFLICTING_PAYLOAD),
+              "payload conflict is reported");
+        CHECK(has_finding_with_severity(&r, C30E_V_FK_EXPECTED_MISSING,
+                                        C30E_V_SEV_WARNING),
+              "neither conflicting record satisfies the independent expectation");
+        CHECK(!has_finding(&r, C30E_V_FK_EXPECTED_UNEXPECTED),
+              "rejected duplicate records are not unexpected admitted evidence");
+        CHECK(has_finding_with_severity(&r, C30E_V_FK_RECONCILIATION_CONTRADICTION,
+                                        C30E_V_SEV_WARNING) &&
+                  finding_of(&r, C30E_V_FK_RECONCILIATION_CONTRADICTION)->detail == 2,
+              "raw count equality conceals zero authoritative unique identities");
+        for (unsigned j = 0; j < 4; ++j)
+            CHECK(eq_balanced(&r, j),
+                  "all recorder conservation equations remain balanced");
+        CHECK((r.unqualified_dimensions & C30E_V_DIM_IDENTITY) != 0 &&
+                  (r.unqualified_dimensions & C30E_V_DIM_CONSERVATION) == 0 &&
+                  !r.completeness_established &&
+                  r.analysis_eligibility == C30E_V_ELIG_UNKNOWN,
+              "identity failure does not poison balanced conservation evidence");
+        if (ambiguous)
+            CHECK((r.unqualified_dimensions & C30E_V_DIM_SEQUENCE) != 0 &&
+                      r.classification == C30E_V_DESCRIPTIVE_INCOMPLETE,
+                  "ambiguous wrap leaves the missing identity incomplete without claiming corruption");
+        else
+            CHECK(r.classification == C30E_V_INVALID,
+                  "confirmed conflicting duplicate is decisive");
+    }
+    OK("conflicting and ambiguous collisions cannot satisfy expectations or reconciliation");
+    return 0;
+}
+
+#if defined(C30E_M4_ALLOC_FAILURE_TEST)
+extern void c30e_v_test_alloc_fail_after(size_t successful_allocations);
+extern void c30e_v_test_alloc_fail_disable(void);
+
+static int v189(void) {
+    begin("v189 allocation failures interrupt evaluation fail-closed");
+    fixture f; fx_gate_base(&f);
+    fx_exp(&f, 1, 1, 100);
+    int reached_success = 0;
+    for (size_t n = 0; n < 32; ++n) {
+        c30e_v_report r = mk_report();
+        c30e_v_test_alloc_fail_after(n);
+        c30e_v_status status = c30e_v_validate(fx_input(&f), &r);
+        c30e_v_test_alloc_fail_disable();
+        if (status == C30E_V_OK) {
+            CHECK(n != 0, "allocation-failure sweep exercised each allocation");
+            fprintf(stderr, "  INFO: injected failures=%zu allocation sites\n", n);
+            reached_success = 1;
+            break;
+        }
+        CHECK(status == C30E_V_LIMIT, "allocation failure returns LIMIT");
+        CHECK(!r.completeness_established &&
+                  r.classification == C30E_V_INDETERMINATE,
+              "allocation failure cannot establish completeness");
+        CHECK(r.dimensions_evaluated == 0 &&
+                  r.dimensions_interrupted == C30E_V_IMPLEMENTED_DIMENSIONS &&
+                  (r.unqualified_dimensions & C30E_V_IMPLEMENTED_DIMENSIONS) ==
+                      C30E_V_IMPLEMENTED_DIMENSIONS,
+              "allocation failure distinguishes interrupted from skipped dimensions");
+        CHECK(has_finding(&r, C30E_V_FK_LIMIT_EXCEEDED),
+              "allocation failure reports resource-limit finding");
+        CHECK(r.analysis_eligibility == C30E_V_ELIG_UNKNOWN,
+              "analysis eligibility remains UNKNOWN");
+    }
+    CHECK(reached_success, "sweep reaches success after all allocations");
+    OK("each validator allocation failure interrupts and frees safely");
+    return 0;
+}
+#endif
+
 static int v174(void) {  /* disabled caller requirements cannot manufacture completeness */
     begin("v174 disabled caller requirements");
     fixture f; fx_gate_base(&f);
@@ -6008,8 +6217,15 @@ int main(int argc, char **argv) {
     RUN(v181);
 #elif defined(C30E_R2_RESIDUAL_ONLY)
     RUN(v26); RUN(v181); RUN(v182); RUN(v183); RUN(v184); RUN(v185); RUN(v186);
+#elif defined(C30E_M4_IDENTITY_MASK_ONLY)
+    RUN(v171);
+#elif defined(C30E_M4_SEQUENCE_MASK_ONLY)
+    RUN(v173);
+#elif defined(C30E_M4_ALLOC_FAILURE_TEST)
+    fprintf(stderr, "C30e standalone validator fixtures (v01-v189, allocation test)\n");
+    RUN(v189);
 #else
-    fprintf(stderr, "C30e standalone validator fixtures (v01-v186)\n");
+    fprintf(stderr, "C30e standalone validator fixtures (v01-v188)\n");
     RUN(v01); RUN(v02); RUN(v03); RUN(v04); RUN(v05); RUN(v06);
     RUN(v07); RUN(v08); RUN(v09); RUN(v10); RUN(v11); RUN(v12);
     RUN(v13); RUN(v14); RUN(v15); RUN(v16); RUN(v17); RUN(v18);
@@ -6046,7 +6262,10 @@ int main(int argc, char **argv) {
     RUN(v168); RUN(v169); RUN(v170); RUN(v171); RUN(v172);
     RUN(v173); RUN(v174); RUN(v175); RUN(v176); RUN(v177);
     RUN(v178); RUN(v179); RUN(v180); RUN(v181); RUN(v182); RUN(v183);
-    RUN(v184); RUN(v185); RUN(v186);
+    RUN(v184); RUN(v185); RUN(v186); RUN(v187); RUN(v188);
+#if defined(C30E_M4_ALLOC_FAILURE_TEST)
+    RUN(v189);
+#endif
 #endif
     fprintf(stderr, "\nResults: %d passed, %d failed\n", g_pass, g_fail);
     if (g_fail) { fprintf(stderr, "OVERALL: FAIL\n"); return 1; }
