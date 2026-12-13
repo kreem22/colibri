@@ -1,12 +1,12 @@
 # Colibri session handover
 
 **Document ID:** COLIBRI_SESSION_HANDOVER  
-**Revision:** 1.7 (E2.3a architecture planning checkpoint, 2026-12-13, IST)
+**Revision:** 1.8 (E2.3b1 capture adapter foundation checkpoint)
 **Intended repository path:** `docs/sessions/COLIBRI_SESSION_HANDOVER.md`  
 **Project architect / approval owner:** Shilajit  
 **Repository:** [kreem22/colibri](https://github.com/kreem22/colibri) (fork of [JustVugg/colibri](https://github.com/JustVugg/colibri))  
-**Active workstream:** C30e E2.3a, production camera placement and integration architecture
-**Status:** E2.2e is independently accepted within its tested implementation scope at `b9a2d250a3f3afe553c8234be23ed2fa6191007a`; E2.2f is independently accepted within its bounded standalone qualification scope. E2.3a architecture planning is complete as a review proposal. Production implementation, target execution, and live observation remain unauthorized pending independent architecture review and separate assignments.
+**Active workstream:** C30e E2.3b1, generic capture adapter foundation — implementation complete pending independent review
+**Status:** E2.2e is independently accepted within its tested implementation scope at `b9a2d250a3f3afe553c8234be23ed2fa6191007a`; E2.2f is independently accepted within its bounded standalone qualification scope. E2.3a architecture planning is complete as a review proposal. E2.3b1 implementation is complete (adapter + 11 offline fixtures, 11/11 normal and 11/11 fail-fast ASan+UBSan; leak detection not qualified), recorded at `6ce24d116e4cf86cdb12a9ae211c354c54f556fc`, pending independent review. Production implementation beyond E2.3b1, target execution, and live observation remain unauthorized pending independent review and separate assignments.
 
 > **Read this first in a fresh session.** This is the authoritative continuity record for engineering intent, decision history, approvals, scope and next action. It is not an override of source truth or a substitute for experiment-specific evidence. Reconcile it against the actual checkout, local continuation ledger and committed evidence before issuing or executing a new assignment. Do not reproduce this entire document into a new prompt. Retrieve the relevant detailed artifact. Do not restart closed experiments or assume pending work is authorized.
 
@@ -28,8 +28,8 @@
 | Aggregate scratch | Last accepted 62,980,096 bytes = 60.0625 MiB; hard ceiling 67,108,864 bytes = 64 MiB; headroom 4,128,768 bytes = 3.9375 MiB |
 | Completeness | CONSERVATION is implemented and mandatory. E2.2e and E2.2f acceptance remain limited to their tested scopes; production observation is unqualified. |
 | Critical-path eligibility | `C30E_V_ELIG_UNKNOWN` on every result, including `COMPLETE_FOR_PROFILE` |
-| Immediate next action | Obtain independent architecture review of E2.3a plan; stop before E2.3b. |
-| New work authorized by this handover | E2.3a read-only source audit and the scoped architecture plan/handover update only. No production implementation, build, target execution, service operation, or live observation is authorized. |
+| Immediate next action | Obtain independent review of E2.3b1 capture adapter results (§21); issue a separate E2.3b2 assignment only if approved. Stop before E2.3b2. |
+| New work authorized by this handover | E2.3b1 capture adapter, fixtures and handover update only (`c/c30e_cctv_capture.[ch]`, `tests/test_c30e_cctv_capture_fixtures.c`, `tests/test_c30e_cctv_capture_compile_off.c`, `tests/run_c30e_cctv_capture_fixtures.sh` at `6ce24d116e4cf86cdb12a9ae211c354c54f556fc`). E2.3b2 production lifecycle/build integration is not authorized. No production implementation, build, target execution, service operation, or live observation beyond E2.3b1 is authorized. |
 
 ### Revision pointers (this document)
 
@@ -42,6 +42,7 @@
 | Accepted E2.2e implementation | `b9a2d250a3f3afe553c8234be23ed2fa6191007a` | Independently accepted within tested implementation scope; contract v7 / profile v6 / provenance v6 |
 | E2.2f qualification disposition | Independently accepted within bounded standalone scope | 235 independent checks in normal and fail-fast ASan/UBSan; real-recorder integration and 18-site allocation campaign passed. Leak detection not qualified; see §19 and evidence package. |
 | E2.3a architecture proposal | `docs/experiments/C30E_E2_3_PRODUCTION_OBSERVER_INTEGRATION_PLAN.md` | Complete for independent architecture review only; implementation and runtime remain unauthorized. See §20. |
+| E2.3b1 capture adapter foundation | `6ce24d116e4cf86cdb12a9ae211c354c54f556fc` | Generic capture adapter, one-shot lifecycle, identity, explicit capture status, bounded resources; 11 offline fixtures; pending independent review. See §21. |
 | Independently accepted HEAD | `4266c15a8053ab32d1079c2f8f764534edd2cd5f` | E2.2d-R3 baseline; last independently accepted engineering baseline |
 
 A commit or successful push does not establish qualification or independent acceptance.
@@ -56,6 +57,7 @@ A commit or successful push does not establish qualification or independent acce
 | E2.2e-M4 integrated qualification | Hy | P1 | Qualification | Scoped campaign accepted within tested implementation scope at `b9a2d250a3f3afe553c8234be23ed2fa6191007a` |
 | E2.2f independent standalone qualification | Independent architectural review | P1 | Validation / Qualification | Accepted within tested standalone scope; no production observation claim |
 | E2.3a production camera placement and integration architecture | Current examiner; independent reviewer to be selected | P1 | Analysis / Design | Review proposal complete; no E2.3b implementation authorization |
+| E2.3b1 generic capture adapter foundation | Current executor; independent reviewer to be selected | P1 | Implementation / Validation | Implementation complete at `6ce24d116e4cf86cdb12a9ae211c354c54f556fc`; 11/11 normal and 11/11 fail-fast ASan+UBSan; pending independent review; stop before E2.3b2 |
 
 For every future copyable engineer assignment, place **Assigned engineer**, **Resource tier** and **Type of work** outside the prompt area. Use an appropriate label (Research, Analysis, Design, Development, Debugging, Validation, Qualification, Optimization, Documentation, Code Review); a secondary type may be added where useful. Do not insert these routing labels into the copyable prompt unless separately required by its own contract. The current M3 prompt is already delivered; this convention is prospective.
 
@@ -572,6 +574,7 @@ Change history section updated with M3-R1 entry. No prior commits rewritten.
 | 2026-12-13 | 1.5 | Independent review accepted E2.2e within tested implementation scope; E2.2f authorized from reviewed remote HEAD `9b768d37eef776facc4e41cecd17589904f70471`. The pre-execution matrix and E2.2f checkpoint were recorded; M4 evidence-binding discrepancies were identified. |
 | 2026-12-13 | 1.6 | E2.2e independent acceptance recorded; E2.2f bounded normal/sanitizer matrix, real-recorder integration, allocation campaign and scratch check completed. Proposed E2.2f PASS pending independent review; 63-entry evidence manifest verified. Evidence commit `30488ff28fc9d95d93f7663e3ac23bc5aa9a0e50` pushed and verified; no production sources changed. |
 | 2026-12-13 | 1.7 | E2.2f independent acceptance recorded within bounded standalone scope. E2.3a current-source placement and integration architecture proposal completed; implementation remains unauthorized pending independent review. |
+| 2026-12-13 | 1.8 | E2.3b1 generic capture adapter foundation implemented at `6ce24d116e4cf86cdb12a9ae211c354c54f556fc`; 11 offline fixtures pass normal and fail-fast ASan+UBSan; leak detection not qualified. E2.3b2 not authorized; stop for independent review. |
 
 ## 17. M3-R2 residual decision-integrity closure
 
@@ -829,3 +832,47 @@ review.
 **Exact next entry point:** review the architecture decisions in §7 of the
 plan, then issue a separate E2.3b assignment only if approved. Do not proceed
 directly to implementation from this handover.
+
+## 21. E2.3b1 generic capture adapter foundation (implementation complete, pending independent review)
+
+### 21.1 Committed artifacts (`6ce24d116e4cf86cdb12a9ae211c354c54f556fc`)
+| Artifact | Content |
+|---|---|
+| `c/c30e_cctv_capture.h` | Public C/C++-compatible adapter interface: config, status type, capture handle, begin/finalize/evidence-release/query entry points |
+| `c/c30e_cctv_capture.c` | Adapter implementation wrapping the unchanged accepted recorder `c/c30e_cctv_observer.[ch]` |
+| `tests/test_c30e_cctv_capture_fixtures.c` | Fixtures t01–t11 against the real recorder and unchanged validator |
+| `tests/test_c30e_cctv_capture_compile_off.c` | Compile-disabled path fixture |
+| `tests/run_c30e_cctv_capture_fixtures.sh` | Fixture runner (normal build and fail-fast ASan+UBSan) |
+
+Protected files unchanged: recorder, validator, `c/qwen36.c`, `c/backend_metal.mm`, `c/Makefile`, existing tests.
+
+### 21.2 Adapter contract (excerpted; source is authoritative)
+- Compile gate `C30E_CCTV_ENABLED` and runtime tier gate: OFF paths make zero recorder calls, no ID generation, no clock reads, no capture allocations, no observer side effects.
+- One-shot eight-state lifecycle: DISABLED → ELIGIBLE → STARTING → ACTIVE → FINALIZING → FINALIZED; UNSUPPORTED and FAILED are terminal failure outcomes. One `begin` consumes the capture opportunity; later attempts do not silently restart the recorder.
+- Wrapper-level capture status is not a validator completeness verdict; a drained recorder does not prove all expected camera events were emitted.
+- Evidence bundle ownership transfers fully to the caller at finalize via `c30e_cctv_capture_evidence_release`; the context no longer aliases evidence.
+- Identity via `c30e_cctv_new_run_id()` plus hash mixing, independent of request payload, wire ID, model name or path. Sequence space checked against `C30E_CCTV_CAPTURE_SEQUENCE_MAX`; exhaustion stops capture qualification, never wraps identifiers or inference.
+- Every lifecycle op result checked: init, context/sink allocation, producer registration, collector binding, emission, collection, retirement, unbind, shutdown. The adapter retires only producers it registers; it never retires a foreign producer, unbinds a foreign collector, or adopts an existing recorder.
+- Fail-open inference; fail-closed evidence qualification.
+
+### 21.3 Resource contract (provisional, pending independent review)
+- One producer; physical ring 1,024 slots → 1,023 usable (recorder full-ring guard slot).
+- Sink sized for the entire usable ring; no per-event allocation; no dynamic indexes; no runtime resizing.
+- 64 MiB aggregate capture-memory ceiling (ring, sink, metadata, staging), distinct from the 64 MiB validator scratch ceiling; combined peak/lifetime ordering documented where lifetimes overlap.
+- Sink linear duplicate scan gives O(N²) collection work: for N unique events, N(N−1)/2 comparisons; event cap must stay bounded well below the ceiling.
+
+### 21.4 Qualification results
+- Normal build: 11/11 fixtures PASS (t01–t11 cover compile-off/OFF paths, one-shot lifecycle, partial-init and cleanup failures, wrong-owner/existing-recorder cases, refusal/cancellation/unsupported profile/later attempts, identity uniqueness and exhaustion, ring-full/sink-full with retained loss, discard ordering, unsuccessful finalization, status-vs-completeness independence, evidence ownership/release/privacy/bounds).
+- Fail-fast ASan+UBSan (macOS arm64, clang 21.0.0): 11/11 PASS, no sanitizer reports. `UBSAN_OPTIONS=halt_on_error=1`; macOS ASan does not support `detect_leaks=1`.
+- Compile-off fixture: PASS under normal and ASan+UBSan.
+- Build commands recorded in the fixtures runner; all build with `-Wall -Wextra -Werror`.
+- Leak detection is NOT qualified.
+
+### 21.5 Unresolved obligations carried to E2.3b2
+- Sink O(N²) collection cost versus event cap — cap approval is an independent-review decision.
+- Aggregate capture-memory ceiling confirmation and lifetime ordering.
+- E2.3b2 production wiring: smallest Qwen lifecycle boundary (`serve_one()` enclosing `serve_one_turn()`/`q36_serve_start()` early return), request type, ownership, early-return, cleanup, mux/Clef semantics — source-bound recommendation only, no implementation.
+- Makefile option, configuration fingerprint and object-dependency changes to prevent stale-object reuse across observer gate switches — documentation only in E2.3b1.
+
+### 21.6 Entry point for E2.3b2 (not authorized)
+Review the source-bound integration boundaries in the E2.3a plan and §21.5; issue a separate E2.3b2 assignment only after independent E2.3b1 review. Do not proceed into E2.3b2, production observation, model launches, or E3 runtime execution from this handover.
