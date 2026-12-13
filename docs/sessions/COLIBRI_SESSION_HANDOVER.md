@@ -1,12 +1,12 @@
 # Colibri session handover
 
 **Document ID:** COLIBRI_SESSION_HANDOVER  
-**Revision:** 1.6 (E2.2f qualification results checkpoint, 2026-12-13, IST)
+**Revision:** 1.7 (E2.3a architecture planning checkpoint, 2026-12-13, IST)
 **Intended repository path:** `docs/sessions/COLIBRI_SESSION_HANDOVER.md`  
 **Project architect / approval owner:** Shilajit  
 **Repository:** [kreem22/colibri](https://github.com/kreem22/colibri) (fork of [JustVugg/colibri](https://github.com/JustVugg/colibri))  
-**Active workstream:** C30e E2.2f, independent standalone validator qualification
-**Status:** E2.2e is independently accepted within its tested implementation scope at `b9a2d250a3f3afe553c8234be23ed2fa6191007a`. E2.2f bounded standalone examination passed its planned matrix and campaigns; proposed disposition is PASS pending independent review. Production observer integration remains unauthorized.
+**Active workstream:** C30e E2.3a, production camera placement and integration architecture
+**Status:** E2.2e is independently accepted within its tested implementation scope at `b9a2d250a3f3afe553c8234be23ed2fa6191007a`; E2.2f is independently accepted within its bounded standalone qualification scope. E2.3a architecture planning is complete as a review proposal. Production implementation, target execution, and live observation remain unauthorized pending independent architecture review and separate assignments.
 
 > **Read this first in a fresh session.** This is the authoritative continuity record for engineering intent, decision history, approvals, scope and next action. It is not an override of source truth or a substitute for experiment-specific evidence. Reconcile it against the actual checkout, local continuation ledger and committed evidence before issuing or executing a new assignment. Do not reproduce this entire document into a new prompt. Retrieve the relevant detailed artifact. Do not restart closed experiments or assume pending work is authorized.
 
@@ -16,20 +16,20 @@
 |---|---|
 | Active development branch | `feature-C30E-CCTV` |
 | Last independently accepted source | [`b9a2d250a3f3afe553c8234be23ed2fa6191007a`](https://github.com/kreem22/colibri/commit/b9a2d250a3f3afe553c8234be23ed2fa6191007a), E2.2e within tested implementation scope |
-| Remote active branch | `fork/feature-C30E-CCTV`; E2.2f evidence commit `30488ff28fc9d95d93f7663e3ac23bc5aa9a0e50` and handover checkpoint `be3e58485d98fa51e89e520f555348601fe17700` pushed and verified |
+| Remote active branch | `fork/feature-C30E-CCTV`; current verified remote HEAD at E2.3a start: `0d50f607ef047ab61e50e75e6a685e6a896a2c7d`; E2.2f evidence commit `30488ff28fc9d95d93f7663e3ac23bc5aa9a0e50` |
 | Frozen E1 branch | `feature-IQ2_XXS`, [`ca54aed12a9556d479917631c3cee006e0852ce8`](https://github.com/kreem22/colibri/commit/ca54aed12a9556d479917631c3cee006e0852ce8); remote comparison identical on 2026-12-13 |
 | Accepted standalone recorder | `e817e3c5fde0283fa7d975d6894486ae51fe31cd`, schema v1 `c30e-cctv/v1` |
 | Accepted validator interface | E2.2e contract v7 / profile v6 / provenance v6, accepted within tested implementation scope |
 | Accepted validator qualification | E2.2e: 188/188 normal and fail-fast ASan+UBSan; 18-site allocation campaign, manifest compatibility and 62,980,096-byte scratch PASS. E2.2f: 235 independent checks in normal and fail-fast ASan+UBSan; real-recorder integration and 18-site allocation campaign PASS; leak detection not qualified. |
-| Current local development checkpoint | Handover checkpoint `be3e58485d98fa51e89e520f555348601fe17700`; E2.2f evidence commit `30488ff28fc9d95d93f7663e3ac23bc5aa9a0e50`. Qualification runs are bound to accepted implementation `b9a2d250a3f3afe553c8234be23ed2fa6191007a` and were built from checkout `adda8f165ea199f8f7a25169798f71514e5cd49d`. |
+| E2.3a inspected baseline | Checkout and remote HEAD at assignment start: `0d50f607ef047ab61e50e75e6a685e6a896a2c7d`; E2.2f tests bind to accepted implementation `b9a2d250a3f3afe553c8234be23ed2fa6191007a` and qualification checkout `adda8f165ea199f8f7a25169798f71514e5cd49d`. |
 | Working-tree continuity | E2.2f evidence commit was pushed normally and verified on `fork/feature-C30E-CCTV`; unrelated modified and untracked artifacts remain untouched. |
-| Local ledger | `docs/experiments/C30E_E2_2E_CONTINUATION_LEDGER.md`; historical M1-M4 evidence and E2.2e acceptance are retained; E2.2f proposed disposition is recorded below. |
+| Local ledger | `docs/experiments/C30E_E2_2E_CONTINUATION_LEDGER.md`; historical M1-M4 evidence and E2.2e acceptance are retained; E2.2f acceptance is recorded in §19. |
 | Protected source | `c/Makefile`, `c/colibri.c`, `c/qwen36.c`, `c/backend_metal.mm` at frozen E1; `c/c30e_cctv_observer.c`, `c/c30e_cctv_observer.h` at recorder baseline |
 | Aggregate scratch | Last accepted 62,980,096 bytes = 60.0625 MiB; hard ceiling 67,108,864 bytes = 64 MiB; headroom 4,128,768 bytes = 3.9375 MiB |
-| Completeness | CONSERVATION is implemented and mandatory. E2.2e acceptance and E2.2f proposed qualification remain limited to tested standalone scope. |
+| Completeness | CONSERVATION is implemented and mandatory. E2.2e and E2.2f acceptance remain limited to their tested scopes; production observation is unqualified. |
 | Critical-path eligibility | `C30E_V_ELIG_UNKNOWN` on every result, including `COMPLETE_FOR_PROFILE` |
-| Immediate next action | Obtain independent review of the E2.2f evidence and proposed disposition; stop before E2.3 and do not integrate the observer into production. |
-| New work authorized by this handover | E2.2f examination is complete within its scope. Any further implementation, integration, or E2.3 work requires separate authorization; validator and recorder implementation files were read-only for E2.2f. |
+| Immediate next action | Obtain independent architecture review of E2.3a plan; stop before E2.3b. |
+| New work authorized by this handover | E2.3a read-only source audit and the scoped architecture plan/handover update only. No production implementation, build, target execution, service operation, or live observation is authorized. |
 
 ### Revision pointers (this document)
 
@@ -40,7 +40,8 @@
 | E2.2f handover checkpoint | `be3e58485d98fa51e89e520f555348601fe17700` | Docs-only pointer update; pushed and verified on `fork/feature-C30E-CCTV` |
 | Evidence/documentation commit | `651ee8f98ff194b4c03f23012a57838627b09c91` | Contains the verified 86-artifact M4 evidence package and ledger/handover update; pushed and verified on `fork/feature-C30E-CCTV` |
 | Accepted E2.2e implementation | `b9a2d250a3f3afe553c8234be23ed2fa6191007a` | Independently accepted within tested implementation scope; contract v7 / profile v6 / provenance v6 |
-| E2.2f qualification disposition | Proposed PASS, pending independent review | 235 independent checks in strict normal and fail-fast ASan/UBSan; real-recorder integration and allocation campaign passed. Leak detection not qualified; see §19 and evidence package. |
+| E2.2f qualification disposition | Independently accepted within bounded standalone scope | 235 independent checks in normal and fail-fast ASan/UBSan; real-recorder integration and 18-site allocation campaign passed. Leak detection not qualified; see §19 and evidence package. |
+| E2.3a architecture proposal | `docs/experiments/C30E_E2_3_PRODUCTION_OBSERVER_INTEGRATION_PLAN.md` | Complete for independent architecture review only; implementation and runtime remain unauthorized. See §20. |
 | Independently accepted HEAD | `4266c15a8053ab32d1079c2f8f764534edd2cd5f` | E2.2d-R3 baseline; last independently accepted engineering baseline |
 
 A commit or successful push does not establish qualification or independent acceptance.
@@ -53,7 +54,8 @@ A commit or successful push does not establish qualification or independent acce
 | E2.2e-M2 footage reconciliation | Hy | P1 | Development + Validation | Reported development checkpoint complete, 149/149 |
 | E2.2e-M3-R2 residual decision integrity | Hy | P1 | Development + Validation | Accepted by independent architectural review within corrective-development scope; M3-F01 through M3-F06 technically closed; 186 retained/extended fixtures passed. This is not integrated E2.2e acceptance. |
 | E2.2e-M4 integrated qualification | Hy | P1 | Qualification | Scoped campaign accepted within tested implementation scope at `b9a2d250a3f3afe553c8234be23ed2fa6191007a` |
-| E2.2f independent standalone qualification | Current examiner; independent reviewer to be selected | P1 | Validation / Qualification | Bounded campaign complete; proposed PASS pending independent review; no self-acceptance |
+| E2.2f independent standalone qualification | Independent architectural review | P1 | Validation / Qualification | Accepted within tested standalone scope; no production observation claim |
+| E2.3a production camera placement and integration architecture | Current examiner; independent reviewer to be selected | P1 | Analysis / Design | Review proposal complete; no E2.3b implementation authorization |
 
 For every future copyable engineer assignment, place **Assigned engineer**, **Resource tier** and **Type of work** outside the prompt area. Use an appropriate label (Research, Analysis, Design, Development, Debugging, Validation, Qualification, Optimization, Documentation, Code Review); a secondary type may be added where useful. Do not insert these routing labels into the copyable prompt unless separately required by its own contract. The current M3 prompt is already delivered; this convention is prospective.
 
@@ -411,11 +413,11 @@ Required review matrix: positive qualified nonempty and independently empty trac
 
 M3-R2 closed with a strict normal 186-fixture development run and its scoped source/evidence commits. The independent architectural review accepted that corrective-development scope. This milestone did not perform integrated qualification; its report and evidence remain in §17 and the M3-R2 evidence directory.
 
-### 9.3 M4 and E2.2f: M4 accepted; E2.2f examination complete, review pending
+### 9.3 M4 and E2.2f: both accepted within their tested scopes
 
 M4's integrated **Qualification** campaign was accepted within the tested E2.2e implementation scope by independent review. Exact source, fixture, evidence, and acceptance boundaries are recorded in §§18–19 and the continuation ledger.
 
-E2.2f is a separate independent standalone qualification gate, not a rename of M4 executor tests. Its pre-execution matrix, bounded independent harnesses, real accepted-recorder execution, allocation campaign, source/executable bindings, complete outputs, status files, M4 evidence amendment and limitations are under `docs/experiments/evidence/C30E_E2_2F/`. The proposed disposition is PASS within tested scope, pending a separate independent review. Leak detection is not qualified. No production source changed; do not advance to E2.3 or integrate the observer without separate authorization.
+E2.2f is a separate independent standalone qualification gate, not a rename of M4 executor tests. Its pre-execution matrix, bounded independent harnesses, real accepted-recorder execution, allocation campaign, source/executable bindings, complete outputs, status files, M4 evidence amendment and limitations are under `docs/experiments/evidence/C30E_E2_2F/`. It was independently accepted within the bounded standalone scope: 235 checks passed in each normal and fail-fast ASan+UBSan campaign; real nonempty recorder-to-validator integration passed, the removed-evidence counterexample was rejected, and all 18 allocation failure sites failed closed in both campaigns. The aggregate scratch payload remains 62,980,096 bytes against the 64 MiB ceiling. The M4 header omission and manifest-path discrepancy received a supplemental header binding and fresh accepted-recorder compatibility execution. No substantive validator defect was reproduced in the tested matrix; leak detection is not qualified. `analysis_eligibility` remains UNKNOWN. Accepted validator and recorder implementations are unchanged; production observation remains unqualified.
 
 ## 10. Roadmap and dependency gates after standalone validation
 
@@ -430,11 +432,17 @@ flowchart TD
     M2 --> M3[M3 decision engine: assigned]
     M3 --> M4[M4 integrated qualification and independent E2.2e review]
     M4 --> F[E2.2f standalone qualification]
-    F --> P[E2.3 production camera implementation]
-    P --> X[E2.4 trace export]
+    F --> A[E2.3a placement and architecture review]
+    A --> B[E2.3b capture foundation, lifecycle and identity]
+    B --> C[E2.3c Qwen logical and CPU cameras]
+    B --> D[E2.3d synchronous Metal cameras]
+    C --> E[E2.3e bounded resources and integrated offline closure]
+    D --> E
+    E --> G[E2.3f installation integrity review]
+    G --> X[E2.4 trace export]
     X --> Q[E2.5-6 fixtures and independent acceptance]
     Q --> S[E3 isolated runtime smoke]
-    S --> C[E4 formal CPU/GPU footage]
+    S --> E4[E4 formal CPU/GPU footage]
     C --> K{GPU KV relevance established?}
     K -->|Yes, separately authorized| KR[E4.5 standalone repair and matched replay]
     K -->|No or unknown| D[E6 retain deferral record]
@@ -445,7 +453,9 @@ flowchart TD
 
 | Gate | Purpose and constraints |
 |---|---|
-| E2.3 | Install source-bound camera points only after recorder and validator accepted. Disabled-by-default gates, bounded buffers, identity/phase/task/worker/queue/command correlation, direct vs inferred grades, verify disabled-path noninterference and overhead bounds. Use actual call sites, do not probe disabled shaders; preserve C30d 19-region semantics. No authenticated live inspection by implication. |
+| E2.3 | Source-bound production observer installation; now subdivided by the E2.3a review proposal in `C30E_E2_3_PRODUCTION_OBSERVER_INTEGRATION_PLAN.md`. No implementation is authorized by the plan. |
+| E2.3a | Read-only placement and architecture audit, dependency-aware stages, bounded/offline qualification design. Complete as a proposal; stop for independent architecture review. |
+| E2.3b–f | Proposed capture foundation/identity, Qwen logical+CPU cameras, synchronous Metal cameras, bounded resource/integrated offline closure, and independent installation integrity review. Each requires a separate assignment and preceding acceptance; runtime E3 authorization remains separate. |
 | E2.4 | Trace export and human-readable task/worker ledger, qualified Perfetto/Chrome JSON or appropriate format; bind exported evidence to the admitted recorder snapshot/cutoff and privacy rules. No fake cross-clock timeline. |
 | E2.5–6 | Deterministic fixtures and independent acceptance, CPU-only/barrier/dependency/ready pairs, actual supported GPU shape/fallback, init failure, ring overflow, clock/counter missing, no double count, privacy and disabled noninterference. Stop for independent approval before runtime. |
 | E3 | Separate authorized isolated side binary/state only. CPU and Metal-requested minimal smokes demonstrate actual effective execution, dispatch/completion/publication/consumption, valid GPU time only where supported, output correctness and fallback reasons. Preserve original service/config/observer, no concurrent large model. Any new tolerance needs user approval. |
@@ -561,6 +571,7 @@ Change history section updated with M3-R1 entry. No prior commits rewritten.
 | 2026-12-13 | 1.4 | M4 source commit `b9a2d250a3f3afe553c8234be23ed2fa6191007a` passed the 188-case normal and fail-fast ASan+UBSan campaigns, manifest compatibility and scratch qualification. Evidence commit `651ee8f98ff194b4c03f23012a57838627b09c91` was pushed and verified. E2.2e candidate is proposed pending independent review; independent accepted baseline remains R3. |
 | 2026-12-13 | 1.5 | Independent review accepted E2.2e within tested implementation scope; E2.2f authorized from reviewed remote HEAD `9b768d37eef776facc4e41cecd17589904f70471`. The pre-execution matrix and E2.2f checkpoint were recorded; M4 evidence-binding discrepancies were identified. |
 | 2026-12-13 | 1.6 | E2.2e independent acceptance recorded; E2.2f bounded normal/sanitizer matrix, real-recorder integration, allocation campaign and scratch check completed. Proposed E2.2f PASS pending independent review; 63-entry evidence manifest verified. Evidence commit `30488ff28fc9d95d93f7663e3ac23bc5aa9a0e50` pushed and verified; no production sources changed. |
+| 2026-12-13 | 1.7 | E2.2f independent acceptance recorded within bounded standalone scope. E2.3a current-source placement and integration architecture proposal completed; implementation remains unauthorized pending independent review. |
 
 ## 17. M3-R2 residual decision-integrity closure
 
@@ -752,6 +763,69 @@ ASan/UBSan leak detection is disabled and not qualified. No substantive
 validator defect was reproduced; this bounded result is not an exhaustive
 correctness proof.
 
-**Current E2.2f disposition:** proposed PASS within tested standalone scope,
-pending independent review. This is not self-acceptance and does not qualify
-production observer integration. Stop before E2.3.
+**Current E2.2f disposition:** independently accepted within bounded
+standalone scope. It does not qualify production observer integration.
+
+## 20. E2.3a production observer architecture proposal
+
+E2.2f is independently accepted within its bounded standalone scope. The
+decision retains 235 independent checks in each normal and fail-fast ASan+UBSan
+campaign; nonempty accepted-recorder integration and the removed-evidence
+counterexample; 18 allocation failure sites in each campaign; 62,980,096-byte
+aggregate scratch payload; supplemental M4 header binding and fresh recorder
+compatibility execution. No substantive validator defect was reproduced in
+the tested matrix. Leak detection is not qualified. E2.2f does not qualify
+production observation, and analysis eligibility remains UNKNOWN. The
+accepted recorder and validator implementations remain unchanged.
+
+E2.3a reconciled the historical preinstallation proposal against the accepted
+E1/E2.2f state and current source. Source identity checks at the starting
+checkout confirmed `c/qwen36.c` (`3cdf53d0f288724bdb5977ccecfc08386d2b370b`)
+and `c/backend_metal.mm` (`36a3a659417654ecd2a79a4bc07da9a6c471e842`) match
+the frozen E1 revision; `c/backend_metal.h` is
+`ae5b27e808a99642156b5a1412e722b10ed92505`. Recorder source/header hashes are
+`db9d4ee61abd9f74ce48b3afc5902747261586ca` /
+`a1923bfa1c16733ffbd70d5d01fd8aed3d22462b`, matching the accepted recorder
+revision. Validator source/header hashes are
+`8e31d4e9a60719ce33c1819a4908b37da5f73e93` /
+`161ec0c52122ebcfe4d4794b55758cc701c42fbf`, matching the accepted validator
+revision. The production Makefile has no observer integration.
+Current Qwen Metal IQ2 calls are synchronous and already wait; C30d records
+19-region worker-body aggregates but not OS scheduled time, physical core
+residency or barrier wait. Current observer ownership is thread-bound, the
+producer registration limit is lifetime-scoped, collector ownership is
+exclusive, and successful shutdown requires retired producers and drained
+rings.
+
+The source-bound placement matrix and proposed architecture are in
+`docs/experiments/C30E_E2_3_PRODUCTION_OBSERVER_INTEGRATION_PLAN.md`. Principal
+recommendations are a disabled-by-default build and runtime gate, explicit
+recorder configuration, one engine-thread producer/collector for one selected
+request per recorder run, fixed bounded context and sink, source-level
+Qwen/Metal correlation, no added thread/wait/barrier, and
+fail-open-to-inference with explicit capture loss. Later requests remain
+operational with capture OFF after shutdown; multiplexed execution is
+unqualified until row/request identity is supportable. The existing sink's
+linear duplicate scan creates O(N²)-class collection work, so its event cap
+must be approved and bounded well below the 64 MiB aggregate hard ceiling.
+Keep schema-v1 GPU intervals unavailable absent qualified clock-domain
+representation. Preserve the C30d 19-region semantics and keep critical-path,
+recoverable-time and analysis eligibility UNKNOWN.
+
+The plan proposes E2.3b capture foundation/lifecycle/identity, then E2.3c Qwen
+logical+CPU cameras and E2.3d synchronous Metal cameras (potentially parallel
+only after E2.3b freezes the shared adapter API and source ownership), E2.3e
+bounded resource/integrated offline closure, and E2.3f independent installation
+integrity review. The proposed aggregate capture-memory ceiling is 64 MiB,
+including ring, sink, metadata and staging; exact capacities remain an
+independent-review decision. Each implementation stage needs its own
+authorization. E3 runtime execution remains a separate authorization.
+
+**Disposition:** E2.3a is a review proposal, not independent acceptance. No
+production implementation, build, model, service, target execution, live
+observation or optimization was performed. Stop for independent architecture
+review.
+
+**Exact next entry point:** review the architecture decisions in §7 of the
+plan, then issue a separate E2.3b assignment only if approved. Do not proceed
+directly to implementation from this handover.
