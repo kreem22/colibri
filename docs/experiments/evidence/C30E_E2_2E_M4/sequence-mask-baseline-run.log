@@ -1,0 +1,6 @@
+
+=== v173 sequence-order provenance unqualified ===
+  FAIL: sequence qualification fails without poisoning identity (line 5655)
+
+Results: 0 passed, 1 failed
+OVERALL: FAIL

@@ -1,0 +1,4 @@
+tests/test_c30e_cctv_validator_manifest.c:25:40: error: no member named 'registry_slots' in 'c30e_cctv_config'
+   25 |         manifest.registry_slots != cfg.registry_slots ||
+      |                                    ~~~ ^
+1 error generated.

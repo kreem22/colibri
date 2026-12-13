@@ -1,0 +1,74 @@
+E2.2e-M4 retained-plus-extended fixture map
+
+The strict normal and ASan+UBSan suites execute v01-v188 (188 fixtures).
+All v01-v186 M3-retained obligations remain present. M4 adds v187 and v188.
+The allocation-failure sweep is a separate v189-only executable and injects
+failure at each of 18 validator allocation sites; it is not included in the
+188-fixture suite count.
+
+Contract domain                                      Fixture evidence
+---------------------------------------------------  ----------------------------
+Record structure, schema, identities, duplicates     v01-v15, v27-v35, v38,
+                                                     v46-v48, v63, v85-v86
+Sequence gaps, wrap, loss, epoch category accounting  v15-v18, v39-v45, v58,
+                                                     v116-v132, v153-v162,
+                                                     v173
+E1-E4 conservation balance, discrepancies, overflow  v116-v127, v129,
+                                                     v153-v161
+Full-width E5, recorder-side categories and overflow v120, v124, v128-v132,
+                                                     v157
+Snapshot source, run binding, provenance, coherence  v19-v21, v46-v48,
+                                                     v122-v126, v155-v161
+LIVE, QUIESCENT, FINAL and final invariants           v125-v126, v141,
+                                                     v152, v159-v161,
+                                                     v182-v183
+Control-counter exclusion and no double counting      v127-v129
+Footage authority, scope, complete/subset matching    v36, v133-v144,
+                                                     v163-v167, v178,
+                                                     v187
+Unique admitted identity vs raw record counts         v05-v06, v27-v29,
+                                                     v134-v135, v142,
+                                                     v147, v168,
+                                                     v188
+Independent expectations, including empty sets        v03, v14, v49-v54,
+                                                     v80, v89, v145-v150,
+                                                     v169-v170
+Relationship, graph, scope, cycle and evidence grades v60-v92, v172
+CLOCK and GPU timing authority/policy                  v93-v115, v179-v180,
+                                                     v184-v186
+Positive complete empty and nonempty traces            v50, v150-v152
+Disabled policies and required-dimension resistance   v49, v174-v175
+Public dimension masks and independent sibling state  v51, v171, v173
+Decision, classification, terminal finding coherence v26, v51, v150-v152,
+                                                     v176, v181-v186
+Probe/resource exhaustion and bounded diagnostics     v22-v23, v52, v55,
+                                                     v57, v59, v82-v83,
+                                                     v88, v107-v108,
+                                                     v176, v181, v189
+Input immutability and fail-closed API results          v24-v25, v177
+Allocation failure at every validator allocation     v189 (18 injected sites)
+
+New M4 closure evidence:
+* v181 checks diagnostic capacities immediately below, at and above the
+  terminal EVIDENCE_COMPLETE boundary on the qualified positive fixture.
+  Capacity 7/8/9 requires 8 findings: the M3 baseline counterexample for stale
+  positive completeness is preserved in the M3-R2 evidence bundle, with its
+  exact historical source and binary hashes referenced by
+  qualification-commands.txt.
+* v182 and v183 use balanced QUIESCENT accounting with respectively one
+  outstanding reservation and one pending committed event; neither can
+  establish overall completeness.
+* v184-v186 exercise an admitted GPU observation with applicable timing,
+  OPTIONAL absence, REQUIRED absence, and INFERRED evidence.
+* v187 admits cumulative footage beyond a single ring's capacity while staying
+  within aggregate recorder capacity.
+* v188 collides distinct identities against the original indexed identity:
+  conflicting and ambiguous duplicates do not satisfy independent expected
+  identities or admitted-identity reconciliation.
+* v189 injects NULL at each of the 18 allocations, checks interrupted /
+  fail-closed disposition and cleanup, then confirms normal success.
+
+Test output is preserved in final-normal-run.log, final-asan-ubsan-run.log and
+final-allocation-run.log. Historical counterexamples and their exact source
+bindings are indexed in qualification-commands.txt and dimension-mask-final-
+repro-source.sha256.

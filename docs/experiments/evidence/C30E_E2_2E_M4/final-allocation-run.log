@@ -1,0 +1,8 @@
+C30e standalone validator fixtures (v01-v189, allocation test)
+
+=== v189 allocation failures interrupt evaluation fail-closed ===
+  INFO: injected failures=18 allocation sites
+  PASS: each validator allocation failure interrupts and frees safely
+
+Results: 1 passed, 0 failed
+OVERALL: PASS

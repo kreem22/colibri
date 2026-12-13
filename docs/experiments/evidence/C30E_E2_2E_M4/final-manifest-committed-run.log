@@ -1,0 +1,4 @@
+manifest: sizeof=120 schema_version=1 schema=c30e-cctv/v1 registry_slots=2 ring_capacity=8 capacity_events=16 capacity_bytes=8480 budget=134217728
+snapshot: sizeof=160 attempted=0 accepted=0 committed=0 collected=0 pending=0 outstanding=0
+validation: status=0 classification=2 complete=1 valid=1 evaluated=63 interrupted=0 unqualified=0 equations=1/1/1/1/0 eligibility=0
+PASS: post-shutdown accepted-recorder manifest and FINAL empty snapshot validate as COMPLETE_FOR_PROFILE

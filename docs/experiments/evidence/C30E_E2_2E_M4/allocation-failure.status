@@ -1,0 +1,5 @@
+validator_build_exit=0
+test_build_exit=0
+run_exit=0
+05029a92bce4d284c22f713febba8f6a6250ee83cbd501d2339b05275a78f71c  /tmp/c30e-m4-allocation-failure
+2d60c584da2687dbd1af83012e1f768109c46c6d6f352c5c33ccc62bf96abcff  /tmp/c30e-m4-alloc-validator.o

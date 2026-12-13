@@ -1,0 +1,35 @@
+Preserved M4 harness/setup failures
+
+These are real intermediate failures, not qualification failures hidden by the
+later passing retries. Their original outputs and status files remain in this
+directory.
+
+1. Isolated v171/v173 M3-baseline builds initially used -Werror without
+   suppressing unused static fixtures that the focused selection does not call.
+   The compiler stopped on -Wunused-function. The initial logs are
+   identity-mask-baseline-build.log and sequence-mask-baseline-build.log;
+   dimension-mask-baseline.status records both build exits as 1 and runs as not
+   run. Focused rebuilds added -Wno-unused-function and reproduced both
+   baseline assertion failures; see qualification-commands.txt and the final
+   source-bound reproduction outputs.
+
+2. The first revised manifest-driver compile used nonexistent
+   cfg.registry_slots. Clang reported that c30e_cctv_config has no such member.
+   This was corrected to cfg.max_producers. The compile failure is preserved in
+   final-manifest-build.log and final-manifest.status; the corrected bounded
+   compatibility run passes in final-manifest-retry-run.log.
+
+3. An initial isolated manifest-baseline command referenced files under
+   /tmp/c30e-m4-manifest-baseline rather than the extracted
+   /tmp/c30e-m4-manifest-baseline-src directory. Clang reported the source files
+   missing. The failed command output is baseline-manifest-build.log. The
+   sources were then extracted into an isolated source tree and the bounded
+   baseline reproduction completed with exit 3; see
+   baseline-manifest-isolated-run.log and its status/source-hash records.
+
+4. An earlier baseline-manifest setup attempt also exited 1 before a run; its
+   status is retained in baseline-manifest.status. No success is claimed for
+   that attempt. The isolated retry is the only cited baseline execution.
+
+No sanitizer-runtime or fixture failure occurred in the final 188-case
+ASan+UBSan run. Leak detection was disabled, so leak detection is not qualified.

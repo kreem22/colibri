@@ -1,0 +1,568 @@
+C30e standalone validator fixtures (v01-v187)
+
+=== v01 valid multi-producer complete ===
+  PASS: implemented dimensions pass; overall completeness stays unqualified
+
+=== v02 empty trace without expectations ===
+  PASS: empty without expectations is not automatically complete
+
+=== v03 empty trace with expectations ===
+  PASS: empty with expectations is descriptively incomplete
+
+=== v04 mixed-run records ===
+  PASS: mixed-run record rejected
+
+=== v05 identical duplicates ===
+  PASS: identical duplicate detected without false conflict
+
+=== v06 conflicting duplicates ===
+  PASS: conflicting duplicate detected field-wise
+
+=== v07 truncated record ===
+  PASS: truncated record handled without reading past length
+
+=== v08 valid record in unaligned storage ===
+  PASS: valid unaligned record decoded through aligned local copy
+
+=== v09 unsupported event schema ===
+  PASS: unsupported schema separated from evidence verdict
+
+=== v10 unsupported event family ===
+  PASS: unsupported family rejected
+
+=== v11 unsupported event size ===
+  PASS: oversized event rejected
+
+=== v12 sequence ordering violation ===
+  PASS: backward step with no-wrap evidence is an order violation
+
+=== v13 unknown publication order ===
+  PASS: unknown publication order stays indeterminate
+
+=== v14 expected missing and duplicate expectations ===
+  PASS: missing and duplicate expectations handled separately
+
+=== v15 capacity loss without sequence gap ===
+  PASS: capacity loss without gap is not fabricated into a gap
+
+=== v16 abandonment-associated gap ===
+  PASS: gap and abandonment reported without exact loss mapping
+
+=== v17 ambiguous sequence wrap ===
+  PASS: backward step without no-wrap evidence is ambiguous
+
+=== v18 saturated drop epoch ===
+  PASS: saturated 8-bit epoch is not an exact loss count
+
+=== v19 missing accounting snapshot ===
+  PASS: missing snapshot is explicit, not zero
+
+=== v20 mismatched accounting run binding ===
+  PASS: mismatched snapshot run binding rejected
+
+=== v21 missing provenance ===
+  PASS: missing provenance leaves order and snapshot unqualified
+
+=== v22 resource exhaustion ===
+  PASS: excess records rejected before indexing
+
+=== v23 diagnostic truncation ===
+  PASS: diagnostic truncation tracked without false completeness
+
+=== v24 input immutability ===
+  PASS: validation did not mutate any caller-owned input
+
+=== v25 failure-result initialization ===
+  PASS: all failure paths leave initialized, non-complete results
+
+=== v26 false-completeness prevention ===
+  PASS: false completeness blocked for skipped conservation, weak provenance and live snapshot
+
+=== v27 identical duplicate, first record unaligned ===
+  PASS: unaligned first duplicate compared through aligned copies
+
+=== v28 conflicting duplicate, second record unaligned ===
+  PASS: unaligned second duplicate conflict detected safely
+
+=== v29 conflicting duplicate, both records unaligned ===
+  PASS: both-unaligned duplicates compared through aligned copies
+
+=== v30 family outside schema enumeration despite caller mask ===
+  PASS: caller mask cannot admit a family outside the schema enumeration
+
+=== v31 truncated mandatory family payload ===
+  PASS: truncated family payload rejected
+
+=== v32 task payload conflict with identical header ===
+  PASS: task family payload compared field-wise
+
+=== v33 dependency payload conflict with identical header ===
+  PASS: dependency family payload compared field-wise
+
+=== v34 GPU payload conflict with identical header ===
+  PASS: GPU family payload compared field-wise without padding
+
+=== v35 positive structurally complete edge/GPU payloads ===
+  PASS: positive fixture uses structurally valid family payloads
+
+=== v36 cumulative footage exceeds recorder capacity ===
+  PASS: cumulative evidence is bounded by validator limits, not recorder capacity
+
+=== v37 malformed manifest ring capacity ===
+  PASS: manifest bounds validated independently of cumulative evidence
+
+=== v38 producer identity beyond declared registry ===
+  PASS: producer bound checked without inventing registration evidence
+
+=== v39 wrap boundary aggregate equals UINT32_MAX+1 ===
+  PASS: trusted aggregate at sequence-range boundary is a conservative upper bound
+
+=== v40 aggregate above range does not prove wrap ===
+  PASS: aggregate above range does not prove individual wrap
+
+=== v41 independent nonwrapping assertion above aggregate range ===
+  PASS: large aggregate does not contradict per-producer assertion
+
+=== v42 missing wrap evidence ===
+  PASS: missing evidence retains wrap uncertainty
+
+=== v43 repeated identity under unresolved wrap ===
+  PASS: unresolved wrap prevents conclusive duplicate classification
+
+=== v44 loss aggregation overflow ===
+  PASS: loss counters use checked arithmetic
+
+=== v45 nonsaturated nonzero drop epoch ===
+  PASS: nonsaturated epoch reported without fabricating exact loss
+
+=== v46 missing snapshot binding vs run mismatch ===
+  PASS: missing binding and run mismatch are distinct findings
+
+=== v47 malformed provenance flags ===
+  PASS: malformed provenance flags rejected
+
+=== v48 unsupported snapshot kind ===
+  PASS: unsupported snapshot kind rejected
+
+=== v49 disabled mandatory requirements cannot create completeness ===
+  PASS: mandatory evidence is not gated by caller requirement flags
+
+=== v50 explicitly declared independent empty expectation set ===
+  PASS: declared independent empty set differs from absent expectations
+
+=== v51 unqualified dimensions preserved ===
+  PASS: implemented validation is separated from overall trace completeness
+
+=== v52 bounded probing under high load ===
+  PASS: bounded linear probing stays correct at high table load
+
+=== v53 declared empty expectations with actual event ===
+  PASS: known empty set checks unexpected events
+
+=== v54 contradictory empty declaration ===
+  PASS: conflicting declarations rejected
+
+=== v55 aggregate capacity and configured budget ===
+  PASS: aggregate and configurable budget accepted
+
+=== v56 inconsistent manifest relationships ===
+  PASS: manifest relationships checked
+
+=== v57 deterministic lookup probe exhaustion ===
+  PASS: bounded lookup fails closed and frees scratch
+
+=== v58 isolated event and snapshot epochs ===
+  PASS: either epoch independently prevents loss qualification
+
+=== v59 unknown dimension and truncated diagnostics ===
+  PASS: dimension masks and truncated diagnostics fail closed
+
+=== v60 valid nested containment and independent roots ===
+  PASS: valid nested containment and independent roots pass
+
+=== v61 valid dependency DAG and disconnected nodes ===
+  PASS: valid dependency DAG and disconnected nodes pass
+
+=== v62 repeated task lifecycle observations ===
+  PASS: repeated task lifecycle observations pass
+
+=== v63 conflicting context bindings ===
+  PASS: multiple producers may observe one logical task
+
+=== v64 explicit root declared ===
+  PASS: explicit root handled correctly
+
+=== v65 absent parent ===
+  PASS: absent parent detected
+
+=== v66 unresolved parent in different scope ===
+  PASS: unresolved parent handled with PARTIAL coverage
+
+=== v67 conflicting parents ===
+  PASS: conflicting parents detected
+
+=== v68 self-parenting ===
+  PASS: self-parenting detected
+
+=== v69 containment cycle ===
+  PASS: containment cycle detected
+
+=== v70 missing dependency endpoint ===
+  PASS: missing dependency endpoint detected
+
+=== v71 ambiguous dependency endpoint ===
+  PASS: ambiguous dependency endpoint detected
+
+=== v72 self-link in dependency ===
+  PASS: self-link detected
+
+=== v73 distinct dependency types between same endpoints ===
+  PASS: multiple dependency types remain distinct
+
+=== v74 repeated edge observation ===
+  PASS: repeated edge observation allowed
+
+=== v75 dependency cycle ===
+  PASS: dependency cycle detected
+
+=== v76 observed inferred and unavailable edge grades ===
+  PASS: observed, inferred, and unavailable evidence remain distinct
+
+=== v77 valid cross-scope relationships (PERMITTED) ===
+  PASS: valid cross-scope relationships pass
+
+=== v78 forbidden cross-scope relationships (FORBIDDEN) ===
+  PASS: forbidden cross-scope relationships detected
+
+=== v79 empty vs unknown coverage ===
+  PASS: empty vs unknown coverage distinguished
+
+=== v80 missing independently expected relationships ===
+  PASS: missing independently expected relationships detected
+
+=== v81 rejected input records not establishing task nodes ===
+  PASS: rejected input records don't establish task nodes
+
+=== v82 deep graphs, resource limits, bounded failure ===
+  PASS: deep graphs within resource limits pass
+
+=== v83 diagnostic truncation under high findings ===
+  PASS: diagnostic truncation bounded and reported
+
+=== v84 containment is invariant under producer order ===
+  PASS: parent-first, child-first, and shuffled hierarchies agree
+
+=== v85 rejected and conflicting identities do not define graph nodes ===
+  PASS: only identities surviving the complete validation pass enter the graph
+
+=== v86 task-state and lifecycle-mask safety ===
+  PASS: lifecycle state validation is bounded and independent of task existence
+
+=== v87 uncertain cycles, unavailable edges, and ambiguous definitions ===
+  PASS: inferred cycles stay uncertain and unavailable edges stay non-causal
+
+=== v88 bounded graph-table probe exhaustion ===
+  PASS: graph task-index probe exhaustion fails closed
+
+=== v89 partial coverage checks supplied relationship expectations ===
+  PASS: partial expectations are checked without overclaiming completeness
+
+=== v90 task evidence grades do not establish unavailable facts ===
+  PASS: task existence, lifecycle, context, and parent evidence grades stay distinct
+
+=== v91 unresolved endpoints cannot establish definitive cycles ===
+  PASS: only established task endpoints and relationships can prove graph cycles
+
+=== v92 execution completion differs from evidence qualification ===
+  PASS: completed execution remains distinct from qualified evidence
+
+=== v93 valid same-clock intervals, zero and equal timestamps ===
+  PASS: valid same-clock intervals, zero and equal timestamps qualify CLOCK
+
+=== v94 invalid flags, unsupported domains and unavailable timestamps ===
+  PASS: invalid flags, unsupported domains and unavailable timestamps are distinct
+
+=== v95 identical domain labels with unproven shared scope ===
+  PASS: identical clock-domain labels with unproven shared scope stay incomparable
+
+=== v96 cross-producer observations with established comparable scope ===
+  PASS: cross-producer observations qualify only with established comparable scope
+
+=== v97 valid lifecycle timing and repeated observations ===
+  PASS: valid lifecycle timing and repeated observations are non-contradictory
+
+=== v98 contradictory lifecycle timing ===
+  PASS: contradictory lifecycle timing is asserted only with qualified evidence
+
+=== v99 cancellation, recomputation and missing transitions ===
+  PASS: cancellation, recomputation and missing transitions stay distinct
+
+=== v100 recording time differs from operation time ===
+  PASS: recording time and operation time remain separate facts
+
+=== v101 inferred observations and ambiguous task bindings ===
+  PASS: inferred and ambiguous evidence never establishes authoritative temporal facts
+
+=== v102 reversed comparable and incomparable intervals ===
+  PASS: reversed comparable intervals are decisive; incomparable ones are not
+
+=== v103 GPU completed, published, consumed and discarded distinctions ===
+  PASS: GPU completion, publication, consumption and discard stay separate
+
+=== v104 unavailable GPU timing and unqualified clock-error metadata ===
+  PASS: GPU timing availability and clock-error qualification remain explicit
+
+=== v105 dependency and containment impose no temporal constraint ===
+  PASS: dependency and containment relationships impose no temporal rule
+
+=== v106 UINT64 interval magnitude boundary ===
+  PASS: checked subtraction reports the full UINT64 reversal magnitude
+
+=== v107 bounded GPU temporal probe exhaustion ===
+  PASS: temporal probe exhaustion remains a bounded fail-closed outcome
+
+=== v108 temporal diagnostic truncation fails closed ===
+  PASS: temporal diagnostic truncation remains explicit and fail-closed
+
+=== v109 symmetric uncertainty bounds and exact reversal findings ===
+  PASS: reversal magnitude, symmetric uncertainty and zero-valued identities are explicit
+
+=== v110 record-local evidence and task admission remain separate ===
+  PASS: record-local and explicitly command-scoped evidence never implies task association
+
+=== v111 individual timing availability and policy enforcement ===
+  PASS: GPU stage applicability is field-specific and preserves valid zero values
+
+=== v112 GPU command identity, grade and outcome scopes ===
+  PASS: GPU states aggregate only within a validated command and outcome scope
+
+=== v113 singleton and multi-stage GPU field availability ===
+  PASS: GPU timing coverage checks each applicable field independently of pairs
+
+=== v114 GPU state and grade qualification for all temporal rules ===
+  PASS: GPU state rules require valid authoritative evidence across profiles
+
+=== v115 singleton timing evidence requires authoritative grade ===
+  PASS: singleton presence, evidence grade and policy remain distinct
+
+=== v116 accounting arithmetic and authority ===
+  PASS: independent checked equations require explicit capture authority
+
+=== v117 all four conservation equations balanced ===
+  PASS: four conservation equations balance; E5 opt-in under policy
+
+=== v118 each conservation equation independently violated ===
+  PASS: each equation reports its own contradiction
+
+=== v119 multiple simultaneous conservation violations ===
+  PASS: simultaneous violations are all reported
+
+=== v120 checked overflow in every equation and E5 ===
+  PASS: checked addition overflow is reported per equation, never wrapped
+
+=== v121 UINT64 boundaries ===
+  PASS: UINT64 boundaries are handled by checked arithmetic
+
+=== v122 balanced counters with unqualified provenance ===
+  PASS: balanced arithmetic never establishes authority without provenance
+
+=== v123 incoherent capture never yields a contradiction ===
+  PASS: incoherent capture stays unqualified, never authoritative
+
+=== v124 unknown recorder-side counter wrap ===
+  PASS: unknown recorder-side wrap keeps accounting unqualified
+
+=== v125 LIVE snapshot discrepancies are unqualified ===
+  PASS: LIVE evidence cannot establish accounting success or corruption
+
+=== v126 QUIESCENT versus FINAL snapshot distinctions ===
+  PASS: QUIESCENT admits unsettled state; FINAL enforces the recorder invariant
+
+=== v127 control counters are excluded from conservation equations ===
+  PASS: control-category counters stay out of the accounting equations
+
+=== v128 registration admission failure versus event loss ===
+  PASS: registration admission failure is an E4 category, distinct from event loss
+
+=== v129 abandonment and explicit discard without double counting ===
+  PASS: abandonment and explicit discard are distinct, non-double-counting categories
+
+=== v130 full-width epoch consistency, mismatch and scope ===
+  PASS: E5 is imposed only under policy, scope and authority; mismatches contradict
+
+=== v131 epoch arithmetic overflow at the full width ===
+  PASS: full-width epoch addition overflows are checked, never wrapped
+
+=== v132 balanced accounting with genuine evidence loss ===
+  PASS: balanced arithmetic is not qualified completeness evidence
+
+=== v133 qualified complete footage with matching collected count ===
+  PASS: qualified complete footage with matching counts reconciles balanced
+
+=== v134 qualified complete footage with fewer admitted identities ===
+  PASS: qualified complete footage with missing admitted identities contradicts
+
+=== v135 qualified complete footage with excess admitted identities ===
+  PASS: excess admitted identities always contradict
+
+=== v136 declared subset with fewer admitted than collected is balanced ===
+  PASS: DECLARED_SUBSET with admitted < collected is balanced, not contradictory
+
+=== v137 unknown footage scope unproves reconciliation ===
+  PASS: unknown footage scope yields FK_FOOTAGE_SCOPE_UNKNOWN, no verdict
+
+=== v138 malformed footage-provenance qualification leaves scope unproven ===
+  PASS: malformed footage provenance → SCOPE_UNPROVEN, no verdict
+
+=== v139 missing footage provenance unproves scope and identity ===
+  PASS: missing footage provenance → IDENTITY_UNPROVEN, no verdict
+
+=== v140 accounting authority unestablished unproves reconciliation ===
+  PASS: accounting authority unestablished → IDENTITY_UNPROVEN, no verdict
+
+=== v141 LIVE snapshot with matching counts is unqualified ===
+  PASS: LIVE snapshot with matching counts stays unqualified
+
+=== v142 matching raw count with duplicate identities does not reconcile ===
+  PASS: raw count match containing rejected/duplicate identities contradicts
+
+=== v143 declared emission loss excluded from reconciliation ===
+  PASS: control-counter drop excluded; declared loss coexists with balanced reconciliation
+
+=== v144 balanced accounting with incomplete footage scope ===
+  PASS: balanced accounting with incomplete footage stays unqualified
+
+=== v145 complete independent expectations satisfied by admitted identities ===
+  PASS: complete expectations: no missing, no unexpected, reconciliation balanced
+
+=== v146 partial expectations tracked independently ===
+  PASS: partial expectations: missing and unexpected reported independently
+
+=== v147 rejected identity cannot satisfy an expectation ===
+  PASS: rejected/ambiguous identity cannot satisfy an expectation
+
+=== v148 weak expectation provenance is explicit ===
+  PASS: weak expectation provenance is explicit, not independent coverage
+
+=== v149 contradictory empty expectation declarations ===
+  PASS: contradictory empty declarations are detected
+
+=== v150 qualified nonempty complete for profile ===
+  PASS: gate opens on genuine positive evidence
+
+=== v151 empty trace qualified zero accounting complete coverage ===
+  PASS: empty trace with qualified zero accounting qualifies
+
+=== v152 quiescent cutoff completeness bounded to declared scope ===
+  PASS: QUIESCENT snapshot supports completeness at declared cutoff
+
+=== v153 E1 attempted vs accepted+dropped contradiction ===
+  PASS: decisive equation contradiction yields INVALID without completeness
+
+=== v154 checked arithmetic overflow in conservation equation ===
+  PASS: checked overflow blocks completeness and produces INVALID
+
+=== v155 accounting counters untrusted ===
+  PASS: untrusted counters leave conservation unqualified and completeness closed
+
+=== v156 incoherent counter capture ===
+  PASS: incoherent capture disqualifies conservation qualification
+
+=== v157 unknown recorder-side counter wrap ===
+  PASS: unknown wrap leaves conservation unqualified without blaming a drop category
+
+=== v158 stats run binding mismatch ===
+  PASS: mismatched run binding denies accounting authority
+
+=== v159 live snapshot discrepancies deny finality ===
+  PASS: LIVE snapshot never establishes completeness even when balanced
+
+=== v160 final snapshot outstanding reservations ===
+  PASS: outstanding reservations contradict FINAL snapshot finality
+
+=== v161 final snapshot pending committed events ===
+  PASS: pending committed events contradict FINAL snapshot finality
+
+=== v162 declared recorder loss with balanced equations ===
+  PASS: balanced accounting can coexist with declared recorder loss; no completeness
+
+=== v163 qualified complete footage count mismatch ===
+  PASS: qualified count mismatch blocks completeness while equations stay balanced
+
+=== v164 balanced declared subset cannot qualify completeness ===
+  PASS: balanced declared subset + matching expectations do not establish completeness
+
+=== v165 unknown footage scope ===
+  PASS: unknown footage scope leaves reconciliation and completeness unqualified
+
+=== v166 footage scope declared but unqualified ===
+  PASS: declared scope without provenance authority cannot reconcile
+
+=== v167 missing footage provenance ===
+  PASS: missing footage provenance denies scope authority
+
+=== v168 equal counts with conflicting identities ===
+  PASS: equal counts with conflicting identities do not establish completeness
+
+=== v169 missing independent expectations ===
+  PASS: missing independent expectations block completeness
+
+=== v170 contradictory empty expectation declarations ===
+  PASS: contradictory empty declarations block completeness
+
+=== v171 weak expectation provenance ===
+  PASS: expectations not independently established cannot establish completeness
+
+=== v172 missing relationship coverage ===
+  PASS: missing relationship coverage invalidates implemented dimensions
+
+=== v173 sequence-order provenance unqualified ===
+  PASS: unqualified sequence-order provenance keeps completeness closed
+
+=== v174 disabled caller requirements ===
+  PASS: clearing caller requirement flags does not bypass the evidence gate
+
+=== v175 zero required-dimension mask with full evidence ===
+  PASS: empty required-dimension mask does not grant vacuous completeness; evidence still decides
+
+=== v176 diagnostic truncation must not leave stale positive verdict ===
+  PASS: truncated diagnostics collapse the verdict, never leave a stale positive
+
+=== v177 API failure unsupported schema ===
+  PASS: API failure never leaves completeness established
+
+=== v178 complete footage with weak accounting authority ===
+  PASS: complete footage cannot compensate for weak accounting authority
+
+=== v179 unqualified CLOCK scope blocks completeness ===
+  PASS: unqualified CLOCK evidence keeps completeness closed
+
+=== v180 no temporal rule means timing is not required ===
+  PASS: profiles with no applicable temporal rule do not require timing
+
+=== v181 terminal EVIDENCE_COMPLETE diagnostic-capacity boundary ===
+  boundary capacity=7 total=8 written=7 truncated=1 complete=0 classification=0 terminal=0
+  boundary capacity=8 total=8 written=8 truncated=0 complete=1 classification=2 terminal=1
+  boundary capacity=9 total=8 written=8 truncated=0 complete=1 classification=2 terminal=1
+  PASS: terminal diagnostic boundary keeps classification and completeness consistent
+
+=== v182 QUIESCENT outstanding reservation blocks completeness ===
+  PASS: balanced arithmetic does not hide a QUIESCENT outstanding reservation
+
+=== v183 QUIESCENT pending committed event blocks completeness ===
+  PASS: balanced arithmetic does not hide pending committed work
+
+=== v184 optional absent GPU timing on qualified GPU observation ===
+  PASS: optional missing timing is disclosed without blocking independent completeness
+
+=== v185 required absent GPU timing blocks completeness ===
+  PASS: required timing absence remains unqualified
+
+=== v186 inferred GPU timing cannot qualify CLOCK ===
+  PASS: inferred timing evidence never gains direct authority
+
+=== v187 cumulative footage exceeds per-ring capacity ===
+  PASS: cumulative footage may exceed ring capacity without exceeding aggregate capacity
+
+Results: 187 passed, 0 failed
+OVERALL: PASS

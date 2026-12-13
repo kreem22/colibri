@@ -1,0 +1,59 @@
+tests/test_c30e_cctv_validator.c:450:12: error: unused function 'v01' [-Werror,-Wunused-function]
+  450 | static int v01(void) {
+      |            ^~~
+tests/test_c30e_cctv_validator.c:477:12: error: unused function 'v02' [-Werror,-Wunused-function]
+  477 | static int v02(void) {
+      |            ^~~
+tests/test_c30e_cctv_validator.c:489:12: error: unused function 'v03' [-Werror,-Wunused-function]
+  489 | static int v03(void) {
+      |            ^~~
+tests/test_c30e_cctv_validator.c:503:12: error: unused function 'v04' [-Werror,-Wunused-function]
+  503 | static int v04(void) {
+      |            ^~~
+tests/test_c30e_cctv_validator.c:519:12: error: unused function 'v05' [-Werror,-Wunused-function]
+  519 | static int v05(void) {
+      |            ^~~
+tests/test_c30e_cctv_validator.c:533:12: error: unused function 'v06' [-Werror,-Wunused-function]
+  533 | static int v06(void) {
+      |            ^~~
+tests/test_c30e_cctv_validator.c:549:12: error: unused function 'v07' [-Werror,-Wunused-function]
+  549 | static int v07(void) {
+      |            ^~~
+tests/test_c30e_cctv_validator.c:562:12: error: unused function 'v08' [-Werror,-Wunused-function]
+  562 | static int v08(void) {
+      |            ^~~
+tests/test_c30e_cctv_validator.c:579:12: error: unused function 'v09' [-Werror,-Wunused-function]
+  579 | static int v09(void) {
+      |            ^~~
+tests/test_c30e_cctv_validator.c:592:12: error: unused function 'v10' [-Werror,-Wunused-function]
+  592 | static int v10(void) {
+      |            ^~~
+tests/test_c30e_cctv_validator.c:605:12: error: unused function 'v11' [-Werror,-Wunused-function]
+  605 | static int v11(void) {
+      |            ^~~
+tests/test_c30e_cctv_validator.c:620:12: error: unused function 'v12' [-Werror,-Wunused-function]
+  620 | static int v12(void) {
+      |            ^~~
+tests/test_c30e_cctv_validator.c:634:12: error: unused function 'v13' [-Werror,-Wunused-function]
+  634 | static int v13(void) {
+      |            ^~~
+tests/test_c30e_cctv_validator.c:651:12: error: unused function 'v14' [-Werror,-Wunused-function]
+  651 | static int v14(void) {
+      |            ^~~
+tests/test_c30e_cctv_validator.c:668:12: error: unused function 'v15' [-Werror,-Wunused-function]
+  668 | static int v15(void) {
+      |            ^~~
+tests/test_c30e_cctv_validator.c:685:12: error: unused function 'v16' [-Werror,-Wunused-function]
+  685 | static int v16(void) {
+      |            ^~~
+tests/test_c30e_cctv_validator.c:704:12: error: unused function 'v17' [-Werror,-Wunused-function]
+  704 | static int v17(void) {
+      |            ^~~
+tests/test_c30e_cctv_validator.c:721:12: error: unused function 'v18' [-Werror,-Wunused-function]
+  721 | static int v18(void) {
+      |            ^~~
+tests/test_c30e_cctv_validator.c:737:12: error: unused function 'v19' [-Werror,-Wunused-function]
+  737 | static int v19(void) {
+      |            ^~~
+fatal error: too many errors emitted, stopping now [-ferror-limit=]
+20 errors generated.

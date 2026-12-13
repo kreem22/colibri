@@ -1,12 +1,12 @@
 # Colibri session handover
 
 **Document ID:** COLIBRI_SESSION_HANDOVER  
-**Revision:** 1.2 (M3-R2 update, 2026-12-13, IST)
+**Revision:** 1.4 (M4 qualification checkpoint, 2026-12-13, IST)
 **Intended repository path:** `docs/sessions/COLIBRI_SESSION_HANDOVER.md`  
 **Project architect / approval owner:** Shilajit  
 **Repository:** [kreem22/colibri](https://github.com/kreem22/colibri) (fork of [JustVugg/colibri](https://github.com/JustVugg/colibri))  
-**Active workstream:** C30e E2.2e-M3-R2, standalone conservation/completeness validator
-**Status:** M3-R2 corrective development is implemented and its retained-plus-extended normal suite passes 186/186. Commit/push and independent review remain; E2.2e is **not independently accepted or qualified**.
+**Active workstream:** C30e E2.2e-M4, integrated conservation/completeness qualification
+**Status:** M3-R2 is independently accepted within its corrective-development scope; M3-F01 through M3-F06 are technically closed. M4 qualification campaigns and scoped corrections are complete. Candidate `b9a2d250a3f3afe553c8234be23ed2fa6191007a` is proposed for independent review; independent E2.2e acceptance remains outstanding.
 
 > **Read this first in a fresh session.** This is the authoritative continuity record for engineering intent, decision history, approvals, scope and next action. It is not an override of source truth or a substitute for experiment-specific evidence. Reconcile it against the actual checkout, local continuation ledger and committed evidence before issuing or executing a new assignment. Do not reproduce this entire document into a new prompt. Retrieve the relevant detailed artifact. Do not restart closed experiments or assume pending work is authorized.
 
@@ -16,28 +16,28 @@
 |---|---|
 | Active development branch | `feature-C30E-CCTV` |
 | Last independently accepted source | [`4266c15a8053ab32d1079c2f8f764534edd2cd5f`](https://github.com/kreem22/colibri/commit/4266c15a8053ab32d1079c2f8f764534edd2cd5f), E2.2d-R3 |
-| Remote active branch | `fork/feature-C30E-CCTV`; source/evidence commit `5c31f8f325f5fa820017c387e2400cd5eb467109` verified remotely; this handover-pointer amendment is the separate docs-only follow-up |
+| Remote active branch | `fork/feature-C30E-CCTV`; last verified remote HEAD at M4 start was `8ba5bbd7dcab883d5dd2b1055a5c422bc7d97a1f`; final M4 push verification is pending |
 | Frozen E1 branch | `feature-IQ2_XXS`, [`ca54aed12a9556d479917631c3cee006e0852ce8`](https://github.com/kreem22/colibri/commit/ca54aed12a9556d479917631c3cee006e0852ce8); remote comparison identical on 2026-12-13 |
 | Accepted standalone recorder | `e817e3c5fde0283fa7d975d6894486ae51fe31cd`, schema v1 `c30e-cctv/v1` |
 | Accepted validator interface | Contract v6 / profile v5 / provenance v5 at R3; E2.2e's proposed v7 interface is unfinished and not an accepted ABI |
 | Accepted validator qualification | 115/115 normal and fail-fast ASan+UBSan; manifest compatibility PASS; baseline counterexample fails as expected |
-| Current local development checkpoint | M3-R2 source and fixture corrections; strict bounded normal suite 186/186, evidence in `docs/experiments/evidence/C30E_E2_2E_M3_R2/` |
-| Working-tree continuity | M3-R2 scoped changes and continuity updates are being committed and pushed normally to `fork/feature-C30E-CCTV`; unrelated files must remain untouched. |
-| Local ledger | `docs/experiments/C30E_E2_2E_CONTINUATION_LEDGER.md`; historical M1/M2/M3/R1 reports retained, M3-R2 is the current development record |
+| Current local development checkpoint | M4 source commit `b9a2d250a3f3afe553c8234be23ed2fa6191007a`; final evidence/documentation commit and push are pending and will not alter the tested source |
+| Working-tree continuity | M4 source is committed; evidence and documentation are being finalized for a scoped normal push to `fork/feature-C30E-CCTV`. Unrelated artifacts remain preserved. |
+| Local ledger | `docs/experiments/C30E_E2_2E_CONTINUATION_LEDGER.md`; M1-M3 evidence is retained; M4 is the active record |
 | Protected source | `c/Makefile`, `c/colibri.c`, `c/qwen36.c`, `c/backend_metal.mm` at frozen E1; `c/c30e_cctv_observer.c`, `c/c30e_cctv_observer.h` at recorder baseline |
 | Aggregate scratch | Last accepted 62,980,096 bytes = 60.0625 MiB; hard ceiling 67,108,864 bytes = 64 MiB; headroom 4,128,768 bytes = 3.9375 MiB |
 | Completeness | CONSERVATION is in `C30E_V_IMPLEMENTED_DIMENSIONS` and mandatory. M3-R2 corrects residual skipped-accounting and final-decision defects; development pass is not qualification. |
 | Critical-path eligibility | `C30E_V_ELIG_UNKNOWN` on every result throughout E2.2e, even if a future M3 positive fixture returns `COMPLETE_FOR_PROFILE` |
-| Immediate next action | Finish the authorized scoped commit/push and verify the exact remote SHA. Stop for independent review of M3-R2; M4 is not authorized. |
-| New work authorized by this handover | M3-R2 corrective source/tests/evidence/docs plus ordinary scoped commit and push to `fork/feature-C30E-CCTV`; no M4, production integration, service action or model launch. |
+| Immediate next action | Independent review of the proposed E2.2e qualification candidate; do not begin E2.2f until accepted. |
+| New work authorized by this handover | E2.2e-M4 integrated validator qualification and scoped corrections/evidence/docs, with ordinary commit and push to `fork/feature-C30E-CCTV`; no E2.2f, production integration, service action or model launch. |
 
 ### Revision pointers (this document)
 
 | Identity | Revision | Meaning |
 |---|---|---|
-| Development HEAD | `5c31f8f325f5fa820017c387e2400cd5eb467109` | M3-R2 code, fixtures, evidence and continuity update; 186/186 normal development fixtures; independent acceptance withheld |
-| Handover revision containing this pointer | This file's M3-R2 pointer amendment is contained in the immediately following docs-only commit after Development HEAD; resolve its object ID with `git log -1 --format=%H -- docs/sessions/COLIBRI_SESSION_HANDOVER.md` on this branch | Explicit file-history binding; not a self-referential SHA |
-| Qualification candidate | not established | No revision has satisfied the prescribed qualification procedure; awaiting independent review |
+| Development HEAD | `b9a2d250a3f3afe553c8234be23ed2fa6191007a` | M4 source-bearing commit, tested after commit; later evidence/documentation-only commits contain no source changes |
+| Current M4 source binding | `b9a2d250a3f3afe553c8234be23ed2fa6191007a`; exact source and executable hashes are in `docs/experiments/evidence/C30E_E2_2E_M4/source-and-executables.sha256` | Strict normal and fail-fast ASan+UBSan suites both pass 188/188; qualification evidence and limitations are recorded in the M4 package |
+| Qualification candidate | `b9a2d250a3f3afe553c8234be23ed2fa6191007a` | Proposed E2.2e integrated qualification disposition, pending independent review; not independently accepted |
 | Independently accepted HEAD | `4266c15a8053ab32d1079c2f8f764534edd2cd5f` | E2.2d-R3 baseline; last independently accepted engineering baseline |
 
 A commit or successful push does not establish qualification or independent acceptance.
@@ -48,8 +48,8 @@ A commit or successful push does not establish qualification or independent acce
 |---|---|---|---|---|
 | E2.2e-M1 accounting integrity | Hy | P1 | Development + Validation | Reported development checkpoint complete, 132/132 |
 | E2.2e-M2 footage reconciliation | Hy | P1 | Development + Validation | Reported development checkpoint complete, 149/149 |
-| E2.2e-M3-R2 residual decision integrity | Hy | P1 | Development + Validation | Source corrections and retained-plus-extended suite complete (186/186); scoped commit/push is the current authorized boundary. Independent review required; M4 not authorized. |
-| E2.2e-M4 integrated qualification | Not yet assigned | To select | Qualification | Not authorized; await independent review and separate authorization |
+| E2.2e-M3-R2 residual decision integrity | Hy | P1 | Development + Validation | Accepted by independent architectural review within corrective-development scope; M3-F01 through M3-F06 technically closed; 186 retained/extended fixtures passed. This is not integrated E2.2e acceptance. |
+| E2.2e-M4 integrated qualification | Hy | P1 | Qualification | Scoped qualification campaign complete; candidate proposed for independent review; E2.2e acceptance remains outstanding |
 | E2.2f independent standalone qualification | Not yet assigned | To select | Validation / Qualification | Blocked by independently accepted E2.2e |
 
 For every future copyable engineer assignment, place **Assigned engineer**, **Resource tier** and **Type of work** outside the prompt area. Use an appropriate label (Research, Analysis, Design, Development, Debugging, Validation, Qualification, Optimization, Documentation, Code Review); a secondary type may be added where useful. Do not insert these routing labels into the copyable prompt unless separately required by its own contract. The current M3 prompt is already delivered; this convention is prospective.
@@ -378,9 +378,9 @@ Do not enable a dormant success branch merely by adding CONSERVATION to the impl
 
 Classification precedence previously used decisive contradiction > descriptive incompleteness > uncertainty > positive complete. M3 must review exact implementation, preserve established semantics unless explicitly corrected and tested; an API failure or truncated diagnostics must never leave a stale positive verdict. Single final decision path where practical, all flags/masks mutually consistent. `independent_corroboration` remains false for offline validation. No universal observability or independent authentication claim from `COMPLETE_FOR_PROFILE`. Critical-path eligibility remains UNKNOWN even for a qualified complete trace. No critical-path/recoverable time calculations or clock conversion in E2.2e.
 
-## 9. Current E2.2e work-in-progress ledger (as of last report)
+## 9. Current E2.2e work-in-progress ledger
 
-**Source basis:** executor reports in the active conversation; local changes not committed, not remotely visible, and not independently source-reviewed. No integrated sanitizer/evidence qualification yet. Do not conflate the following development counts with accepted R3. The local ledger is the primary detailed continuation record and must be reconciled with this summary upon resumption.
+**Source basis:** M1-M3 milestones and M4 authorization are recorded in the local continuation ledger. At M4 start, M3-R2 was independently accepted only within corrective-development scope; E2.2e remained unqualified and independently unaccepted. Those are historical start conditions, not the current M4 disposition. Do not conflate development counts with accepted R3.
 
 | Checkpoint | Development result (reported) | State / decisions |
 |---|---|---|
@@ -388,9 +388,10 @@ Classification precedence previously used decisive contradiction > descriptive i
 | Second interruption | 116/116 | Preliminary four-equation evaluator, checked arithmetic, explicit caller assertions. Reconciliation, epoch/category semantics, independent dimension, gate and qualification still pending. Ledger created. |
 | M1 completion | 132/132, exit 0; build `-Wall -Wextra` | E1–E4 checked, E5 gated, FINAL/QUIESCENT/LIVE authority, category handling, `FK_DECLARED_LOSS`, `v_finalize` precedence; v131 overflow case redesigned: E5 OVERFLOW, E1/E3 BALANCED, E2 CONTRADICTION, E4 BALANCED. v132 aggregate detail 2 (`dropped_capacity + lost`). No dynamic allocations; fail-closed mask. |
 | M2 completion | 149/149, build/run exit 0, `OVERALL: PASS`; v01–v132 retained, v133–v149 new | Reconciliation and expectation guard implemented as reported below. No commit/push. Ledger updated; no M3 work at report time. |
-| M3 | **Assigned; no response yet** | Positive gate / independent CONSERVATION qualification. Prompt already forwarded. M4 blocked pending actual report and checkpoint review. |
+| M3-R2 acceptance | **Accepted within corrective-development scope** | Independent architectural review accepted M3-R2; M3-F01 through M3-F06 technically closed; 186 retained/extended development fixtures pass. This does not constitute integrated E2.2e acceptance. |
+| M4 | **Qualification campaign complete; pending independent review** | Hy / P1, Qualification. Candidate source commit is `b9a2d250a3f3afe553c8234be23ed2fa6191007a`; independent E2.2e acceptance remains outstanding. |
 
-Reported touched files: `c/c30e_cctv_validator.c`, `c/c30e_cctv_validator.h`, `tests/test_c30e_cctv_validator.c`, `docs/experiments/C30E_E2_2E_CONTINUATION_LEDGER.md` and draft contract; `docs/experiments/C30E_CPU_METAL_EXECUTION_SURVEILLANCE.md` had earlier unrelated edits. Preexisting `.meta-store/`, `logs/`, ZIPs, scratch builds/binaries and unrelated evidence must be preserved. No commit/push at M2. Read actual `git status` before acting; do not assume this is the exact local state after M3 started. Protected recorder and E1 files reportedly untouched. Last accepted scratch measure 60.0625 MiB must be re-established at M4; reports of no new dynamic allocation are not a measurement.
+M4 start verification found edits only in `c/c30e_cctv_validator.c`, `tests/test_c30e_cctv_validator.c`, and `tests/test_c30e_cctv_validator_manifest.c`, plus scoped evidence artifacts. Numerous unrelated files were preserved unstaged. Protected recorder and E1 files matched their accepted source identities at M4 start and were reverified at M4 completion. M4 re-established the aggregate maximum at 60.0625 MiB.
 
 ### 9.1 M2 reported implementation and review obligations
 
@@ -405,11 +406,11 @@ Reported touched files: `c/c30e_cctv_validator.c`, `c/c30e_cctv_validator.h`, `t
 
 Required review matrix: positive qualified nonempty and independently empty traces, optional timing absence, supported quiescent cutoff if any; negative each mandatory predicate disabled from a positive case; each prior dimension independently unqualified; equation contradiction/overflow; incoherent/unknown-wrap/missing or mismatched authority; LIVE/invalid FINAL/pending/outstanding; declared loss, count mismatch, subset, unknown/unbound scope; duplicate/conflicting identities, expectations absent/weak/contradictory; relationship/temporal gaps; disabled caller requirements / zero mask; diagnostic truncation and interrupted/API error. Combine subset+matching expectations, accounting+duplicate masking, complete footage+weak accounting, qualified accounting+unqualified temporal, otherwise-valid+truncation. Assert status, classification, completeness, all masks, implemented-dimension validity, actual finding kind/severity/basis, UNKNOWN eligibility. Reproduce baseline defect if discovered; narrow correction only.
 
-At the M3 checkpoint run fresh resource preflight and bounded normal development suite, strict diagnostics; record exact commands/results/statuses, update ledger with predicate, classification, dimension semantics, tests, known limitations and M4 entry point. No commit/push, no M4, no production/runtime work in M3. The architect has already forwarded this assignment; wait for the response, not a duplicate research request. If interrupted, preserve actual scope and continuation ledger, do not expose premature positive results. If a partial gate accidentally opens, fail closed and record why.
+M3-R2 closed with a strict normal 186-fixture development run and its scoped source/evidence commits. The independent architectural review accepted that corrective-development scope. This milestone did not perform integrated qualification; its report and evidence remain in §17 and the M3-R2 evidence directory.
 
-### 9.3 M4 and E2.2f: next conditional assignments, not yet authorized
+### 9.3 M4 and E2.2f: M4 authorized; E2.2f remains conditional
 
-M4 is integrated **Qualification**, pending M3 checkpoint. Assign a suitable engineer after reviewing M3. Reconcile all original E2.2e obligations against actual code and test assertions; exercise combinations, not merely isolated cases. Audit positive gate and all failure paths, exact version/structure lengths, dimension mapping, original conflict invalidation, snapshot/footage authority, category/E5 arithmetic, empty/subset cases, truncation and all resource/limit behavior. Retain all fixture obligations, positive gate proof and prior counterexamples. Fix demonstrated scoped defects before acceptance, preserve their negative evidence. Fresh preflight, bounded normal and fail-fast ASan+UBSan, accepted-recorder manifest compatibility, actual aggregate maximum scratch recalculation, no unsupported leak claim. Bind source/executables/commands/complete outputs/statuses/manifest and ensure evidence actually exists and is tracked. Verify protected six files and frozen branch against accepted source, no unrelated staging. Commit/push only scoped completed E2.2e with evidence to `fork/feature-C30E-CCTV` when authorized under M4; independently inspect actual commit and evidence before accepting E2.2e. No new launch/production work.
+M4 is integrated **Qualification**, authorized to Hy / P1. Reconcile all original E2.2e obligations against actual code and test assertions; exercise combinations, not merely isolated cases. Audit positive gate and all failure paths, exact version/structure lengths, dimension mapping, original conflict invalidation, snapshot/footage authority, category/E5 arithmetic, empty/subset cases, truncation and all resource/limit behavior. Retain all fixture obligations, positive gate proof and prior counterexamples. Fix demonstrated scoped defects before acceptance, preserve their negative evidence. Fresh preflight, bounded normal and fail-fast ASan+UBSan, accepted-recorder manifest compatibility, actual aggregate maximum scratch recalculation, no unsupported leak claim. Bind source/executables/commands/complete outputs/statuses/manifest and ensure evidence actually exists and is tracked. Verify protected six files and frozen branch against accepted source, no unrelated staging. Commit/push only scoped M4 source corrections, fixtures, evidence and documentation to `fork/feature-C30E-CCTV`; independently inspect actual commit and evidence before accepting E2.2e. No new launch/production work.
 
 E2.2f is a separate independent standalone qualification gate after accepted E2.2e, not a rename of M4 executor tests. Review contract and implementation as an independent consumer, validate the standalone boundary and evidence authority, qualify only supported semantics, preserve limitations and resource bounds. Its exact authorization/fixture matrix will be issued after E2.2e review. Do not declare E2.2f complete from an E2.2e green suite.
 
@@ -553,12 +554,15 @@ Change history section updated with M3-R1 entry. No prior commits rewritten.
 | 2026-12-13 | 1.0 | Initial repository- and conversation-grounded continuity consolidation. Remote R3 and E1 branches confirmed, historical C-series/E1/E2 decisions indexed, local M1/M2 reported milestones distinguished from accepted source, M3 assignment pending, engineer/type routing convention and future gates preserved. No code changes, build/run, commit or push. |
 | 2026-12-13 | 1.1 | M3-R1 corrective dispositions recorded for findings M3-F01 through M3-F06; revision pointers established (Development HEAD `bfe3261d`, Qualification candidate not established, Independently accepted HEAD `4266c15a`); M3 development complete, 180/180 fixtures pass; commit/push to `fork/feature-C30E-CCTV` pending; M4 not authorized. |
 | 2026-12-13 | 1.2 | M3-R2 residual dispositions and exact evidence references recorded; development source/evidence commit `5c31f8f325f5fa820017c387e2400cd5eb467109`, strict bounded run 186/186; handover pointer amendment is in the immediately following docs-only commit, identified by file history. Qualification candidate remains unset; accepted baseline unchanged; M4 not authorized. |
+| 2026-12-13 | 1.3 | Independent architectural review accepted M3-R2 within corrective-development scope; M3-F01 through M3-F06 technically closed; M4 authorized. E2.2e qualification candidate remains unset; independently accepted integrated baseline remains R3. M4 audit is in progress on `8ba5bbd7dcab883d5dd2b1055a5c422bc7d97a1f`. |
+| 2026-12-13 | 1.4 | M4 source commit `b9a2d250a3f3afe553c8234be23ed2fa6191007a` passed the 188-case normal and fail-fast ASan+UBSan campaigns, manifest compatibility and scratch qualification. E2.2e candidate is proposed pending independent review; independent accepted baseline remains R3. |
 
 ## 17. M3-R2 residual decision-integrity closure
 
 **Status:** Corrective development complete; the 186-fixture strict normal run
-passes. Changes are proposed for independent review, not accepted or qualified.
-M4 is not authorized. Starting reviewed HEAD was
+passes. Independent architectural review accepted M3-R2 within its corrective
+development scope. This does not constitute integrated E2.2e qualification or
+acceptance. M4 is authorized. Starting reviewed HEAD was
 `767cc820a2dc8eddad6adb7df955249ec15bd0ec`; the M3-R2 source/evidence commit
 and subsequent handover-containing commit must be recorded here after creation.
 Qualification candidate remains **not established**. Independently accepted
@@ -615,9 +619,64 @@ integrated qualification remain unperformed.
 ### Current boundary
 
 The scoped M3-R2 source/evidence commit
-`5c31f8f325f5fa820017c387e2400cd5eb467109` was pushed and verified on
-`fork/feature-C30E-CCTV`. Push this separate handover-pointer amendment
-normally, verify its containing commit on that branch, then stop for
-independent review. Do not start M4 or claim qualification.
+`5c31f8f325f5fa820017c387e2400cd5eb467109` and handover follow-up
+`8ba5bbd7dcab883d5dd2b1055a5c422bc7d97a1f` are pushed and verified on
+`fork/feature-C30E-CCTV`. M3-R2's independent acceptance is limited to
+corrective-development scope. The independently accepted integrated baseline
+remains R3 at `4266c15a8053ab32d1079c2f8f764534edd2cd5f`.
 
-**End of handover. Current stop: push and verify this handover-pointer update, then await independent review before M4.**
+**Current boundary:** M4 is authorized; integrated E2.2e qualification remains
+outstanding. M4 execution is now complete on source commit
+`b9a2d250a3f3afe553c8234be23ed2fa6191007a`; see §18 and the scoped evidence
+package. The candidate is proposed for independent review, not accepted. The
+final evidence/documentation commit and push are still pending. Do not advance
+to E2.2f.
+
+## 18. E2.2e-M4 integrated qualification checkpoint
+
+M4 source commit `b9a2d250a3f3afe553c8234be23ed2fa6191007a` contains the
+validator corrections and focused fixture additions. Qualification was rerun
+after that source commit; subsequent evidence and handover edits do not change
+the source candidate. The independently accepted integrated baseline remains
+`4266c15a8053ab32d1079c2f8f764534edd2cd5f`. The candidate is proposed for
+independent E2.2e review only; this handover does not assert independent
+acceptance.
+
+The audit corrected two demonstrated issues. First, the final-snapshot
+authority path no longer evaluates a FINAL snapshot with pending committed
+events or outstanding reservations as qualified conservation evidence; it
+emits the final-state conflict while leaving equation results unqualified
+rather than manufacturing equation corruption. QUIESCENT snapshots can still
+evaluate balanced accounting, but v182 and v183 establish that unresolved
+reservations or pending work prevent overall completeness. Second,
+non-informational findings now map to their specific affected public dimension
+mask. Revision-bound v171/v173 runs fail against the M3 source due to missing
+IDENTITY/SEQUENCE mask bits; the corrected implementation passes those
+assertions in the full suite. Conflicting and ambiguous duplicate records in
+v188 invalidate the original indexed identity for expectations and admitted
+reconciliation while preserving balanced conservation evidence.
+
+The final strict normal campaign passed 188/188 retained-plus-extended
+fixtures. Fail-fast ASan+UBSan passed 188/188 with
+`-fno-sanitize-recover=all`, `halt_on_error=1` and `abort_on_error=1`; leak
+detection was disabled and is not qualified. The dedicated v189 allocator
+sweep failed each of 18 validator allocations independently, observed a
+fail-closed interrupted result, then passed its subsequent no-failure run.
+Accepted-recorder manifest compatibility passed against the unchanged
+post-shutdown recorder manifest: schema v1, structure sizes 120/160, capacity
+16 events, E1-E4 BALANCED, E5 NONE, `COMPLETE_FOR_PROFILE`, and
+`analysis_eligibility=UNKNOWN`. Aggregate validator-controlled allocation
+payload is 62,980,096 bytes (60.0625 MiB), below the 67,108,864-byte ceiling.
+Protected recorder and frozen E1 identities match their accepted revisions.
+Every exact command, compiler/environment detail, output, status, source/exe
+hash and fixture mapping is under
+`docs/experiments/evidence/C30E_E2_2E_M4/`; its verified `SHA256SUMS` is the
+package integrity index (86 artifacts; SHA-256
+`72b0627665fc970bef8e73922ee334e33e6b0d5504b0e1ee6dd238497d20b57e`).
+
+**Disposition:** all scoped M4 obligations are recorded as passed and
+`b9a2d250a3f3afe553c8234be23ed2fa6191007a` is the proposed E2.2e qualification
+candidate pending independent review. `analysis_eligibility` remains UNKNOWN
+for every result, including `COMPLETE_FOR_PROFILE`. No E2.2f or production
+integration work is authorized here. Final evidence/documentation commit and
+normal push to `fork/feature-C30E-CCTV` remain pending at this checkpoint.

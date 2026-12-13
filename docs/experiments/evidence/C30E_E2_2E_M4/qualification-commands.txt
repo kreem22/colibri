@@ -1,0 +1,129 @@
+E2.2e-M4 qualification commands and disposition
+
+Source checkout at all qualification runs:
+  branch: feature-C30E-CCTV
+  tested source commit: b9a2d250a3f3afe553c8234be23ed2fa6191007a
+  full tested source and executable bindings: source-and-executables.sha256
+  post-audit environment: post-audit-resource-preflight.txt
+
+Fresh resource preflight commands:
+  sw_vers
+  uname -a
+  sysctl -n hw.memsize
+  sysctl -n hw.ncpu
+  df -h .
+  clang --version
+  ulimit -a
+  git rev-parse HEAD
+  git branch --show-current
+  git rev-parse fork/feature-C30E-CCTV
+  result: macOS 27.2.1, arm64, 16 GiB RAM, 10 CPUs, 47 GiB available disk,
+  Apple clang 21.0.0 (clang-2100.4.1.1); branch source commit
+  b9a2d250a3f3afe553c8234be23ed2fa6191007a.
+
+Committed source diff check:
+  git show --check --oneline b9a2d250a3f3afe553c8234be23ed2fa6191007a
+  exit 0; output is source-commit-diff-check.log/status.
+
+Strict normal retained-plus-extended fixture suite
+  build:
+    clang -std=c11 -Wall -Wextra -Werror -Wno-unused-parameter -Ic -o /tmp/c30e-m4-final-normal tests/test_c30e_cctv_validator.c c/c30e_cctv_validator.c
+    exit 0
+  bounded run:
+    perl -e 'alarm shift; exec @ARGV' 60 /tmp/c30e-m4-final-normal
+    exit 0; Results: 188 passed, 0 failed; OVERALL: PASS
+  logs/status: final-normal-build.log, final-normal-run.log, final-normal.status
+
+Fail-fast ASan+UBSan retained-plus-extended fixture suite
+  build:
+    clang -std=c11 -Wall -Wextra -Werror -Wno-unused-parameter -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -Ic -o /tmp/c30e-m4-final-asan-ubsan tests/test_c30e_cctv_validator.c c/c30e_cctv_validator.c
+    exit 0
+  bounded run and environment:
+    ASAN_OPTIONS='halt_on_error=1:abort_on_error=1:detect_leaks=0' UBSAN_OPTIONS='halt_on_error=1:abort_on_error=1:print_stacktrace=1' perl -e 'alarm shift; exec @ARGV' 120 /tmp/c30e-m4-final-asan-ubsan
+    exit 0; Results: 188 passed, 0 failed; OVERALL: PASS
+  logs/status: final-asan-ubsan-build.log, final-asan-ubsan-run.log, final-asan-ubsan.status
+  limitation: leak detection was disabled and is not qualified or claimed.
+
+Accepted-recorder manifest compatibility
+  build:
+    clang -std=c11 -Wall -Wextra -Werror -Wno-unused-parameter -Ic -o /tmp/c30e-m4-final-manifest tests/test_c30e_cctv_validator_manifest.c c/c30e_cctv_validator.c c/c30e_cctv_observer.c -lpthread
+    exit 0
+  bounded run:
+    perl -e 'alarm shift; exec @ARGV' 30 /tmp/c30e-m4-final-manifest
+    exit 0; post-shutdown manifest schema v1, size 120, 2 registry slots, ring capacity 8, 16 event capacity, 8,480 capacity bytes, 134,217,728-byte budget; FINAL empty snapshot size 160; E1-E4 BALANCED, E5 NONE; COMPLETE_FOR_PROFILE; eligibility UNKNOWN.
+  logs/status: final-manifest-committed-build.log, final-manifest-committed-run.log, final-manifest-committed.status
+  the initial compile failure is preserved in final-manifest-build.log and final-manifest.status; it incorrectly referenced cfg.registry_slots and was corrected to cfg.max_producers.
+
+Allocation-failure regression
+  validator object:
+    clang -std=c11 -Wall -Wextra -Werror -Wno-unused-parameter -Dcalloc=c30e_v_test_calloc -Ic -c c/c30e_cctv_validator.c -o /tmp/c30e-m4-final-alloc-validator.o
+    exit 0
+  test executable:
+    clang -std=c11 -Wall -Wextra -Werror -Wno-unused-parameter -Wno-unused-function -DC30E_M4_ALLOC_FAILURE_TEST -Ic -o /tmp/c30e-m4-final-allocation tests/test_c30e_cctv_validator.c tests/c30e_v_test_alloc_hook.c /tmp/c30e-m4-final-alloc-validator.o
+    exit 0
+  bounded run:
+    perl -e 'alarm shift; exec @ARGV' 30 /tmp/c30e-m4-final-allocation
+    exit 0; all 18 allocations were individually failed and the subsequent all-allocation success case passed.
+  logs/status: final-allocation-build.log, final-allocation-run.log, final-allocation.status
+
+Scratch payload measurement
+  build:
+    clang -std=c11 -Wall -Wextra -Werror -Wno-unused-parameter -Wno-unused-function -I. -o /tmp/c30e-m4-scratch docs/experiments/evidence/C30E_E2_2E_M4/scratch_measurement.c
+    exit 0
+  bounded run:
+    perl -e 'alarm shift; exec @ARGV' 10 /tmp/c30e-m4-scratch
+    exit 0; 62,980,096 bytes (60.062500 MiB), below 67,108,864-byte ceiling.
+  logs/status: scratch-measurement-build.log, scratch-measurement-run.log, scratch-measurement.status
+
+Revision-bound baseline counterexamples
+  source extraction:
+    git show 8ba5bbd7dcab883d5dd2b1055a5c422bc7d97a1f:c/c30e_cctv_validator.c > /tmp/c30e-m4-baseline/c30e_cctv_validator.c
+    validator source SHA-256: 6ef625a14632925527e1fff2b20df4463fd91dfc4949cba27523215f37b7468a
+    focused regression source SHA-256: 3dd8726b03f5b60c31fcc3e19c90ba6e9d39062d37a2174be60aa683c5f9095c
+  M3 validator source:
+    the path above contains the isolated, revision-bound source.
+  identity mask:
+    clang -std=c11 -Wall -Wextra -Werror -Wno-unused-parameter -Wno-unused-function -DC30E_M4_IDENTITY_MASK_ONLY -Ic -o /tmp/c30e-m4-identity-baseline-final tests/test_c30e_cctv_validator.c /tmp/c30e-m4-baseline/c30e_cctv_validator.c
+    build exit 0; bounded run `perl -e 'alarm shift; exec @ARGV' 30 /tmp/c30e-m4-identity-baseline-final` exit 1 at v171 because IDENTITY was absent from the public unqualified mask.
+  sequence mask:
+    clang -std=c11 -Wall -Wextra -Werror -Wno-unused-parameter -Wno-unused-function -DC30E_M4_SEQUENCE_MASK_ONLY -Ic -o /tmp/c30e-m4-sequence-baseline-final tests/test_c30e_cctv_validator.c /tmp/c30e-m4-baseline/c30e_cctv_validator.c
+    build exit 0; bounded run `perl -e 'alarm shift; exec @ARGV' 30 /tmp/c30e-m4-sequence-baseline-final` exit 1 at v173 because SEQUENCE was absent from the public unqualified mask.
+  outputs/status/source hashes: identity-mask-final-baseline-run.log, sequence-mask-final-baseline-run.log, dimension-mask-final-repro.status, dimension-mask-final-repro-source.sha256.
+  the initial isolated builds without -Wno-unused-function failed under -Werror because unselected static fixtures were unused; outputs are preserved in identity-mask-baseline-build.log and sequence-mask-baseline-build.log. Focused builds with the explicit unused-function suppression reproduced both failures.
+
+Historical M3-F03 terminal-finding counterexample
+  The original stale-completeness case remains preserved in
+  docs/experiments/evidence/C30E_E2_2E_M3_R2/. It uses source revision
+  bfe3261d011246f3e8d26325dba1d9dcf8668090, source SHA-256
+  862362a4c41dd46bd5888e73b878e5104bd668b8ede42f24927aa4cfff08162d, and
+  baseline executable SHA-256
+  a6dcf1e9bbc7ee28040fbcd79065e13a42c119312f8dd30c616169625616b5be.
+  The original qualified-positive fixture requires 8 findings: capacity 7
+  produces truncated=1, complete=1, INDETERMINATE, terminal=0; capacities 8
+  and 9 are complete. Exact build/run commands and outputs are in that bundle's
+  README.md, baseline-build.log, baseline-run.log and hashes.txt. The corrected
+  M4 run is v181 in final-normal-run.log: capacities 7/8/9 report respectively
+  truncated/completeness/terminal = 1/0/0, 0/1/1, 0/1/1.
+
+Manifest baseline counterexample
+  source and driver were extracted from the unchanged M3 HEAD into the isolated /tmp/c30e-m4-manifest-baseline-src tree; source hashes are in baseline-manifest-isolated-source.sha256.
+  compile:
+    clang -std=c11 -Wall -Wextra -Werror -Wno-unused-parameter -I/tmp/c30e-m4-manifest-baseline-src -Ic -o /tmp/c30e-m4-manifest-isolated-run /tmp/c30e-m4-manifest-baseline-src/tests/test_c30e_cctv_validator_manifest.c /tmp/c30e-m4-manifest-baseline-src/c30e_cctv_validator.c c/c30e_cctv_observer.c -lpthread
+    exit 0
+  build:
+    clang -std=c11 -Wall -Wextra -Werror -Wno-unused-parameter -I/tmp/c30e-m4-manifest-baseline-src -Ic -o /tmp/c30e-m4-manifest-isolated-run /tmp/c30e-m4-manifest-baseline-src/tests/test_c30e_cctv_validator_manifest.c /tmp/c30e-m4-manifest-baseline-src/c30e_cctv_validator.c c/c30e_cctv_observer.c -lpthread
+    exit 0
+  bounded run:
+    perl -e 'alarm shift; exec @ARGV' 30 /tmp/c30e-m4-manifest-isolated-run
+    exit 3; status 0, dimensions invalid, completeness false, with registration-evidence, independent-corroboration and trace-completion findings.
+  outputs/status: baseline-manifest-isolated-build.log, baseline-manifest-isolated-run.log, baseline-manifest-isolated.status.
+
+Setup/command failures are preserved rather than rewritten as passes. See
+harness-failures.txt for the complete list and the successful bounded retries.
+
+Evidence package integrity:
+  cd docs/experiments/evidence/C30E_E2_2E_M4
+  find . -type f ! -name SHA256SUMS -print | LC_ALL=C sort | while IFS= read -r f; do shasum -a 256 "$f"; done > SHA256SUMS
+  shasum -c SHA256SUMS
+  verification exit 0; all 86 retained package artifacts covered (the
+  checksum manifest does not recursively hash itself).

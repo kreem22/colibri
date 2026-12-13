@@ -1,0 +1,6 @@
+
+=== v171 weak expectation provenance ===
+  FAIL: identity qualification fails without poisoning sequence (line 5659)
+
+Results: 0 passed, 1 failed
+OVERALL: FAIL

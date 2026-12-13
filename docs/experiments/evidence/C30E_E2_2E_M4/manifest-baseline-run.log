@@ -1,0 +1,4 @@
+FAIL: status=0 valid=0 complete=0 truncated=0 evaluated=31 unqualified=32 findings=3
+finding=REGISTRATION_EVIDENCE_ABSENT severity=0
+finding=INDEPENDENT_CORROBORATION_ABSENT severity=0
+finding=TRACE_COMPLETION_UNQUALIFIED severity=0

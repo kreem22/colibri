@@ -1,0 +1,6 @@
+identity_build_exit=0
+identity_run_exit=1
+e2532b36c88c1b159cc901c0af1035fee729fcf2eb2b78071369952d509199df  /tmp/c30e-m4-identity-baseline-final
+sequence_build_exit=0
+sequence_run_exit=1
+6564d0610ee3ad40c2852ee07d4569417c882eecfd6a1dba82e0c6b506440cf9  /tmp/c30e-m4-sequence-baseline-final

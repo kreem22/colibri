@@ -1,0 +1,5 @@
+validator_build_exit=0
+test_build_exit=0
+run_exit=0
+8d1047efd2d28aac4167d3282d79ec55732ac6537421e6c9642d4b2cd07d9c6d  /tmp/c30e-m4-asan-allocation
+ffacbcb41ce59d35f51c03102c3cf694fc80686fcb1d178f640bba136dd6bfb8  /tmp/c30e-m4-asan-alloc-validator.o
