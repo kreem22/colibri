@@ -1,7 +1,11 @@
 /*
- * C30e E2.2d - standalone temporal validator fixtures (v01-v112).
+ * C30e E2.2d - standalone temporal validator fixtures (v01-v149).
  * v01-v92 retain the accepted E2.2b/E2.2c-R2 obligations; v93-v112 cover
- * temporal evidence, clock uncertainty, field availability and command identity.
+ * temporal evidence, clock uncertainty, field availability and command identity;
+ * v113-v132 retain the E2.2e-M1 accounting obligations; v133-v149 cover the
+ * E2.2e-M2 recorder-to-evidence reconciliation contract; v150-v178 cover the
+ * E2.2e-M3 independent conservation qualification and positive completeness
+ * gate.
  *
  * Build (no production binaries, no recorder linkage, no service):
  *   clang -std=c11 -Wall -Wextra -Wno-unused-parameter -I../c \
@@ -864,12 +868,18 @@ static int v26(void) {
         fixture f; fx_init(&f);
         ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
         fx_stats(&f, 1); fx_exp(&f, 1, 1, 10);
-        /* CLOCK is implemented in v5; CONSERVATION remains unimplemented. */
+        /* CLOCK is implemented in v5; CONSERVATION is implemented in E2.2e M3
+         * and vacuously qualified when accounting is not imposed (NONE). */
         f.p.required_dimensions |= C30E_V_DIM_CONSERVATION;
         c30e_v_report r = mk_report();
         (void)c30e_v_validate(fx_input(&f), &r);
-        CHECK(has_finding(&r, C30E_V_FK_DIMENSION_NOT_IMPLEMENTED), "unimplemented dim reported");
-        CHECK(r.completeness_established == 0, "no completeness for unimplemented dim");
+        CHECK(!has_finding(&r, C30E_V_FK_DIMENSION_NOT_IMPLEMENTED),
+              "no unimplemented-dim finding for implemented dimensions");
+        CHECK((r.unqualified_dimensions & C30E_V_DIM_CONSERVATION) == 0,
+              "conservation vacuously qualified under NONE policy");
+        CHECK(r.implemented_dimensions_valid == 1,
+              "implemented dimensions remain valid");
+        CHECK(r.completeness_established == 0, "no completeness without reconciliation");
         CHECK(r.classification == C30E_V_INDETERMINATE, "indeterminate");
     }
     {
@@ -4151,12 +4161,1522 @@ static int v115(void) {
     return 0;
 }
 
+/* Accounting arithmetic and authority: conservation is implemented in E2.2e M3
+ * and qualified when all applicable equations balance under accounting
+ * authority; it remains fail-closed (unqualified) otherwise. */
+static int v116(void) {
+    begin("v116 accounting arithmetic and authority");
+    for (unsigned scenario = 0; scenario < 12; ++scenario) {
+        fixture f; fx_init(&f);
+        f.p.accounting_policy = C30E_V_ACCOUNTING_REQUIRED;
+        f.pv.accounting_counters_trusted = 1;
+        f.pv.accounting_scope_established = 1;
+        f.pv.accounting_capture_coherent = 1;
+        f.pv.accounting_no_counter_wrap = 1;
+        f.pv.snapshot_kind = C30E_V_SNAPSHOT_QUIESCENT;
+        switch (scenario) {
+            case 1: f.st.attempted = 1; break;
+            case 2: f.st.abandoned = 1; break;
+            case 3: f.st.pending = 1; break;
+            case 4: f.st.registrations_attempted = 1; break;
+            case 5: f.st.accepted = UINT64_MAX; f.st.dropped_invalid = 1; break;
+            case 6: f.st.committed = UINT64_MAX; f.st.abandoned = 1; break;
+            case 7: f.st.collected = UINT64_MAX; f.st.pending = 1; break;
+            case 8: f.st.registrations = UINT64_MAX; f.st.dropped_admission = 1; break;
+            case 9: f.pv.accounting_capture_coherent = 0; f.st.attempted = 1; break;
+            case 10: f.pv.accounting_no_counter_wrap = 0; f.st.attempted = 1; break;
+            case 11: f.pv.snapshot_kind = C30E_V_SNAPSHOT_LIVE;
+                     f.st.attempted = 1; break;
+            default: break;
+        }
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        if (scenario == 0) {
+            for (unsigned j = 0; j < 4; ++j)
+                CHECK(r.accounting[j].result == C30E_V_ACCOUNT_RESULT_BALANCED,
+                      "each balanced equation is evaluated");
+        } else if (scenario <= 4) {
+            CHECK(r.accounting[scenario - 1].result ==
+                  C30E_V_ACCOUNT_RESULT_CONTRADICTION,
+                  "each equation detects its own discrepancy");
+            CHECK(r.accounting[scenario - 1].discrepancy == 1,
+                  "discrepancy is unsigned and exact");
+        } else if (scenario <= 8) {
+            CHECK(r.accounting[scenario - 5].result ==
+                  C30E_V_ACCOUNT_RESULT_OVERFLOW,
+                  "each equation checks addition overflow");
+        } else {
+            for (unsigned j = 0; j < 4; ++j)
+                CHECK(r.accounting[j].result == C30E_V_ACCOUNT_RESULT_UNQUALIFIED,
+                      "incoherent capture never establishes contradiction");
+        }
+        if (scenario == 0) {
+            CHECK((r.unqualified_dimensions & C30E_V_DIM_CONSERVATION) == 0,
+                  "balanced authority-backed conservation qualifies the dimension");
+        } else {
+            CHECK((r.unqualified_dimensions & C30E_V_DIM_CONSERVATION) != 0,
+                  "unfinished conservation remains fail-closed");
+        }
+        CHECK(!r.completeness_established, "completeness stays unqualified");
+        CHECK(r.analysis_eligibility == C30E_V_ELIG_UNKNOWN, "eligibility stays unknown");
+    }
+    OK("independent checked equations require explicit capture authority");
+    return 0;
+}
+
+/* ---- E2.2e M1 accounting regressions (v117-v132) -------------------------- */
+
+/* Base accounting fixture: fully authorized FINAL snapshot, zero counters. */
+static void fx_account_base(fixture *f) {
+    fx_init(f);
+    f->p.accounting_policy = C30E_V_ACCOUNTING_REQUIRED;
+    f->pv.accounting_counters_trusted = 1;
+    f->pv.accounting_scope_established = 1;
+    f->pv.accounting_capture_coherent = 1;
+    f->pv.accounting_no_counter_wrap = 1;
+    f->pv.snapshot_kind = C30E_V_SNAPSHOT_FINAL;
+    fx_stats(f, 0);
+}
+
+static int eq_balanced(const c30e_v_report *r, unsigned equation) {
+    return r->accounting[equation].result == C30E_V_ACCOUNT_RESULT_BALANCED;
+}
+
+static int eq_result(const c30e_v_report *r, unsigned equation,
+                     uint8_t want) {
+    return r->accounting[equation].result == want;
+}
+
+static int v117(void) {
+    begin("v117 all four conservation equations balanced");
+    /* Scenario 0: balanced nonzero trace, default policy (E5 not imposed). */
+    {
+        fixture f; fx_account_base(&f);
+        f.pv.empty_expectations_declared = 1; /* declared independent empty set */
+        fx_stats(&f, 7);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        for (unsigned j = 0; j < 4; ++j)
+            CHECK(eq_balanced(&r, j), "E1-E4 balanced");
+        CHECK(r.accounting[4].result == C30E_V_ACCOUNT_RESULT_NONE,
+              "E5 not imposed without drop-epoch policy");
+        CHECK(count_findings(&r, C30E_V_FK_CONSERVATION_BALANCED) == 4u,
+              "one BALANCED finding per equation");
+        CHECK((r.unqualified_dimensions & C30E_V_DIM_CONSERVATION) == 0,
+              "qualified conservation leaves no unqualified dimension");
+        CHECK(r.implemented_dimensions_valid == 1,
+              "implemented dimensions valid when conservation qualified");
+    }
+    /* Scenario 1: E5 imposed, drop_epoch == exact loss sum. */
+    {
+        fixture f; fx_account_base(&f);
+        f.p.drop_epoch_policy = C30E_V_DROP_EPOCH_CONSISTENCY;
+        f.pv.drop_epoch_scope_qualified = 1;
+        f.st.attempted = 8;                    /* E1: 8 = 5 + 1 + 2 */
+        f.st.accepted = f.st.committed = f.st.collected = 5;
+        f.st.drop_epoch = 3;                   /* E5: 3 = 1 + 2 + 0 + 0 + 0 */
+        f.st.dropped_capacity = 1; f.st.dropped_retired = 2;
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        for (unsigned j = 0; j < 5; ++j)
+            CHECK(eq_balanced(&r, j), "all five equations balanced");
+        CHECK(has_finding_with_severity(&r, C30E_V_FK_DROP_EPOCH_BALANCED,
+                                        C30E_V_SEV_INFO),
+              "E5 balanced finding recorded");
+    }
+    OK("four conservation equations balance; E5 opt-in under policy");
+    return 0;
+}
+
+static void v118_mutate_e1(fixture *f) { f->st.attempted = 8; }       /* E1: 8 vs 7 */
+static void v118_mutate_e2(fixture *f) { f->st.committed = 8; f->st.collected = 8; } /* E2 */
+static void v118_mutate_e3(fixture *f) { f->st.collected = 8; }       /* E3 */
+static void v118_mutate_e4(fixture *f) { f->st.registrations_attempted = 8; f->st.registrations = 7; } /* E4 */
+
+static int v118(void) {
+    begin("v118 each conservation equation independently violated");
+    static const struct {
+        unsigned equation;
+        void (*mutate)(fixture *);
+    } cases[] = {
+        {0, v118_mutate_e1},
+        {1, v118_mutate_e2},
+        {2, v118_mutate_e3},
+        {3, v118_mutate_e4},
+    };
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        fixture f; fx_account_base(&f);
+        fx_stats(&f, 7);
+        cases[i].mutate(&f);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        char tag[64];
+        snprintf(tag, sizeof(tag), "equation %u detects its own discrepancy",
+                 cases[i].equation + 1u);
+        CHECK(eq_result(&r, cases[i].equation, C30E_V_ACCOUNT_RESULT_CONTRADICTION),
+              tag);
+        CHECK(r.accounting[cases[i].equation].discrepancy == 1,
+              "discrepancy is exact");
+        for (unsigned j = 0; j < 4; ++j)
+            if (j != cases[i].equation)
+                CHECK(eq_balanced(&r, j), "sibling equations stay balanced");
+        CHECK(r.accounting[4].result == C30E_V_ACCOUNT_RESULT_NONE,
+              "E5 untouched without policy");
+    }
+    OK("each equation reports its own contradiction");
+    return 0;
+}
+
+static int v119(void) {
+    begin("v119 multiple simultaneous conservation violations");
+    fixture f; fx_account_base(&f);
+    f.st.attempted = 8;  f.st.accepted = 5; f.st.dropped_capacity = 1; /* E1: 8 vs 6 */
+    f.st.committed = 4;                                         /* E2: 5 vs 4 */
+    f.st.collected = 2; f.st.lost = 1;                          /* E3: 4 vs 3 */
+    f.st.registrations_attempted = 3; f.st.registrations = 1;   /* E4: 3 vs 2 */
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    for (unsigned j = 0; j < 4; ++j)
+        CHECK(eq_result(&r, j, C30E_V_ACCOUNT_RESULT_CONTRADICTION),
+              "all four equations contradicted");
+    CHECK(count_findings(&r, C30E_V_FK_CONSERVATION_ATTEMPTED_CONTRADICTION) == 1u &&
+          count_findings(&r, C30E_V_FK_CONSERVATION_ACCEPTED_CONTRADICTION) == 1u &&
+          count_findings(&r, C30E_V_FK_CONSERVATION_COMMITTED_CONTRADICTION) == 1u &&
+          count_findings(&r, C30E_V_FK_CONSERVATION_REGISTRATION_CONTRADICTION) == 1u,
+              "one self-identifying finding per violated equation");
+    CHECK(r.classification == C30E_V_INVALID,
+          "multiple decisive contradictions classify INVALID");
+    OK("simultaneous violations are all reported");
+    return 0;
+}
+
+static int v120(void) {
+    begin("v120 checked overflow in every equation and E5");
+    /* E1 overflow: accepted + dropped_invalid wraps. */
+    {
+        fixture f; fx_account_base(&f);
+        f.st.attempted = f.st.accepted = UINT64_MAX;
+        f.st.dropped_invalid = 1;
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(eq_result(&r, 0, C30E_V_ACCOUNT_RESULT_OVERFLOW), "E1 overflow");
+        CHECK(has_finding_with_severity(&r, C30E_V_FK_CONSERVATION_OVERFLOW,
+                                        C30E_V_SEV_ERROR), "E1 overflow finding");
+    }
+    /* E2 overflow: committed + abandoned wraps. */
+    {
+        fixture f; fx_account_base(&f);
+        f.st.attempted = f.st.accepted = f.st.committed = UINT64_MAX;
+        f.st.abandoned = 1;
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(eq_result(&r, 1, C30E_V_ACCOUNT_RESULT_OVERFLOW), "E2 overflow");
+    }
+    /* E3 overflow: collected + lost wraps. */
+    {
+        fixture f; fx_account_base(&f);
+        f.st.attempted = f.st.accepted = f.st.committed = f.st.collected = UINT64_MAX;
+        f.st.lost = 1;
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(eq_result(&r, 2, C30E_V_ACCOUNT_RESULT_OVERFLOW), "E3 overflow");
+    }
+    /* E4 overflow: registrations + dropped_admission wraps. */
+    {
+        fixture f; fx_account_base(&f);
+        f.st.registrations = UINT64_MAX;
+        f.st.dropped_admission = 1;
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(eq_result(&r, 3, C30E_V_ACCOUNT_RESULT_OVERFLOW), "E4 overflow");
+    }
+    /* E5 overflow: shared terms overflow both E1 and E5 together. */
+    {
+        fixture f; fx_account_base(&f);
+        f.p.drop_epoch_policy = C30E_V_DROP_EPOCH_CONSISTENCY;
+        f.pv.drop_epoch_scope_qualified = 1;
+        f.st.dropped_capacity = UINT64_MAX;
+        f.st.dropped_retired = 1;
+        f.st.drop_epoch = UINT64_MAX;
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(eq_result(&r, 4, C30E_V_ACCOUNT_RESULT_OVERFLOW), "E5 overflow");
+        CHECK(eq_result(&r, 0, C30E_V_ACCOUNT_RESULT_OVERFLOW),
+              "E1 shares the overflowing term set");
+        CHECK(has_finding_with_severity(&r, C30E_V_FK_DROP_EPOCH_OVERFLOW,
+                                        C30E_V_SEV_ERROR), "E5 overflow finding");
+    }
+    OK("checked addition overflow is reported per equation, never wrapped");
+    return 0;
+}
+
+static int v121(void) {
+    begin("v121 UINT64 boundaries");
+    /* Balanced at the boundary: no addition overflow at UINT64_MAX. */
+    {
+        fixture f; fx_account_base(&f);
+        f.st.attempted = f.st.accepted = f.st.committed = f.st.collected = UINT64_MAX;
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        for (unsigned j = 0; j < 4; ++j)
+            CHECK(eq_balanced(&r, j), "boundary-balanced equations stay balanced");
+    }
+    /* Exact checked subtraction at the boundary: no underflow. */
+    {
+        fixture f; fx_account_base(&f);
+        f.st.attempted = UINT64_MAX;
+        f.st.accepted = UINT64_MAX - 1;
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(eq_result(&r, 0, C30E_V_ACCOUNT_RESULT_CONTRADICTION), "E1 boundary contradiction");
+        CHECK(r.accounting[0].discrepancy == 1, "exact discrepancy at boundary");
+    }
+    OK("UINT64 boundaries are handled by checked arithmetic");
+    return 0;
+}
+
+static void v122_untrusted(fixture *f) { f->pv.accounting_counters_trusted = 0; }
+static void v122_scope(fixture *f) { f->pv.accounting_scope_established = 0; }
+static void v122_coherent(fixture *f) { f->pv.accounting_capture_coherent = 0; }
+static void v122_wrap(fixture *f) { f->pv.accounting_no_counter_wrap = 0; }
+
+static int v122(void) {
+    begin("v122 balanced counters with unqualified provenance");
+    static const struct {
+        const char *name;
+        void (*weaken)(fixture *);
+    } cases[] = {
+        {"counters untrusted", v122_untrusted},
+        {"scope not established", v122_scope},
+        {"capture incoherent", v122_coherent},
+        {"recorder wrap unproven", v122_wrap},
+    };
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        fixture f; fx_account_base(&f);
+        fx_stats(&f, 11);
+        cases[i].weaken(&f);
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        for (unsigned j = 0; j < 5; ++j)
+            CHECK(r.accounting[j].result == C30E_V_ACCOUNT_RESULT_UNQUALIFIED,
+                  "all equations unqualified under weakened provenance");
+        CHECK(has_finding(&r, C30E_V_FK_CONSERVATION_UNQUALIFIED),
+              "unqualified finding recorded");
+        CHECK(!has_finding(&r, C30E_V_FK_CONSERVATION_ATTEMPTED_CONTRADICTION) &&
+              !has_finding(&r, C30E_V_FK_CONSERVATION_ACCEPTED_CONTRADICTION) &&
+              !has_finding(&r, C30E_V_FK_CONSERVATION_COMMITTED_CONTRADICTION) &&
+              !has_finding(&r, C30E_V_FK_CONSERVATION_REGISTRATION_CONTRADICTION),
+              "no contradiction from unqualified evidence");
+        CHECK((r.unqualified_dimensions & C30E_V_DIM_CONSERVATION) != 0 &&
+              !r.completeness_established &&
+              r.analysis_eligibility == C30E_V_ELIG_UNKNOWN,
+              "fail-closed state preserved");
+    }
+    OK("balanced arithmetic never establishes authority without provenance");
+    return 0;
+}
+
+static int v123(void) {
+    begin("v123 incoherent capture never yields a contradiction");
+    fixture f; fx_account_base(&f);
+    f.pv.accounting_capture_coherent = 0;
+    f.st.attempted = 1; /* E1 would contradict: 1 vs 0 */
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    for (unsigned j = 0; j < 5; ++j)
+        CHECK(r.accounting[j].result == C30E_V_ACCOUNT_RESULT_UNQUALIFIED,
+              "incoherent capture unqualifies every equation");
+    CHECK(!has_finding(&r, C30E_V_FK_CONSERVATION_ATTEMPTED_CONTRADICTION),
+          "no definitive contradiction from incoherent capture");
+    OK("incoherent capture stays unqualified, never authoritative");
+    return 0;
+}
+
+static int v124(void) {
+    begin("v124 unknown recorder-side counter wrap");
+    fixture f; fx_account_base(&f);
+    f.pv.accounting_no_counter_wrap = 0;
+    f.st.attempted = f.st.accepted = f.st.committed = f.st.collected = 4;
+    f.st.dropped_capacity = 1;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    for (unsigned j = 0; j < 5; ++j)
+        CHECK(r.accounting[j].result == C30E_V_ACCOUNT_RESULT_UNQUALIFIED,
+              "wrap-unproven unqualifies every equation");
+    CHECK(has_finding(&r, C30E_V_FK_CONSERVATION_UNQUALIFIED),
+          "unqualified finding recorded");
+    CHECK(!has_finding(&r, C30E_V_FK_CONSERVATION_OVERFLOW),
+          "no overflow claim without wrap authority");
+    OK("unknown recorder-side wrap keeps accounting unqualified");
+    return 0;
+}
+
+static int v125(void) {
+    begin("v125 LIVE snapshot discrepancies are unqualified");
+    fixture f; fx_account_base(&f);
+    f.pv.snapshot_kind = C30E_V_SNAPSHOT_LIVE;
+    f.st.attempted = 3; f.st.accepted = 2; /* E1 would contradict */
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    for (unsigned j = 0; j < 5; ++j)
+        CHECK(r.accounting[j].result == C30E_V_ACCOUNT_RESULT_UNQUALIFIED,
+              "LIVE snapshot unqualifies every equation");
+    CHECK(has_finding(&r, C30E_V_FK_SNAPSHOT_LIVE),
+          "LIVE snapshot finding recorded");
+    CHECK(!has_finding(&r, C30E_V_FK_CONSERVATION_ATTEMPTED_CONTRADICTION),
+          "no definitive contradiction from a LIVE snapshot");
+    OK("LIVE evidence cannot establish accounting success or corruption");
+    return 0;
+}
+
+static int v126(void) {
+    begin("v126 QUIESCENT versus FINAL snapshot distinctions");
+    /* QUIESCENT permits nonzero outstanding and pending. */
+    {
+        fixture f; fx_account_base(&f);
+        f.pv.snapshot_kind = C30E_V_SNAPSHOT_QUIESCENT;
+        f.st.attempted = f.st.accepted = 10;
+        f.st.committed = 7; f.st.abandoned = 2; f.st.outstanding = 1;
+        f.st.collected = 7; f.st.pending = 0;
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(eq_balanced(&r, 1), "QUIESCENT E2 balances with outstanding");
+        CHECK(has_finding(&r, C30E_V_FK_SNAPSHOT_QUIESCENT),
+              "QUIESCENT finding recorded");
+        CHECK(!has_finding(&r, C30E_V_FK_FINAL_SNAPSHOT_STATE_CONFLICT),
+              "no FINAL conflict for QUIESCENT snapshot");
+    }
+    /* FINAL with a clean settled state: no conflict. */
+    {
+        fixture f; fx_account_base(&f);
+        f.st.attempted = f.st.accepted = f.st.committed = f.st.collected = 6;
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(!has_finding(&r, C30E_V_FK_FINAL_SNAPSHOT_STATE_CONFLICT),
+              "settled FINAL snapshot has no state conflict");
+    }
+    /* FINAL with outstanding reservations: decisive state conflict. */
+    {
+        fixture f; fx_account_base(&f);
+        f.st.outstanding = 1;
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding_with_severity(&r, C30E_V_FK_FINAL_SNAPSHOT_STATE_CONFLICT,
+                                        C30E_V_SEV_ERROR),
+              "FINAL snapshot with outstanding reservations conflicts");
+        CHECK(finding_of(&r, C30E_V_FK_FINAL_SNAPSHOT_STATE_CONFLICT)->detail == 1u,
+              "conflict detail records outstanding bit");
+        CHECK(r.classification == C30E_V_INVALID,
+              "FINAL state conflict classifies INVALID");
+    }
+    /* FINAL with pending slots: conflict. */
+    {
+        fixture f; fx_account_base(&f);
+        f.st.pending = 1;
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(has_finding_with_severity(&r, C30E_V_FK_FINAL_SNAPSHOT_STATE_CONFLICT,
+                                        C30E_V_SEV_ERROR),
+              "FINAL snapshot with pending slots conflicts");
+        CHECK(finding_of(&r, C30E_V_FK_FINAL_SNAPSHOT_STATE_CONFLICT)->detail == 2u,
+              "conflict detail records pending bit");
+    }
+    OK("QUIESCENT admits unsettled state; FINAL enforces the recorder invariant");
+    return 0;
+}
+
+static int v127(void) {
+    begin("v127 control counters are excluded from conservation equations");
+    fixture f; fx_account_base(&f);
+    fx_stats(&f, 5);
+    f.st.owner_violations = 3;
+    f.st.shutdown_refusals = 2;
+    f.st.dropped_allocation = 7;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    for (unsigned j = 0; j < 4; ++j)
+        CHECK(eq_balanced(&r, j), "equations stay balanced with control activity");
+    CHECK(r.accounting[4].result == C30E_V_ACCOUNT_RESULT_NONE,
+          "E5 not imposed without policy");
+    CHECK(has_finding(&r, C30E_V_FK_COUNTER_CATEGORY_OUT_OF_BAND),
+          "out-of-band control activity recorded");
+    CHECK(finding_of(&r, C30E_V_FK_COUNTER_CATEGORY_OUT_OF_BAND)->detail == 7u,
+          "control detail bits: allocation|violation|refusal");
+    CHECK(!has_finding(&r, C30E_V_FK_REGISTRATION_LOSS) &&
+          !has_finding(&r, C30E_V_FK_LOSS_CATEGORY_DETAIL),
+          "no loss findings from pure control counters");
+    CHECK(!has_finding(&r, C30E_V_FK_CONSERVATION_ATTEMPTED_CONTRADICTION),
+          "control counters never contradict conservation");
+    OK("control-category counters stay out of the accounting equations");
+    return 0;
+}
+
+static int v128(void) {
+    begin("v128 registration admission failure versus event loss");
+    /* Admission failure balances in E4 and is invisible to E1. */
+    {
+        fixture f; fx_account_base(&f);
+        f.st.attempted = f.st.accepted = f.st.committed = f.st.collected = 10;
+        f.st.registrations_attempted = 15;
+        f.st.registrations = 10;
+        f.st.dropped_admission = 5;
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        for (unsigned j = 0; j < 4; ++j)
+            CHECK(eq_balanced(&r, j), "E1-E3 ignore admission failure; E4 balances");
+        CHECK(has_finding(&r, C30E_V_FK_REGISTRATION_LOSS),
+              "registration loss finding recorded");
+        CHECK(finding_of(&r, C30E_V_FK_REGISTRATION_LOSS)->detail == 5u,
+              "admission failure count in detail");
+    }
+    /* Unpaired admission failure is an E4 contradiction, not emission loss. */
+    {
+        fixture f; fx_account_base(&f);
+        f.st.registrations_attempted = 1;
+        f.st.registrations = 1;
+        f.st.dropped_admission = 5;
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(eq_result(&r, 3, C30E_V_ACCOUNT_RESULT_CONTRADICTION),
+              "E4 contradiction for unpaired admission failure");
+        CHECK(r.accounting[3].discrepancy == 5, "exact admission discrepancy");
+        CHECK(eq_balanced(&r, 0) && eq_balanced(&r, 1) && eq_balanced(&r, 2),
+              "E1-E3 unaffected by registration category");
+    }
+    OK("registration admission failure is an E4 category, distinct from event loss");
+    return 0;
+}
+
+static int v129(void) {
+    begin("v129 abandonment and explicit discard without double counting");
+    fixture f; fx_account_base(&f);
+    /* Settled trace: FINAL snapshot requires outstanding==0 && pending==0.
+     * E2: accepted == committed + abandoned + outstanding  (9 == 7+2+0). */
+    f.st.attempted = f.st.accepted = 9;
+    f.st.committed = 7; f.st.abandoned = 2; f.st.outstanding = 0;
+    f.st.collected = 4; f.st.lost = 3; f.st.pending = 0;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    for (unsigned j = 0; j < 4; ++j)
+        CHECK(eq_balanced(&r, j), "E1-E4 balance with both loss categories");
+    CHECK(has_finding(&r, C30E_V_FK_DECLARED_LOSS),
+          "declared loss finding recorded");
+    CHECK(finding_of(&r, C30E_V_FK_DECLARED_LOSS)->detail == 5u,
+          "loss aggregate counts abandoned and lost once each");
+    CHECK(has_finding(&r, C30E_V_FK_LOSS_CATEGORY_DETAIL),
+          "loss category detail recorded");
+    CHECK(finding_of(&r, C30E_V_FK_LOSS_CATEGORY_DETAIL)->detail == 3u,
+          "category bits: abandoned|lost");
+    CHECK(!has_finding(&r, C30E_V_FK_REGISTRATION_LOSS),
+          "no registration loss in this scenario");
+    CHECK(r.classification == C30E_V_DESCRIPTIVE_INCOMPLETE,
+          "balanced equations with real loss stay descriptively incomplete");
+    OK("abandonment and explicit discard are distinct, non-double-counting categories");
+    return 0;
+}
+
+static int v130(void) {
+    begin("v130 full-width epoch consistency, mismatch and scope");
+    /* Balanced E5. */
+    {
+        fixture f; fx_account_base(&f);
+        f.p.drop_epoch_policy = C30E_V_DROP_EPOCH_CONSISTENCY;
+        f.pv.drop_epoch_scope_qualified = 1;
+        f.st.dropped_capacity = 1; f.st.dropped_retired = 2; f.st.lost = 3;
+        f.st.drop_epoch = 6;
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(eq_balanced(&r, 4), "E5 balanced against full-width epoch");
+        CHECK(has_finding_with_severity(&r, C30E_V_FK_DROP_EPOCH_BALANCED,
+                                        C30E_V_SEV_INFO), "E5 balanced finding");
+    }
+    /* Mismatched E5. */
+    {
+        fixture f; fx_account_base(&f);
+        f.p.drop_epoch_policy = C30E_V_DROP_EPOCH_CONSISTENCY;
+        f.pv.drop_epoch_scope_qualified = 1;
+        f.st.dropped_capacity = 1; f.st.dropped_retired = 2; f.st.lost = 3;
+        f.st.drop_epoch = 7;
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(eq_result(&r, 4, C30E_V_ACCOUNT_RESULT_CONTRADICTION),
+              "E5 mismatch is a contradiction");
+        CHECK(r.accounting[4].discrepancy == 1, "exact epoch discrepancy");
+        CHECK(has_finding_with_severity(&r, C30E_V_FK_DROP_EPOCH_CONTRADICTION,
+                                        C30E_V_SEV_ERROR), "E5 contradiction finding");
+    }
+    /* Unproven scope: E5 not imposed. */
+    {
+        fixture f; fx_account_base(&f);
+        f.p.drop_epoch_policy = C30E_V_DROP_EPOCH_CONSISTENCY;
+        f.st.drop_epoch = 999;
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(r.accounting[4].result == C30E_V_ACCOUNT_RESULT_UNQUALIFIED,
+              "unqualified E5 without scope qualification");
+        CHECK(has_finding(&r, C30E_V_FK_DROP_EPOCH_SCOPE_UNPROVEN),
+              "scope-unproven finding recorded");
+        CHECK(!has_finding(&r, C30E_V_FK_DROP_EPOCH_CONTRADICTION),
+              "no contradiction when E5 is not imposed");
+    }
+    /* Policy absent: E5 not evaluated at all. */
+    {
+        fixture f; fx_account_base(&f);
+        f.st.drop_epoch = 999;
+        c30e_v_report r = mk_report();
+        (void)c30e_v_validate(fx_input(&f), &r);
+        CHECK(r.accounting[4].result == C30E_V_ACCOUNT_RESULT_NONE,
+              "E5 NONE without drop-epoch policy");
+        CHECK(!has_finding(&r, C30E_V_FK_DROP_EPOCH_BALANCED) &&
+              !has_finding(&r, C30E_V_FK_DROP_EPOCH_CONTRADICTION) &&
+              !has_finding(&r, C30E_V_FK_DROP_EPOCH_OVERFLOW) &&
+              !has_finding(&r, C30E_V_FK_DROP_EPOCH_SCOPE_UNPROVEN),
+              "no E5 findings without policy");
+    }
+    OK("E5 is imposed only under policy, scope and authority; mismatches contradict");
+    return 0;
+}
+
+static int v131(void) {
+    begin("v131 epoch arithmetic overflow at the full width");
+    /* Full-width loss terms couple into E1 (dropped_capacity) and E3 (lost),
+     * so an E5 term-sum overflow disturbs sibling arithmetic: nothing wraps,
+     * each equation reports its own checked result. */
+    fixture f; fx_account_base(&f);
+    f.p.drop_epoch_policy = C30E_V_DROP_EPOCH_CONSISTENCY;
+    f.pv.drop_epoch_scope_qualified = 1;
+    f.st.lost = UINT64_MAX;        /* explicit discard at the boundary */
+    f.st.dropped_capacity = 1;     /* shared with E1; 1 + UINT64_MAX overflows */
+    f.st.drop_epoch = UINT64_MAX;
+    f.st.committed = UINT64_MAX;   /* E3: committed == collected + lost */
+    f.st.accepted = 0; f.st.attempted = 1; /* E1: 1 == 0 + dropped_capacity(1) */
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(eq_result(&r, 4, C30E_V_ACCOUNT_RESULT_OVERFLOW),
+          "E5 full-width term sum overflows");
+    CHECK(r.accounting[4].discrepancy == 0, "no discrepancy computed on overflow");
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_DROP_EPOCH_OVERFLOW,
+                                    C30E_V_SEV_ERROR),
+          "E5 overflow finding recorded");
+    CHECK(eq_balanced(&r, 0), "E1 balanced: attempted == accepted + dropped_capacity");
+    CHECK(eq_result(&r, 2, C30E_V_ACCOUNT_RESULT_BALANCED),
+          "E3 balanced: committed == collected + lost");
+    CHECK(eq_balanced(&r, 3), "E4 independent of epoch terms");
+    CHECK(eq_result(&r, 1, C30E_V_ACCOUNT_RESULT_CONTRADICTION),
+          "E2 contradicts: committed absorbed the full-width lost counter");
+    OK("full-width epoch addition overflows are checked, never wrapped");
+    return 0;
+}
+
+static int v132(void) {
+    begin("v132 balanced accounting with genuine evidence loss");
+    fixture f; fx_account_base(&f);
+    f.p.drop_epoch_policy = C30E_V_DROP_EPOCH_CONSISTENCY;
+    f.pv.drop_epoch_scope_qualified = 1;
+    f.st.attempted = 11; f.st.accepted = 10; f.st.dropped_capacity = 1; /* E1: 11 = 10+1 */
+    f.st.committed = 10;                                              /* E2: 10 = 10+0+0 */
+    f.st.collected = 9;  f.st.lost = 1; f.st.pending = 0;             /* E3: 10 = 9+1+0 */
+    f.st.drop_epoch = 2;                                              /* E5: 2 = 1+0+0+0+1 */
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    for (unsigned j = 0; j < 5; ++j)
+        CHECK(eq_balanced(&r, j), "all equations balance despite real loss");
+    CHECK(has_finding(&r, C30E_V_FK_DECLARED_LOSS),
+          "genuine loss is declared");
+    CHECK(finding_of(&r, C30E_V_FK_DECLARED_LOSS)->detail == 2u,
+          "declared loss aggregates dropped_capacity + lost exactly");
+    CHECK(!r.completeness_established,
+          "balanced accounting with evidence loss is not complete");
+    CHECK(r.classification == C30E_V_DESCRIPTIVE_INCOMPLETE,
+          "loss makes the trace descriptively incomplete");
+    OK("balanced arithmetic is not qualified completeness evidence");
+    return 0;
+}
+
+/* ---- M2: recorder-to-evidence reconciliation (v133-v149) ------------- */
+
+/* Fully authorized FINAL snapshot with qualified complete-cumulative
+ * footage scope: reconciliation is qualified to run from this baseline. */
+static void fx_recon_base(fixture *f) {
+    fx_account_base(f);
+    f->pv.footage_scope_qualified = 1;
+    f->p.footage_scope = C30E_V_FOOTAGE_SCOPE_COMPLETE_CUMULATIVE;
+}
+
+static int v133(void) {  /* qualified complete footage, collected == admitted */
+    begin("v133 qualified complete footage with matching collected count");
+    fixture f; fx_recon_base(&f);
+    ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);
+    f.st.attempted = f.st.accepted = f.st.committed = f.st.collected = 1;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_RECONCILIATION_BALANCED,
+                                    C30E_V_SEV_INFO),
+          "matching collected and admitted counts reconcile balanced");
+    CHECK(!has_finding(&r, C30E_V_FK_RECONCILIATION_CONTRADICTION),
+          "no contradiction when counts match");
+    CHECK(!has_finding(&r, C30E_V_FK_RECONCILIATION_SCOPE_UNPROVEN) &&
+          !has_finding(&r, C30E_V_FK_RECONCILIATION_IDENTITY_UNPROVEN),
+          "no unqualified reconciliation findings");
+    OK("qualified complete footage with matching counts reconciles balanced");
+    return 0;
+}
+
+static int v134(void) {  /* qualified complete footage, admitted < collected */
+    begin("v134 qualified complete footage with fewer admitted identities");
+    fixture f; fx_recon_base(&f);
+    ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);   /* admitted */
+    ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);   /* duplicate identity -> rejected */
+    f.st.attempted = f.st.accepted = f.st.committed = f.st.collected = 2;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(eq_balanced(&r, 0) && eq_balanced(&r, 1) &&
+          eq_balanced(&r, 2) && eq_balanced(&r, 3),
+          "accounting stays balanced when rejected record is not admission");
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_RECONCILIATION_CONTRADICTION,
+                                    C30E_V_SEV_WARNING),
+          "fewer admitted identities than collected contradicts");
+    CHECK(finding_of(&r, C30E_V_FK_RECONCILIATION_CONTRADICTION)->detail == 1u,
+          "discrepancy is collected minus admitted (1)");
+    OK("qualified complete footage with missing admitted identities contradicts");
+    return 0;
+}
+
+static int v135(void) {  /* qualified complete footage, admitted > collected */
+    begin("v135 qualified complete footage with excess admitted identities");
+    fixture f; fx_recon_base(&f);
+    ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);
+    ev_add(&f.s, 2, 2, 200, C30E_EV_TASK, 0);
+    f.st.attempted = f.st.accepted = f.st.committed = f.st.collected = 1;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_RECONCILIATION_CONTRADICTION,
+                                    C30E_V_SEV_WARNING),
+          "excess admitted identities contradict collected count");
+    CHECK(finding_of(&r, C30E_V_FK_RECONCILIATION_CONTRADICTION)->detail == 1u,
+          "discrepancy is admitted minus collected (1)");
+    OK("excess admitted identities always contradict");
+    return 0;
+}
+
+static int v136(void) {  /* declared subset, admitted < collected -> balanced */
+    begin("v136 declared subset with fewer admitted than collected is balanced");
+    fixture f; fx_recon_base(&f);
+    f.p.footage_scope = C30E_V_FOOTAGE_SCOPE_DECLARED_SUBSET;
+    ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);   /* admitted */
+    ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);   /* duplicate identity -> rejected */
+    f.st.attempted = f.st.accepted = f.st.committed = f.st.collected = 2;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_RECONCILIATION_BALANCED,
+                                    C30E_V_SEV_INFO),
+          "declared subset with admitted < collected reconciles balanced");
+    CHECK(!has_finding(&r, C30E_V_FK_RECONCILIATION_CONTRADICTION),
+          "declared subset below collected is not a recorder contradiction");
+    OK("DECLARED_SUBSET with admitted < collected is balanced, not contradictory");
+    return 0;
+}
+
+static int v137(void) {  /* unknown footage scope */
+    begin("v137 unknown footage scope unproves reconciliation");
+    fixture f; fx_account_base(&f);   /* footage_scope stays UNKNOWN */
+    ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);
+    f.st.attempted = f.st.accepted = f.st.committed = f.st.collected = 1;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_FOOTAGE_SCOPE_UNKNOWN,
+                                    C30E_V_SEV_WARNING),
+          "unknown footage scope is explicit");
+    CHECK(!has_finding(&r, C30E_V_FK_RECONCILIATION_BALANCED) &&
+          !has_finding(&r, C30E_V_FK_RECONCILIATION_CONTRADICTION),
+          "no reconciliation result without scope authority");
+    OK("unknown footage scope yields FK_FOOTAGE_SCOPE_UNKNOWN, no verdict");
+    return 0;
+}
+
+static int v138(void) {  /* footage scope declared but scope not qualified */
+    begin("v138 malformed footage-provenance qualification leaves scope unproven");
+    fixture f; fx_recon_base(&f);
+    f.pv.footage_scope_qualified = 0;   /* scope declared, not qualified */
+    ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);
+    f.st.attempted = f.st.accepted = f.st.committed = f.st.collected = 1;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(has_finding(&r, C30E_V_FK_RECONCILIATION_SCOPE_UNPROVEN),
+          "unqualified footage scope leaves reconciliation unproven");
+    CHECK(!has_finding(&r, C30E_V_FK_RECONCILIATION_IDENTITY_UNPROVEN),
+          "accounting authority remains established when only scope is unqualified");
+    CHECK(!has_finding(&r, C30E_V_FK_RECONCILIATION_BALANCED) &&
+          !has_finding(&r, C30E_V_FK_RECONCILIATION_CONTRADICTION),
+          "no reconciliation verdict without footage-scope authority");
+    OK("malformed footage provenance → SCOPE_UNPROVEN, no verdict");
+    return 0;
+}
+
+static int v139(void) {  /* missing provenance entirely */
+    begin("v139 missing footage provenance unproves scope and identity");
+    fixture f; fx_recon_base(&f);
+    f.pv.version = 0;   /* provenance unusable */
+    ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);
+    f.st.attempted = f.st.accepted = f.st.committed = f.st.collected = 1;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_RECONCILIATION_IDENTITY_UNPROVEN,
+                                    C30E_V_SEV_WARNING),
+          "missing provenance leaves accounting identity unproven");
+    CHECK(!has_finding(&r, C30E_V_FK_RECONCILIATION_SCOPE_UNPROVEN),
+          "scope is not reported separately when identity is unproven");
+    CHECK(!has_finding(&r, C30E_V_FK_RECONCILIATION_BALANCED) &&
+          !has_finding(&r, C30E_V_FK_RECONCILIATION_CONTRADICTION),
+          "no reconciliation verdict without provenance");
+    OK("missing footage provenance → IDENTITY_UNPROVEN, no verdict");
+    return 0;
+}
+
+static int v140(void) {  /* accounting authority unestablished */
+    begin("v140 accounting authority unestablished unproves reconciliation");
+    fixture f; fx_recon_base(&f);
+    f.pv.accounting_scope_established = 0;
+    ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);
+    f.st.attempted = f.st.accepted = f.st.committed = f.st.collected = 1;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_RECONCILIATION_IDENTITY_UNPROVEN,
+                                    C30E_V_SEV_WARNING),
+          "authority unestablished unproves identity reconciliation");
+    CHECK(!has_finding(&r, C30E_V_FK_RECONCILIATION_BALANCED) &&
+          !has_finding(&r, C30E_V_FK_RECONCILIATION_CONTRADICTION),
+          "no reconciliation verdict without accounting authority");
+    OK("accounting authority unestablished → IDENTITY_UNPROVEN, no verdict");
+    return 0;
+}
+
+static int v141(void) {  /* LIVE snapshot, numerically matching counts */
+    begin("v141 LIVE snapshot with matching counts is unqualified");
+    fixture f; fx_recon_base(&f);
+    f.pv.snapshot_kind = C30E_V_SNAPSHOT_LIVE;
+    ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);
+    f.st.attempted = f.st.accepted = f.st.committed = f.st.collected = 1;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_RECONCILIATION_IDENTITY_UNPROVEN,
+                                    C30E_V_SEV_WARNING),
+          "LIVE snapshot does not establish authority even with matching counts");
+    CHECK(!has_finding(&r, C30E_V_FK_RECONCILIATION_BALANCED),
+          "LIVE snapshot cannot yield a balanced reconciliation verdict");
+    OK("LIVE snapshot with matching counts stays unqualified");
+    return 0;
+}
+
+static int v142(void) {  /* matching raw count with rejected duplicate identities */
+    begin("v142 matching raw count with duplicate identities does not reconcile");
+    fixture f; fx_recon_base(&f);
+    ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);
+    ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);   /* identical duplicate */
+    f.st.attempted = f.st.accepted = f.st.committed = f.st.collected = 2;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(has_finding(&r, C30E_V_FK_DUPLICATE_KEY),
+          "duplicate observation is retained as a diagnostic fact");
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_RECONCILIATION_CONTRADICTION,
+                                    C30E_V_SEV_WARNING),
+          "admitted identities (1) below collected (2) contradict");
+    CHECK(finding_of(&r, C30E_V_FK_RECONCILIATION_CONTRADICTION)->detail == 1u,
+          "discrepancy excludes the rejected duplicate");
+    OK("raw count match containing rejected/duplicate identities contradicts");
+    return 0;
+}
+
+static int v143(void) {  /* declared emission loss excluded from reconciliation */
+    begin("v143 declared emission loss excluded from reconciliation");
+    fixture f; fx_recon_base(&f);
+    /* No events collected; one emission dropped as invalid at admission. */
+    f.st.attempted = 1; f.st.dropped_invalid = 1;
+    f.st.accepted = 0; f.st.committed = 0; f.st.collected = 0;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    for (unsigned j = 0; j < 4; ++j)
+        CHECK(eq_balanced(&r, j), "all equations balance with declared loss");
+    CHECK(has_finding(&r, C30E_V_FK_DECLARED_LOSS),
+          "drop_invalid is declared loss");
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_RECONCILIATION_BALANCED,
+                                    C30E_V_SEV_INFO),
+          "collected == admitted (0 == 0) reconciles despite declared loss");
+    CHECK(!has_finding(&r, C30E_V_FK_RECONCILIATION_CONTRADICTION),
+          "declared loss is not a reconciliation contradiction");
+    OK("control-counter drop excluded; declared loss coexists with balanced reconciliation");
+    return 0;
+}
+
+static int v144(void) {  /* balanced accounting, incomplete (unknown) footage */
+    begin("v144 balanced accounting with incomplete footage scope");
+    fixture f; fx_account_base(&f);   /* footage UNKNOWN, authority established */
+    ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);
+    ev_add(&f.s, 2, 2, 200, C30E_EV_TASK, 0);
+    ev_add(&f.s, 3, 3, 300, C30E_EV_TASK, 0);
+    f.st.attempted = f.st.accepted = f.st.committed = f.st.collected = 3;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    for (unsigned j = 0; j < 4; ++j)
+        CHECK(eq_balanced(&r, j), "equation balanced");
+    CHECK(has_finding(&r, C30E_V_FK_FOOTAGE_SCOPE_UNKNOWN),
+          "incomplete footage scope is explicit");
+    CHECK(!has_finding(&r, C30E_V_FK_RECONCILIATION_BALANCED) &&
+          !has_finding(&r, C30E_V_FK_RECONCILIATION_CONTRADICTION),
+          "no reconciliation verdict without footage-scope authority");
+    OK("balanced accounting with incomplete footage stays unqualified");
+    return 0;
+}
+
+static int v145(void) {  /* complete independent expectations satisfied */
+    begin("v145 complete independent expectations satisfied by admitted identities");
+    fixture f; fx_recon_base(&f);
+    ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);
+    fx_exp(&f, 1, 1, 100);
+    f.st.attempted = f.st.accepted = f.st.committed = f.st.collected = 1;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(!has_finding(&r, C30E_V_FK_EXPECTED_MISSING),
+          "admitted identity satisfies the independent expectation");
+    CHECK(!has_finding(&r, C30E_V_FK_EXPECTED_UNEXPECTED),
+          "no unexpected admitted identities");
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_RECONCILIATION_BALANCED,
+                                    C30E_V_SEV_INFO),
+          "reconciliation balanced with satisfied expectations");
+    OK("complete expectations: no missing, no unexpected, reconciliation balanced");
+    return 0;
+}
+
+static int v146(void) {  /* partial expectations: missing vs unexpected */
+    begin("v146 partial expectations tracked independently");
+    fixture f; fx_recon_base(&f);
+    ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);
+    ev_add(&f.s, 2, 2, 200, C30E_EV_TASK, 0);
+    fx_exp(&f, 1, 1, 100);            /* only the first is expected */
+    f.st.attempted = f.st.accepted = f.st.committed = f.st.collected = 2;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(!has_finding(&r, C30E_V_FK_EXPECTED_MISSING),
+          "expected identity present among admitted events");
+    CHECK(has_finding(&r, C30E_V_FK_EXPECTED_UNEXPECTED),
+          "admitted identity outside expectation set is unexpected");
+    OK("partial expectations: missing and unexpected reported independently");
+    return 0;
+}
+
+static int v147(void) {  /* rejected identity cannot satisfy expectation */
+    begin("v147 rejected identity cannot satisfy an expectation");
+    fixture f; fx_recon_base(&f);
+    ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);
+    ((c30e_cctv_event *)f.s.data[0])->task.task_state = 255; /* invalid state -> rejected */
+    fx_exp(&f, 1, 1, 100);
+    f.st.attempted = f.st.accepted = f.st.committed = f.st.collected = 1;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(has_finding(&r, C30E_V_FK_EXPECTED_MISSING),
+          "rejected identity leaves its expectation missing");
+    CHECK(!has_finding(&r, C30E_V_FK_EXPECTED_UNEXPECTED),
+          "rejected record is not unexpected evidence");
+    OK("rejected/ambiguous identity cannot satisfy an expectation");
+    return 0;
+}
+
+static int v148(void) {  /* weak expectation provenance */
+    begin("v148 weak expectation provenance is explicit");
+    fixture f; fx_recon_base(&f);
+    ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);
+    fx_exp(&f, 1, 1, 100);
+    f.pv.expectations_independent = 0;   /* weak provenance */
+    f.st.attempted = f.st.accepted = f.st.committed = f.st.collected = 1;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(has_finding(&r, C30E_V_FK_EXPECTED_PROVENANCE_WEAK),
+          "weak provenance declared for expectations");
+    CHECK(!has_finding(&r, C30E_V_FK_EXPECTED_MISSING),
+          "expectation matching still runs under weak provenance");
+    OK("weak expectation provenance is explicit, not independent coverage");
+    return 0;
+}
+
+static int v149(void) {  /* contradictory empty declarations */
+    begin("v149 contradictory empty expectation declarations");
+    fixture f; fx_recon_base(&f);
+    ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);
+    fx_exp(&f, 1, 1, 100);
+    f.pv.empty_expectations_declared = 1;
+    f.st.attempted = f.st.accepted = f.st.committed = f.st.collected = 1;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(has_finding(&r, C30E_V_FK_EMPTY_EXPECTATIONS_CONFLICT),
+          "expectations present and declared empty contradict");
+    OK("contradictory empty declarations are detected");
+    return 0;
+}
+
+/* Fully qualified, controlled positive basis for M3 completeness fixtures. */
+static void fx_gate_base(fixture *f) {
+    fx_recon_base(f);
+    ev_add(&f->s, 1, 1, 100, C30E_EV_TASK, 0);
+    f->st.attempted = f->st.accepted = f->st.committed = f->st.collected = 1;
+}
+
+static int v150(void) {  /* genuinely qualified nonempty COMPLETE_FOR_PROFILE */
+    begin("v150 qualified nonempty complete for profile");
+    fixture f; fx_gate_base(&f);
+    fx_exp(&f, 1, 1, 100);
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(r.api_status == C30E_V_OK, "api status OK");
+    CHECK(r.completeness_established == 1, "completeness established");
+    CHECK(r.classification == C30E_V_COMPLETE_FOR_PROFILE,
+          "classification COMPLETE_FOR_PROFILE");
+    CHECK(r.implemented_dimensions_valid == 1, "implemented dimensions valid");
+    CHECK(r.unqualified_dimensions == 0, "no unqualified dimensions");
+    CHECK(r.dimensions_evaluated == C30E_V_IMPLEMENTED_DIMENSIONS,
+          "all dimensions evaluated");
+    CHECK(r.dimensions_interrupted == 0, "no dimensions interrupted");
+    CHECK(r.analysis_eligibility == C30E_V_ELIG_UNKNOWN,
+          "analysis eligibility UNKNOWN");
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_EVIDENCE_COMPLETE,
+                                    C30E_V_SEV_INFO),
+          "positive evidence-complete finding");
+    CHECK(count_findings(&r, C30E_V_FK_CONSERVATION_BALANCED) == 4u,
+          "all four equations balanced");
+    CHECK(eq_result(&r, 0, C30E_V_ACCOUNT_RESULT_BALANCED) &&
+              eq_result(&r, 1, C30E_V_ACCOUNT_RESULT_BALANCED) &&
+              eq_result(&r, 2, C30E_V_ACCOUNT_RESULT_BALANCED) &&
+              eq_result(&r, 3, C30E_V_ACCOUNT_RESULT_BALANCED),
+          "equation results BALANCED");
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_RECONCILIATION_BALANCED,
+                                    C30E_V_SEV_INFO),
+          "qualified reconciliation balanced");
+    OK("gate opens on genuine positive evidence");
+    return 0;
+}
+
+static int v151(void) {  /* empty trace, qualified zero accounting, complete coverage */
+    begin("v151 empty trace qualified zero accounting complete coverage");
+    fixture f; fx_recon_base(&f);
+    f.pv.empty_expectations_declared = 1;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(r.api_status == C30E_V_OK, "api status OK");
+    CHECK(r.completeness_established == 1, "completeness established");
+    CHECK(r.classification == C30E_V_COMPLETE_FOR_PROFILE,
+          "classification COMPLETE_FOR_PROFILE");
+    CHECK(count_findings(&r, C30E_V_FK_CONSERVATION_BALANCED) == 4u,
+          "four equations BALANCED at zero");
+    for (size_t j = 0; j < 4; j++)
+        CHECK(eq_result(&r, j, C30E_V_ACCOUNT_RESULT_BALANCED),
+              "equation result BALANCED");
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_RECONCILIATION_BALANCED,
+                                    C30E_V_SEV_INFO),
+          "qualified reconciliation balanced at zero");
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_EVIDENCE_COMPLETE,
+                                    C30E_V_SEV_INFO),
+          "positive evidence-complete finding");
+    CHECK(r.analysis_eligibility == C30E_V_ELIG_UNKNOWN,
+          "analysis eligibility UNKNOWN");
+    OK("empty trace with qualified zero accounting qualifies");
+    return 0;
+}
+
+static int v152(void) {  /* QUIESCENT-cutoff completeness bounded to declared scope */
+    begin("v152 quiescent cutoff completeness bounded to declared scope");
+    fixture f; fx_gate_base(&f);
+    fx_exp(&f, 1, 1, 100);
+    f.pv.snapshot_kind = C30E_V_SNAPSHOT_QUIESCENT;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(r.api_status == C30E_V_OK, "api status OK");
+    CHECK(r.completeness_established == 1, "completeness established");
+    CHECK(r.classification == C30E_V_COMPLETE_FOR_PROFILE,
+          "classification COMPLETE_FOR_PROFILE");
+    CHECK(has_finding(&r, C30E_V_FK_SNAPSHOT_QUIESCENT),
+          "QUIESCENT snapshot finding recorded");
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_EVIDENCE_COMPLETE,
+                                    C30E_V_SEV_INFO),
+          "positive evidence-complete finding");
+    CHECK(r.analysis_eligibility == C30E_V_ELIG_UNKNOWN,
+          "analysis eligibility UNKNOWN");
+    OK("QUIESCENT snapshot supports completeness at declared cutoff");
+    return 0;
+}
+
+static int v153(void) {  /* E1 contradiction -> INVALID */
+    begin("v153 E1 attempted vs accepted+dropped contradiction");
+    fixture f; fx_gate_base(&f);
+    fx_exp(&f, 1, 1, 100);
+    f.st.attempted = 8;
+    f.st.accepted = 5;
+    f.st.dropped_capacity = 1;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(r.api_status == C30E_V_OK, "api status OK");
+    CHECK(!r.completeness_established, "completeness not established");
+    CHECK(r.classification == C30E_V_INVALID, "classification INVALID");
+    CHECK(eq_result(&r, 0, C30E_V_ACCOUNT_RESULT_CONTRADICTION),
+          "E1 result CONTRADICTION");
+    CHECK(r.accounting[0].discrepancy == 2u, "E1 discrepancy 2");
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_CONSERVATION_ATTEMPTED_CONTRADICTION,
+                                    C30E_V_SEV_ERROR),
+          "decisive attempted contradiction finding");
+    CHECK(r.analysis_eligibility == C30E_V_ELIG_UNKNOWN,
+          "analysis eligibility UNKNOWN");
+    OK("decisive equation contradiction yields INVALID without completeness");
+    return 0;
+}
+
+static int v154(void) {  /* checked arithmetic overflow -> INVALID */
+    begin("v154 checked arithmetic overflow in conservation equation");
+    fixture f; fx_gate_base(&f);
+    fx_exp(&f, 1, 1, 100);
+    f.st.attempted = UINT64_MAX;
+    f.st.accepted = UINT64_MAX;
+    f.st.dropped_invalid = 1;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(!r.completeness_established, "completeness not established");
+    CHECK(r.classification == C30E_V_INVALID, "classification INVALID");
+    CHECK(eq_result(&r, 0, C30E_V_ACCOUNT_RESULT_OVERFLOW),
+          "E1 result OVERFLOW");
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_CONSERVATION_OVERFLOW,
+                                    C30E_V_SEV_ERROR),
+          "decisive overflow finding");
+    CHECK(r.analysis_eligibility == C30E_V_ELIG_UNKNOWN,
+          "analysis eligibility UNKNOWN");
+    OK("checked overflow blocks completeness and produces INVALID");
+    return 0;
+}
+
+static int v155(void) {  /* counters not trusted -> conservation unqualified */
+    begin("v155 accounting counters untrusted");
+    fixture f; fx_gate_base(&f);
+    fx_exp(&f, 1, 1, 100);
+    f.pv.accounting_counters_trusted = 0;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(!r.completeness_established, "completeness not established");
+    CHECK(r.classification == C30E_V_INDETERMINATE,
+          "classification INDETERMINATE");
+    CHECK(r.unqualified_dimensions & C30E_V_DIM_CONSERVATION,
+          "conservation bit in unqualified mask");
+    CHECK(r.implemented_dimensions_valid == 1, "aggregate validity preserved");
+    for (size_t j = 0; j < 4; j++)
+        CHECK(r.accounting[j].result == C30E_V_ACCOUNT_RESULT_UNQUALIFIED,
+              "equation UNQUALIFIED");
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_CONSERVATION_UNQUALIFIED,
+                                    C30E_V_SEV_WARNING),
+          "conservation unqualified finding");
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_TRACE_COMPLETION_UNQUALIFIED,
+                                    C30E_V_SEV_INFO),
+          "trace completion unqualified finding");
+    OK("untrusted counters leave conservation unqualified and completeness closed");
+    return 0;
+}
+
+static int v156(void) {  /* incoherent counter capture -> conservation unqualified */
+    begin("v156 incoherent counter capture");
+    fixture f; fx_gate_base(&f);
+    fx_exp(&f, 1, 1, 100);
+    f.pv.accounting_capture_coherent = 0;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(!r.completeness_established, "completeness not established");
+    CHECK(r.classification == C30E_V_INDETERMINATE, "classification INDETERMINATE");
+    CHECK(r.unqualified_dimensions & C30E_V_DIM_CONSERVATION,
+          "conservation bit in unqualified mask");
+    CHECK(r.implemented_dimensions_valid == 1, "aggregate validity preserved");
+    for (size_t j = 0; j < 4; j++)
+        CHECK(r.accounting[j].result == C30E_V_ACCOUNT_RESULT_UNQUALIFIED,
+              "equation UNQUALIFIED");
+    OK("incoherent capture disqualifies conservation qualification");
+    return 0;
+}
+
+static int v157(void) {  /* unknown recorder-side counter wrap -> conservation unqualified */
+    begin("v157 unknown recorder-side counter wrap");
+    fixture f; fx_gate_base(&f);
+    fx_exp(&f, 1, 1, 100);
+    f.pv.accounting_no_counter_wrap = 0;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(!r.completeness_established, "completeness not established");
+    CHECK(r.classification == C30E_V_INDETERMINATE, "classification INDETERMINATE");
+    CHECK(r.unqualified_dimensions & C30E_V_DIM_CONSERVATION,
+          "conservation bit in unqualified mask");
+    CHECK(r.implemented_dimensions_valid == 1, "aggregate validity preserved");
+    OK("unknown wrap leaves conservation unqualified without blaming a drop category");
+    return 0;
+}
+
+static int v158(void) {  /* mismatched stats/snapshot run binding -> authority absent */
+    begin("v158 stats run binding mismatch");
+    fixture f; fx_gate_base(&f);
+    fx_exp(&f, 1, 1, 100);
+    memcpy(f.st_run, g_other, sizeof(f.st_run));
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(!r.completeness_established, "completeness not established");
+    CHECK(r.classification == C30E_V_INVALID, "classification INVALID");
+    CHECK(has_finding(&r, C30E_V_FK_SNAPSHOT_RUN_MISMATCH),
+           "snapshot run mismatch finding");
+    CHECK(r.unqualified_dimensions & C30E_V_DIM_CONSERVATION,
+          "conservation bit in unqualified mask");
+    for (size_t j = 0; j < 4; j++)
+        CHECK(r.accounting[j].result == C30E_V_ACCOUNT_RESULT_UNQUALIFIED,
+              "equation UNQUALIFIED");
+    OK("mismatched run binding denies accounting authority");
+    return 0;
+}
+
+static int v159(void) {  /* LIVE snapshot cannot establish completeness */
+    begin("v159 live snapshot discrepancies deny finality");
+    fixture f; fx_gate_base(&f);
+    fx_exp(&f, 1, 1, 100);
+    f.pv.snapshot_kind = C30E_V_SNAPSHOT_LIVE;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(!r.completeness_established, "completeness not established");
+    CHECK(r.classification == C30E_V_INDETERMINATE, "classification INDETERMINATE");
+    CHECK(has_finding(&r, C30E_V_FK_SNAPSHOT_LIVE), "LIVE snapshot finding");
+    CHECK(!has_finding(&r, C30E_V_FK_RECONCILIATION_BALANCED),
+          "no qualified reconciliation on LIVE snapshot");
+    CHECK(r.unqualified_dimensions & C30E_V_DIM_CONSERVATION,
+          "conservation bit in unqualified mask");
+    OK("LIVE snapshot never establishes completeness even when balanced");
+    return 0;
+}
+
+static int v160(void) {  /* FINAL snapshot with outstanding reservations -> INVALID */
+    begin("v160 final snapshot outstanding reservations");
+    fixture f; fx_gate_base(&f);
+    fx_exp(&f, 1, 1, 100);
+    f.st.outstanding = 1;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(!r.completeness_established, "completeness not established");
+    CHECK(r.classification == C30E_V_INVALID, "classification INVALID");
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_FINAL_SNAPSHOT_STATE_CONFLICT,
+                                    C30E_V_SEV_ERROR),
+          "decisive outstanding-reservation conflict");
+    OK("outstanding reservations contradict FINAL snapshot finality");
+    return 0;
+}
+
+static int v161(void) {  /* FINAL snapshot with pending committed events -> INVALID */
+    begin("v161 final snapshot pending committed events");
+    fixture f; fx_gate_base(&f);
+    fx_exp(&f, 1, 1, 100);
+    f.st.pending = 1;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(!r.completeness_established, "completeness not established");
+    CHECK(r.classification == C30E_V_INVALID, "classification INVALID");
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_FINAL_SNAPSHOT_STATE_CONFLICT,
+                                    C30E_V_SEV_ERROR),
+          "decisive pending-committed conflict");
+    OK("pending committed events contradict FINAL snapshot finality");
+    return 0;
+}
+
+static int v162(void) {  /* declared recorder loss, balanced equations -> DESCRIPTIVE_INCOMPLETE */
+    begin("v162 declared recorder loss with balanced equations");
+    fixture f; fx_recon_base(&f);
+    f.st.attempted = 1;
+    f.st.accepted = 0;
+    f.st.committed = 0;
+    f.st.collected = 0;
+    f.st.dropped_invalid = 1;
+    f.p.drop_epoch_policy = C30E_V_DROP_EPOCH_CONSISTENCY;
+    f.pv.drop_epoch_scope_qualified = 1;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(r.api_status == C30E_V_OK, "api status OK");
+    CHECK(!r.completeness_established, "completeness not established");
+    CHECK(r.classification == C30E_V_DESCRIPTIVE_INCOMPLETE,
+          "classification DESCRIPTIVE_INCOMPLETE");
+    for (size_t j = 0; j < 4; j++)
+        CHECK(eq_result(&r, j, C30E_V_ACCOUNT_RESULT_BALANCED),
+              "equation BALANCED");
+    CHECK(has_finding(&r, C30E_V_FK_DECLARED_LOSS),
+          "declared loss finding present");
+    OK("balanced accounting can coexist with declared recorder loss; no completeness");
+    return 0;
+}
+
+static int v163(void) {  /* qualified complete footage, admitted != collected */
+    begin("v163 qualified complete footage count mismatch");
+    fixture f; fx_gate_base(&f);
+    fx_exp(&f, 1, 1, 100);
+    f.st.attempted = f.st.accepted = f.st.committed = f.st.collected = 2;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(!r.completeness_established, "completeness not established");
+    CHECK(r.classification == C30E_V_INDETERMINATE, "classification INDETERMINATE");
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_RECONCILIATION_CONTRADICTION,
+                                    C30E_V_SEV_WARNING),
+          "qualified reconciliation contradiction");
+    CHECK(!has_finding(&r, C30E_V_FK_RECONCILIATION_BALANCED),
+          "no balanced reconciliation on mismatch");
+    OK("qualified count mismatch blocks completeness while equations stay balanced");
+    return 0;
+}
+
+static int v164(void) {  /* balanced declared subset + matching expectations still incomplete */
+    begin("v164 balanced declared subset cannot qualify completeness");
+    fixture f; fx_gate_base(&f);
+    fx_exp(&f, 1, 1, 100);
+    f.p.footage_scope = C30E_V_FOOTAGE_SCOPE_DECLARED_SUBSET;
+    f.st.attempted = f.st.accepted = f.st.committed = f.st.collected = 2;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(!r.completeness_established, "completeness not established");
+    CHECK(r.classification == C30E_V_INDETERMINATE, "classification INDETERMINATE");
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_RECONCILIATION_BALANCED,
+                                    C30E_V_SEV_INFO),
+          "subset reconciliation reported balanced");
+    CHECK(!has_finding(&r, C30E_V_FK_RECONCILIATION_CONTRADICTION),
+          "declared-subset shortfall is not a contradiction");
+    OK("balanced declared subset + matching expectations do not establish completeness");
+    return 0;
+}
+
+static int v165(void) {  /* unknown footage scope */
+    begin("v165 unknown footage scope");
+    fixture f; fx_account_base(&f);
+    ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);
+    fx_exp(&f, 1, 1, 100);
+    f.st.attempted = f.st.accepted = f.st.committed = f.st.collected = 1;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(!r.completeness_established, "completeness not established");
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_FOOTAGE_SCOPE_UNKNOWN,
+                                    C30E_V_SEV_WARNING),
+          "unknown footage scope finding");
+    CHECK(!has_finding(&r, C30E_V_FK_RECONCILIATION_BALANCED) &&
+              !has_finding(&r, C30E_V_FK_RECONCILIATION_CONTRADICTION),
+          "no reconciliation findings without footage authority");
+    OK("unknown footage scope leaves reconciliation and completeness unqualified");
+    return 0;
+}
+
+static int v166(void) {  /* declared scope not provenance-qualified */
+    begin("v166 footage scope declared but unqualified");
+    fixture f; fx_recon_base(&f);
+    f.pv.footage_scope_qualified = 0;
+    ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);
+    fx_exp(&f, 1, 1, 100);
+    f.st.attempted = f.st.accepted = f.st.committed = f.st.collected = 1;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(!r.completeness_established, "completeness not established");
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_RECONCILIATION_SCOPE_UNPROVEN,
+                                    C30E_V_SEV_WARNING),
+          "footage scope unproven finding");
+    OK("declared scope without provenance authority cannot reconcile");
+    return 0;
+}
+
+static int v167(void) {  /* missing footage provenance */
+    begin("v167 missing footage provenance");
+    fixture f; fx_recon_base(&f);
+    f.pv.version = 0;
+    ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);
+    fx_exp(&f, 1, 1, 100);
+    f.st.attempted = f.st.accepted = f.st.committed = f.st.collected = 1;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(!r.completeness_established, "completeness not established");
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_SNAPSHOT_PROVENANCE_MISSING,
+                                    C30E_V_SEV_WARNING),
+          "missing provenance finding");
+    OK("missing footage provenance denies scope authority");
+    return 0;
+}
+
+static int v168(void) {  /* equal counts, conflicting identities cannot reconcile */
+    begin("v168 equal counts with conflicting identities");
+    fixture f; fx_gate_base(&f);
+    ev_add(&f.s, 2, 2, 200, C30E_EV_TASK, 0);
+    fx_exp(&f, 1, 1, 999);
+    f.st.attempted = f.st.accepted = f.st.committed = f.st.collected = 2;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(!r.completeness_established, "completeness not established");
+    CHECK(r.classification == C30E_V_DESCRIPTIVE_INCOMPLETE,
+          "classification DESCRIPTIVE_INCOMPLETE");
+    CHECK(has_finding(&r, C30E_V_FK_EXPECTED_CONFLICT), "conflicting identity finding");
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_RECONCILIATION_BALANCED,
+                                    C30E_V_SEV_INFO),
+          "numerically balanced reconciliation still present");
+    CHECK(!has_finding(&r, C30E_V_FK_RECONCILIATION_CONTRADICTION),
+          "equal counts produce no reconciliation contradiction");
+    OK("equal counts with conflicting identities do not establish completeness");
+    return 0;
+}
+
+static int v169(void) {  /* missing independent expectations */
+    begin("v169 missing independent expectations");
+    fixture f; fx_gate_base(&f);
+    f.st.attempted = f.st.accepted = f.st.committed = f.st.collected = 1;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(!r.completeness_established, "completeness not established");
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_MISSING_COVERAGE,
+                                    C30E_V_SEV_WARNING),
+          "missing coverage finding");
+    OK("missing independent expectations block completeness");
+    return 0;
+}
+
+static int v170(void) {  /* contradictory empty declarations */
+    begin("v170 contradictory empty expectation declarations");
+    fixture f; fx_gate_base(&f);
+    fx_exp(&f, 1, 1, 100);
+    f.pv.empty_expectations_declared = 1;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(!r.completeness_established, "completeness not established");
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_EMPTY_EXPECTATIONS_CONFLICT,
+                                    C30E_V_SEV_WARNING),
+          "contradictory empty declaration finding");
+    OK("contradictory empty declarations block completeness");
+    return 0;
+}
+
+static int v171(void) {  /* weak expectation provenance */
+    begin("v171 weak expectation provenance");
+    fixture f; fx_gate_base(&f);
+    fx_exp(&f, 1, 1, 100);
+    f.pv.expectations_independent = 0;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(!r.completeness_established, "completeness not established");
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_EXPECTED_PROVENANCE_WEAK,
+                                    C30E_V_SEV_WARNING),
+          "weak expectation provenance finding");
+    OK("expectations not independently established cannot establish completeness");
+    return 0;
+}
+
+static int v172(void) {  /* missing relationship coverage */
+    begin("v172 missing relationship coverage");
+    fixture f; fx_gate_base(&f);
+    fx_exp(&f, 1, 1, 100);
+    f.p.task_coverage = C30E_V_REL_COVERAGE_PARTIAL;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(!r.completeness_established, "completeness not established");
+    CHECK(!r.implemented_dimensions_valid, "implemented dimensions invalid");
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_TASK_COVERAGE_MISSING,
+                                    C30E_V_SEV_WARNING),
+          "task coverage missing finding");
+    OK("missing relationship coverage invalidates implemented dimensions");
+    return 0;
+}
+
+static int v173(void) {  /* unqualified required temporal evidence */
+    begin("v173 unqualified required temporal evidence");
+    fixture f; fx_gate_base(&f);
+    fx_exp(&f, 1, 1, 100);
+    f.pv.order_guaranteed = 0;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(!r.completeness_established, "completeness not established");
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_ORDER_INDETERMINATE,
+                                    C30E_V_SEV_WARNING),
+          "ordering evidence indeterminate finding");
+    OK("unqualified temporal evidence keeps completeness closed");
+    return 0;
+}
+
+static int v174(void) {  /* disabled caller requirements cannot manufacture completeness */
+    begin("v174 disabled caller requirements");
+    fixture f; fx_gate_base(&f);
+    fx_exp(&f, 1, 1, 100);
+    f.p.expectations_complete = 0;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(!r.completeness_established, "completeness not established");
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_TRACE_COMPLETION_UNQUALIFIED,
+                                    C30E_V_SEV_INFO),
+          "trace completion unqualified finding");
+    OK("clearing caller requirement flags does not bypass the evidence gate");
+    return 0;
+}
+
+static int v175(void) {  /* zero required-dimension mask with full evidence still qualifies */
+    begin("v175 zero required-dimension mask with full evidence");
+    fixture f; fx_gate_base(&f);
+    fx_exp(&f, 1, 1, 100);
+    f.p.required_dimensions = 0;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(r.completeness_established == 1, "completeness established");
+    CHECK(r.classification == C30E_V_COMPLETE_FOR_PROFILE,
+          "classification COMPLETE_FOR_PROFILE");
+    OK("empty required-dimension mask does not grant vacuous completeness; evidence still decides");
+    return 0;
+}
+
+static int v176(void) {  /* diagnostic truncation after initially successful predicate */
+    begin("v176 diagnostic truncation must not leave stale positive verdict");
+    fixture f; fx_gate_base(&f);
+    fx_exp(&f, 1, 1, 100);
+    c30e_v_report r; memset(&r, 0, sizeof(r));
+    r.findings = g_findings;
+    r.findings_capacity = 2;
+    c30e_v_validate(fx_input(&f), &r);
+    CHECK(r.findings_truncated == 1, "diagnostics truncated");
+    CHECK(!r.completeness_established, "completeness not established");
+    CHECK(r.classification == C30E_V_INDETERMINATE, "classification INDETERMINATE");
+    CHECK(r.analysis_eligibility == C30E_V_ELIG_UNKNOWN, "eligibility UNKNOWN");
+    OK("truncated diagnostics collapse the verdict, never leave a stale positive");
+    return 0;
+}
+
+static int v177(void) {  /* API failure (unsupported schema) */
+    begin("v177 API failure unsupported schema");
+    fixture f; fx_gate_base(&f);
+    fx_exp(&f, 1, 1, 100);
+    f.m.schema_version = 99;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(r.api_status == C30E_V_UNSUPPORTED, "api status UNSUPPORTED");
+    CHECK(!r.completeness_established, "completeness not established");
+    CHECK(r.classification == C30E_V_INVALID, "classification INVALID");
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_UNSUPPORTED_SCHEMA,
+                                    C30E_V_SEV_ERROR),
+          "decisive unsupported schema finding");
+    OK("API failure never leaves completeness established");
+    return 0;
+}
+
+static int v178(void) {  /* complete footage with weak accounting authority */
+    begin("v178 complete footage with weak accounting authority");
+    fixture f; fx_recon_base(&f);
+    f.pv.accounting_counters_trusted = 0;
+    ev_add(&f.s, 1, 1, 100, C30E_EV_TASK, 0);
+    fx_exp(&f, 1, 1, 100);
+    f.st.attempted = f.st.accepted = f.st.committed = f.st.collected = 1;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(!r.completeness_established, "completeness not established");
+    CHECK(!has_finding(&r, C30E_V_FK_RECONCILIATION_BALANCED),
+          "no qualified reconciliation without accounting authority");
+    CHECK(has_finding(&r, C30E_V_FK_RECONCILIATION_IDENTITY_UNPROVEN),
+          "reconciliation identity unproven finding");
+    OK("complete footage cannot compensate for weak accounting authority");
+    return 0;
+}
+
 int main(int argc, char **argv) {
     if (argc != 1) {
         fprintf(stderr, "usage: %s (no arguments)\n", argv[0]);
         return 2;
     }
-    fprintf(stderr, "C30e E2.2d standalone temporal validator fixtures (v01-v115)\n");
+    fprintf(stderr, "C30e E2.2d standalone temporal validator fixtures (v01-v178)\n");
     RUN(v01); RUN(v02); RUN(v03); RUN(v04); RUN(v05); RUN(v06);
     RUN(v07); RUN(v08); RUN(v09); RUN(v10); RUN(v11); RUN(v12);
     RUN(v13); RUN(v14); RUN(v15); RUN(v16); RUN(v17); RUN(v18);
@@ -4179,7 +5699,20 @@ int main(int argc, char **argv) {
     RUN(v105); RUN(v106); RUN(v107); RUN(v108);
     RUN(v109); RUN(v110); RUN(v111); RUN(v112);
     RUN(v113); RUN(v114);
-    RUN(v115);
+    RUN(v115); RUN(v116);
+    RUN(v117); RUN(v118); RUN(v119); RUN(v120); RUN(v121); RUN(v122);
+    RUN(v123); RUN(v124); RUN(v125); RUN(v126); RUN(v127); RUN(v128);
+    RUN(v129); RUN(v130); RUN(v131); RUN(v132);
+    RUN(v133); RUN(v134); RUN(v135); RUN(v136); RUN(v137); RUN(v138);
+    RUN(v139); RUN(v140); RUN(v141); RUN(v142); RUN(v143); RUN(v144);
+    RUN(v145); RUN(v146); RUN(v147); RUN(v148); RUN(v149);
+    RUN(v150); RUN(v151); RUN(v152);
+    RUN(v153); RUN(v154); RUN(v155); RUN(v156); RUN(v157);
+    RUN(v158); RUN(v159); RUN(v160); RUN(v161); RUN(v162);
+    RUN(v163); RUN(v164); RUN(v165); RUN(v166); RUN(v167);
+    RUN(v168); RUN(v169); RUN(v170); RUN(v171); RUN(v172);
+    RUN(v173); RUN(v174); RUN(v175); RUN(v176); RUN(v177);
+    RUN(v178);
     fprintf(stderr, "\nResults: %d passed, %d failed\n", g_pass, g_fail);
     if (g_fail) { fprintf(stderr, "OVERALL: FAIL\n"); return 1; }
     fprintf(stderr, "OVERALL: PASS\n");

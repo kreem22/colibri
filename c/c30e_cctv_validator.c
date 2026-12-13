@@ -78,6 +78,7 @@ const char *c30e_v_finding_kind_name(c30e_v_finding_kind k) {
         case C30E_V_FK_DECLARED_LOSS: return "DECLARED_LOSS";
         case C30E_V_FK_DIMENSION_NOT_IMPLEMENTED: return "DIMENSION_NOT_IMPLEMENTED";
         case C30E_V_FK_LIMIT_EXCEEDED: return "LIMIT_EXCEEDED";
+        case C30E_V_FK_EVIDENCE_COMPLETE: return "EVIDENCE_COMPLETE";
         case C30E_V_FK_INDEPENDENT_CORROBORATION_ABSENT:
             return "INDEPENDENT_CORROBORATION_ABSENT";
         case C30E_V_FK_DUPLICATE_WRAP_AMBIGUOUS: return "DUPLICATE_WRAP_AMBIGUOUS";
@@ -160,6 +161,23 @@ const char *c30e_v_finding_kind_name(c30e_v_finding_kind k) {
             return "GPU_COMMAND_IDENTITY_UNAVAILABLE";
         case C30E_V_FK_GPU_COMMAND_IDENTITY_CONFLICT:
             return "GPU_COMMAND_IDENTITY_CONFLICT";
+        case C30E_V_FK_CONSERVATION_BALANCED: return "CONSERVATION_BALANCED";
+        case C30E_V_FK_CONSERVATION_ATTEMPTED_CONTRADICTION:
+            return "CONSERVATION_ATTEMPTED_CONTRADICTION";
+        case C30E_V_FK_CONSERVATION_ACCEPTED_CONTRADICTION:
+            return "CONSERVATION_ACCEPTED_CONTRADICTION";
+        case C30E_V_FK_CONSERVATION_COMMITTED_CONTRADICTION:
+            return "CONSERVATION_COMMITTED_CONTRADICTION";
+        case C30E_V_FK_CONSERVATION_REGISTRATION_CONTRADICTION:
+            return "CONSERVATION_REGISTRATION_CONTRADICTION";
+        case C30E_V_FK_CONSERVATION_OVERFLOW: return "CONSERVATION_OVERFLOW";
+        case C30E_V_FK_CONSERVATION_UNAVAILABLE: return "CONSERVATION_UNAVAILABLE";
+        case C30E_V_FK_CONSERVATION_UNQUALIFIED: return "CONSERVATION_UNQUALIFIED";
+        case C30E_V_FK_RECONCILIATION_BALANCED: return "RECONCILIATION_BALANCED";
+        case C30E_V_FK_RECONCILIATION_CONTRADICTION: return "RECONCILIATION_CONTRADICTION";
+        case C30E_V_FK_RECONCILIATION_IDENTITY_UNPROVEN: return "RECONCILIATION_IDENTITY_UNPROVEN";
+        case C30E_V_FK_RECONCILIATION_SCOPE_UNPROVEN: return "RECONCILIATION_SCOPE_UNPROVEN";
+        case C30E_V_FK_FOOTAGE_SCOPE_UNKNOWN: return "FOOTAGE_SCOPE_UNKNOWN";
         default: return "UNKNOWN";
     }
 }
@@ -887,6 +905,21 @@ typedef struct {
     int clock_unqualified;          /* temporal evidence not qualified (E2.2d) */
     int clock_bad;                  /* decisive temporal contradiction / malformed */
     int interrupted;                /* a bounded probe or resource limit cut evaluation short */
+    /* E2.2e-M2 recorder-to-evidence reconciliation state. Plain ints; no
+     * dynamic allocation. Initial state is unqualified/not performed. */
+    int accounting_authority;       /* recorder accounting counters authoritative */
+    int footage_scope_authority;    /* footage scope authority established */
+    int reconciliation_done;        /* count reconciliation was performed */
+    int reconciliation_match;       /* comparison consistent when performed */
+    /* E2.2e-M3 conservation qualification state. conservation_applicable is
+     * 1 when the accounting policy imposed conservation checking; 0 means
+     * accounting is not imposed and conservation is vacuously qualified.
+     * conservation_evaluated records that the conservation pass ran.
+     * conservation_qualified requires evaluated balanced equations under
+     * accounting authority. Plain ints; no dynamic allocation. */
+    int conservation_applicable;    /* conservation checking imposed by policy */
+    int conservation_evaluated;     /* the conservation pass ran */
+    int conservation_qualified;     /* all applicable equations balanced */
 } v_ctx;
 
 /* Findings that qualify a specific dimension through loss_unqualified, global
@@ -973,6 +1006,12 @@ static int v_is_clock_finding(uint32_t k) {
 static int v_is_dim_finding(uint32_t k) {
     if (v_is_relationship_finding(k)) return 0;
     if (v_is_clock_finding(k)) return 0;
+    /* Accounting findings are not identity, sequence, relationship or clock
+     * findings. Conservation qualification is wired independently through the
+     * E2.2e-M3 conservation pass results (balanced applicable equations
+     * under accounting authority). */
+    if (k >= C30E_V_FK_CONSERVATION_BALANCED &&
+        k <= C30E_V_FK_FINAL_SNAPSHOT_STATE_CONFLICT) return 0;
     switch (k) {
         case C30E_V_FK_DIMENSION_NOT_IMPLEMENTED:
         case C30E_V_FK_TRACE_COMPLETION_UNQUALIFIED:
@@ -990,7 +1029,11 @@ static int v_is_dim_finding(uint32_t k) {
 /* Explicitly unqualified dimensions, restricted to the defined set. */
 static uint32_t v_unqualified_mask(const v_ctx *ctx) {
     uint32_t m = C30E_V_UNIMPLEMENTED_DIMENSIONS;
-    if (ctx->dim_bad || ctx->interrupted)
+    /* An interrupted evaluation leaves every implemented dimension
+     * unqualified. A merely dirty dimension invalidates the aggregate
+     * (implemented_dimensions_valid) but does not poison sibling bits:
+     * each dimension reports its own qualification state. */
+    if (ctx->interrupted)
         m |= C30E_V_IMPLEMENTED_DIMENSIONS;
     if (ctx->loss_unqualified)
         m |= C30E_V_DIM_LOSS;
@@ -998,6 +1041,8 @@ static uint32_t v_unqualified_mask(const v_ctx *ctx) {
         m |= C30E_V_DIM_RELATIONSHIP;
     if (ctx->clock_bad || ctx->clock_unqualified)
         m |= C30E_V_DIM_CLOCK;
+    if (ctx->conservation_applicable && !ctx->conservation_qualified)
+        m |= C30E_V_DIM_CONSERVATION;
     return m & C30E_V_ALL_DEFINED_DIMENSIONS;
 }
 
@@ -1096,6 +1141,8 @@ static void v_add(v_ctx *ctx, c30e_v_finding_kind kind, c30e_v_severity sev,
         case C30E_V_FK_GPU_CLOCK_ERROR_BOUND_EXCEEDED:
         case C30E_V_FK_TEMPORAL_LIMIT:
         case C30E_V_FK_TEMPORAL_PROBE_EXHAUSTED:
+        case C30E_V_FK_CONSERVATION_UNAVAILABLE:
+        case C30E_V_FK_CONSERVATION_UNQUALIFIED:
             ctx->uncertain = 1;
             break;
         default:
@@ -1118,6 +1165,232 @@ static void v_add(v_ctx *ctx, c30e_v_finding_kind kind, c30e_v_severity sev,
     } else {
         r->findings_truncated = 1;
     }
+}
+
+/* E2.2e work in progress: independently evaluate the four arithmetic
+ * equations, without allocating scratch. This is not a completeness gate.
+ * These results are authoritative only after explicit run-bound assertions
+ * of counter trust, scope, capture coherence and absence of recorder-side
+ * wrap. The caller must not confuse checked addition here with proof that the
+ * recorder's own counters or aggregation did not wrap. */
+static void v_account_equation(v_ctx *ctx, unsigned equation, uint64_t lhs,
+                               const uint64_t *terms, size_t n) {
+    static const c30e_v_finding_kind contradiction[] = {
+        C30E_V_FK_CONSERVATION_ATTEMPTED_CONTRADICTION,
+        C30E_V_FK_CONSERVATION_ACCEPTED_CONTRADICTION,
+        C30E_V_FK_CONSERVATION_COMMITTED_CONTRADICTION,
+        C30E_V_FK_CONSERVATION_REGISTRATION_CONTRADICTION
+    };
+    c30e_v_account_equation *r = &ctx->rep->accounting[equation];
+    uint64_t rhs = 0, difference = 0;
+    r->observed_total = lhs;
+    for (size_t i = 0; i < n; ++i) {
+        if (v_add_u64(rhs, terms[i], &rhs) != 0) {
+            r->result = C30E_V_ACCOUNT_RESULT_OVERFLOW;
+            v_add(ctx, C30E_V_FK_CONSERVATION_OVERFLOW, C30E_V_SEV_ERROR,
+                  C30E_V_BASIS_ASSERTION, SIZE_MAX, 0, 0, 0, equation + 1u);
+            return;
+        }
+    }
+    r->calculated_total = rhs;
+    if (lhs == rhs) {
+        r->result = C30E_V_ACCOUNT_RESULT_BALANCED;
+        v_add(ctx, C30E_V_FK_CONSERVATION_BALANCED, C30E_V_SEV_INFO,
+              C30E_V_BASIS_ASSERTION, SIZE_MAX, 0, 0, 0, equation + 1u);
+        return;
+    }
+    r->observed_exceeds_calculated = (uint8_t)(lhs > rhs);
+    if (lhs > rhs) (void)v_sub_u64(lhs, rhs, &difference);
+    else (void)v_sub_u64(rhs, lhs, &difference);
+    r->discrepancy = difference;
+    r->result = C30E_V_ACCOUNT_RESULT_CONTRADICTION;
+    v_add(ctx, contradiction[equation], C30E_V_SEV_ERROR,
+          C30E_V_BASIS_ASSERTION, SIZE_MAX, 0, 0, 0, difference);
+}
+
+static void v_account_pass(v_ctx *ctx, const c30e_cctv_stats *s,
+                           const c30e_v_profile *p, const c30e_v_provenance *prov,
+                           int authority) {
+    ctx->conservation_evaluated = 1;
+    if (!authority) {
+        for (unsigned i = 0; i < C30E_V_ACCOUNT_EQUATIONS; ++i)
+            ctx->rep->accounting[i].result = C30E_V_ACCOUNT_RESULT_UNQUALIFIED;
+        v_add(ctx, s ? C30E_V_FK_CONSERVATION_UNQUALIFIED
+                     : C30E_V_FK_CONSERVATION_UNAVAILABLE,
+              C30E_V_SEV_WARNING, C30E_V_BASIS_ASSERTION,
+              SIZE_MAX, 0, 0, 0, 0);
+        return;
+    }
+    {
+        const uint64_t e1[] = {s->accepted, s->dropped_capacity,
+            s->dropped_retired, s->dropped_shutdown, s->dropped_conflict,
+            s->dropped_invalid};
+        const uint64_t e2[] = {s->committed, s->abandoned, s->outstanding};
+        const uint64_t e3[] = {s->collected, s->lost, s->pending};
+        const uint64_t e4[] = {s->registrations, s->dropped_admission};
+        v_account_equation(ctx, 0, s->attempted, e1, 6);
+        v_account_equation(ctx, 1, s->accepted, e2, 3);
+        v_account_equation(ctx, 2, s->committed, e3, 3);
+        v_account_equation(ctx, 3, s->registrations_attempted, e4, 2);
+    }
+    /* E5: full-width drop-epoch consistency, imposed only under the declared
+     * drop-epoch policy, scope qualification and capture authority. The epoch
+     * advances once per event lost to dropped_capacity, dropped_retired,
+     * dropped_shutdown, dropped_conflict or explicit discard (lost); never
+     * for invalid ids, registration/admission or allocation failures. */
+    if (p->drop_epoch_policy == C30E_V_DROP_EPOCH_CONSISTENCY) {
+        c30e_v_account_equation *r = &ctx->rep->accounting[4];
+        const uint64_t e5[] = {s->dropped_capacity, s->dropped_retired,
+                               s->dropped_shutdown, s->dropped_conflict,
+                               s->lost};
+        uint64_t rhs = 0, difference = 0;
+        int overflow = 0;
+        r->observed_total = s->drop_epoch;
+        if (prov->drop_epoch_scope_qualified != 1) {
+            r->result = C30E_V_ACCOUNT_RESULT_UNQUALIFIED;
+            v_add(ctx, C30E_V_FK_DROP_EPOCH_SCOPE_UNPROVEN, C30E_V_SEV_WARNING,
+                  C30E_V_BASIS_ASSERTION, SIZE_MAX, 0, 0, 0, 0);
+        } else {
+            for (size_t i = 0; i < 5; ++i)
+                if (v_add_u64(rhs, e5[i], &rhs) != 0) { overflow = 1; break; }
+            if (overflow) {
+                r->result = C30E_V_ACCOUNT_RESULT_OVERFLOW;
+                v_add(ctx, C30E_V_FK_DROP_EPOCH_OVERFLOW, C30E_V_SEV_ERROR,
+                      C30E_V_BASIS_ASSERTION, SIZE_MAX, 0, 0, 0, 0);
+            } else if (s->drop_epoch == rhs) {
+                r->result = C30E_V_ACCOUNT_RESULT_BALANCED;
+                r->calculated_total = rhs;
+                v_add(ctx, C30E_V_FK_DROP_EPOCH_BALANCED, C30E_V_SEV_INFO,
+                      C30E_V_BASIS_ASSERTION, SIZE_MAX, 0, 0, 0, 0);
+            } else {
+                r->result = C30E_V_ACCOUNT_RESULT_CONTRADICTION;
+                r->calculated_total = rhs;
+                r->observed_exceeds_calculated = (uint8_t)(s->drop_epoch > rhs);
+                if (s->drop_epoch > rhs) (void)v_sub_u64(s->drop_epoch, rhs, &difference);
+                else (void)v_sub_u64(rhs, s->drop_epoch, &difference);
+                r->discrepancy = difference;
+                v_add(ctx, C30E_V_FK_DROP_EPOCH_CONTRADICTION, C30E_V_SEV_ERROR,
+                      C30E_V_BASIS_ASSERTION, SIZE_MAX, 0, 0, 0, difference);
+            }
+        }
+    }
+}
+
+/* E2.2e-M2 recorder-to-evidence reconciliation.
+ *
+ * Compares recorder-reported stats.collected with authoritative admitted
+ * unique event identities. Performed only when accounting authority holds
+ * (stats.collected is trustworthy) and footage-scope authority holds (the
+ * supplied footage's collection boundary is provenance-qualified). Footage
+ * scope is never inferred from record counts or snapshot kind.
+ *
+ * Reconciliation facts (plain ints; no dynamic allocation):
+ *   stats.collected        recorder-reported cumulative collected events
+ *   raw_count              raw supplied record count (diagnostic fact)
+ *   admitted_unique        structurally admitted unique event identities
+ *   rejected_count         records failing admission (diagnostic fact)
+ *
+ * Balanced requires matching counts under COMPLETE_CUMULATIVE, or admitted
+ * identities fewer than collected under DECLARED_SUBSET (partial coverage
+ * legitimately misses the full collected count -- it is not, by itself, a
+ * contradiction). Excess admitted identities always contradict.
+ * Missing/unexpected/conflicting expected evidence is reported separately
+ * by the independent expectation pass and is not compensated by duplicates.
+ */
+static void v_reconciliation_pass(v_ctx *ctx, const c30e_cctv_stats *s,
+                                  const c30e_v_profile *p,
+                                  const c30e_v_provenance *prov,
+                                  int stats_present, int provenance_usable,
+                                  int accounting_authority,
+                                  uint64_t admitted_unique,
+                                  uint64_t raw_count, uint64_t rejected_count) {
+    int footage_authority = 0;
+    int reconciliation_done = 0;
+    int reconciliation_match = 0;
+
+    ctx->accounting_authority = accounting_authority;
+    ctx->footage_scope_authority = 0;
+    ctx->reconciliation_done = 0;
+    ctx->reconciliation_match = 0;
+    (void)raw_count; (void)rejected_count; /* retained diagnostic facts */
+
+    if (s == NULL || p == NULL || prov == NULL) return;
+
+    if (!stats_present || !accounting_authority) {
+        v_add(ctx, C30E_V_FK_RECONCILIATION_IDENTITY_UNPROVEN,
+              C30E_V_SEV_WARNING, C30E_V_BASIS_ASSERTION,
+              SIZE_MAX, 0, 0, 0, 0);
+        return;
+    }
+
+    /* Footage-scope authority: a declared scope plus provenance qualification.
+     * UNKNOWN means no scope has been established -- not a claim. Footage
+     * authority is never inferred from matching record counts or snapshot
+     * kind. */
+    if (p->footage_scope == C30E_V_FOOTAGE_SCOPE_UNKNOWN) {
+        if (provenance_usable)
+            v_add(ctx, C30E_V_FK_FOOTAGE_SCOPE_UNKNOWN, C30E_V_SEV_WARNING,
+                  C30E_V_BASIS_ASSERTION, SIZE_MAX, 0, 0, 0, 0);
+        return;
+    }
+    if (p->footage_scope == C30E_V_FOOTAGE_SCOPE_COMPLETE_CUMULATIVE ||
+        p->footage_scope == C30E_V_FOOTAGE_SCOPE_DECLARED_SUBSET) {
+        if (provenance_usable == 1 && prov->footage_scope_qualified == 1) {
+            footage_authority = 1;
+        } else {
+            v_add(ctx, C30E_V_FK_RECONCILIATION_SCOPE_UNPROVEN,
+                  C30E_V_SEV_WARNING, C30E_V_BASIS_ASSERTION,
+                  SIZE_MAX, 0, 0, 0, 0);
+            return;
+        }
+    } else {
+        /* Unknown/unrecognized scope value: fail closed. */
+        if (provenance_usable)
+            v_add(ctx, C30E_V_FK_FOOTAGE_SCOPE_UNKNOWN, C30E_V_SEV_WARNING,
+                  C30E_V_BASIS_ASSERTION, SIZE_MAX, 0, 0, 0, 0);
+        return;
+    }
+
+    if (!footage_authority) return;
+
+    /* Count reconciliation with checked arithmetic. Duplicates do not
+     * compensate for missing identities; rejected records do not satisfy
+     * collected-event coverage. */
+    reconciliation_done = 1;
+    if (admitted_unique == s->collected) {
+        reconciliation_match = 1;
+        v_add(ctx, C30E_V_FK_RECONCILIATION_BALANCED, C30E_V_SEV_INFO,
+              C30E_V_BASIS_ASSERTION, SIZE_MAX, 0, 0, 0, s->collected);
+    } else if (p->footage_scope == C30E_V_FOOTAGE_SCOPE_DECLARED_SUBSET &&
+               admitted_unique < s->collected) {
+        /* Declared partial coverage: fewer admitted identities than the full
+         * collected count is expected, not a contradiction. */
+        reconciliation_match = 1;
+        v_add(ctx, C30E_V_FK_RECONCILIATION_BALANCED, C30E_V_SEV_INFO,
+              C30E_V_BASIS_ASSERTION, SIZE_MAX, 0, 0, 0, s->collected);
+    } else {
+        reconciliation_match = 0;
+        uint64_t diff = 0;
+        int overflow = 0;
+        if (admitted_unique > s->collected) {
+            if (v_sub_u64(admitted_unique, s->collected, &diff) != 0)
+                overflow = 1;
+        } else {
+            if (v_sub_u64(s->collected, admitted_unique, &diff) != 0)
+                overflow = 1;
+        }
+        if (overflow) {
+            v_add(ctx, C30E_V_FK_RECONCILIATION_CONTRADICTION, C30E_V_SEV_ERROR,
+                  C30E_V_BASIS_ASSERTION, SIZE_MAX, 0, 0, 0, UINT64_MAX);
+        } else {
+            v_add(ctx, C30E_V_FK_RECONCILIATION_CONTRADICTION, C30E_V_SEV_WARNING,
+                  C30E_V_BASIS_ASSERTION, SIZE_MAX, 0, 0, 0, diff);
+        }
+    }
+
+    ctx->footage_scope_authority = footage_authority;
+    ctx->reconciliation_done = reconciliation_done;
+    ctx->reconciliation_match = reconciliation_match;
 }
 
 static void v_finalize(v_ctx *ctx) {
@@ -1781,6 +2054,10 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
     ctx.clock_unqualified = 0;
     ctx.clock_bad = 0;
     ctx.interrupted = 0;
+    ctx.accounting_authority = 0;
+    ctx.footage_scope_authority = 0;
+    ctx.reconciliation_done = 0;
+    ctx.reconciliation_match = 0;
 
     if (in == NULL) return C30E_V_BAD_ARGUMENT;
     if (in->contract_version != C30E_V_CONTRACT_VERSION) return C30E_V_BAD_ARGUMENT;
@@ -1845,7 +2122,10 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
         p->validity_policy > C30E_V_VALIDITY_UNSPECIFIED ||
         p->gpu_timing_policy > C30E_V_GPU_TIMING_REQUIRED ||
         p->clock_error_policy > C30E_V_CLOCK_ERROR_REQUIRED ||
-        p->require_temporal_lifecycle > 1) {
+        p->require_temporal_lifecycle > 1 ||
+        p->accounting_policy > C30E_V_ACCOUNTING_REQUIRED ||
+        p->footage_scope > C30E_V_FOOTAGE_SCOPE_DECLARED_SUBSET ||
+        p->drop_epoch_policy > C30E_V_DROP_EPOCH_CONSISTENCY) {
         v_add(&ctx, C30E_V_FK_UNSUPPORTED_PROFILE, C30E_V_SEV_ERROR,
               C30E_V_BASIS_ASSERTION, SIZE_MAX, 0, 0, 0, p->version);
         report->api_status = status = C30E_V_BAD_ARGUMENT;
@@ -1888,7 +2168,12 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
             prov->gpu_timing_origin_qualified <= 1 &&
             prov->clock_error_qualified <= 1 &&
             prov->cpu_timing_origin_qualified <= 1 &&
-            prov->gpu_execution_origin_qualified <= 1;
+            prov->gpu_execution_origin_qualified <= 1 &&
+            prov->accounting_counters_trusted <= 1 &&
+            prov->accounting_scope_established <= 1 &&
+            prov->drop_epoch_scope_qualified <= 1 &&
+            prov->accounting_capture_coherent <= 1 &&
+            prov->accounting_no_counter_wrap <= 1;
         if (!prov_flags_valid)
             v_add(&ctx, C30E_V_FK_MALFORMED_PROVENANCE, C30E_V_SEV_ERROR,
                   C30E_V_BASIS_ASSERTION, SIZE_MAX, 0, 0, 0, 0);
@@ -3177,7 +3462,11 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
         rc = v_obs_find(obs, obs_n, mask_obs, e->producer_id,
                         e->producer_sequence, &slot);
         if (rc < 0) goto budget_fail;
-        if (rc == 0) {
+        /* An occupied slot is not authoritative admission: a rejected or
+         * ambiguous identity (record_valid == 0) cannot satisfy an
+         * independent expectation merely because its key appears in the
+         * index. */
+        if (rc == 0 && record_valid[obs[slot].event_index]) {
             const c30e_v_event_view *view = &in->events[obs[slot].event_index];
             obs[slot].expected_seen = 1;
             if (e->check_task_id && view->length >= sizeof(c30e_cctv_event_header)) {
@@ -3202,7 +3491,9 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
         expectations_independent) {
         for (size_t i = 0; i < obs_n; i++) {
             v_obs_slot *s = &obs[i];
-            if (s->occupied && !s->expected_seen)
+            /* Only admitted identities count as observed evidence; rejected
+             * records are admission failures, not expectation mismatches. */
+            if (s->occupied && record_valid[s->event_index] && !s->expected_seen)
                 v_add(&ctx, C30E_V_FK_EXPECTED_UNEXPECTED, C30E_V_SEV_WARNING,
                       C30E_V_BASIS_ASSERTION, s->event_index, s->producer_id,
                       s->sequence, 0, 0);
@@ -3261,30 +3552,158 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
                 v_add(&ctx, C30E_V_FK_DROP_EPOCH_EVIDENCE, C30E_V_SEV_WARNING,
                       C30E_V_BASIS_OBSERVED, SIZE_MAX, 0, 0, 0, s->drop_epoch);
         }
+
+        /* Snapshot-kind distinctions: QUIESCENT permits nonzero
+         * outstanding/pending; FINAL requires both to be zero because
+         * shutdown freezes the recorder only once no reservation is open
+         * and no pending slot remains. */
+        if (provenance_usable && prov->snapshot_kind == C30E_V_SNAPSHOT_QUIESCENT)
+            v_add(&ctx, C30E_V_FK_SNAPSHOT_QUIESCENT, C30E_V_SEV_INFO,
+                  C30E_V_BASIS_ASSERTION, SIZE_MAX, 0, 0, 0, 0);
+        if (snapshot_final && prov->snapshot_kind == C30E_V_SNAPSHOT_FINAL) {
+            const c30e_cctv_stats *s = in->stats;
+            uint8_t conflict = 0u;
+            if (s->outstanding != 0u) conflict = (uint8_t)(conflict | 1u);
+            if (s->pending != 0u) conflict = (uint8_t)(conflict | 2u);
+            if (conflict != 0u)
+                v_add(&ctx, C30E_V_FK_FINAL_SNAPSHOT_STATE_CONFLICT,
+                      C30E_V_SEV_ERROR, C30E_V_BASIS_OBSERVED,
+                      SIZE_MAX, 0, 0, 0, conflict);
+        }
+
+        /* Control-category counters are out of band: they never appear in
+         * conservation equations E1-E4 or the drop-epoch equation E5. */
+        {
+            const c30e_cctv_stats *s = in->stats;
+            uint32_t oob = 0u;
+            if (s->dropped_allocation != 0u) oob = (uint32_t)(oob | 1u);
+            if (s->owner_violations != 0u)   oob = (uint32_t)(oob | 2u);
+            if (s->shutdown_refusals != 0u)  oob = (uint32_t)(oob | 4u);
+            if (oob != 0u)
+                v_add(&ctx, C30E_V_FK_COUNTER_CATEGORY_OUT_OF_BAND,
+                      C30E_V_SEV_INFO, C30E_V_BASIS_OBSERVED,
+                      SIZE_MAX, 0, 0, 0, oob);
+            /* Registration admission failure is an E4 category, not event
+             * loss: it is excluded from E1-E3 and from the drop-epoch sum. */
+            if (s->dropped_admission != 0u)
+                v_add(&ctx, C30E_V_FK_REGISTRATION_LOSS, C30E_V_SEV_INFO,
+                      C30E_V_BASIS_OBSERVED, SIZE_MAX, 0, 0, 0,
+                      s->dropped_admission);
+            /* Abandoned reservations and explicitly discarded committed
+             * events are separate loss categories and never double count. */
+            uint32_t loss_cats = 0u;
+            if (s->abandoned != 0u) loss_cats = (uint32_t)(loss_cats | 1u);
+            if (s->lost != 0u)      loss_cats = (uint32_t)(loss_cats | 2u);
+            if (loss_cats != 0u)
+                v_add(&ctx, C30E_V_FK_LOSS_CATEGORY_DETAIL, C30E_V_SEV_INFO,
+                      C30E_V_BASIS_OBSERVED, SIZE_MAX, 0, 0, 0, loss_cats);
+        }
+    }
+
+    ctx.conservation_applicable =
+        (p->accounting_policy != C30E_V_ACCOUNTING_NONE);
+    ctx.conservation_qualified = !ctx.conservation_applicable;
+    /* This accounting evaluator is in the implemented mask: conservation
+     * qualification is computed below from its results. NONE preserves the
+     * accepted baseline path (conservation vacuously qualified). */
+    if (p->accounting_policy != C30E_V_ACCOUNTING_NONE) {
+        int authority = stats_present && stats_run_ok && snapshot_final &&
+            provenance_usable && prov->accounting_counters_trusted == 1 &&
+            prov->accounting_scope_established == 1 &&
+            prov->accounting_capture_coherent == 1 &&
+            prov->accounting_no_counter_wrap == 1;
+        v_account_pass(&ctx, in->stats, p, prov, authority);
+
+        /* ---- E2.2e-M2 recorder-to-evidence reconciliation ---------------
+         * Compare recorder-reported stats.collected with authoritative
+         * admitted unique event identities. Gated on accounting authority
+         * and footage-scope authority; scope is never inferred from counts
+         * or snapshot kind. Rejected records and raw counts are diagnostic
+         * facts, never compensation for missing identities. */
+        {
+            const c30e_cctv_stats *s = in->stats;
+            uint64_t admitted_unique = 0, rejected_count = 0;
+            for (size_t i = 0; i < obs_n; i++) {
+                if (obs[i].occupied && record_valid[obs[i].event_index]) {
+                    if (v_add_u64(admitted_unique, 1, &admitted_unique) != 0)
+                        break;
+                }
+            }
+            for (size_t i = 0; i < in->event_count; i++) {
+                if (!record_valid[i]) {
+                    if (v_add_u64(rejected_count, 1, &rejected_count) != 0)
+                        break;
+                }
+            }
+            v_reconciliation_pass(&ctx, s, p, prov,
+                                  stats_present, provenance_usable, authority,
+                                  admitted_unique, in->event_count, rejected_count);
+        }
+    }
+
+    /* E2.2e-M3 conservation qualification. All applicable equations must be
+     * balanced under accounting authority. E5 (drop-epoch consistency) is
+     * applicable only when imposed by policy with proven scope; when it is
+     * not imposed (NONE result) it does not block qualification. */
+    if (ctx.conservation_applicable && ctx.conservation_evaluated) {
+        const c30e_v_account_equation *a = report->accounting;
+        int e5_ok = (a[4].result == C30E_V_ACCOUNT_RESULT_BALANCED) ||
+                    (a[4].result == C30E_V_ACCOUNT_RESULT_NONE);
+        ctx.conservation_qualified =
+            a[0].result == C30E_V_ACCOUNT_RESULT_BALANCED &&
+            a[1].result == C30E_V_ACCOUNT_RESULT_BALANCED &&
+            a[2].result == C30E_V_ACCOUNT_RESULT_BALANCED &&
+            a[3].result == C30E_V_ACCOUNT_RESULT_BALANCED && e5_ok;
     }
 
     report->dimensions_evaluated = C30E_V_IMPLEMENTED_DIMENSIONS;
-    /* ---- Positive completeness: mandatory evidence cannot be disabled -----
-     * Overall completeness additionally requires that no dimension remains
-     * unqualified. Conservation remains unevaluated in E2.2d, so this branch
-     * cannot be taken here: overall trace completeness stays unqualified.
-     * dimensions_evaluated reports execution; implemented_dimensions_valid
-     * additionally requires evidence qualification and is not a completeness
-     * claim. */
+    /* ---- E2.2e-M3 positive completeness gate ----------------------------
+     * COMPLETE_FOR_PROFILE requires explicit positive evidence for every
+     * mandatory obligation. Balanced arithmetic or matching counts alone are
+     * never sufficient evidence of completeness, and no caller flag or empty
+     * required-dimension mask can bypass the mandatory safeguards.
+     * The gate is fail-closed: any unmet condition leaves completeness
+     * unqualified. Because this single path runs on every return after all
+     * findings are recorded, diagnostic truncation after an initially
+     * positive predicate can never leave a stale verdict.
+     */
     if (status == C30E_V_OK && !ctx.decisive && !ctx.incomplete &&
         !ctx.uncertain && !ctx.loss_unqualified && !report->findings_truncated &&
         no_wrap_evidence && order_guaranteed &&
-        (p->required_dimensions & C30E_V_UNIMPLEMENTED_DIMENSIONS) == 0 &&
         expectations_declared && expectations_independent &&
         p->expectations_complete && stats_present && snapshot_final &&
         stats_run_ok && provenance_usable &&
-        v_unqualified_mask(&ctx) == 0)
+        /* Accounting authority: trusted counters, established scope, coherent
+         * capture, and absence of recorder-side counter wrap. */
+        prov->accounting_counters_trusted == 1 &&
+        prov->accounting_scope_established == 1 &&
+        prov->accounting_capture_coherent == 1 &&
+        prov->accounting_no_counter_wrap == 1 &&
+        /* Qualified conservation: all applicable conservation equations
+         * balanced under accounting authority. */
+        ctx.conservation_qualified &&
+        /* Footage authority: the supplied footage must be complete cumulative
+         * and its collection boundary provenance-qualified against the
+         * accounting snapshot cutoff. A declared balanced subset is not
+         * completeness evidence. */
+        prov->footage_scope_qualified == 1 &&
+        p->footage_scope == C30E_V_FOOTAGE_SCOPE_COMPLETE_CUMULATIVE &&
+        /* Authoritative admitted-identity reconciliation must have run and
+         * matched stats.collected. */
+        ctx.reconciliation_done && ctx.reconciliation_match &&
+        /* Qualified task and relationship coverage: PARTIAL/UNKNOWN coverage
+         * or a failed relationship check blocks completeness. */
+        !ctx.relationship_unqualified)
         report->completeness_established = 1;
 
-    if (!report->completeness_established)
+    if (report->completeness_established) {
+        v_add(&ctx, C30E_V_FK_EVIDENCE_COMPLETE, C30E_V_SEV_INFO,
+              C30E_V_BASIS_OBSERVED, SIZE_MAX, 0, 0, 0, 0);
+    } else {
         v_add(&ctx, C30E_V_FK_TRACE_COMPLETION_UNQUALIFIED, C30E_V_SEV_INFO,
               C30E_V_BASIS_INFERENCE, SIZE_MAX, 0, 0, 0,
               v_unqualified_mask(&ctx));
+    }
 
     report->api_status = status;
     v_finalize(&ctx);

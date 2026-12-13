@@ -99,9 +99,9 @@ extern "C" {
 #endif
 
 /* ---- Versions and bounds ---- */
-#define C30E_V_CONTRACT_VERSION   6u
-#define C30E_V_PROFILE_VERSION    5u
-#define C30E_V_PROVENANCE_VERSION 5u
+#define C30E_V_CONTRACT_VERSION   7u
+#define C30E_V_PROFILE_VERSION    6u
+#define C30E_V_PROVENANCE_VERSION 6u
 
 #define C30E_V_MAX_EVENTS             65536u
 #define C30E_V_MAX_EXPECTED           65536u
@@ -121,14 +121,17 @@ extern "C" {
 #define C30E_V_DIM_LOSS         (1u << 2)
 #define C30E_V_DIM_RELATIONSHIP (1u << 3) /* implemented in E2.2c */
 #define C30E_V_DIM_CLOCK        (1u << 4) /* implemented in E2.2d */
-#define C30E_V_DIM_CONSERVATION (1u << 5) /* not implemented; E2.2e */
+#define C30E_V_DIM_CONSERVATION (1u << 5) /* implemented in E2.2e M3: conservation qualification wired to the M1/M2 pass results */
 
 #define C30E_V_ALL_DEFINED_DIMENSIONS \
     (C30E_V_DIM_IDENTITY | C30E_V_DIM_SEQUENCE | C30E_V_DIM_LOSS | \
      C30E_V_DIM_RELATIONSHIP | C30E_V_DIM_CLOCK | C30E_V_DIM_CONSERVATION)
 #define C30E_V_IMPLEMENTED_DIMENSIONS \
     (C30E_V_DIM_IDENTITY | C30E_V_DIM_SEQUENCE | C30E_V_DIM_LOSS | \
-     C30E_V_DIM_RELATIONSHIP | C30E_V_DIM_CLOCK)
+     C30E_V_DIM_RELATIONSHIP | C30E_V_DIM_CLOCK | C30E_V_DIM_CONSERVATION)
+/* Nothing unimplemented: every defined dimension now has an evaluation path.
+ * Fail-closed is preserved by v_unqualified_mask(), which still reports the
+ * CONSERVATION bit whenever conservation is applicable but not qualified. */
 #define C30E_V_UNIMPLEMENTED_DIMENSIONS \
     (C30E_V_ALL_DEFINED_DIMENSIONS & ~C30E_V_IMPLEMENTED_DIMENSIONS)
 
@@ -210,6 +213,27 @@ extern "C" {
 #define C30E_V_TS_UNAVAILABLE  2u
 #define C30E_V_TS_INCOMPARABLE 3u
 #define C30E_V_TS_UNCERTAIN    4u
+
+/* ---- Versioned accounting policy enums (E2.2e) ----
+ * Interpretation contracts only. NONE is a conservative "do not assert"; it
+ * never establishes conservation. Mandatory completeness safeguards are not
+ * disabled by any of these values. */
+#define C30E_V_ACCOUNTING_NONE     0u
+#define C30E_V_ACCOUNTING_OPTIONAL 1u
+#define C30E_V_ACCOUNTING_REQUIRED 2u
+
+/* Footage scope relative to the accounting snapshot. Only COMPLETE_CUMULATIVE
+ * licences comparing stats.collected with supplied footage; recorder capacity
+ * limits simultaneous storage, not cumulative footage. */
+#define C30E_V_FOOTAGE_SCOPE_UNKNOWN             0u
+#define C30E_V_FOOTAGE_SCOPE_COMPLETE_CUMULATIVE 1u
+#define C30E_V_FOOTAGE_SCOPE_DECLARED_SUBSET     2u
+
+/* The full-width drop epoch equation is NOT imposed by default. CONSISTENCY
+ * checks it only when the recorder's documented epoch coverage is asserted in
+ * well-formed, run-bound provenance under an authoritative snapshot. */
+#define C30E_V_DROP_EPOCH_NONE       0u
+#define C30E_V_DROP_EPOCH_CONSISTENCY 1u
 
 /* ---- Analysis eligibility (critical path / recoverable time) ---- */
 #define C30E_V_ELIG_UNKNOWN 0u
@@ -321,6 +345,10 @@ typedef enum {
     C30E_V_FK_DECLARED_LOSS,
     C30E_V_FK_DIMENSION_NOT_IMPLEMENTED,
     C30E_V_FK_LIMIT_EXCEEDED,
+    /* E2.2e M3: positive evidence result; emitted only when the positive
+     * completeness predicate fully opens. It is never a diagnosis of
+     * recorder-side corruption. */
+    C30E_V_FK_EVIDENCE_COMPLETE,
     C30E_V_FK_INDEPENDENT_CORROBORATION_ABSENT,
     /* E2.2b-R1 regression findings */
     C30E_V_FK_DUPLICATE_WRAP_AMBIGUOUS,
@@ -394,7 +422,33 @@ typedef enum {
     C30E_V_FK_GPU_STATE_INVALID,
     C30E_V_FK_GPU_STATE_UNAVAILABLE,
     C30E_V_FK_GPU_COMMAND_IDENTITY_UNAVAILABLE,
-    C30E_V_FK_GPU_COMMAND_IDENTITY_CONFLICT
+    C30E_V_FK_GPU_COMMAND_IDENTITY_CONFLICT,
+    /* E2.2e conservation / completeness findings. BALANCED carries the
+     * equation index (1..4) in detail; CONTRADICTION kinds are
+     * self-identifying and carry observed/calculated totals plus the absolute
+     * discrepancy in detail. OVERFLOW carries the equation index. */
+    C30E_V_FK_CONSERVATION_BALANCED,
+    C30E_V_FK_CONSERVATION_ATTEMPTED_CONTRADICTION,
+    C30E_V_FK_CONSERVATION_ACCEPTED_CONTRADICTION,
+    C30E_V_FK_CONSERVATION_COMMITTED_CONTRADICTION,
+    C30E_V_FK_CONSERVATION_REGISTRATION_CONTRADICTION,
+    C30E_V_FK_CONSERVATION_OVERFLOW,
+    C30E_V_FK_CONSERVATION_UNAVAILABLE,
+    C30E_V_FK_CONSERVATION_UNQUALIFIED,
+    C30E_V_FK_DROP_EPOCH_BALANCED,
+    C30E_V_FK_DROP_EPOCH_CONTRADICTION,
+    C30E_V_FK_DROP_EPOCH_OVERFLOW,
+    C30E_V_FK_DROP_EPOCH_SCOPE_UNPROVEN,
+    C30E_V_FK_COUNTER_CATEGORY_OUT_OF_BAND,
+    C30E_V_FK_REGISTRATION_LOSS,
+    C30E_V_FK_LOSS_CATEGORY_DETAIL,
+    C30E_V_FK_RECONCILIATION_BALANCED,
+    C30E_V_FK_RECONCILIATION_CONTRADICTION,
+    C30E_V_FK_RECONCILIATION_IDENTITY_UNPROVEN,
+    C30E_V_FK_RECONCILIATION_SCOPE_UNPROVEN,
+    C30E_V_FK_FOOTAGE_SCOPE_UNKNOWN,
+    C30E_V_FK_SNAPSHOT_QUIESCENT,
+    C30E_V_FK_FINAL_SNAPSHOT_STATE_CONFLICT
 } c30e_v_finding_kind;
 
 /* ---- Versioned, bounded analysis profile (caller-owned, immutable) ---- */
@@ -426,6 +480,11 @@ typedef struct {
     uint32_t lifecycle_rule_mask;    /* C30E_V_LIFE_RULE_* */
     uint32_t gpu_rule_mask;          /* C30E_V_GPU_RULE_* */
     uint64_t max_clock_error_ns;     /* bound for REQUIRED aggregate pairwise error */
+    /* E2.2e accounting policy. All new fields are explicit and versioned; zero
+     * is a conservative "do not assert", never a positive completeness claim. */
+    uint8_t accounting_policy;       /* C30E_V_ACCOUNTING_* */
+    uint8_t footage_scope;           /* C30E_V_FOOTAGE_SCOPE_* */
+    uint8_t drop_epoch_policy;       /* C30E_V_DROP_EPOCH_* */
 } c30e_v_profile;
 
 /* ---- Versioned, bounded provenance assertions (caller-owned, immutable) ----
@@ -452,6 +511,15 @@ typedef struct {
     uint8_t clock_error_qualified;    /* bound on pairwise delta, not endpoints */
     uint8_t cpu_timing_origin_qualified; /* CPU schedule fields share host origin */
     uint8_t gpu_execution_origin_qualified; /* GPU start/end share one device origin */
+    /* E2.2e scoped accounting assertions. aggregate_count_trusted remains
+     * narrowly scoped to stats.accepted; these assertions cover every counter
+     * and the snapshot's single-run scope. */
+    uint8_t accounting_counters_trusted;  /* authority over all counters */
+    uint8_t accounting_scope_established; /* one declared run/scope, no off-scope attempts */
+    uint8_t drop_epoch_scope_qualified;   /* full-width epoch coverage applies here */
+    uint8_t accounting_capture_coherent;  /* all counter reads form a coherent capture */
+    uint8_t accounting_no_counter_wrap;  /* counters and recorder aggregation did not wrap */
+    uint8_t footage_scope_qualified;  /* scoped assertion: footage boundary matches the accounting cutoff */
 } c30e_v_provenance;
 
 /* ---- Input components ---- */
@@ -524,6 +592,29 @@ typedef struct {
     uint64_t detail;            /* count/value associated with the finding */
 } c30e_v_finding;
 
+/* E2.2e work-in-progress: one fixed-size result for each recorder equation.
+ * NONE is the initialized state and never represents a successful check.
+ * On overflow calculated_total and discrepancy are unavailable, not zero facts.
+ * A mismatch is authoritative only when the separate provenance requirements
+ * have been met; individually atomic recorder reads do not establish coherence. */
+#define C30E_V_ACCOUNT_RESULT_NONE          0u
+#define C30E_V_ACCOUNT_RESULT_BALANCED      1u
+#define C30E_V_ACCOUNT_RESULT_CONTRADICTION 2u
+#define C30E_V_ACCOUNT_RESULT_OVERFLOW      3u
+#define C30E_V_ACCOUNT_RESULT_UNQUALIFIED   4u
+/* E1-E4 are always evaluated when accounting is requested and authorized.
+ * E5 (drop_epoch full-width consistency) is evaluated only under the
+ * stated drop-epoch policy, scope qualification and capture authority. */
+#define C30E_V_ACCOUNT_EQUATIONS            5u
+
+typedef struct {
+    uint64_t observed_total;
+    uint64_t calculated_total;
+    uint64_t discrepancy;
+    uint8_t result;
+    uint8_t observed_exceeds_calculated;
+} c30e_v_account_equation;
+
 typedef struct {
     c30e_v_classification classification; /* zero = INDETERMINATE */
     c30e_v_status api_status;             /* echo of the returned status */
@@ -539,6 +630,7 @@ typedef struct {
     uint8_t findings_truncated;
     c30e_v_finding *findings;              /* caller-owned output buffer */
     size_t findings_capacity;
+    c30e_v_account_equation accounting[C30E_V_ACCOUNT_EQUATIONS];
 } c30e_v_report;
 
 /*

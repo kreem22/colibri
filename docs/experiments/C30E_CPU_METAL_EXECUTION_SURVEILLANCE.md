@@ -1,5 +1,14 @@
 # C30e — CPU + Metal execution surveillance research specification
 
+**Current E2.1 disposition:** independently accepted within the standalone
+recorder and fixture scope at source `e817e3c5fde0283fa7d975d6894486ae51fe31cd`;
+evidence HEAD `df0b72a70adf5b47a38aa2d93e4da6fc29a6fb97`. See
+`C30E_E2_1_STANDALONE_ACCEPTANCE.md` for source-bound rounds, evidence and
+limitations. E2.2 trace validation is **planning only**, pending independent
+review of `C30E_E2_2_STANDALONE_VALIDATION_PLAN.md`; no production
+integration or camera installation is authorized. Older status statements
+below are historical and do not supersede this disposition.
+
 **Current E1 disposition — 2026-12-11:** independent architectural review accepts
 scoped E1 qualification within the approved ordinary pinned CPU/Metal observation
 profile. All executable workstreams (V5, P2, R1a, R1b, R2/R3a V3 recovery,
