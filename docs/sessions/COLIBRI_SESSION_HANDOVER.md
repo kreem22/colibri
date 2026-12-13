@@ -1,12 +1,12 @@
 # Colibri session handover
 
 **Document ID:** COLIBRI_SESSION_HANDOVER  
-**Revision:** 1.8 (E2.3b1 capture adapter foundation checkpoint)
+**Revision:** 1.9 (E2.3b1-R1 corrective development checkpoint)
 **Intended repository path:** `docs/sessions/COLIBRI_SESSION_HANDOVER.md`  
 **Project architect / approval owner:** Shilajit  
 **Repository:** [kreem22/colibri](https://github.com/kreem22/colibri) (fork of [JustVugg/colibri](https://github.com/JustVugg/colibri))  
-**Active workstream:** C30e E2.3b1, generic capture adapter foundation — implementation complete pending independent review
-**Status:** E2.2e is independently accepted within its tested implementation scope at `b9a2d250a3f3afe553c8234be23ed2fa6191007a`; E2.2f is independently accepted within its bounded standalone qualification scope. E2.3a architecture planning is complete as a review proposal. E2.3b1 implementation is complete (adapter + 11 offline fixtures, 11/11 normal and 11/11 fail-fast ASan+UBSan; leak detection not qualified), recorded at `6ce24d116e4cf86cdb12a9ae211c354c54f556fc`, pending independent review. Production implementation beyond E2.3b1, target execution, and live observation remain unauthorized pending independent review and separate assignments.
+**Active workstream:** C30e E2.3b1-R1, corrective implementation of adapter ownership, resource, lifecycle, evidence, identity and qualification findings
+**Status:** E2.2e is independently accepted within its tested implementation scope at `b9a2d250a3f3afe553c8234be23ed2fa6191007a`; E2.2f is independently accepted within its bounded standalone qualification scope. E2.3a architecture planning is complete as a review proposal. The original E2.3b1 implementation at `6ce24d116e4cf86cdb12a9ae211c354c54f556fc` remains the reproduced pre-repair baseline. E2.3b1-R1 corrections and bounded qualification are complete as executor-reported development evidence; independent acceptance is withheld pending review. E2.3b2, production wiring, target execution and live observation remain unauthorized.
 
 > **Read this first in a fresh session.** This is the authoritative continuity record for engineering intent, decision history, approvals, scope and next action. It is not an override of source truth or a substitute for experiment-specific evidence. Reconcile it against the actual checkout, local continuation ledger and committed evidence before issuing or executing a new assignment. Do not reproduce this entire document into a new prompt. Retrieve the relevant detailed artifact. Do not restart closed experiments or assume pending work is authorized.
 
@@ -16,7 +16,7 @@
 |---|---|
 | Active development branch | `feature-C30E-CCTV` |
 | Last independently accepted source | [`b9a2d250a3f3afe553c8234be23ed2fa6191007a`](https://github.com/kreem22/colibri/commit/b9a2d250a3f3afe553c8234be23ed2fa6191007a), E2.2e within tested implementation scope |
-| Remote active branch | `fork/feature-C30E-CCTV`; current verified remote HEAD at E2.3a start: `0d50f607ef047ab61e50e75e6a685e6a896a2c7d`; E2.2f evidence commit `30488ff28fc9d95d93f7663e3ac23bc5aa9a0e50` |
+| Remote active branch | `fork/feature-C30E-CCTV`; checkout and remote verified at R1 start: `204f62be115af4a7eca5c9fe78a77ffe4fa9f529`; R1 source and handover checkpoints are pending normal push |
 | Frozen E1 branch | `feature-IQ2_XXS`, [`ca54aed12a9556d479917631c3cee006e0852ce8`](https://github.com/kreem22/colibri/commit/ca54aed12a9556d479917631c3cee006e0852ce8); remote comparison identical on 2026-12-13 |
 | Accepted standalone recorder | `e817e3c5fde0283fa7d975d6894486ae51fe31cd`, schema v1 `c30e-cctv/v1` |
 | Accepted validator interface | E2.2e contract v7 / profile v6 / provenance v6, accepted within tested implementation scope |
@@ -28,8 +28,8 @@
 | Aggregate scratch | Last accepted 62,980,096 bytes = 60.0625 MiB; hard ceiling 67,108,864 bytes = 64 MiB; headroom 4,128,768 bytes = 3.9375 MiB |
 | Completeness | CONSERVATION is implemented and mandatory. E2.2e and E2.2f acceptance remain limited to their tested scopes; production observation is unqualified. |
 | Critical-path eligibility | `C30E_V_ELIG_UNKNOWN` on every result, including `COMPLETE_FOR_PROFILE` |
-| Immediate next action | Obtain independent review of E2.3b1 capture adapter results (§21); issue a separate E2.3b2 assignment only if approved. Stop before E2.3b2. |
-| New work authorized by this handover | E2.3b1 capture adapter, fixtures and handover update only (`c/c30e_cctv_capture.[ch]`, `tests/test_c30e_cctv_capture_fixtures.c`, `tests/test_c30e_cctv_capture_compile_off.c`, `tests/run_c30e_cctv_capture_fixtures.sh` at `6ce24d116e4cf86cdb12a9ae211c354c54f556fc`). E2.3b2 production lifecycle/build integration is not authorized. No production implementation, build, target execution, service operation, or live observation beyond E2.3b1 is authorized. |
+| Immediate next action | Complete authorized R1 commit/push and verify remote; then stop for independent review of §22 before any E2.3b2 assignment. |
+| New work authorized by this handover | E2.3b1-R1 corrections to the isolated adapter, fixtures, runner, scoped evidence and this handover only. The accepted recorder/validator and protected production files remain unchanged. E2.3b2 production lifecycle/build integration is not authorized. |
 
 ### Revision pointers (this document)
 
@@ -43,6 +43,7 @@
 | E2.2f qualification disposition | Independently accepted within bounded standalone scope | 235 independent checks in normal and fail-fast ASan/UBSan; real-recorder integration and 18-site allocation campaign passed. Leak detection not qualified; see §19 and evidence package. |
 | E2.3a architecture proposal | `docs/experiments/C30E_E2_3_PRODUCTION_OBSERVER_INTEGRATION_PLAN.md` | Complete for independent architecture review only; implementation and runtime remain unauthorized. See §20. |
 | E2.3b1 capture adapter foundation | `6ce24d116e4cf86cdb12a9ae211c354c54f556fc` | Generic capture adapter, one-shot lifecycle, identity, explicit capture status, bounded resources; 11 offline fixtures; pending independent review. See §21. |
+| E2.3b1-R1 corrective development | Pending source checkpoint | B1-F01 through B1-F06 corrections, bounded evidence run `docs/experiments/evidence/C30E_E2_3B1_R1/run-20261213T195800Z`; independent review pending. See §22. |
 | Independently accepted HEAD | `4266c15a8053ab32d1079c2f8f764534edd2cd5f` | E2.2d-R3 baseline; last independently accepted engineering baseline |
 
 A commit or successful push does not establish qualification or independent acceptance.
@@ -57,7 +58,7 @@ A commit or successful push does not establish qualification or independent acce
 | E2.2e-M4 integrated qualification | Hy | P1 | Qualification | Scoped campaign accepted within tested implementation scope at `b9a2d250a3f3afe553c8234be23ed2fa6191007a` |
 | E2.2f independent standalone qualification | Independent architectural review | P1 | Validation / Qualification | Accepted within tested standalone scope; no production observation claim |
 | E2.3a production camera placement and integration architecture | Current examiner; independent reviewer to be selected | P1 | Analysis / Design | Review proposal complete; no E2.3b implementation authorization |
-| E2.3b1 generic capture adapter foundation | Current executor; independent reviewer to be selected | P1 | Implementation / Validation | Implementation complete at `6ce24d116e4cf86cdb12a9ae211c354c54f556fc`; 11/11 normal and 11/11 fail-fast ASan+UBSan; pending independent review; stop before E2.3b2 |
+| E2.3b1 generic capture adapter foundation | Current executor; independent reviewer to be selected | P1 | Corrective implementation / Validation | R1 corrections complete as reported; 11/11 normal and fail-fast ASan+UBSan, compile-off, resource and C/C++ controls passed; pending independent review; stop before E2.3b2 |
 
 For every future copyable engineer assignment, place **Assigned engineer**, **Resource tier** and **Type of work** outside the prompt area. Use an appropriate label (Research, Analysis, Design, Development, Debugging, Validation, Qualification, Optimization, Documentation, Code Review); a secondary type may be added where useful. Do not insert these routing labels into the copyable prompt unless separately required by its own contract. The current M3 prompt is already delivered; this convention is prospective.
 
@@ -876,3 +877,97 @@ Protected files unchanged: recorder, validator, `c/qwen36.c`, `c/backend_metal.m
 
 ### 21.6 Entry point for E2.3b2 (not authorized)
 Review the source-bound integration boundaries in the E2.3a plan and §21.5; issue a separate E2.3b2 assignment only after independent E2.3b1 review. Do not proceed into E2.3b2, production observation, model launches, or E3 runtime execution from this handover.
+
+## 22. E2.3b1-R1 corrective development (complete, independent review pending)
+
+R1 preserves §21 as the historical B0 implementation record and its original
+qualification claims. The reviewed B0 source at
+`6ce24d116e4cf86cdb12a9ae211c354c54f556fc` was used unchanged to reproduce
+the ownership failures before correction. R1 is executor-reported development
+and qualification evidence only; it is not independent acceptance and does not
+authorize E2.3b2.
+
+### 22.1 Scoped changes and preserved sources
+
+Modified:
+
+- `c/c30e_cctv_capture.c`
+- `c/c30e_cctv_capture.h`
+- `tests/test_c30e_cctv_capture_fixtures.c`
+- `tests/test_c30e_cctv_capture_compile_off.c`
+- `tests/run_c30e_cctv_capture_fixtures.sh`
+- `docs/sessions/COLIBRI_SESSION_HANDOVER.md`
+
+Added:
+
+- `tests/test_c30e_cctv_capture_r1_baseline_ownership.c`
+- `tests/test_c30e_cctv_capture_resource.c`
+- `tests/test_c30e_cctv_capture_cpp.cpp`
+- `docs/experiments/evidence/C30E_E2_3B1_R1/run-20261213T195800Z/`
+
+The accepted recorder and validator (`c/c30e_cctv_observer.[ch]`,
+`c/c30e_cctv_validator.[ch]`), `c/qwen36.c`, `c/backend_metal.mm`,
+`c/colibri.c`, `c/Makefile`, accepted fixtures, and frozen E1 branch were not
+modified. Other pre-existing untracked artifacts remain untouched.
+
+### 22.2 Finding dispositions
+
+| Finding | R1 disposition and evidence |
+|---|---|
+| B1-F01 — recorder ownership | Corrected: context construction is recorder-free; `begin` is the only adapter initialization boundary and passes explicit tier, byte budget, normalized ring capacity, and `max_producers=1`. An active foreign recorder is rejected before adapter mutation. The exclusive, single-serving-thread recorder-lifecycle precondition is documented in the public header because the unchanged API supplies no ownership token; the OFF check is explicitly not claimed to be a race-free lock. Source-bound baseline against unmodified B0 reproduced idle foreign-recorder adoption/shutdown, occupied producer-registry mutation, and foreign-bound collector lifecycle-counter mutation (3/3); see `baseline-ownership-reproduction.log`. R1 fixture compares the complete foreign manifest and stats before/after for all three cases. |
+| B1-F02 — aggregate memory/configuration | Corrected: configuration is normalized/validated before preflight; one physical registry slot is enforced; default foundation profile remains 1,024 physical ring slots and 1,023 usable events. Recorder uses a 1 MiB explicit sub-budget; preflight charges that upper bound plus 32,256 sink bytes, 352 context bytes and 456 evidence bytes, for 1,081,640 total, below the 64 MiB ceiling. The actual manifest reports 32,912 recorder bytes. Test controls cover normalization, too-small sink/budget rejection, real staging allocation failure and zero allocations on runtime-OFF/compile-OFF paths. The actual recorder-to-sink collection timing controls run at 64/256/1,023 records; they are model-free bounded development measurements, not production request-overhead qualification. |
+| B1-F03 — lifecycle/cleanup | Corrected: only ELIGIBLE begins; the attempt is consumed on all outcomes; terminal/repeated begin cannot reacquire resources. Cleanup is owner-bound and dependency-ordered (retire, discard only after retirement and under the bound collector owner, unbind, shutdown), checks results, tracks successful flags, and permits at most two explicit attempts per operation. Wrong-thread calls leave recorder counters/state untouched. Failure injection covers recorder allocation, registration, bind, collection, retirement, discard, unbind and shutdown; simulated refusals are distinguished in fixture code from actual recorder allocation-hook failures. |
+| B1-F04 — status/evidence | Corrected: capture-quality loss is independent of lifecycle finalization; emission/refusal, abandonment, collection failure, overflow and actual discard are retained. Exact sink fill is not overflow; pending records and final lost counters establish overflow/discard. Evidence staging is preallocated; successful evidence owns its event buffer, full copied manifest, run-bound FINAL stats and adapter identities, and remains usable after context destruction and a subsequent recorder run. Failed shutdown does not produce FINAL evidence. The unchanged validator positive test uses independent expected producer/sequence/task identifiers, then validates after context destruction; removing the expected observation produces `EXPECTED_MISSING`. A balanced bundle with unqualified accounting authority is separately asserted as unqualified. |
+| B1-F05 — identity/privacy | Corrected: public raw reserve/commit and mutable recorder-slot escape paths are removed. Only typed allowlisted TASK state emission remains. Request, forward and task scopes use checked run-local counters with reserved zero sentinels and explicit exhaustion; event request/forward/task identity is adapter-bound while run, producer, sequence and clock fields remain recorder-owned. No request payload, wire/model identifier, label, address or environment value is accepted or copied. |
+| B1-F06 — interface/qualification | Corrected: evidence/API declarations are inside the header guard and `extern "C"` scope; repeated C and C++ inclusion, C implementation/C++ caller linking, and compile-disabled linking/execution without recorder symbols are controlled. Retained t01–t11 and expanded assertions cover the required ownership/lifecycle/evidence cases. The evidence package contains exact build/run commands and statuses, preflight, baseline reproduction, source and executable hashes, normal/sanitizer outputs, compile-off symbol check, resource results and output checksum manifest. Leak detection is not claimed. |
+
+### 22.3 Bounded qualification record
+
+Fresh resource preflight and full bounded campaign command:
+`sh tests/run_c30e_cctv_capture_fixtures.sh` — exit status 0. The runner
+records every exact compiler/control command and exit status in the scoped
+logs and `status.tsv`. Final run: `run-20261213T195800Z`; all 14 recorded
+steps passed. Baseline ownership counterexamples: 3/3 reproduced. Normal strict
+fixtures: 11/11 passed. Fail-fast ASan+UBSan fixtures: 11/11 passed with
+`-fno-sanitize-recover=all`,
+`ASAN_OPTIONS=halt_on_error=1:abort_on_error=1`, and
+`UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1`. Compile-disabled
+link/execution, non-test resource controls, and C/C++ interface controls all
+passed. The largest measured actual recorder-to-sink transfer was 2,422,000 ns
+normal and 8,651,000 ns under sanitizers at 1,023 events; these are bounded
+local controls only.
+
+The evidence root retains earlier failed/interrupted attempts rather than
+overwriting them. The final successful run is distinguished by its complete
+`status.tsv`, `bindings.txt`, and `evidence-output-hashes.txt`; an earlier
+compile assertion and a sanitizer debug-symbol cleanup issue were corrected
+and followed by complete successful reruns. The runner is invoked through
+`sh` because its checkout mode is not executable. No leak-detection result is
+claimed.
+
+### 22.4 Remaining constraints and next entry point
+
+- The unchanged recorder has no ownership token. Safe adapter lifecycle use
+  therefore still depends on the documented caller-level exclusive
+  serialization precondition; R1 does not claim safety against arbitrary
+  concurrent external initialization/shutdown. Independent review must verify
+  this precondition is supportable in the approved single-serving-thread
+  architecture before any integration work.
+- The 64 MiB aggregate capture ceiling is a conservative preflight bound; the
+  reported profile is within it. Combined capture/evidence and offline
+  validator peak lifetimes are not a production workload qualification.
+- The measured collector timings do not qualify production request overhead.
+  Leak detection is unavailable/unqualified.
+- No production wiring, `c/Makefile` changes, target/model launches, services,
+  live inspection, GPU calibration, optimization, or E2.3b2 work was done or
+  authorized.
+- R1 disposition remains **proposed pending independent review** for
+  B1-F01–B1-F06. Independent review must inspect the source diff and bound
+  evidence, preserve the unmodified B0 counterexamples, and decide whether the
+  lifecycle serialization prerequisite is acceptable. Stop before E2.3b2.
+
+**Exact next entry point:** independent review of R1 source and
+`docs/experiments/evidence/C30E_E2_3B1_R1/run-20261213T195800Z/`, with special
+attention to the caller-level lifecycle serialization precondition. Only
+after a separate acceptance and authorization may an E2.3b2 assignment be
+issued.

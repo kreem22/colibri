@@ -1,205 +1,244 @@
-/*
- * C30e E2.3b1 — Generic capture adapter foundation.
- *
- * Model-neutral wrapper around the accepted standalone recorder
- * (c/c30e_cctv_observer.[ch]), which is unchanged. One context = one
- * capture attempt:
- *
- *   DISABLED -> ELIGIBLE -> STARTING -> ACTIVE -> FINALIZING -> FINALIZED
- *   any -> UNSUPPORTED / FAILED (terminal on failure); one-shot consumed.
- *
- * The adapter only touches recorder state it acquired: its own producer
- * registration, its own collector binding, events it emitted, and the run
- * initialized through its context. It never retires another producer,
- * never unbinds a foreign collector, never reinitializes an existing live
- * recorder as its own, and never runs unbounded cleanup.
- *
- * Compile gate: C30E_CCTV_COMPILE_ENABLED (from c30e_cctv_observer.h).
- * Runtime gate: observation requires a non-OFF recorder tier. Both gates
- * fail closed: a disabled capture makes zero recorder calls.
- *
- * Wrapper-level capture status is evidence-adjacent bookkeeping, not a
- * validator completeness verdict. FINALIZED means "evidence collected and
- * awaiting independent validation", nothing more.
- */
-
 #include "c30e_cctv_capture.h"
 
+#include <limits.h>
+#include <pthread.h>
 #include <string.h>
 
-#define C30E_CCTV_CAPTURE_RING_GUARD 1   /* recorder keeps one slot as full guard */
-#define C30E_CCTV_CAPTURE_SEQUENCE_FIRST 1u
+#if C30E_CCTV_COMPILE_ENABLED
+#include <stdlib.h>
+#endif
 
-/* Fixture-only mutable globals. Guarded by C30E_CCTV_CAPTURE_TEST. */
-static uint64_t g_next_sequence = C30E_CCTV_CAPTURE_SEQUENCE_FIRST;
-static bool g_inject_sink_alloc_fail = false;
+#define CAPTURE_EVIDENCE_VERSION 1u
+#define CLEANUP_ATTEMPT_LIMIT 2u
 
-/* ---- Checked size arithmetic ---- */
+enum {
+    CLEANUP_RETIRE = 1u << 0,
+    CLEANUP_DISCARD = 1u << 1,
+    CLEANUP_UNBIND = 1u << 2,
+    CLEANUP_SHUTDOWN = 1u << 3
+};
 
-static bool checked_mul_u64(uint64_t a, uint64_t b, uint64_t *out) {
-    if (a == 0 || b == 0) { *out = 0; return true; }
-    if (a > UINT64_MAX / b) return false;
-    *out = a * b;
-    return true;
-}
-
-static bool checked_add_u64(uint64_t a, uint64_t b, uint64_t *out) {
-    if (a > UINT64_MAX - b) return false;
-    *out = a + b;
-    return true;
-}
-
-/* ---- Default config: one producer, 1024 physical ring slots, usable =
- * ring_capacity - 1 per recorder reserve/commit semantics, sink covers the
- * usable ring. ---- */
-
-void c30e_cctv_capture_config_set_defaults(c30e_cctv_capture_config *cfg) {
-    if (!cfg) return;
-    cfg->ring_capacity = 1024u;
-    cfg->sink_capacity = 1023u;   /* physical - 1 usable slots */
-    cfg->byte_budget = C30E_CCTV_CAPTURE_BYTE_BUDGET_MAX;
-    cfg->runtime_tier = C30E_CCTV_TIER_DETAILED;
-}
-
-/* ---- Context ---- */
+enum {
+    CAPTURE_FAIL_INIT = 1u << 0,
+    CAPTURE_FAIL_REGISTER = 1u << 1,
+    CAPTURE_FAIL_BIND = 1u << 2,
+    CAPTURE_FAIL_COLLECT = 1u << 3,
+    CAPTURE_FAIL_RETIRE = 1u << 4,
+    CAPTURE_FAIL_DISCARD = 1u << 5,
+    CAPTURE_FAIL_UNBIND = 1u << 6,
+    CAPTURE_FAIL_SHUTDOWN = 1u << 7,
+    CAPTURE_FAIL_COMMIT = 1u << 8
+};
 
 struct c30e_cctv_capture {
     c30e_cctv_capture_config cfg;
     c30e_cctv_capture_state state;
     c30e_cctv_capture_status status;
-    c30e_cctv_capture_identity id;
-
-    /* Tracked ownership: only what this context actually acquired. */
-    bool recorder_init_done;
-    bool producer_registered;
-    bool collector_bound;
-    bool producer_retired;
-    bool collector_unbound;
-    bool recorder_shutdown_ok;
+    c30e_cctv_capture_status quality_status;
+    c30e_cctv_capture_identity identity;
+    c30e_cctv_run_manifest manifest;
+    c30e_cctv_sink sink;
+    c30e_cctv_evidence *evidence;
+    pthread_t owner;
+    uint64_t identity_cursor;
+    uint64_t emission_attempts;
+    uint64_t emission_refusals;
+    uint64_t aggregate_allocation_bound;
+    uint64_t sink_allocation_bytes;
+    uint32_t cleanup_error_mask;
+    uint8_t owner_set;
+    uint8_t recorder_owned;
+    uint8_t producer_registered;
+    uint8_t producer_retired;
+    uint8_t collector_bound;
+    uint8_t collector_unbound;
+    uint8_t recorder_shutdown;
+    uint8_t emission_loss;
+    uint8_t collection_failure;
+    uint8_t sink_overflow;
+    uint8_t discarded_events;
+    uint8_t abandoned;
+    uint8_t collect_calls;
+    uint8_t cleanup_attempts[4];
     uint32_t producer_id;
-
-    bool events_attempted;
-    bool emission_refused;
-    bool sink_overflow;   /* collect could not drain every committed event into the sink */
-    bool storage_overflow;/* adapter evidence staging could not retain an event */
-
-    c30e_cctv_sink sink;         /* caller-owned event staging, initialized at begin */
-    c30e_cctv_evidence *evidence;/* transferred to the caller on finalize */
 };
 
+static c30e_cctv_capture g_disabled_context = {
+    .state = C30E_CCTV_CAPTURE_STATE_DISABLED,
+    .status = C30E_CCTV_CAPTURE_DISABLED,
+    .quality_status = C30E_CCTV_CAPTURE_DISABLED
+};
+
+#ifdef C30E_CCTV_CAPTURE_TEST
+static uint32_t g_test_fail_operations;
+static uint64_t g_test_identity_cursor;
+static uint64_t g_test_adapter_allocation_count;
+static uint64_t g_test_fail_allocation_index;
+#endif
+
+#if C30E_CCTV_COMPILE_ENABLED
+static bool test_fail_allocation(void) {
+#ifdef C30E_CCTV_CAPTURE_TEST
+    g_test_adapter_allocation_count++;
+    if (g_test_fail_allocation_index == g_test_adapter_allocation_count) {
+        g_test_fail_allocation_index = 0;
+        return true;
+    }
+#endif
+    return false;
+}
+
+static void *capture_calloc(size_t count, size_t size) {
+    if (test_fail_allocation()) return NULL;
+    return calloc(count, size);
+}
+
+static bool checked_add_u64(uint64_t a, uint64_t b, uint64_t *out) {
+    if (!out || a > UINT64_MAX - b) return false;
+    *out = a + b;
+    return true;
+}
+
+static bool checked_mul_u64(uint64_t a, uint64_t b, uint64_t *out) {
+    if (!out || (b != 0 && a > UINT64_MAX / b)) return false;
+    *out = a * b;
+    return true;
+}
+
+static uint32_t normalized_ring_capacity(uint32_t requested) {
+    if (requested < C30E_CCTV_RING_MIN_CAPACITY ||
+        requested > C30E_CCTV_RING_MAX_CAPACITY) return 0;
+    uint32_t value = C30E_CCTV_RING_MIN_CAPACITY;
+    while (value < requested) {
+        if (value > C30E_CCTV_RING_MAX_CAPACITY / 2u) return 0;
+        value <<= 1;
+    }
+    return value;
+}
+
+static bool next_identity(c30e_cctv_capture *ctx, uint64_t max_value,
+                          uint64_t *out) {
+    if (!ctx || !out || ctx->identity_cursor == 0 ||
+        ctx->identity_cursor > max_value) return false;
+    *out = ctx->identity_cursor;
+    if (ctx->identity_cursor == UINT64_MAX) {
+        ctx->identity_cursor = 0;
+    } else {
+        ctx->identity_cursor++;
+    }
+    return true;
+}
+#endif
+
+void c30e_cctv_capture_config_set_defaults(c30e_cctv_capture_config *cfg) {
+    if (!cfg) return;
+    cfg->ring_capacity = 1024u;
+    cfg->sink_capacity = 1023u;
+    cfg->byte_budget = C30E_CCTV_CAPTURE_BYTE_BUDGET_MAX;
+    cfg->recorder_byte_budget = C30E_CCTV_CAPTURE_RECORDER_BUDGET_DEFAULT;
+    cfg->runtime_tier = C30E_CCTV_TIER_OFF;
+}
+
 void c30e_cctv_capture_context_init(c30e_cctv_capture **out,
-                                    const c30e_cctv_capture_config *cfg_in) {
+                                   const c30e_cctv_capture_config *cfg_in) {
+    if (!out) return;
+    *out = NULL;
+
     c30e_cctv_capture_config cfg;
-    if (cfg_in) cfg = *cfg_in; else c30e_cctv_capture_config_set_defaults(&cfg);
+    c30e_cctv_capture_config_set_defaults(&cfg);
+    if (cfg_in) cfg = *cfg_in;
 
-    /* Budget preflight: worst-case aggregate capture memory (ring store
-     * estimate, sink, adapter context, evidence staging, stats/manifest
-     * snapshots) must stay within the caller's ceiling and the hard
-     * 64 MiB foundation ceiling. Recorder storage is allocated by the
-     * recorder itself; this is a conservative same-order estimate. */
-    uint64_t ring_bytes = 0, sink_bytes = 0, fixed_bytes = 0, total = 0;
-    bool ok = true;
-    ok &= checked_mul_u64((uint64_t)cfg.ring_capacity, (uint64_t)sizeof(c30e_cctv_event), &ring_bytes);
-    ok &= checked_mul_u64((uint64_t)cfg.sink_capacity, (uint64_t)sizeof(c30e_cctv_event), &sink_bytes);
-    ok &= checked_add_u64(ring_bytes, sink_bytes, &total);
-    ok &= checked_add_u64(total, sizeof(c30e_cctv_capture), &fixed_bytes);
-    ok &= checked_add_u64(fixed_bytes, sizeof(c30e_cctv_sink), &fixed_bytes);
-    ok &= checked_add_u64(fixed_bytes, sizeof(c30e_cctv_evidence), &fixed_bytes);
-    ok &= checked_add_u64(fixed_bytes, sizeof(c30e_cctv_stats), &fixed_bytes);
-    ok &= checked_add_u64(fixed_bytes, sizeof(c30e_cctv_run_manifest), &fixed_bytes);
-    ok &= checked_add_u64(fixed_bytes, sizeof(c30e_cctv_capture_identity), &fixed_bytes);
-    ok &= checked_add_u64(total, fixed_bytes, &total);
-
-    if (!ok || cfg.ring_capacity < C30E_CCTV_RING_MIN_CAPACITY ||
-        cfg.ring_capacity > C30E_CCTV_RING_MAX_CAPACITY || cfg.sink_capacity == 0u ||
-        cfg.byte_budget > C30E_CCTV_CAPTURE_BYTE_BUDGET_MAX || total > cfg.byte_budget) {
-        if (out) *out = NULL;
+    if (!C30E_CCTV_COMPILE_ENABLED || cfg.runtime_tier == C30E_CCTV_TIER_OFF) {
+        *out = &g_disabled_context;
         return;
     }
 
-    c30e_cctv_capture *ctx = calloc(1, sizeof(*ctx));
-    if (!ctx) { if (out) *out = NULL; return; }
-    ctx->cfg = cfg;
+#if C30E_CCTV_COMPILE_ENABLED
+    uint32_t actual_ring = normalized_ring_capacity(cfg.ring_capacity);
+    if (!actual_ring ||
+        (cfg.runtime_tier != C30E_CCTV_TIER_BASELINE &&
+         cfg.runtime_tier != C30E_CCTV_TIER_DETAILED) ||
+        cfg.sink_capacity == 0 ||
+        cfg.sink_capacity > C30E_CCTV_RING_MAX_CAPACITY ||
+        cfg.byte_budget == 0 ||
+        cfg.byte_budget > C30E_CCTV_CAPTURE_BYTE_BUDGET_MAX ||
+        cfg.recorder_byte_budget == 0 ||
+        cfg.recorder_byte_budget > cfg.byte_budget) return;
 
-    if (!C30E_CCTV_COMPILE_ENABLED) {
-        /* Compile-disabled: disabled context, zero recorder calls. */
-        ctx->state = C30E_CCTV_CAPTURE_STATE_DISABLED;
-        ctx->status = C30E_CCTV_CAPTURE_DISABLED;
-    } else if (cfg.runtime_tier == C30E_CCTV_TIER_OFF) {
-        /* Forced OFF tier: disabled context, zero recorder calls. */
-        ctx->state = C30E_CCTV_CAPTURE_STATE_DISABLED;
-        ctx->status = C30E_CCTV_CAPTURE_DISABLED;
-    } else {
-        /* Lift the recorder off the sticky OFF tier. init is idempotent when
-         * already initialized: it returns OK without resetting state, so
-         * re-entry across capture contexts within one process is safe. */
-        c30e_cctv_config rec_cfg = {0};
-        rec_cfg.tier = cfg.runtime_tier;
-        rec_cfg.byte_budget = cfg.byte_budget;
-        rec_cfg.ring_capacity = cfg.ring_capacity;
-        if (c30e_cctv_init(&rec_cfg) != C30E_CCTV_OK) {
-            /* Allocation failure: the tier sticks OFF and no context is
-             * usable; release what we allocated and report none. */
-            free(ctx);
-            if (out) *out = NULL;
-            return;
-        }
-        ctx->state = C30E_CCTV_CAPTURE_STATE_ELIGIBLE;
-        ctx->status = C30E_CCTV_CAPTURE_OK;
-    }
-    if (out) *out = ctx;
-}
+#ifndef C30E_CCTV_CAPTURE_TEST
+    if (cfg.sink_capacity < actual_ring - 1u) return;
+#endif
 
-void c30e_cctv_capture_context_destroy(c30e_cctv_capture *ctx) {
+    cfg.ring_capacity = actual_ring;
+    uint64_t sink_bytes = 0;
+    uint64_t total = cfg.recorder_byte_budget;
+    bool size_ok =
+        checked_mul_u64(cfg.sink_capacity, sizeof(c30e_cctv_event), &sink_bytes) &&
+        checked_add_u64(total, sink_bytes, &total) &&
+        checked_add_u64(total, sizeof(c30e_cctv_capture), &total) &&
+        checked_add_u64(total, sizeof(c30e_cctv_evidence), &total);
+    if (!size_ok || total > cfg.byte_budget) return;
+
+    c30e_cctv_capture *ctx = capture_calloc(1, sizeof(*ctx));
     if (!ctx) return;
-
-    if (ctx->state == C30E_CCTV_CAPTURE_STATE_ACTIVE ||
-        ctx->state == C30E_CCTV_CAPTURE_STATE_FINALIZING ||
-        ctx->state == C30E_CCTV_CAPTURE_STATE_FAILED) {
-        /* Bounded cleanup once each, in dependency order: retire (rolls
-         * back any open reservation), discard pending records (retired
-         * producer + collector owner required), unbind the collector this
-         * context bound, then shut down the run this context initialized.
-         * Runs for mid-flight captures and for failed captures whose
-         * resources would otherwise leak. */
-        if (C30E_CCTV_COMPILE_ENABLED) {
-            if (ctx->producer_registered && !ctx->producer_retired)
-                (void)c30e_cctv_producer_retire(ctx->producer_id);
-            if (ctx->producer_registered && ctx->producer_retired &&
-                !ctx->collector_unbound)
-                (void)c30e_cctv_ring_discard_pending(ctx->producer_id);
-            if (ctx->collector_bound && !ctx->collector_unbound)
-                (void)c30e_cctv_collector_unbind();
-            if (ctx->recorder_init_done && !ctx->recorder_shutdown_ok)
-                (void)c30e_cctv_shutdown();
-        }
-        if (ctx->status == C30E_CCTV_CAPTURE_OK)
-            ctx->status = C30E_CCTV_CAPTURE_ABANDONED;
-        ctx->state = C30E_CCTV_CAPTURE_STATE_FAILED;
+    ctx->evidence = capture_calloc(1, sizeof(*ctx->evidence));
+    if (!ctx->evidence) {
+        free(ctx);
+        return;
     }
-
-    if (ctx->evidence) {
-        free(ctx->evidence->events);
+    if (test_fail_allocation() ||
+        c30e_cctv_sink_init(&ctx->sink, cfg.sink_capacity) != C30E_CCTV_OK) {
         free(ctx->evidence);
+        free(ctx);
+        return;
     }
-    free(ctx->sink.events);
-    free(ctx);
+    ctx->cfg = cfg;
+    ctx->aggregate_allocation_bound = total;
+    ctx->sink_allocation_bytes = sink_bytes;
+    ctx->state = C30E_CCTV_CAPTURE_STATE_ELIGIBLE;
+    ctx->status = C30E_CCTV_CAPTURE_OK;
+    ctx->quality_status = C30E_CCTV_CAPTURE_OK;
+    ctx->identity_cursor = 1;
+#ifdef C30E_CCTV_CAPTURE_TEST
+    if (g_test_identity_cursor != 0) {
+        ctx->identity_cursor = g_test_identity_cursor;
+        g_test_identity_cursor = 0;
+    }
+#endif
+    ctx->producer_id = UINT32_MAX;
+    *out = ctx;
+#endif
 }
 
-c30e_cctv_capture_status c30e_cctv_capture_get_status(const c30e_cctv_capture *ctx) {
+static bool is_disabled(const c30e_cctv_capture *ctx) {
+    return !ctx || ctx == &g_disabled_context ||
+           ctx->state == C30E_CCTV_CAPTURE_STATE_DISABLED;
+}
+
+#if C30E_CCTV_COMPILE_ENABLED
+static bool is_owner_thread(const c30e_cctv_capture *ctx) {
+    return !ctx->owner_set || pthread_equal(ctx->owner, pthread_self()) != 0;
+}
+#endif
+
+c30e_cctv_capture_status c30e_cctv_capture_get_status(
+    const c30e_cctv_capture *ctx) {
     return ctx ? ctx->status : C30E_CCTV_CAPTURE_INVALID_STATE;
 }
 
-c30e_cctv_capture_state c30e_cctv_capture_get_state(const c30e_cctv_capture *ctx) {
+uint32_t c30e_cctv_capture_get_cleanup_error_mask(
+    const c30e_cctv_capture *ctx) {
+    return ctx ? ctx->cleanup_error_mask : 0u;
+}
+
+c30e_cctv_capture_state c30e_cctv_capture_get_state(
+    const c30e_cctv_capture *ctx) {
     return ctx ? ctx->state : C30E_CCTV_CAPTURE_STATE_FAILED;
 }
 
-const c30e_cctv_capture_identity *c30e_cctv_capture_get_identity(const c30e_cctv_capture *ctx) {
-    return ctx ? &ctx->id : NULL;
-}
-
-const c30e_cctv_evidence *c30e_cctv_capture_get_evidence(const c30e_cctv_capture *ctx) {
-    return ctx ? ctx->evidence : NULL;
+const c30e_cctv_capture_identity *c30e_cctv_capture_get_identity(
+    const c30e_cctv_capture *ctx) {
+    return ctx && !is_disabled(ctx) ? &ctx->identity : NULL;
 }
 
 int c30e_cctv_capture_is_compile_enabled(void) {
@@ -207,360 +246,476 @@ int c30e_cctv_capture_is_compile_enabled(void) {
 }
 
 int c30e_cctv_capture_is_runtime_enabled(void) {
-    if (!C30E_CCTV_COMPILE_ENABLED) return 0;
-    return c30e_cctv_get_tier() != C30E_CCTV_TIER_OFF ? 1 : 0;
+#if C30E_CCTV_COMPILE_ENABLED
+    return c30e_cctv_get_tier() != C30E_CCTV_TIER_OFF;
+#else
+    return 0;
+#endif
 }
 
 uint64_t c30e_cctv_capture_usable_ring_capacity(uint32_t ring_capacity) {
-    return ring_capacity > C30E_CCTV_CAPTURE_RING_GUARD
-               ? (uint64_t)ring_capacity - C30E_CCTV_CAPTURE_RING_GUARD
-               : 0u;
+    return ring_capacity > 1u ? (uint64_t)ring_capacity - 1u : 0u;
 }
 
-/* ---- Identity: independent of request payload, wire id, model ---- */
-
-static uint32_t mix_u32(uint32_t v) {
-    v ^= v >> 16; v *= 0x85ebca6bu; v ^= v >> 13; v *= 0xc2b2ae35u; v ^= v >> 16;
-    return v;
+#if C30E_CCTV_COMPILE_ENABLED
+static bool test_should_fail(uint32_t operation) {
+#ifdef C30E_CCTV_CAPTURE_TEST
+    if ((g_test_fail_operations & operation) != 0) {
+        g_test_fail_operations &= ~operation;
+        return true;
+    }
+#else
+    (void)operation;
+#endif
+    return false;
 }
 
-static void assign_identity(c30e_cctv_capture *ctx) {
-    (void)c30e_cctv_new_run_id(ctx->id.capture_id);
-    ctx->id.request_sequence = g_next_sequence;
-    ctx->id.forward_id = mix_u32((uint32_t)((uint32_t)ctx->id.capture_id[0]
-                        | ((uint32_t)ctx->id.capture_id[1] << 8)
-                        | ((uint32_t)ctx->id.capture_id[2] << 16)
-                        | ((uint32_t)ctx->id.capture_id[3] << 24)))
-                         ^ (uint32_t)ctx->id.request_sequence;
-    ctx->id.task_id = ((uint64_t)mix_u32((uint32_t)((uint32_t)ctx->id.capture_id[4]
-                          | ((uint32_t)ctx->id.capture_id[5] << 8)
-                          | ((uint32_t)ctx->id.capture_id[6] << 16)
-                          | ((uint32_t)ctx->id.capture_id[7] << 24))) << 32)
-                      | (uint64_t)mix_u32((uint32_t)((uint32_t)ctx->id.capture_id[8]
-                          | ((uint32_t)ctx->id.capture_id[9] << 8)
-                          | ((uint32_t)ctx->id.capture_id[10] << 16)
-                          | ((uint32_t)ctx->id.capture_id[11] << 24)));
+static void set_failure(c30e_cctv_capture *ctx,
+                        c30e_cctv_capture_status status) {
+    if (ctx->status == C30E_CCTV_CAPTURE_OK ||
+        ctx->status == C30E_CCTV_CAPTURE_EMISSION_LOSS ||
+        ctx->status == C30E_CCTV_CAPTURE_OVERFLOW ||
+        ctx->status == C30E_CCTV_CAPTURE_COLLECTION_FAILURE ||
+        ctx->status == C30E_CCTV_CAPTURE_ABANDONED)
+        ctx->status = status;
 }
 
-/* ---- One-shot capture begin ---- */
+static void set_quality(c30e_cctv_capture *ctx,
+                        c30e_cctv_capture_status status) {
+    if (ctx->quality_status == C30E_CCTV_CAPTURE_OK ||
+        status == C30E_CCTV_CAPTURE_ABANDONED)
+        ctx->quality_status = status;
+    if (ctx->status == C30E_CCTV_CAPTURE_OK)
+        ctx->status = status;
+}
 
-c30e_cctv_capture_status c30e_cctv_capture_begin(c30e_cctv_capture *ctx) {
-    if (!ctx) return C30E_CCTV_CAPTURE_INVALID_STATE;
+static bool cleanup_call_allowed(c30e_cctv_capture *ctx, size_t index) {
+    if (ctx->cleanup_attempts[index] >= CLEANUP_ATTEMPT_LIMIT) return false;
+    ctx->cleanup_attempts[index]++;
+    return true;
+}
 
-    /* A context disabled by compile/runtime gate stays disabled: that is
-     * terminal too, even if the recorder tier is later observed DETAILED. */
-    if (ctx->state == C30E_CCTV_CAPTURE_STATE_DISABLED)
-        return C30E_CCTV_CAPTURE_DISABLED;
+static void cleanup_failure(c30e_cctv_capture *ctx, uint32_t bit) {
+    ctx->cleanup_error_mask |= bit;
+    set_failure(ctx, C30E_CCTV_CAPTURE_FINALIZE_FAILED);
+}
 
-    /* Disabled by compile or runtime gate: zero recorder calls, terminal.
-     * Retain a previously recorded failure status rather than overwriting it. */
-    if (!C30E_CCTV_COMPILE_ENABLED || !c30e_cctv_capture_is_runtime_enabled()) {
-        ctx->state = C30E_CCTV_CAPTURE_STATE_DISABLED;
-        if (ctx->status == C30E_CCTV_CAPTURE_OK)
-            ctx->status = C30E_CCTV_CAPTURE_DISABLED;
-        return C30E_CCTV_CAPTURE_DISABLED;
+/*
+ * Cleanup is single-thread-owned, dependency-ordered, and bounded to two
+ * explicit attempts per operation (the initial attempt plus one caller retry).
+ * A foreign collector is never unbound; discard is only attempted while this
+ * thread is the collector owner and after this producer was retired.
+ */
+static bool cleanup_owned(c30e_cctv_capture *ctx) {
+    if (!ctx->recorder_owned) return true;
+    if (!is_owner_thread(ctx)) {
+        set_failure(ctx, C30E_CCTV_CAPTURE_WRONG_THREAD);
+        return false;
     }
 
-    /* One-shot: any other terminal state rejects later attempts; never restart. */
-    if (ctx->state == C30E_CCTV_CAPTURE_STATE_UNSUPPORTED ||
-        ctx->state == C30E_CCTV_CAPTURE_STATE_FAILED ||
-        ctx->state == C30E_CCTV_CAPTURE_STATE_FINALIZED)
-        return C30E_CCTV_CAPTURE_INVALID_STATE;
+    if (ctx->producer_registered && !ctx->producer_retired) {
+        if (cleanup_call_allowed(ctx, 0)) {
+            int rc = test_should_fail(CAPTURE_FAIL_RETIRE)
+                         ? C30E_CCTV_BUSY
+                         : c30e_cctv_producer_retire(ctx->producer_id);
+            if (rc == C30E_CCTV_OK) ctx->producer_retired = 1;
+            else cleanup_failure(ctx, CLEANUP_RETIRE);
+        } else {
+            cleanup_failure(ctx, CLEANUP_RETIRE);
+        }
+    }
 
-    ctx->state = C30E_CCTV_CAPTURE_STATE_STARTING;
-    ctx->status = C30E_CCTV_CAPTURE_OK;
+    if (ctx->producer_registered && ctx->producer_retired &&
+        ctx->collector_bound && !ctx->collector_unbound) {
+        if (!c30e_cctv_collector_is_owner()) {
+            cleanup_failure(ctx, CLEANUP_DISCARD);
+        } else if (cleanup_call_allowed(ctx, 1)) {
+            int rc = test_should_fail(CAPTURE_FAIL_DISCARD)
+                         ? C30E_CCTV_BUSY
+                         : c30e_cctv_ring_discard_pending(ctx->producer_id);
+            if (rc != C30E_CCTV_OK) cleanup_failure(ctx, CLEANUP_DISCARD);
+            else ctx->discarded_events = 1;
+        } else {
+            cleanup_failure(ctx, CLEANUP_DISCARD);
+        }
+    }
 
-    /* Checked sequence space: exhaustion stops qualification, never wraps,
-     * and consumes no sink/recorder resources. */
-    if (g_next_sequence >= C30E_CCTV_CAPTURE_SEQUENCE_MAX) {
-        ctx->state = C30E_CCTV_CAPTURE_STATE_FAILED;
-        ctx->status = C30E_CCTV_CAPTURE_IDENTITY_EXHAUSTED;
+    if (ctx->collector_bound && !ctx->collector_unbound &&
+        c30e_cctv_collector_is_owner()) {
+        if (cleanup_call_allowed(ctx, 2)) {
+            int rc = test_should_fail(CAPTURE_FAIL_UNBIND)
+                         ? C30E_CCTV_BUSY : c30e_cctv_collector_unbind();
+            if (rc == C30E_CCTV_OK) ctx->collector_unbound = 1;
+            else cleanup_failure(ctx, CLEANUP_UNBIND);
+        } else {
+            cleanup_failure(ctx, CLEANUP_UNBIND);
+        }
+    }
+
+    if (ctx->recorder_owned && !ctx->recorder_shutdown) {
+        if (cleanup_call_allowed(ctx, 3)) {
+            int rc = test_should_fail(CAPTURE_FAIL_SHUTDOWN)
+                         ? C30E_CCTV_BUSY : c30e_cctv_shutdown();
+            if (rc == C30E_CCTV_OK) {
+                ctx->recorder_shutdown = 1;
+                ctx->recorder_owned = 0;
+            } else {
+                cleanup_failure(ctx, CLEANUP_SHUTDOWN);
+            }
+        } else {
+            cleanup_failure(ctx, CLEANUP_SHUTDOWN);
+        }
+    }
+
+    return ctx->recorder_shutdown != 0 && ctx->cleanup_error_mask == 0;
+}
+
+static c30e_cctv_capture_status assign_identity(c30e_cctv_capture *ctx) {
+    uint64_t request_sequence = 0;
+    uint64_t forward_id = 0;
+    uint64_t task_id = 0;
+    if (!next_identity(ctx, UINT64_MAX, &request_sequence) ||
+        !next_identity(ctx, UINT32_MAX, &forward_id) ||
+        !next_identity(ctx, UINT64_MAX, &task_id) ||
+        request_sequence == 0 || forward_id == 0 || task_id == 0)
         return C30E_CCTV_CAPTURE_IDENTITY_EXHAUSTED;
-    }
-    assign_identity(ctx);
 
-    /* Sink staging (caller-owned copies); allocation failure is an adapter
-     * allocation failure, not a recorder failure: zero recorder calls so far
-     * beyond id generation, which does not touch recorder state. */
-    if (g_inject_sink_alloc_fail ||
-        c30e_cctv_sink_init(&ctx->sink, ctx->cfg.sink_capacity) != C30E_CCTV_OK) {
-        ctx->state = C30E_CCTV_CAPTURE_STATE_FAILED;
-        ctx->status = C30E_CCTV_CAPTURE_ALLOC_FAILED;
-        return C30E_CCTV_CAPTURE_ALLOC_FAILED;
-    }
-
-    /* Recorder lifecycle: this context starts a fresh run. c30e_cctv_init
-     * returns OK when already initialized; the adapter treats the run it
-     * initializes as its own and shuts it down at finalize/destroy. */
-    if (c30e_cctv_init(NULL) != C30E_CCTV_OK) {
-        ctx->state = C30E_CCTV_CAPTURE_STATE_FAILED;
-        ctx->status = C30E_CCTV_CAPTURE_ALLOC_FAILED;
-        free(ctx->sink.events); ctx->sink.events = NULL;
-        return C30E_CCTV_CAPTURE_ALLOC_FAILED;
-    }
-    ctx->recorder_init_done = true;
-
-    if (c30e_cctv_producer_register(&ctx->producer_id) != C30E_CCTV_OK) {
-        ctx->state = C30E_CCTV_CAPTURE_STATE_FAILED;
-        ctx->status = C30E_CCTV_CAPTURE_REGISTER_FAILED;
-        (void)c30e_cctv_shutdown();
-        ctx->recorder_init_done = false;
-        free(ctx->sink.events); ctx->sink.events = NULL;
-        return C30E_CCTV_CAPTURE_REGISTER_FAILED;
-    }
-    ctx->producer_registered = true;
-
-    if (c30e_cctv_collector_bind() != C30E_CCTV_OK) {
-        ctx->state = C30E_CCTV_CAPTURE_STATE_FAILED;
-        ctx->status = C30E_CCTV_CAPTURE_BIND_FAILED;
-        (void)c30e_cctv_producer_retire(ctx->producer_id);
-        ctx->producer_retired = true;
-        (void)c30e_cctv_shutdown();
-        ctx->recorder_init_done = false;
-        free(ctx->sink.events); ctx->sink.events = NULL;
-        return C30E_CCTV_CAPTURE_BIND_FAILED;
-    }
-    ctx->collector_bound = true;
-
-    ctx->state = C30E_CCTV_CAPTURE_STATE_ACTIVE;
-    ctx->status = C30E_CCTV_CAPTURE_OK;
-    g_next_sequence++;
+    c30e_cctv_new_run_id(ctx->identity.capture_id);
+    c30e_cctv_new_request_id(ctx->identity.request_id);
+    ctx->identity.request_sequence = request_sequence;
+    ctx->identity.forward_id = (uint32_t)forward_id;
+    ctx->identity.task_id = task_id;
     return C30E_CCTV_CAPTURE_OK;
 }
 
-/* ---- Emission ---- */
-
-c30e_cctv_capture_status c30e_cctv_capture_reserve_event(c30e_cctv_capture *ctx,
-                                                         c30e_event_family family,
-                                                         c30e_cctv_event **out_event) {
-    if (!ctx || !out_event) return C30E_CCTV_CAPTURE_INVALID_STATE;
-    if (ctx->state == C30E_CCTV_CAPTURE_STATE_DISABLED)
-        return C30E_CCTV_CAPTURE_DISABLED;
-    if (ctx->state != C30E_CCTV_CAPTURE_STATE_ACTIVE)
-        return C30E_CCTV_CAPTURE_INVALID_STATE;
-    c30e_cctv_event *ev = c30e_cctv_reserve_event(ctx->producer_id, family);
-    if (!ev) return C30E_CCTV_CAPTURE_EMISSION_LOSS;
-    *out_event = ev;
-    return C30E_CCTV_CAPTURE_OK;
+static bool final_snapshot(c30e_cctv_capture *ctx) {
+    c30e_cctv_get_final_stats(&ctx->evidence->final_stats);
+    return ctx->recorder_shutdown &&
+           memcmp(ctx->manifest.run_id, ctx->evidence->manifest.run_id,
+                  C30E_CCTV_RUN_ID_BYTES) == 0;
 }
 
-c30e_cctv_capture_status c30e_cctv_capture_commit_event(c30e_cctv_capture *ctx,
-                                                        c30e_cctv_event *event) {
-    if (!ctx || !event) return C30E_CCTV_CAPTURE_INVALID_STATE;
-    if (ctx->state == C30E_CCTV_CAPTURE_STATE_DISABLED)
-        return C30E_CCTV_CAPTURE_DISABLED;
-    if (ctx->state != C30E_CCTV_CAPTURE_STATE_ACTIVE)
-        return C30E_CCTV_CAPTURE_INVALID_STATE;
-    ctx->events_attempted = true;
-    if (c30e_cctv_commit_event(ctx->producer_id, event) != C30E_CCTV_OK) {
-        ctx->emission_refused = true;
-        return C30E_CCTV_CAPTURE_EMISSION_LOSS;
-    }
-    return C30E_CCTV_CAPTURE_OK;
-}
-
-c30e_cctv_capture_status c30e_cctv_capture_emit_tag(c30e_cctv_capture *ctx, uint64_t tag) {
-    if (!ctx) return C30E_CCTV_CAPTURE_INVALID_STATE;
-    if (ctx->state == C30E_CCTV_CAPTURE_STATE_DISABLED)
-        return C30E_CCTV_CAPTURE_DISABLED;
-    if (ctx->state != C30E_CCTV_CAPTURE_STATE_ACTIVE)
-        return C30E_CCTV_CAPTURE_INVALID_STATE;
-    ctx->events_attempted = true;
-    if (c30e_cctv_emit_tag(ctx->producer_id, tag) != C30E_CCTV_OK) {
-        /* Emission refusal is fail-closed: the context fails but keeps its
-         * open reservation so abandon can retire it (rolling back the
-         * reservation and counting the drop). */
-        ctx->emission_refused = true;
-        ctx->state = C30E_CCTV_CAPTURE_STATE_FAILED;
-        ctx->status = C30E_CCTV_CAPTURE_EMISSION_LOSS;
-        return C30E_CCTV_CAPTURE_EMISSION_LOSS;
-    }
-    return C30E_CCTV_CAPTURE_OK;
-}
-
-/* ---- Finalize: collect -> retire -> discard -> unbind -> final_stats -> shutdown ---- */
-
-c30e_cctv_capture_status c30e_cctv_capture_finalize(c30e_cctv_capture *ctx,
-                                                    c30e_cctv_evidence **out_evidence) {
-    if (!ctx) return C30E_CCTV_CAPTURE_INVALID_STATE;
-    if (out_evidence) *out_evidence = NULL;
-
-    if (ctx->state == C30E_CCTV_CAPTURE_STATE_DISABLED)
-        return C30E_CCTV_CAPTURE_DISABLED;
+static c30e_cctv_capture_status finish_capture(
+    c30e_cctv_capture *ctx, bool abandoned,
+    c30e_cctv_evidence **out_evidence) {
+    if (!ctx || !out_evidence) return C30E_CCTV_CAPTURE_INVALID_STATE;
+    *out_evidence = NULL;
+    if (is_disabled(ctx)) return C30E_CCTV_CAPTURE_DISABLED;
+    if (!is_owner_thread(ctx)) return C30E_CCTV_CAPTURE_WRONG_THREAD;
     if (ctx->state != C30E_CCTV_CAPTURE_STATE_ACTIVE)
         return C30E_CCTV_CAPTURE_INVALID_STATE;
 
     ctx->state = C30E_CCTV_CAPTURE_STATE_FINALIZING;
-    c30e_cctv_capture_status st = C30E_CCTV_CAPTURE_OK;
-    bool ok = true;
-
-    /* Manifest binding while the recorder is still live. */
-    c30e_cctv_run_manifest manifest;
-    memset(&manifest, 0, sizeof(manifest));
-    if (C30E_CCTV_COMPILE_ENABLED &&
-        c30e_cctv_get_manifest(&manifest) != C30E_CCTV_OK) {
-        st = C30E_CCTV_CAPTURE_FINALIZE_FAILED; ok = false;
+    if (abandoned) {
+        ctx->abandoned = 1;
+        set_quality(ctx, C30E_CCTV_CAPTURE_ABANDONED);
     }
 
-    /* 1. Collect: linear duplicate scan into caller-owned sink. The collect
-     * return equals sink.count on a single drain of an empty sink, so sink
-     * overflow is detected instead by a sink filled to capacity: committed
-     * events the sink could not retain remain in the ring and are counted as
-     * explicit retained loss at discard (lost, advancing drop_epoch). */
-    uint32_t collected = 0;
-    if (C30E_CCTV_COMPILE_ENABLED && ctx->collector_bound) {
-        collected = c30e_cctv_collect(&ctx->sink);
-        if (ctx->sink.count == ctx->sink.capacity && collected > 0) {
-            ctx->sink_overflow = true;
-            ctx->storage_overflow = true;
-        }
-        /* Absence of collected events is not itself a failure: an empty
-         * capture (no emission attempts) drains to an empty sink. */
-    } else if (C30E_CCTV_COMPILE_ENABLED) {
-        st = C30E_CCTV_CAPTURE_COLLECTION_FAILURE; ok = false;
-    }
-
-    /* 2. Retire the producer (rolls back any open reservation). */
-    if (ok && C30E_CCTV_COMPILE_ENABLED && ctx->producer_registered &&
-        !ctx->producer_retired) {
-        if (c30e_cctv_producer_retire(ctx->producer_id) != C30E_CCTV_OK) {
-            st = C30E_CCTV_CAPTURE_FINALIZE_FAILED; ok = false;
+    if (ctx->collector_bound && !ctx->collector_unbound &&
+        c30e_cctv_collector_is_owner()) {
+        ctx->collect_calls++;
+        if (test_should_fail(CAPTURE_FAIL_COLLECT)) {
+            ctx->collection_failure = 1;
+            set_quality(ctx, C30E_CCTV_CAPTURE_COLLECTION_FAILURE);
         } else {
-            ctx->producer_retired = true;
+            (void)c30e_cctv_collect(&ctx->sink);
         }
-    }
 
-    /* 3. Discard pending records (requires retired producer + collector owner,
-     * so it runs while this context is still bound). */
-    if (ok && C30E_CCTV_COMPILE_ENABLED && ctx->producer_registered &&
-        ctx->producer_retired && !ctx->collector_unbound) {
-        if (c30e_cctv_ring_discard_pending(ctx->producer_id) != C30E_CCTV_OK) {
-            st = C30E_CCTV_CAPTURE_FINALIZE_FAILED; ok = false;
+        c30e_cctv_stats live_stats;
+        memset(&live_stats, 0, sizeof(live_stats));
+        c30e_cctv_get_stats(&live_stats);
+        if (live_stats.pending > 0) {
+            if (ctx->sink.count == ctx->sink.capacity) {
+                ctx->sink_overflow = 1;
+                set_quality(ctx, C30E_CCTV_CAPTURE_OVERFLOW);
+            } else {
+                ctx->collection_failure = 1;
+                set_quality(ctx, C30E_CCTV_CAPTURE_COLLECTION_FAILURE);
+            }
         }
+    } else if (ctx->collector_bound && !ctx->collector_unbound) {
+        ctx->collection_failure = 1;
+        set_quality(ctx, C30E_CCTV_CAPTURE_COLLECTION_FAILURE);
     }
 
-    /* 4. Unbind the collector. */
-    if (ok && C30E_CCTV_COMPILE_ENABLED && ctx->collector_bound &&
-        !ctx->collector_unbound) {
-        if (c30e_cctv_collector_unbind() != C30E_CCTV_OK) {
-            st = C30E_CCTV_CAPTURE_FINALIZE_FAILED; ok = false;
-        } else {
-            ctx->collector_unbound = true;
-        }
-    }
-
-    /* 5. Shutdown the run this context acquired. */
-    if (ok && C30E_CCTV_COMPILE_ENABLED && ctx->recorder_init_done &&
-        !ctx->recorder_shutdown_ok) {
-        if (c30e_cctv_shutdown() != C30E_CCTV_OK) {
-            st = C30E_CCTV_CAPTURE_FINALIZE_FAILED; ok = false;
-        } else {
-            ctx->recorder_shutdown_ok = true;
-        }
-    }
-
-    /* 6. Final-stat snapshot: the recorder caches final accounting at a
-     * successful shutdown, immediately before freeing ring storage, so the
-     * snapshot is available here with real counters. Zero would be
-     * indistinguishable from an empty run and must not be reported as real
-     * evidence. */
-    c30e_cctv_stats final_stats;
-    memset(&final_stats, 0, sizeof(final_stats));
-    if (ok && C30E_CCTV_COMPILE_ENABLED && ctx->recorder_shutdown_ok) {
-        c30e_cctv_get_final_stats(&final_stats);
-    }
-
-    if (!ok) {
+    ctx->evidence->manifest = ctx->manifest;
+    bool cleanup_ok = cleanup_owned(ctx);
+    if (!cleanup_ok || !final_snapshot(ctx)) {
         ctx->state = C30E_CCTV_CAPTURE_STATE_FAILED;
-        ctx->status = st;
-        return st;
+        set_failure(ctx, C30E_CCTV_CAPTURE_FINALIZE_FAILED);
+        return C30E_CCTV_CAPTURE_FINALIZE_FAILED;
     }
 
-    /* Success: transfer caller-owned evidence. The evidence bundle outlives
-     * the recorder run; the adapter no longer owns it. */
-    c30e_cctv_evidence *ev = calloc(1, sizeof(*ev));
-    if (!ev) {
-        ctx->state = C30E_CCTV_CAPTURE_STATE_FAILED;
-        ctx->status = C30E_CCTV_CAPTURE_ALLOC_FAILED;
-        return C30E_CCTV_CAPTURE_ALLOC_FAILED;
-    }
-    memcpy(ev->capture_id, ctx->id.capture_id, sizeof(ev->capture_id));
-    ev->request_sequence = ctx->id.request_sequence;
-    ev->forward_id = ctx->id.forward_id;
-    ev->task_id = ctx->id.task_id;
-    memcpy(ev->run_id, manifest.run_id, sizeof(ev->run_id));
-    ev->schema_version = manifest.schema_version;
-    ev->ring_capacity = manifest.ring_capacity;
-    ev->registry_slots = manifest.registry_slots;
-    ev->final_stats = final_stats;
-    ev->collect_calls = 1;
-    ev->events_drained = ctx->sink.count;
-    ev->events = ctx->sink.events;      /* ownership transfer */
-    ev->event_count = ctx->sink.count;
+    c30e_cctv_evidence *ev = ctx->evidence;
+    ev->version = CAPTURE_EVIDENCE_VERSION;
+    ev->quality_status = ctx->quality_status;
+    ev->final_snapshot_available = 1;
+    ev->abandoned = ctx->abandoned;
+    ev->emission_loss = ctx->emission_loss;
+    ev->collection_failure = ctx->collection_failure;
     ev->sink_overflow = ctx->sink_overflow;
-    ev->emission_loss = ctx->emission_refused;
-    ev->storage_overflow = ctx->storage_overflow;
-    ctx->sink.events = NULL;            /* not owned by the context anymore */
-
+    ev->discarded_events = ctx->discarded_events &&
+                           ctx->evidence->final_stats.lost != 0;
+    ev->cleanup_failed = ctx->cleanup_error_mask != 0;
+    ev->events_drained = ctx->sink.count;
+    ev->emission_attempts = ctx->emission_attempts;
+    ev->emission_refusals = ctx->emission_refusals;
+    ev->aggregate_allocation_bound = ctx->aggregate_allocation_bound;
+    ev->recorder_allocation_limit = ctx->cfg.recorder_byte_budget;
+    ev->recorder_allocated_bytes = ctx->manifest.buffer_capacity_bytes;
+    ev->sink_allocation_bytes = ctx->sink_allocation_bytes;
+    ev->context_allocation_bytes = sizeof(*ctx);
+    ev->evidence_allocation_bytes = sizeof(*ev);
+    ev->collect_calls = ctx->collect_calls;
+    ev->event_count = ctx->sink.count;
+    ev->manifest = ctx->manifest;
+    memcpy(ev->manifest.run_id, ctx->manifest.run_id,
+           sizeof(ev->manifest.run_id));
+    memcpy(ev->capture_id, ctx->identity.capture_id,
+           sizeof(ev->capture_id));
+    memcpy(ev->snapshot_run_id, ev->manifest.run_id,
+           sizeof(ev->snapshot_run_id));
+    ev->request_sequence = ctx->identity.request_sequence;
+    ev->forward_id = ctx->identity.forward_id;
+    ev->task_id = ctx->identity.task_id;
+    ev->events = ctx->sink.events;
+    ev->cleanup_error_mask = ctx->cleanup_error_mask;
+    ctx->sink.events = NULL;
+    ctx->evidence = NULL;
     ctx->state = C30E_CCTV_CAPTURE_STATE_FINALIZED;
-    ctx->status = C30E_CCTV_CAPTURE_OK;
-    if (out_evidence) *out_evidence = ev;
+    if (ctx->quality_status == C30E_CCTV_CAPTURE_OK)
+        ctx->status = C30E_CCTV_CAPTURE_OK;
+    *out_evidence = ev;
     return C30E_CCTV_CAPTURE_OK;
 }
+#endif
 
-/* ---- Abandon ---- */
+c30e_cctv_capture_status c30e_cctv_capture_begin(c30e_cctv_capture *ctx) {
+    if (!ctx) return C30E_CCTV_CAPTURE_INVALID_STATE;
+    if (is_disabled(ctx)) return C30E_CCTV_CAPTURE_DISABLED;
+    if (ctx->state != C30E_CCTV_CAPTURE_STATE_ELIGIBLE)
+        return C30E_CCTV_CAPTURE_INVALID_STATE;
 
-void c30e_cctv_capture_abandon(c30e_cctv_capture *ctx) {
-    if (!ctx) return;
-    if (ctx->state == C30E_CCTV_CAPTURE_STATE_DISABLED ||
-        ctx->state == C30E_CCTV_CAPTURE_STATE_UNSUPPORTED ||
-        ctx->state == C30E_CCTV_CAPTURE_STATE_FINALIZED)
-        return;
+    ctx->state = C30E_CCTV_CAPTURE_STATE_STARTING;
+    ctx->status = C30E_CCTV_CAPTURE_OK;
+    ctx->quality_status = C30E_CCTV_CAPTURE_OK;
 
-    if (C30E_CCTV_COMPILE_ENABLED) {
-        /* Bounded cleanup, once each, in dependency order. A failed capture
-         * still owns the resources it acquired and must release them rather
-         * than leak recorder state. */
-        if (ctx->producer_registered && !ctx->producer_retired) {
-            if (c30e_cctv_producer_retire(ctx->producer_id) == C30E_CCTV_OK)
-                ctx->producer_retired = true;
-        }
-        if (ctx->producer_registered && ctx->producer_retired &&
-            !ctx->collector_unbound)
-            (void)c30e_cctv_ring_discard_pending(ctx->producer_id);
-        if (ctx->collector_bound && !ctx->collector_unbound)
-            (void)c30e_cctv_collector_unbind();
-        if (ctx->recorder_init_done && !ctx->recorder_shutdown_ok)
-            (void)c30e_cctv_shutdown();
+#if C30E_CCTV_COMPILE_ENABLED
+    ctx->owner = pthread_self();
+    ctx->owner_set = 1;
+
+    /* With the documented exclusive-lifecycle precondition, OFF is the only
+     * admissible ownership starting point. This check is not a lock or token. */
+    if (c30e_cctv_get_tier() != C30E_CCTV_TIER_OFF) {
+        ctx->state = C30E_CCTV_CAPTURE_STATE_FAILED;
+        ctx->status = C30E_CCTV_CAPTURE_OWNERSHIP_CONFLICT;
+        ctx->quality_status = C30E_CCTV_CAPTURE_OWNERSHIP_CONFLICT;
+        return ctx->status;
     }
-    ctx->state = C30E_CCTV_CAPTURE_STATE_FAILED;
-    if (ctx->status == C30E_CCTV_CAPTURE_OK)
-        ctx->status = C30E_CCTV_CAPTURE_ABANDONED;
+
+    c30e_cctv_capture_status identity_status = assign_identity(ctx);
+    if (identity_status != C30E_CCTV_CAPTURE_OK) {
+        ctx->state = C30E_CCTV_CAPTURE_STATE_FAILED;
+        ctx->status = identity_status;
+        ctx->quality_status = identity_status;
+        return identity_status;
+    }
+
+    c30e_cctv_config recorder_cfg;
+    recorder_cfg.tier = ctx->cfg.runtime_tier;
+    recorder_cfg.byte_budget = ctx->cfg.recorder_byte_budget;
+    recorder_cfg.ring_capacity = ctx->cfg.ring_capacity;
+    recorder_cfg.max_producers = 1u;
+    if (test_should_fail(CAPTURE_FAIL_INIT) ||
+        c30e_cctv_init(&recorder_cfg) != C30E_CCTV_OK) {
+        ctx->state = C30E_CCTV_CAPTURE_STATE_FAILED;
+        ctx->status = C30E_CCTV_CAPTURE_ALLOC_FAILED;
+        ctx->quality_status = ctx->status;
+        return ctx->status;
+    }
+    ctx->recorder_owned = 1;
+
+    memset(&ctx->manifest, 0, sizeof(ctx->manifest));
+    if (c30e_cctv_get_manifest(&ctx->manifest) != C30E_CCTV_OK ||
+        ctx->manifest.schema_version != C30E_CCTV_SCHEMA_VERSION ||
+        ctx->manifest.ring_capacity != ctx->cfg.ring_capacity ||
+        ctx->manifest.registry_slots != 1u ||
+        ctx->manifest.buffer_capacity_events != ctx->cfg.ring_capacity ||
+        ctx->manifest.buffer_capacity_bytes > ctx->cfg.recorder_byte_budget ||
+        memcmp(ctx->manifest.run_id, (uint8_t[C30E_CCTV_RUN_ID_BYTES]){0},
+               C30E_CCTV_RUN_ID_BYTES) == 0) {
+        ctx->state = C30E_CCTV_CAPTURE_STATE_UNSUPPORTED;
+        ctx->status = C30E_CCTV_CAPTURE_UNSUPPORTED;
+        ctx->quality_status = ctx->status;
+        cleanup_owned(ctx);
+        return ctx->status;
+    }
+
+    int register_rc = test_should_fail(CAPTURE_FAIL_REGISTER)
+                          ? C30E_CCTV_EXHAUSTED
+                          : c30e_cctv_producer_register(&ctx->producer_id);
+    if (register_rc != C30E_CCTV_OK) {
+        ctx->state = C30E_CCTV_CAPTURE_STATE_FAILED;
+        ctx->status = C30E_CCTV_CAPTURE_REGISTER_FAILED;
+        ctx->quality_status = ctx->status;
+        cleanup_owned(ctx);
+        return ctx->status;
+    }
+    ctx->producer_registered = 1;
+
+    int bind_rc = test_should_fail(CAPTURE_FAIL_BIND)
+                      ? C30E_CCTV_BUSY : c30e_cctv_collector_bind();
+    if (bind_rc != C30E_CCTV_OK) {
+        ctx->state = C30E_CCTV_CAPTURE_STATE_FAILED;
+        ctx->status = C30E_CCTV_CAPTURE_BIND_FAILED;
+        ctx->quality_status = ctx->status;
+        cleanup_owned(ctx);
+        return ctx->status;
+    }
+    ctx->collector_bound = 1;
+    ctx->collector_unbound = 0;
+    ctx->state = C30E_CCTV_CAPTURE_STATE_ACTIVE;
+    return C30E_CCTV_CAPTURE_OK;
+#else
+    ctx->state = C30E_CCTV_CAPTURE_STATE_DISABLED;
+    ctx->status = C30E_CCTV_CAPTURE_DISABLED;
+    ctx->quality_status = ctx->status;
+    return ctx->status;
+#endif
 }
 
-/* ---- Evidence release ---- */
+c30e_cctv_capture_status c30e_cctv_capture_emit_task_state(
+    c30e_cctv_capture *ctx, c30e_task_state task_state) {
+    if (!ctx) return C30E_CCTV_CAPTURE_INVALID_STATE;
+    if (is_disabled(ctx)) return C30E_CCTV_CAPTURE_DISABLED;
+    if (ctx->state != C30E_CCTV_CAPTURE_STATE_ACTIVE)
+        return C30E_CCTV_CAPTURE_INVALID_STATE;
+#if C30E_CCTV_COMPILE_ENABLED
+    if (!is_owner_thread(ctx)) return C30E_CCTV_CAPTURE_WRONG_THREAD;
+    if (task_state < C30E_TASK_CREATED ||
+        task_state > C30E_TASK_CPU_RECOMPUTED)
+        return C30E_CCTV_CAPTURE_UNSUPPORTED;
+
+    if (ctx->emission_attempts != UINT64_MAX) ctx->emission_attempts++;
+    c30e_cctv_event *event = c30e_cctv_reserve_event(
+        ctx->producer_id, C30E_EV_TASK);
+    if (!event) {
+        ctx->emission_loss = 1;
+        if (ctx->emission_refusals != UINT64_MAX) ctx->emission_refusals++;
+        set_quality(ctx, C30E_CCTV_CAPTURE_EMISSION_LOSS);
+        return C30E_CCTV_CAPTURE_EMISSION_LOSS;
+    }
+
+    memcpy(event->task.hdr.request_id, ctx->identity.request_id,
+           sizeof(event->task.hdr.request_id));
+    event->task.hdr.forward_id = ctx->identity.forward_id;
+    event->task.hdr.task_id = ctx->identity.task_id;
+    event->task.task_state = (uint8_t)task_state;
+    event->task.hdr.event_size = (uint32_t)sizeof(c30e_cctv_task_event);
+
+    int commit_rc = test_should_fail(CAPTURE_FAIL_COMMIT)
+                        ? C30E_CCTV_BUSY
+                        : c30e_cctv_commit_event(ctx->producer_id, event);
+    if (commit_rc != C30E_CCTV_OK) {
+        ctx->emission_loss = 1;
+        if (ctx->emission_refusals != UINT64_MAX) ctx->emission_refusals++;
+        set_quality(ctx, C30E_CCTV_CAPTURE_EMISSION_LOSS);
+        return C30E_CCTV_CAPTURE_EMISSION_LOSS;
+    }
+    return C30E_CCTV_CAPTURE_OK;
+#else
+    (void)task_state;
+    return C30E_CCTV_CAPTURE_DISABLED;
+#endif
+}
+
+c30e_cctv_capture_status c30e_cctv_capture_finalize(
+    c30e_cctv_capture *ctx, c30e_cctv_evidence **out_evidence) {
+    if (!out_evidence) return C30E_CCTV_CAPTURE_INVALID_STATE;
+#if C30E_CCTV_COMPILE_ENABLED
+    return finish_capture(ctx, false, out_evidence);
+#else
+    if (out_evidence) *out_evidence = NULL;
+    return ctx ? C30E_CCTV_CAPTURE_DISABLED : C30E_CCTV_CAPTURE_INVALID_STATE;
+#endif
+}
+
+c30e_cctv_capture_status c30e_cctv_capture_abandon(
+    c30e_cctv_capture *ctx, c30e_cctv_evidence **out_evidence) {
+    if (!out_evidence) return C30E_CCTV_CAPTURE_INVALID_STATE;
+#if C30E_CCTV_COMPILE_ENABLED
+    return finish_capture(ctx, true, out_evidence);
+#else
+    if (out_evidence) *out_evidence = NULL;
+    return ctx ? C30E_CCTV_CAPTURE_DISABLED : C30E_CCTV_CAPTURE_INVALID_STATE;
+#endif
+}
+
+c30e_cctv_capture_status c30e_cctv_capture_context_destroy(
+    c30e_cctv_capture *ctx) {
+    if (!ctx) return C30E_CCTV_CAPTURE_INVALID_STATE;
+    if (ctx == &g_disabled_context) return C30E_CCTV_CAPTURE_DISABLED;
+#if C30E_CCTV_COMPILE_ENABLED
+    if (ctx->owner_set && !is_owner_thread(ctx) && ctx->recorder_owned)
+        return C30E_CCTV_CAPTURE_WRONG_THREAD;
+
+    if (ctx->recorder_owned) {
+        c30e_cctv_evidence *discarded_evidence = NULL;
+        c30e_cctv_capture_status finish_status =
+            finish_capture(ctx, true, &discarded_evidence);
+        if (discarded_evidence)
+            c30e_cctv_capture_evidence_release(discarded_evidence);
+        if (finish_status != C30E_CCTV_CAPTURE_OK) {
+            cleanup_owned(ctx);
+            if (ctx->recorder_owned) return ctx->status;
+        }
+    }
+    if (ctx->sink.events) c30e_cctv_sink_free(&ctx->sink);
+    if (ctx->evidence) {
+        free(ctx->evidence->events);
+        free(ctx->evidence);
+    }
+    c30e_cctv_capture_status result = ctx->status;
+    free(ctx);
+    return result;
+#else
+    (void)ctx;
+    return C30E_CCTV_CAPTURE_DISABLED;
+#endif
+}
 
 void c30e_cctv_capture_evidence_release(c30e_cctv_evidence *evidence) {
     if (!evidence) return;
+#if C30E_CCTV_COMPILE_ENABLED
     free(evidence->events);
     free(evidence);
+#else
+    (void)evidence;
+#endif
 }
-
-/* ---- Fixture-only hooks (never in production interfaces) ---- */
 
 #ifdef C30E_CCTV_CAPTURE_TEST
-
-void c30e_cctv_capture_test_force_sequence(uint64_t sequence) {
-    g_next_sequence = sequence;
+void c30e_cctv_capture_test_fail_operations(uint32_t mask) {
+    g_test_fail_operations = mask;
 }
 
-void c30e_cctv_capture_test_fail_sink_alloc(bool fail) {
-    g_inject_sink_alloc_fail = fail;
+void c30e_cctv_capture_test_fail_allocation(unsigned allocation_index) {
+    g_test_fail_allocation_index = allocation_index;
+    g_test_adapter_allocation_count = 0;
+}
+
+void c30e_cctv_capture_test_force_identity_cursor(uint64_t value) {
+    g_test_identity_cursor = value;
+}
+
+uint64_t c30e_cctv_capture_test_adapter_allocation_count(void) {
+    return g_test_adapter_allocation_count;
 }
 
 void c30e_cctv_capture_test_reset(void) {
-    g_next_sequence = C30E_CCTV_CAPTURE_SEQUENCE_FIRST;
-    g_inject_sink_alloc_fail = false;
+    g_test_fail_operations = 0;
+    g_test_identity_cursor = 0;
+    g_test_adapter_allocation_count = 0;
+    g_test_fail_allocation_index = 0;
 }
-
-#endif /* C30E_CCTV_CAPTURE_TEST */
+#endif

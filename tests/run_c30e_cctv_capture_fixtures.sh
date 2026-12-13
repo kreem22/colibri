@@ -1,37 +1,149 @@
 #!/bin/sh
-# C30e E2.3b1 — isolated capture-adapter fixture runner (macOS-compatible).
-# PROVIDED ONLY; not part of production builds.
 set -eu
 
-cd "$(dirname "$0")/.."
+ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+cd "$ROOT"
 
-OUT="$(mktemp -d "${TMPDIR:-/tmp}/c30e_e2_3b1.XXXXXX")"
-echo "fixture output: $OUT"
+STAMP=$(date -u +%Y%m%dT%H%M%SZ)
+EVIDENCE=${C30E_R1_EVIDENCE_DIR:-"docs/experiments/evidence/C30E_E2_3B1_R1/run-$STAMP"}
+mkdir -p "$EVIDENCE"
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/c30e_e2_3b1_r1.XXXXXX")
+STATUS="$EVIDENCE/status.tsv"
+: > "$STATUS"
 
-run_bounded() {
-    if command -v timeout >/dev/null 2>&1; then
-        timeout 60s "$@"
-    elif command -v perl >/dev/null 2>&1; then
-        perl -e 'alarm shift; exec @ARGV' 60 "$@"
+record_step() {
+    name=$1
+    shift
+    log="$EVIDENCE/$name.log"
+    {
+        printf 'COMMAND:'
+        for arg do printf ' %s' "$arg"; done
+        printf '\n'
+    } > "$log"
+    if "$@" >> "$log" 2>&1; then
+        result=0
     else
-        echo "ERROR: no bounded execution mechanism available" >&2
-        return 1
+        result=$?
     fi
+    printf 'exit_status=%s\n' "$result" >> "$log"
+    printf '%s\t%s\n' "$name" "$result" >> "$STATUS"
+    cat "$log"
+    [ "$result" -eq 0 ]
 }
 
-echo "== fixture: compile-disabled capture path (zero recorder calls) =="
-clang -std=c11 -Wall -Wextra -Werror -Ic -DC30E_CCTV_ENABLED=0 \
-    -o "$OUT/test_c30e_cctv_capture_compile_off" \
-    c/c30e_cctv_observer.c c/c30e_cctv_capture.c \
-    tests/test_c30e_cctv_capture_compile_off.c -lpthread
-run_bounded "$OUT/test_c30e_cctv_capture_compile_off"
+record_bounded() {
+    name=$1
+    shift
+    record_step "$name" perl -e 'alarm shift; exec @ARGV' 120 "$@"
+}
 
-echo "== fixtures 1-11: capture adapter lifecycle and identity =="
-clang -std=c11 -Wall -Wextra -Werror -Ic -DC30E_CCTV_ENABLED=1 \
-    -DC30E_CCTV_CAPTURE_TEST \
-    -o "$OUT/test_c30e_cctv_capture_fixtures" \
-    c/c30e_cctv_observer.c c/c30e_cctv_capture.c \
-    tests/test_c30e_cctv_capture_fixtures.c -lpthread
-run_bounded "$OUT/test_c30e_cctv_capture_fixtures"
+{
+    date -u
+    uname -a
+    sysctl hw.memsize
+    vm_stat
+    df -h .
+    ulimit -a
+} > "$EVIDENCE/resource-preflight.txt" 2>&1
+printf 'exit_status=0\n' >> "$EVIDENCE/resource-preflight.txt"
 
-echo "ALL CAPTURE FIXTURES COMPLETED (artifacts in $OUT)"
+BASELINE_REV=6ce24d116e4cf86cdb12a9ae211c354c54f556fc
+git show "$BASELINE_REV:c/c30e_cctv_capture.c" > "$TMP/c30e_cctv_capture.c"
+git show "$BASELINE_REV:c/c30e_cctv_capture.h" > "$TMP/c30e_cctv_capture.h"
+record_step baseline-build clang -std=c11 -Wall -Wextra -Werror \
+    -DC30E_CCTV_ENABLED=1 -I"$TMP" -Ic -o "$TMP/baseline_ownership" \
+    c/c30e_cctv_observer.c "$TMP/c30e_cctv_capture.c" \
+    tests/test_c30e_cctv_capture_r1_baseline_ownership.c -lpthread
+record_bounded baseline-ownership-reproduction "$TMP/baseline_ownership"
+
+record_step normal-build clang -std=c11 -Wall -Wextra -Werror -Ic \
+    -DC30E_CCTV_ENABLED=1 -DC30E_CCTV_CAPTURE_TEST \
+    -DC30E_CCTV_TEST_HOOKS -o "$TMP/r1_fixtures" \
+    c/c30e_cctv_observer.c c/c30e_cctv_capture.c \
+    c/c30e_cctv_validator.c tests/test_c30e_cctv_capture_fixtures.c -lpthread
+record_bounded normal-fixtures "$TMP/r1_fixtures"
+
+record_step sanitizer-build clang -std=c11 -Wall -Wextra -Werror -Ic \
+    -DC30E_CCTV_ENABLED=1 -DC30E_CCTV_CAPTURE_TEST \
+    -DC30E_CCTV_TEST_HOOKS -fsanitize=address,undefined \
+    -fno-sanitize-recover=all -fno-omit-frame-pointer -g \
+    -o "$TMP/r1_fixtures_sanitized" \
+    c/c30e_cctv_observer.c c/c30e_cctv_capture.c \
+    c/c30e_cctv_validator.c tests/test_c30e_cctv_capture_fixtures.c -lpthread
+record_step sanitizer-fixtures env \
+    ASAN_OPTIONS=halt_on_error=1:abort_on_error=1 \
+    UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
+    perl -e 'alarm 120; exec @ARGV' "$TMP/r1_fixtures_sanitized"
+
+record_step compile-off-build clang -std=c11 -Wall -Wextra -Werror -Ic \
+    -DC30E_CCTV_ENABLED=0 -o "$TMP/compile_off" \
+    c/c30e_cctv_capture.c tests/test_c30e_cctv_capture_compile_off.c
+record_bounded compile-off-control "$TMP/compile_off"
+nm -u "$TMP/compile_off" > "$EVIDENCE/compile-off-undefined-symbols.txt"
+if grep -E 'c30e_cctv_|_calloc|_malloc|clock_gettime' \
+    "$EVIDENCE/compile-off-undefined-symbols.txt" > /dev/null; then
+    printf 'compile-off link exclusion failed\n' >> "$EVIDENCE/status.txt"
+    exit 1
+fi
+printf 'compile-off-link-exclusion=PASS\n' >> "$EVIDENCE/status.txt"
+
+record_step resource-build clang -std=c11 -Wall -Wextra -Werror -Ic \
+    -DC30E_CCTV_ENABLED=1 -o "$TMP/resource" \
+    c/c30e_cctv_observer.c c/c30e_cctv_capture.c \
+    tests/test_c30e_cctv_capture_resource.c -lpthread
+record_bounded resource-controls "$TMP/resource"
+
+record_step cpp-c-build clang -std=c11 -Wall -Wextra -Werror -Ic \
+    -DC30E_CCTV_ENABLED=1 -c c/c30e_cctv_observer.c \
+    -o "$TMP/observer.o"
+record_step cpp-adapter-build clang -std=c11 -Wall -Wextra -Werror -Ic \
+    -DC30E_CCTV_ENABLED=1 -c c/c30e_cctv_capture.c \
+    -o "$TMP/capture.o"
+record_step cpp-caller-build clang++ -std=c++17 -Wall -Wextra -Werror -Ic \
+    -DC30E_CCTV_ENABLED=1 -o "$TMP/cpp_caller" \
+    "$TMP/observer.o" "$TMP/capture.o" \
+    tests/test_c30e_cctv_capture_cpp.cpp -lpthread
+record_bounded cpp-caller-control "$TMP/cpp_caller"
+
+{
+    printf 'base_revision=%s\n' "$(git rev-parse HEAD)"
+    printf 'baseline_adapter_revision=%s\n' "$BASELINE_REV"
+    printf 'branch=%s\n' "$(git branch --show-current)"
+    printf 'evidence_directory=%s\n' "$EVIDENCE"
+    shasum -a 256 \
+        c/c30e_cctv_capture.c c/c30e_cctv_capture.h \
+        c/c30e_cctv_observer.c c/c30e_cctv_observer.h \
+        c/c30e_cctv_validator.c c/c30e_cctv_validator.h \
+        tests/test_c30e_cctv_capture_fixtures.c \
+        tests/test_c30e_cctv_capture_compile_off.c \
+        tests/test_c30e_cctv_capture_cpp.cpp \
+        tests/test_c30e_cctv_capture_resource.c \
+        tests/test_c30e_cctv_capture_r1_baseline_ownership.c \
+        tests/run_c30e_cctv_capture_fixtures.sh
+    shasum -a 256 "$TMP/baseline_ownership" "$TMP/r1_fixtures" \
+        "$TMP/r1_fixtures_sanitized" "$TMP/compile_off" \
+        "$TMP/resource" "$TMP/cpp_caller"
+} > "$EVIDENCE/bindings.txt"
+printf 'exit_status=0\n' >> "$EVIDENCE/bindings.txt"
+shasum -a 256 "$STATUS" "$EVIDENCE/resource-preflight.txt" \
+    "$EVIDENCE/bindings.txt" "$EVIDENCE/compile-off-undefined-symbols.txt" \
+    "$EVIDENCE/baseline-build.log" \
+    "$EVIDENCE/baseline-ownership-reproduction.log" \
+    "$EVIDENCE/normal-build.log" "$EVIDENCE/normal-fixtures.log" \
+    "$EVIDENCE/sanitizer-build.log" "$EVIDENCE/sanitizer-fixtures.log" \
+    "$EVIDENCE/compile-off-build.log" "$EVIDENCE/compile-off-control.log" \
+    "$EVIDENCE/resource-build.log" "$EVIDENCE/resource-controls.log" \
+    "$EVIDENCE/cpp-c-build.log" "$EVIDENCE/cpp-adapter-build.log" \
+    "$EVIDENCE/cpp-caller-build.log" "$EVIDENCE/cpp-caller-control.log" \
+    > "$EVIDENCE/evidence-output-hashes.txt"
+
+rm -f "$TMP/c30e_cctv_capture.c" "$TMP/c30e_cctv_capture.h" \
+    "$TMP/baseline_ownership" "$TMP/r1_fixtures" \
+    "$TMP/r1_fixtures_sanitized" "$TMP/compile_off" "$TMP/resource" \
+    "$TMP/observer.o" "$TMP/capture.o" "$TMP/cpp_caller"
+if [ -d "$TMP/r1_fixtures_sanitized.dSYM" ]; then
+    rm -r "$TMP/r1_fixtures_sanitized.dSYM"
+fi
+rmdir "$TMP"
+
+printf 'All R1 bounded controls passed. Evidence: %s\n' "$EVIDENCE"

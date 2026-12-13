@@ -1,0 +1,19 @@
+COMMAND: perl -e alarm shift; exec @ARGV 120 /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3b1_r1.mOquXk/r1_fixtures
+E2.3b1-R1 capture adapter fixtures (real recorder)
+  PASS: t01_successful_lifecycle
+  PASS: t02_foreign_recorder_ownership
+  PASS: t03_emission_loss_and_commit_failure
+  sink-cost N=64 comparisons_bound=2016 elapsed_ns=4000 (includes offer and copy)
+  sink-cost N=256 comparisons_bound=32640 elapsed_ns=62000 (includes offer and copy)
+  sink-cost N=1023 comparisons_bound=522753 elapsed_ns=918000 (includes offer and copy)
+  PASS: t04_sink_capacity_and_cost
+  PASS: t05_abandonment
+  PASS: t06_validator_independence_and_missing_control
+  PASS: t07_identity_uniqueness
+  PASS: t08_identity_exhaustion
+  PASS: t09_registration_admission_failure
+  PASS: t10_failure_matrix
+  PASS: t11_runtime_off_disabled
+
+11 passed, 0 failed
+exit_status=0

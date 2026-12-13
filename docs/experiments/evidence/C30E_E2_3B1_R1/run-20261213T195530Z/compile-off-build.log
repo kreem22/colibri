@@ -1,0 +1,2 @@
+COMMAND: clang -std=c11 -Wall -Wextra -Werror -Ic -DC30E_CCTV_ENABLED=0 -o /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3b1_r1.rwj74Z/compile_off c/c30e_cctv_capture.c tests/test_c30e_cctv_capture_compile_off.c
+exit_status=0

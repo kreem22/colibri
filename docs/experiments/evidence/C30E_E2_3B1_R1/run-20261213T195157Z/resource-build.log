@@ -1,0 +1,38 @@
+COMMAND: clang -std=c11 -Wall -Wextra -Werror -Ic -DC30E_CCTV_ENABLED=1 -o /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3b1_r1.mOquXk/resource c/c30e_cctv_observer.c c/c30e_cctv_capture.c tests/test_c30e_cctv_capture_resource.c -lpthread
+c/c30e_cctv_capture.c:291:39: error: use of undeclared identifier 'C30E_CCTV_CAPTURE_TEST_FAIL_RETIRE'; did you mean 'C30E_CCTV_CAPTURE_STATE_ACTIVE'?
+  291 |             int rc = test_should_fail(C30E_CCTV_CAPTURE_TEST_FAIL_RETIRE)
+      |                                       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+      |                                       C30E_CCTV_CAPTURE_STATE_ACTIVE
+c/c30e_cctv_capture.h:50:5: note: 'C30E_CCTV_CAPTURE_STATE_ACTIVE' declared here
+   50 |     C30E_CCTV_CAPTURE_STATE_ACTIVE = 3,
+      |     ^
+c/c30e_cctv_capture.c:306:39: error: use of undeclared identifier 'C30E_CCTV_CAPTURE_TEST_FAIL_DISCARD'; did you mean 'C30E_CCTV_CAPTURE_STATE_DISABLED'?
+  306 |             int rc = test_should_fail(C30E_CCTV_CAPTURE_TEST_FAIL_DISCARD)
+      |                                       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+      |                                       C30E_CCTV_CAPTURE_STATE_DISABLED
+c/c30e_cctv_capture.h:47:5: note: 'C30E_CCTV_CAPTURE_STATE_DISABLED' declared here
+   47 |     C30E_CCTV_CAPTURE_STATE_DISABLED = 0,
+      |     ^
+c/c30e_cctv_capture.c:319:39: error: use of undeclared identifier 'C30E_CCTV_CAPTURE_TEST_FAIL_UNBIND'
+  319 |             int rc = test_should_fail(C30E_CCTV_CAPTURE_TEST_FAIL_UNBIND)
+      |                                       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+c/c30e_cctv_capture.c:330:39: error: use of undeclared identifier 'C30E_CCTV_CAPTURE_TEST_FAIL_SHUTDOWN'
+  330 |             int rc = test_should_fail(C30E_CCTV_CAPTURE_TEST_FAIL_SHUTDOWN)
+      |                                       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+c/c30e_cctv_capture.c:390:30: error: use of undeclared identifier 'C30E_CCTV_CAPTURE_TEST_FAIL_COLLECT'
+  390 |         if (test_should_fail(C30E_CCTV_CAPTURE_TEST_FAIL_COLLECT)) {
+      |                              ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+c/c30e_cctv_capture.c:496:26: error: use of undeclared identifier 'C30E_CCTV_CAPTURE_TEST_FAIL_INIT'
+  496 |     if (test_should_fail(C30E_CCTV_CAPTURE_TEST_FAIL_INIT) ||
+      |                          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+c/c30e_cctv_capture.c:521:40: error: use of undeclared identifier 'C30E_CCTV_CAPTURE_TEST_FAIL_REGISTER'
+  521 |     int register_rc = test_should_fail(C30E_CCTV_CAPTURE_TEST_FAIL_REGISTER)
+      |                                        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+c/c30e_cctv_capture.c:533:36: error: use of undeclared identifier 'C30E_CCTV_CAPTURE_TEST_FAIL_BIND'
+  533 |     int bind_rc = test_should_fail(C30E_CCTV_CAPTURE_TEST_FAIL_BIND)
+      |                                    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+c/c30e_cctv_capture.c:583:38: error: use of undeclared identifier 'C30E_CCTV_CAPTURE_TEST_FAIL_COMMIT'
+  583 |     int commit_rc = test_should_fail(C30E_CCTV_CAPTURE_TEST_FAIL_COMMIT)
+      |                                      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+9 errors generated.
+exit_status=1
