@@ -1,0 +1,499 @@
+# Colibri session handover
+
+**Document ID:** COLIBRI_SESSION_HANDOVER  
+**Revision:** 1.0 (initial consolidation, 2026-12-13, IST)  
+**Intended repository path:** `docs/research/COLIBRI_SESSION_HANDOVER.md`  
+**Project architect / approval owner:** Shilajit  
+**Repository:** [kreem22/colibri](https://github.com/kreem22/colibri) (fork of [JustVugg/colibri](https://github.com/JustVugg/colibri))  
+**Active workstream:** C30e E2.2e-M3, standalone conservation/completeness validator  
+**Status:** M1/M2 development checkpoints reported complete; M3 assigned, response not yet received. E2.2e is **not independently accepted or qualified**.
+
+> **Read this first in a fresh session.** This is the authoritative continuity record for engineering intent, decision history, approvals, scope and next action. It is not an override of source truth or a substitute for experiment-specific evidence. Reconcile it against the actual checkout, local continuation ledger and committed evidence before issuing or executing a new assignment. Do not reproduce this entire document into a new prompt. Retrieve the relevant detailed artifact. Do not restart closed experiments or assume pending work is authorized.
+
+## 0. Resume card (highest priority)
+
+| Item | Current state |
+|---|---|
+| Active development branch | `feature-C30E-CCTV` |
+| Last independently accepted source | [`4266c15a8053ab32d1079c2f8f764534edd2cd5f`](https://github.com/kreem22/colibri/commit/4266c15a8053ab32d1079c2f8f764534edd2cd5f), E2.2d-R3 |
+| Remote active branch | Compared with accepted source on 2026-12-13: identical, 0 ahead / 0 behind |
+| Frozen E1 branch | `feature-IQ2_XXS`, [`ca54aed12a9556d479917631c3cee006e0852ce8`](https://github.com/kreem22/colibri/commit/ca54aed12a9556d479917631c3cee006e0852ce8); remote comparison identical on 2026-12-13 |
+| Accepted standalone recorder | `e817e3c5fde0283fa7d975d6894486ae51fe31cd`, schema v1 `c30e-cctv/v1` |
+| Accepted validator interface | Contract v6 / profile v5 / provenance v5 at R3; E2.2e's proposed v7 interface is unfinished and not an accepted ABI |
+| Accepted validator qualification | 115/115 normal and fail-fast ASan+UBSan; manifest compatibility PASS; baseline counterexample fails as expected |
+| Current local development checkpoint | M2, 149/149 normal development fixtures reported; M3 prompt already given to Hy |
+| Working-tree continuity | Uncommitted M1/M2 implementation and documentation; no commit/push authorized before M4 scoped closeout. M3 may have changed the local tree since the last report. |
+| Local ledger | `docs/experiments/C30E_E2_2E_CONTINUATION_LEDGER.md` (reported updated after M2; not available at committed R3) |
+| Protected source | `c/Makefile`, `c/colibri.c`, `c/qwen36.c`, `c/backend_metal.mm` at frozen E1; `c/c30e_cctv_observer.c`, `c/c30e_cctv_observer.h` at recorder baseline |
+| Aggregate scratch | Last accepted 62,980,096 bytes = 60.0625 MiB; hard ceiling 67,108,864 bytes = 64 MiB; headroom 4,128,768 bytes = 3.9375 MiB |
+| Completeness | At accepted R3 and reported M2: unqualified; CONSERVATION outside implemented mask. M3 is authorized to activate it only with its complete fail-closed implementation and positive tests. |
+| Critical-path eligibility | `C30E_V_ELIG_UNKNOWN` on every result throughout E2.2e, even if a future M3 positive fixture returns `COMPLETE_FOR_PROFILE` |
+| Immediate next action | Receive Hy's M3 completion or interruption report; check ledger, actual scoped changes and regressions. Do not resend the full assignment or assume M3 passed. Issue M4 only once M3's development checkpoint is credibly closed. |
+| New work authorized by this handover | None. Documentation consolidation only; no application edit, experiment, service action, model launch or repository write. |
+
+### 0.1 Current assignment routing
+
+| Assignment | Engineer | Tier | Type of work | State |
+|---|---|---|---|---|
+| E2.2e-M1 accounting integrity | Hy | P1 | Development + Validation | Reported development checkpoint complete, 132/132 |
+| E2.2e-M2 footage reconciliation | Hy | P1 | Development + Validation | Reported development checkpoint complete, 149/149 |
+| E2.2e-M3 conservation qualification / positive completeness | Hy | P1 | Development | Prompt delivered by architect; result pending |
+| E2.2e-M4 integrated qualification | Not yet assigned | To select | Qualification | Blocked by M3 checkpoint |
+| E2.2f independent standalone qualification | Not yet assigned | To select | Validation / Qualification | Blocked by independently accepted E2.2e |
+
+For every future copyable engineer assignment, place **Assigned engineer**, **Resource tier** and **Type of work** outside the prompt area. Use an appropriate label (Research, Analysis, Design, Development, Debugging, Validation, Qualification, Optimization, Documentation, Code Review); a secondary type may be added where useful. Do not insert these routing labels into the copyable prompt unless separately required by its own contract. The current M3 prompt is already delivered; this convention is prospective.
+
+## 1. Source hierarchy, confidence and maintenance
+
+### 1.1 Status vocabulary
+
+- **ACCEPTED (scoped):** an independent architectural decision accepts the named revision/evidence for precisely stated claims. It does not certify every path, model, device or future revision.
+- **QUALIFICATION REPORTED:** bound execution results exist; an independent decision is still needed unless explicitly recorded as accepted. A passing result is not its own approval.
+- **DEVELOPMENT CHECKPOINT (reported):** executor-reported implementation and development tests, possibly uncommitted. Not integrated qualification or independent acceptance.
+- **PROPOSED / HYPOTHESIS:** design candidate, research conclusion or suggested experiment; no implementation or execution authorization follows from its presence here.
+- **NEGATIVE / INCONCLUSIVE / SUPERSEDED:** retain the original result, scope, failure and subsequent derived dispositions. A superseded current-status statement is not an erased historical result.
+- **UNKNOWN / UNAVAILABLE:** evidence not established; never substitute zero, success or a fabricated assertion.
+
+### 1.2 Precedence and evidence limits
+
+Actual checked-out source, exact Git object IDs, artifacts, verified hashes and execution logs control factual claims. Explicit architect acceptance and authorization control what is closed and what may happen next. For semantics, the current accepted contract and source take precedence over older draft descriptions. This handover indexes those authorities, summarizes decisions and tracks dependencies. If conflicting sources cannot be resolved, retain both, mark the issue and stop the dependent decision. Do not silently select the more convenient account.
+
+The initial consolidation inspected the fork's committed documentation at R3, compared both remote branch tips, inspected the uploaded 2026-12-13 temporal-session transcript, and recovered prior project discussions plus the Brewer and OpenAI planning documents. Prior independent reviews of R2/R3 examined actual commit diffs, fixtures, logs and commands. They did **not** independently execute the binaries or recompute every evidence hash. The initial handover itself performs no tests. Local-only artifacts and pending work cannot be verified via a remote Git comparison. A Git SHA identifies source bytes, not semantic truth, runtime equivalence or independent authentication.
+
+Use links relative to this file for committed documents; local-only references below are deliberately labeled. Repository documentation may contain older historical STOP statements. For example, the E1 master explicitly places its 2026-12-11 final acceptance above earlier unqualified status sections; the subsequent E2 authorization and acceptance are recorded in the conversation. Do not revive a historical stop as a current prohibition or use later authorization to retroactively validate an earlier failure.
+
+### 1.3 Update discipline
+
+After each meaningful handoff, update the resume card, milestone and decision ledgers, exact revision/evidence pointers, open obligations and next safe action. Keep prior accepted baselines and failed campaigns visible; append dated changes rather than silently rewriting history. Keep bulky source, output logs and fixture details in their owning artifacts. The handover is a compact map, not a second experimental ledger. Never include credentials, raw prompts, private tool payloads or personal process data in a public commit. If a reference is local-only, explicitly preserve its location/availability without claiming a fresh verification.
+
+## 2. Project purpose and operating architecture
+
+Colibri is a native C local inference engine. The upstream design streams MoE experts from disk when needed while keeping the required resident model state in memory; multiple engine families and CPU/GPU backends exist. Our fork work focuses on the Qwen3.6 path, especially running a large MoE effectively on constrained hardware for interactive agents. The objective is not a collection of isolated kernel microbench wins: minimize time to first token (TTFT), preserve useful decode throughput, reuse validated state, observe actual scheduling and memory behavior, and optimize only where qualified evidence shows opportunity.
+
+Primary historical workload: Qwen3.6-35B-A3B GGUF `UD-IQ2_XXS` (40 layers, 30 DeltaNet / 10 full-attention, 256 routed experts, top-8, MoE intermediate 512); dense Qwen3.6-27B and other quants are comparison targets, not interchangeable evidence. The main research host is Apple Silicon M4 with 16 GiB unified memory (4 performance and 6 efficiency CPU cores, 10 GPU cores on the user's machine). OpenMP worker count is not proof of specific core residency. Historical service uses port 8001, OpenAI-compatible gateway `/v1`, `OMP_NUM_THREADS=6`, `COLI_TIMERS=1`, and MTP off for the canonical IQ2 profile; prompt cache, speculative prompt lookup and `KV_SLOTS` differ by experiment. MTP and prompt-lookup speculation are separate mechanisms. A historical observed service configuration is not today's runtime state; inspect it only under the appropriate authorization. Do not overwrite the live binary or alter `canonical.sh` as a restoration shortcut.
+
+Key code: `c/qwen36.c`, `c/ggml_quants.h`, `c/backend_metal.mm`, `c/backend_metal.h`, `c/openai_server.py`, `c/serve_codec.h`, `c/decode_batch.h`, `kv_prefix.h`, `c/tools/serve_observer.py`, `c/c30e_cctv_observer.[ch]`, `c/c30e_cctv_validator.[ch]`. The last two are the standalone CCTV components. They are not currently a production instrumented runtime.
+
+### 2.1 Architectural north star: observation before optimization
+
+The user describes recursive automation as two cooperating layers: execution and an independent observer of execution. The observer itself must be observable and subject to validation. Colibri's CCTV work is a concrete implementation of that principle; Brewer is a parallel agent-orchestration project learning from this engineering practice. Keep the project repositories and assignments separate.
+
+```mermaid
+flowchart TD
+    A[Architect / intent owner] --> O[Orchestrator / architectural collaborator]
+    O --> D[Dependency-aware bounded assignments]
+    D --> X[Executor / scoped engineers]
+    X --> E[Source and execution evidence]
+    X --> S[Bounded self-observation]
+    S --> X
+    E --> V[Independent observer / validator]
+    V -->|Accepted within scope| G[Acceptance gate]
+    V -->|Finding or unknown| O
+    G --> O
+    O <--> H[Persistent handover and continuation ledger]
+    X --> H
+    V --> H
+```
+
+These are logical roles, not a requirement to add services or models. In the runtime domain, CCTV observes CPU/GPU logical work, actual execution and resource conditions as correlated but non-additive dimensions. Validate the observation mechanism before relying on its footage. Establish completeness and critical-path eligibility separately. Only then rank the smallest useful C31 performance experiments. A C-series strategy is an individual computational/organizational lever; the proposed Cx concept would coordinate interacting strategies, not an approved autotuner or automatic scheduler implementation.
+
+### 2.2 The inspector analogy: future trust boundary
+
+The architect explicitly clarified: an inspector must be allowed to inspect the kitchen if authenticated as `VALIDATOR`; the inspected subsystem cannot arbitrarily deny authorized inspection just because the evidence is inconvenient. The offline validator currently consumes copied evidence, not live data, and has no auth implementation. A future authenticated, read-only role must provide independently executable, bounded, lifecycle-safe inspection, explicit availability/discrepancy reporting and auditability. Deny unauthorized access, protect secrets, and never treat a legitimately unsafe or unavailable inspection as zero activity. Authentication does not entitle an unbounded or destructive observer. Do not implement this interface in E2.2e or E2.2f unless separately authorized; the earlier local plan amendment was documentation only.
+
+## 3. Engineering orchestration protocol (standing)
+
+Adapted from the established Brewer continuity mechanism; original model labels are working aliases, not universal model capability rankings.
+
+| Role / tier | Working labels | Routing guidance |
+|---|---|---|
+| Project architect | Shilajit | Owns intent, constraints, risk/scope approval, final project direction and user-authorized operational decisions |
+| Architectural collaborator / independent reviewer | ChatGPT in this workflow | Read actual artifacts, plan bounded work, challenge claims, issue scoped prompts, decide scoped acceptance with user authority; do not assume executor report is proof |
+| P1 | Hy | Difficult research, architecture, complex correctness and development (E2.2c/d/e-level work) |
+| P2 | Terra / Sol / Astra / Copilot | Focused implementation, fixes, qualification, or independent review by a different execution boundary; e.g. E2.2d-R1–R3 corrections |
+| P3 | Muse (High) | Small well-bounded tasks with concrete tests |
+| Experimental | Nemotron if appropriate | Capability evaluation on bounded low-risk work before higher-risk autonomy |
+
+Route by demonstrated capability, task complexity, actual availability, cost/quota and risk. Do not use expensive P1 resources for a straightforward P2 fix; do not route a complex correctness problem to a weaker model simply for speed. Keep the current engineer when it can finish; if a quota interruption occurs (our informal `OutOfGasException`), a replacement resumes from the recorded checkpoint. Do not presume a model label maps to a fixed provider/model ID.
+
+### 3.1 Execution lifecycle
+
+1. Understand the intent and actual outcome; read source and accepted contracts, not only chat summaries. Identify assumptions, constraints, risk and success criteria.
+2. Classify the task. Simple: bounded intervention and concrete verification. Complex: dependency graph, scope, separate research/design/implementation/qualification as needed.
+3. Parallelize genuinely independent investigations only. If A can change B's design, implementation, test oracle or interpretation, A must settle first. Different files and different engineers do not prove independence. Prefer read-only parallel exploration of schema, implementation and fixture harness; consolidate before mutation.
+4. Document semantic decisions before code when changing contracts. Preserve accepted behavior. Make the smallest sufficient correction, not a speculative redesign.
+5. Execute within the authorized file/action/resource envelope. Run fresh preflight, bounded builds/fixtures; observe failures; preserve exact output. Stop at first mandatory failure in controlled campaigns, no unsanctioned retry or repair.
+6. Self-review and independent review are distinct. Challenge apparent successes, not only failures. Produce counterexamples against the unchanged baseline before correcting demonstrated defects. Test the actual classification, finding basis/severity and dimension state, not just API success or a green count.
+7. Qualify against exact source/executable identity. Record version, commands, environment, timeouts, complete outputs, status, hashes, scope, failure and limitations. A previously accepted result can be reused only after demonstrating applicability of its source/binary/profile/evidence; keep original verdict and derived revalidation separate.
+8. Accept or reject only within tested scope. A fixture pass is not proof of full correctness. An execution success can still be evidence-invalid. Advance dependent tasks only after their prerequisite gate is closed; do not manufacture independent approvals for internal checkpoints.
+9. Persist a checkpoint and next action after each bounded segment. Do not restart research merely because context changed. Preserve unresolved obligations and negative evidence. If interrupted, maintain the fail-closed state; do not publish a half-finished interface as accepted.
+
+### 3.2 Assignment and completion record templates
+
+Routing information must appear before and outside the copyable prompt:
+
+```text
+Assigned engineer: <name / working label>
+Resource tier: P1 | P2 | P3 | experimental
+Type of work: <primary label> [ + secondary label ]
+```
+
+Prompt body: assignment ID, exact accepted baseline and working branch, objective, required source reads, dependency gate, allowed files/actions, invariants/non-goals, resource budget, semantic/test obligations, evidence package, commit policy, precise stop point. Explicitly state whether work is a development checkpoint or independent qualification. Never ask the executor to silently advance a dependent phase.
+
+Completion ledger: assignment ID; actual engineer; base/HEAD/branch and working-tree state; modified files; semantic decisions and sources; attempted actions, command/status/evidence; tests and their assertion scope; failed attempts; resource usage; remaining defects/obligations; unchanged protected files; next safe entry point; whether commit/push occurred and whether it was authorized; what is independently accepted vs executor-reported. An interruption must leave a resume entry point, not merely a narrative.
+
+### 3.3 Resource, evidence and operational discipline
+
+- The 16 GiB host also serves normal user/Brewer work; never start two large model instances. Re-check host memory/free/swap activity, pressure, disk, compiler, limits, existing processes and ownership before approved work. Existing inactive swap allocation alone is not identical to ongoing pressure; use the phase-specific approved stop thresholds and actual measurements, not an invented universal threshold.
+- Use bounded independent fixtures and isolated side binaries/cache/evidence first. Never stop/start live services, download models, change credentials, run long benchmarks or modify launchers without explicit authorization. Preserve and verify original process/binary/config/observer before and after authorized maintenance. No broad cleanup, reset, stash, clean or destructive Git actions on a dirty workspace. Do not touch unrelated modifications or artifacts.
+- Source identity, executable identity, effective configuration and actual observed execution are distinct. Requested Metal does not prove Metal execution; positive dispatch/completion/consumption and fallback evidence are required. No silent CPU fallback may count as a Metal result.
+- Preserve failure logs, exact commands, timeouts, exit statuses, preflight, source and executable SHA-256, manifest checks and original evidence files. Check manifest files actually exist and are tracked when intended; gitignored logs once caused evidence omissions. Shell quoting failures are harness errors, not a production defect or qualification result. Avoid overwriting negative evidence with later successes.
+- Normal and fail-fast ASan+UBSan with `-fno-sanitize-recover=all`, `ASAN_OPTIONS=halt_on_error=1`, `UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1` are current standalone-validator expectations. Preserve any stronger approved settings. Leak detection is not qualified on the demonstrated Apple sanitizer runtime. TSan is separately scoped (recorder E2.1), not implied by validator ASan/UBSan. A test timeout, sanitizer issue, unexpected tool failure or mandatory gate failure is a recorded stop, not an invitation to run until green.
+- Keep privacy minimized: random run/request identities, safe fixed labels, counts and qualified telemetry, not raw prompts, URLs, secrets, request bodies, model paths or unsalted text hashes in production evidence. Private historical diagnostic artifacts remain private; do not promote them into public output.
+
+## 4. Development history before CCTV (C-series)
+
+Primary history: [TTFT/prefill/throughput phased plan](../experiments/DEV_PHASED_PLAN_TTFT_AND_THROUGHPUT.md) at `ca54aed1`, initially inspected `bc4b92509b214687423294a1ee320d3933faa018`; [earlier 10–15 tok/s plan](../experiments/DEV_PLAN_10TO15_TOKS.md) (referenced by the phased plan). Detailed workloads, drivers and verdicts are indexed there, under `researchLogs/logs/colibri-c12-workloads/` (moved from the historical `logs/logs/...`; do not use stale path). This section is historical evidence and design direction, not a fresh runtime certification of every feature on today's branch.
+
+| ID | Historical decision / result | Scope and follow-up |
+|---|---|---|
+| C1–C11 | Earlier CPU/quant/cache optimization programme; C3 mmap streaming with read-ahead/discard; C8 Metal investigation; C11 fused ARM IQ2/IQ3 reduced recorded MoE block from ~42.7 to ~28.4 ms, plain decode ~14.43–14.59 tok/s on tested workload | Full early C-series inventory is delegated to original phased plans; do not invent per-phase verdicts or missing source bindings. MTP then slower than non-MTP on tested path. |
+| C12 | Stage timing instrumentation, cold/reuse workload matrix; long-context prefill superlinear, attention major long-context cost | 1K/4K/12K/32K/64K pilot not interchangeable with later optimized baseline. Prefill drifts up to ~30%; paired/interleaved comparison essential. Client first-output vs engine TTFT separate. |
+| C13 | Exact prefix/state reuse and snapshot retention qualified for tested cases; disk restore, live reuse, divergence/reset/truncation, cross-process equality, bounded cache pruning, multiplexed live reuse | `COLI_PROMPT_CACHE_GB`; old single-slot disk restriction superseded by C20 CPU result. Windows cross-build is not Windows runtime validation. No silent KV rewind. |
+| C14 | `Q36_HYBRID_GB` RAM copies + mmap cold experts, default OFF. Pressure experiment null/noise limited; 0/2 GB under 5 GB co-tenant hog, 4 arms × 2, identical shas | No demonstrated steady-state TTFT win; decode variation ±40–95% across turns. Do not adopt by default. Checkpoint `779bcc2257d5bc4ae0e67c721e1843b918567b8a`. |
+| C15 | Row-blocked attention bit-exact but ~7.5% slower; rejected as default. Accelerate SGEMM prefill path adopted by user 2026-11-15, `Q36_ATTN_SGEMM=0` scalar rollback | 12K attention −76.8%, TTFT −34.7% in initial A/B; 16K/24K attention −79–82%, TTFT −37–48% in adoption sweep. Approved numerical tolerance is not universal bit identity: agent replay and some prompt shapes can change argmax, each build deterministic. This is prefill, not S=1 decode. |
+| C16/C21 | Q4_K_M / UD-IQ3_XXS quality/perf comparisons; generic decode path caused slower decode; IQ3/Q4 individually corrected a Fibonacci example | Single examples did not establish overall quality dominance; C23 tri-container evaluation superseded default selection. |
+| C17 | Dense 27B and Metal exploration | Separate model/workload; not proof of 35B MoE benefit. CPU vs Metal correctness and support require explicit checks. |
+| C18 | Decode-once ARM grid dots adopted default ON. `Q36_EXPERT_DEC1=0` rollback | 12/12 output hashes identical; MoE −33–49% (12K ~44.1% mean reduction), 12K TTFT −13.7/−24.0% (~19% mean), decode within drift. Gate was ≥20% MoE improvement; real-model A/B met it. |
+| C19 | C18 Optima producer/consumer workforce idea parked behind C15, ~0.1% lever in relevant prefill work | Not adopted; do not prioritize without a new measured opportunity. |
+| C20 | CPU disk prompt cache for `KV_SLOTS=2` adopted; `q36_pcache_ok()` lifts old mux restriction on CPU | 0.21–0.50 s disk restore vs ~100–110 s cold, matched outputs, no cross-slot contamination, corrupted payload falls back cold, ~12.9–13 tok/s aggregate restored decode; device chains remain gated. |
+| C22 | Fused S=1 IQ2_S/IQ3_S candidate and kernel programme | Consult C22 detailed phased-plan entry for precise disposition and scope, not a new authorization. |
+| C23/C24 | Graded evaluation set and fused S=1 Q4_K/Q5_K, `Q36_EXPERT_FUSE` default ON. User closed container decision 2026-11-18: IQ2_XXS | Tri-batch 21/25 each × three quants × two rounds, same-session decode ~10.3/8.9/6.6 tok/s, short TTFT 1/1.4/2.1×, disk 11.8/14.1/22.7 GB. Quality score did not separate tested quants. Do not claim universal equality. |
+| C25 | MTP negative on IQ2: 11.28 off vs 9.70 on tok/s (~14% slower), despite 92.4% acceptance / 1.92 tokens per forward; keep off. DeltaNet prefill stage profile complete | 10,924-token cold, total 344.2 s; DeltaNet 102.3 s (29.7%): input projections 56.0, conv 10.7, recurrence+norm 16.0, output 19.6 s. Projection candidate only, no kernel change. |
+| C26 | IQ2 profile + microbench, no new kernel justified | Cold ~10.9K TTFT 358–361 s; decode 7.34 tok/s at ~10.95K; MoE floor, rising attention. Prefill expert matmul 85.7% of MoE in diagnostic. Existing dispatch S=1 fused, S≥4 decode-once wins vs always fused; Q3_K/Q2_K only in disabled MTP head for inspected containers. No ordinary-path Q3_K optimization. |
+| C27 | Accelerate SGEMV decode attention gate negative at long context; per-token widening and persistent fp32 mirror rejected | Parallel outer SGEMV recheck: 12K/24K/49K 0.99/1.13/0.75× (VECLIB=1), short 4K win insufficient. Mirror expensive and slower in tested long regime. |
+| C28 | Handwritten NEON fp16 KV dot/AXPY bit-exact, negative long-context performance | 0.96/0.87/0.93× at 12K/24K/49K; compiler already emits vector instructions. Keep baseline. |
+| C29 | GQA locality tile-2 microbench exact, serving A/B inconclusive | 1.01/1.06/1.13× at 12K/24K/49K microbench; 21.8K serving arms drifted thermally/systemically, exact shas but no performance verdict. `Q36_ATTN_GQA_TILE=2` opt-in only; default OFF. |
+| C30a | Worker topology baseline auto / 6 / 4 / 5 OMP descriptive only | One valid ordered arm per setting: prefill 282.416/227.987/278.019/261.752 s; decode 11.348/11.882/11.217/11.167 tok/s. Two invalid attempts retained (shared disk snapshot, repeat not live reuse); no change to canonical OMP=6. |
+| C30b | Opt-in request-scoped `Q36_EXEC_PROFILE=1`, per-region wall/team/workers/body/unassigned capacity | Reverse-order rows without `exec_*` are not C30b evidence; no claim of causal stall or utilization from unassigned capacity. C30d later fixes coverage. |
+| C30c | Source-derived task/dependency map (investigation only), 70 independent-task catalogue entries referenced by C30d | Separates mathematically mandatory/data/shared-resource/implementation/barrier dependencies; verify width 1–6, timer attribution gaps, mmap expert holds not physical residency. Root cause of absent MoE hook refined by C30d. |
+| C30d | Instrumentation / accounting corrected and runtime-qualified in historical r2 scope | See §5. No scheduler, allocation, kernel or numerical change. |
+| C30e | Unified CPU + Metal CCTV; observation architecture and E1 capability qualification before production installation | Current workstream, see §§6–10. |
+| C31 | Evidence-driven optimization after qualified footage and analysis | Not authorized. No worker/scheduler/fusion/device redesign now. |
+
+### 4.1 Exact early C18 bindings and evidence entry points
+
+- `af017361f7a9909ec46d112bd1115e8906ba8695` implementation, opt-in initially; `6c296e8dbee4ba71e317ef848ff2bd87e9639818` interleaved A/B scaffolding; `659523acc6b32211e34092a4012f116258b03763` verdict PASS and default adoption. All three commit identities and summaries inspected during handover.
+- `researchLogs/logs/colibri-c12-workloads/phaseC18_ab_verdict.txt`, `phaseC18_ab_{base,dec1}_r{1,2}.jsonl` and A/B driver/summary/launcher are detailed evidence, not copied here.
+- Useful later evidence names in the same directory: `phaseC14_pressure_verdict.txt`, `phaseC23_tri_batch_verdict.txt`, `phaseC23_eval_*.jsonl`, `phaseC25_mtp_probe_verdict.txt`, `phaseC25_dn_profile_verdict.txt`, `phaseC26_iq2_profile_verdict.txt`, `phaseC26_iq2_moe_profile_verdict.txt`, `phaseC26_iq2_microbench_verdict.txt`, `phaseC26_q3k_scope_audit.txt`, `phaseC27_decode_attention_gate_verdict.txt`, `phaseC28_neon_decode_attention_gate_verdict.txt`, `phaseC29_gqa_decode_attention_verdict.txt`, `phaseC29_gqa_ab.jsonl`, `phaseC30_worker_topology_verdict.txt`, `phaseC30r3_worker_topology_status.json`. These are indexed by the inspected phased plan; not individually hash-verified in this handover.
+- [Real-agent observer](../experiments/REAL_AGENT_SERVING_OBSERVER.md), [execution architecture audit](../experiments/QWEN36_EXECUTION_ARCHITECTURE_AUDIT.md), [C30c task/dependency map](../experiments/C30C_TASK_DEPENDENCY_MAP.md), [C-series interaction feasibility](../experiments/C_SERIES_INTERACTION_EXPERIMENT_FEASIBILITY.md), [C30d independent task catalogue](../experiments/C30D_INDEPENDENT_TASK_CATALOGUE.md) are referenced by the phased plan; consult source at exact revision before using their detail.
+
+## 5. C30d: the qualified aggregate observation baseline
+
+Authority: [C30D_BASELINE_AND_QUALIFICATION.md](../experiments/C30D_BASELINE_AND_QUALIFICATION.md). Frozen checkpoint `8ac2b3c5125ecf236208904258ba9d7f5e9dd2b7`. Pre-edit baseline HEAD `4d8416f4`; original service and baseline raw evidence must be preserved.
+
+| Binding | Exact reference |
+|---|---|
+| Production binary baseline SHA-256 | `be461e0dd59d530870e62095a35e6560e9aa71b982adc9a6e05bacd024792b91` |
+| r2 scratch side binary `c/qwen36.c30d` SHA-256 | `f98b16a1c8cf10e67991c728f4cfab4e4942cf63947f53f00dabb129e8903c26` |
+| r2 `c/qwen36.c` SHA-256 | `d16224b3d8f7c0c846c7993f67450ed400a3314c4ddb653adf514d330b462370` |
+| r2 `c/ggml_quants.h` SHA-256 | `0359b3380af82a823e0995f57f24941df9c10d3956276c1df4b08abe87ce0097` |
+| Baseline | `researchLogs/logs/c30d-baseline-20261201T065800Z/` |
+| Historical r1 | `researchLogs/logs/c30d-runtime-20261202/` |
+| Qualified r2 | `researchLogs/logs/c30d-runtime-r2-20261202/` |
+| Offline/runtime gate | `researchLogs/logs/colibri-c12-workloads/c30d_preflight.py` |
+
+C30c's include-order explanation alone was incomplete: `GQ_F8_ON` is an x86 AVX2/FMA/F16C branch absent on arm64; the include order is a second latent defect. Fix declarations/define before `st.h`; time actual generic `gq_matmul_act` / `gq_matmul2_act` row loops only when a MoE caller selects a region. The hooked and plain loops call the same row kernel. Dense matmul must not be mislabeled as MoE.
+
+The 19-region ledger splits prompt prefill, ordinary decode and speculative verify by actual `q36_prefill_active()` context, not row width. Whole MoE envelopes and hold/load/inner/down subsets must never be added together. Accelerate SGEMM is observable only at the engine call boundary (`team=1`, `workers=0`, `body=0`, `capacity=wall`), not an invented internal thread topology. Summed worker body time can exceed wall time. Unassigned capacity is a noncausal residual, not measured lost work or a scheduler bottleneck. Speculative verify must not be added to prompt prefill ratios (r1's ~188% was a phase attribution error).
+
+Historical r2 verdict (2026-12-02): 42 offline + 15 runtime = 57 checks PASS, 6 OFF/ON outputs identical, mandatory regions/relations and no over-account, original service restored; six short probes are not representative long-agent performance or new Metal/OMP=1 qualification. No scheduling/worker/kernel/numerical changes. E1 separately established only its stated applicability and diagnostic runtime scope. Do not rerun C30d or pool r1/r2 data without authorization.
+
+## 6. C30e E0/E1: why capability qualification preceded CCTV installation
+
+Primary authority: [CPU + Metal execution surveillance master](../experiments/C30E_CPU_METAL_EXECUTION_SURVEILLANCE.md), [preinstallation observer contract](../experiments/C30E_PREINSTALLATION_OBSERVER_CONTRACT.md), [E1 final consolidated acceptance ledger](../experiments/C30E_E1_FINAL_ACCEPTANCE_PROPOSAL.md). Read the latest disposition at the top of the master/ledger; the extensive older content documents how we got there, not open authorization.
+
+- E0 investigated actual Metal support and call sites. Target ordinary IQ2 gate/up eligible on layers 0–38; heterogeneous CPU down; previously frozen production/C30d binaries `METAL=0`. Requested backend not proof of actual execution. Placement review accepted a source-bound CCTV design, not arbitrary backend capability expansion.
+- D1–D4 safety, registration/ownership, dispatch→terminal→publication→consumption, once-only release, owner/mapping lifetime, fail-closed fallback and approved numerical/reference policy preserved. Ordinary pinned CPU and Metal-requested execution qualified separately. Optional fusion, GPU down/KV, qpack/alternate families, dynamic backend alternation, controlled Metal speculation, untested real-driver Error and broader orchestration remain deferred/unqualified. Do not weaken normal speculation safety gates. Actual driver Error is **UNTESTED, FAIL CLOSED ON OBSERVATION**, not a mandatory repeat experiment for this ordinary profile.
+- Numerical policy: named integer max_norm ≤1e-5, f32 ≤0.01, batch-one identity and sole approved 256×1 exception where the original ledger applies. These local oracle bounds are not a fitted full-model tolerance. Preserve exact repeat/state evidence; cross-engine differences remain diagnostic; observed 2/30 cross-backend differing top choices reject strict universal interchangeability. No invented full-graph proof or automatic same-token policy.
+
+### 6.1 E1 chronological decision and evidence ledger
+
+| Campaign / checkpoint | Disposition and evidence |
+|---|---|
+| v4 target campaign | First arm monitor failure, stopped; retained original invalid campaign. Later process absence or v5 success does not repair v4. |
+| v5, 2026-12-08 | 12 valid sequential CPU/Metal arms (ends 8/9/37, two repeats per cell), six exact within-backend repeat pairs; structural capture and effective execution accepted, no full mathematical correctness claim. Private `target-matrix-20261208-v5/campaign-reconciliation.json`, SHA-256 `505e85fc2bf1003629b7c071ea14d546f912619767fdf3dab908b7f2ee574c4d`. |
+| P2 | Eight accepted entries: two explicitly revalidated CPU imports + six clean-host launches; S=64 gathered prefill and cold end192; four exact repeat pairs. With v5, 20 captures/10 repeat pairs. Closed; no repetition authorized. |
+| R1a/R1b | Two model-free fixtures, independently scoped; DeltaNet recurrence, KV addressing/growth/stride, exact cache restore and corruption fail-closed; combined terminal fixture (dense 1/0, second-GEMV 2/1, later-chunk 130/128, standalone-GEMM 0/0 CPU/discarded counts), once-only release. Reported source checkpoints `5c091a69`, `fc2dfb63` on `4cb523ed` (prior conversation; full SHA not retrieved). |
+| R3b | Production egress privacy qualification: v1 harness failure preserved, v2 valid, v3 review correction pass; fd secret channel, reject argv keys, fixed allowlisted fields/diagnostics, no raw payload leakage. Scope limited to tested egress boundaries. |
+| R2/R3a original ten-spec run | Stopped at arm 0 CPU `cold_off`, `cold_prefill_accounting_missing`; CPU applicability issue, Metal gates unchanged. |
+| R2/R3a recovery | Retained/revalidated arm 0; stopped at arm 1 CPU `cold_on_1`, missing mandatory `pre_moe` with verify regions present. Diagnostic driver lacked actual production prefill timing context. `c3b64947676437c264400b449f4c62c37043af41` recovery binding; fix `1c8a54445895aa115d2139777e4b68899c6b9b93` establishes/clears `g_q36_prefill_timing` around actual cold `step()`; `9191f604764c81d1eecc54c6f2ce3449e8e13582` refreshes readiness binding. |
+| V3 execution | Stopped at Metal arm 6 `mode_region_call_relations` (3496 inner hooks vs 6798 expected). Six valid arms + 16 equal CPU comparisons. The missing 3302 = 2137 gathered + 1165 single-row verified bypassed hooks; 3496 + 3302 = 2×3399. Corrected Python validator using positive mixed-execution telemetry, not relaxed CPU/Metal gates. Preserve original arm-6 failure; separately bound revalidation only. |
+| V3 recovery controls | `C30E_E1_R2R3A_V3_RECOVERY_CONTROL_05672D1B.json`: authorized control failed before tests because redundant `-f` rejected; 89 files preserved, no behavioral result. `..._75A23BE1.json`: separate authorization, 4 tests pass; seven retained arms revalidate, 19 due comparisons settled, ordinal 7 admission proven in disposable ledger; no target launch. |
+| Final V3 recovery | Seven retained arms + only three new Metal launches (cold-on-2, two warm hits); 10 valid arms, 32 equal comparisons; milestones 19→23→26→32, warm readers restored own backend's cold-on-1 object. `5a8695c299e666a30cfa4d44603e8b39eeb6c8f6` finalization. |
+| Historical lifecycle source investigation | `5e166d77` → `1c511eb6` → `8ae111e2` for `c/backend_metal.mm`, `.h`, `c/tests/test_iq2_xxs_metal.c`; eight properties resolved to verified dispositions with exact artifact scope. Distinguish freshly verified vs recorded-only hashes. |
+| Final E1, 2026-12-11 | **QUALIFIED WITHIN APPROVED ORDINARY PINNED CPU/METAL OBSERVATION PROFILE**, independent architectural acceptance. No remaining mandatory ordinary-profile execution; no repeats. E2 eligible for separately authorized implementation (subsequently authorized). Frozen branch `ca54aed12a9556d479917631c3cee006e0852ce8`. |
+
+### 6.2 E1 evidence index and non-claims
+
+The acceptance ledger links exact per-arm paths, artifact hashes and the eight-row matrix. Use these instead of duplicating the entire campaign:
+
+- [P2 clean-host record](../experiments/C30E_E1_CLEANHOST_20261210.md), [offline closure review](../experiments/C30E_E1_OFFLINE_CLOSURE_REVIEW_20261210.md), [finite closure proposal](../experiments/C30E_E1_REMAINING_CLOSURE_PROPOSAL_20261210.md), `C30E_E1_OFFLINE_CLOSURE_20261210.json`.
+- `docs/experiments/C30E_E1_R1_20261210.json`, `C30E_E1_R3B_20261210.json`, `C30E_E1_R2R3A_READINESS_20261210.json`, `..._READINESS_V2_20261210.json`, `..._RESULTS_20261210.json`, `..._RECOVERY_PROPOSAL_20261210.json`, `..._RECOVERY_RESULTS_20261210.json`, `..._PHASE_FIX_20261210.json`, `..._READINESS_V3_20261210.json`, `..._V3_HARNESS_FIXES_20261210.json`, `..._V3_RESULTS_20261210.json`, `..._MIXED_HOOK_ANALYSIS_20261210.json`, the two V3 recovery control JSONs named above, and [final V3 recovery binding](../experiments/C30E_E1_R2R3A_V3_RECOVERY_RESULTS_20261210.json). All abbreviated names in this list expand with prefix `C30E_E1_R2R3A` in `docs/experiments/`.
+- [Historical lifecycle investigation](../experiments/C30E_E1_HISTORICAL_LIFECYCLE_INVESTIGATION.md). Some historical hashes are recorded only; do not claim fresh artifact verification of them.
+- Master records final recovery ledger SHA-256 `6e4279c3f9e43ebc54f5343aa6f09459ccac11de5a8f2488f8f69936f5ba9547` and final comparison report SHA-256 `286b1f1297c2a154f9f87752128a5df93e61835a6e01140b7a1f960313ae4670`. Mixed-qual-v2 hash `36969bccb39f5ac3da9ac2b878c86349907acddd22a581dc9c5e13d8970dfe48` is not the earlier V3 harness hash `d1b1e5143f31c99f6439128af3b5485ad3386474ee2a6ef42a14db3dd6804a73`.
+
+E1 establishes the tested structural completeness, native selected-operation oracles, repeatability, scoped cold/warm continuation (64-token restore, ends 65/66), ordinary D1–D4 execution and scoped privacy/accounting. It does not establish all intermediate transitions, a complete mathematical state/logit oracle, universal numerical equivalence, upper-context runtime, speculative transactions, real driver faults, generic multi-worker C30d runtime certification in Metal, or all model families. No new 57/57 claim from OMP=1 diagnostics. Retain limitations even after acceptance. E1's scope is not evidence of production CCTV correctness.
+
+## 7. E2: standalone observer and validator acceptance history
+
+E2 was separately authorized following E1 closure. Development moved to `feature-C30E-CCTV` to protect the frozen IQ2 branch. The staged offline work deliberately separates the recorder, independent validator, production camera placement, export and live qualification. No production camera implementation exists by virtue of the standalone validator passing its fixtures.
+
+### 7.1 Accepted baseline ledger
+
+| Stage | Revision / evidence binding | Status and quantitative result |
+|---|---|---|
+| E2.1 standalone recorder | `e817e3c5fde0283fa7d975d6894486ae51fe31cd`; [targeted in-flight qualification](../experiments/C30E_E2_1_INFLIGHT_GUARD_QUALIFICATION.md) | Independently accepted in subsequent conversation; fixture 32 targeted normal/ASan+UBSan/TSan each one combined PASS, three selected schedules. Earlier phases remain bound to earlier revisions. |
+| E2.2a semantic contract | `C30E_E2_2A_SEMANTIC_CONTRACT.md` (local-only at R3), subsequent accepted validator source incorporates contract | Accepted architectural scope; exact standalone document revision not verified remotely. |
+| E2.2b identity/sequence/loss initial | `54b310bf` (recorded abbreviated SHA); [initial design](../experiments/C30E_E2_2B_IDENTITY_SEQUENCE_LOSS.md) | 26 retained initial fixture obligations; initial version superseded by R1/R2 corrections. |
+| E2.2b-R1 | `3ebf3a1a542c63b517291359b9d4fba61da8de55`; [hardening record](../experiments/C30E_E2_2B_R1_VALIDATOR_HARDENING.md) | 52/52 normal/sanitized, scoped intermediate. Earlier tip `9bb6a6123f74c70b1f2291def5fc30d3cf56dd87`. |
+| E2.2b-R2 | `43847d0afeb16722ef33a68bbcf770c5249f4999`; evidence tip `456c48c9b12df1c32ebbe2ab442f8fe0d9a7a759`; [evidence integrity record](../experiments/C30E_E2_2B_R2_EVIDENCE_INTEGRITY.md) | Accepted; 59/59 normal and fail-fast sanitizer, both manifest drivers PASS. |
+| E2.2c relationship graph | [design record](../experiments/C30E_E2_2C_RELATIONSHIP_GRAPH_VALIDATOR.md); R1 source `e3e41f2ecab4b64d2925b8e31d92bfdfd58dd1fd`, R1 evidence HEAD `309b6a6f7c3e35d74f6bbdf28d4b6f613ce927e9`; [R1 qualification](../experiments/C30E_E2_2C_R1_QUALIFICATION.md) | Intermediate 89 retained obligations; evidence-grade closure required. |
+| E2.2c-R2 | `97a4ef6e72fc73fbfec101b857b52c5f048e49f8`; evidence HEAD `6c85b2576a17584375154af48d5ca8b008b9ad0d`; [R2 qualification](../experiments/C30E_E2_2C_R2_QUALIFICATION.md) | **Accepted**, 92/92 normal/fail-fast sanitizer, 49.0625 MiB, six protected files unchanged. Contract/profile/provenance v4/v4/v3. |
+| E2.2d temporal implementation | `ad3f392d12c24280bfd94d85c939cd0d43932d33`; evidence HEAD `4cbf8b50365efaffc1589a60fcb5c34b9e865457`; [design](../experiments/C30E_E2_2D_TEMPORAL_EVIDENCE_VALIDATOR.md), [qualification](../experiments/C30E_E2_2D_QUALIFICATION.md) | 108/108 normal/fail-fast sanitizer, 56.0625 MiB; review identified semantic defects; not accepted as final temporal baseline. v5/v5/v4 (qualification and design records; inspect source at pinned commit). |
+| E2.2d-R1 | `5a1eabc16252e6b9d19282854537e462faf04968`; [R1 corrections](../experiments/C30E_E2_2D_R1_TEMPORAL_CORRECTIONS.md) | 112/112 normal/fail-fast sanitizer, 60.0625 MiB; accepted architectural corrections, F01/F02 residuals required closure. Contract/profile/provenance v6/v5/v5. |
+| E2.2d-R2 | `22f35e194331c2cf2d8d6790ecc6d0b3db775d4d`; [R2 qualification](../experiments/C30E_E2_2D_R2_TEMPORAL_QUALIFICATION.md) | 114/114 both suites; F01/F02 substantially fixed; independent review found F03 inferred singleton authority bypass. Not final acceptance. |
+| E2.2d-R3 | `4266c15a8053ab32d1079c2f8f764534edd2cd5f`; [R3 qualification](../experiments/C30E_E2_2D_R3_TEMPORAL_QUALIFICATION.md) | **Accepted scoped temporal closure**, 115/115 both suites, manifest PASS, 60.0625 MiB. Baseline F03 reproduced. Last accepted branch tip. |
+| E2.2e M1/M2/M3 | Uncommitted working tree based on R3; continuation ledger | M1/M2 development checkpoints reported, M3 assigned. No accepted E2.2e revision yet. See §9. |
+| E2.2f and later | No accepted execution/revision | Pending, gated on E2.2e independent acceptance. |
+
+E2.1 targeted evidence (recorded local-only host directory): `/Users/creemac/Documents/C30E_evidence/inflight_e817e3c5__tob5upy/`, 25-entry `manifest.json` SHA-256 `d289c7fea798dd05136008f365398303d8b5f9373a302138925124a8cfe8b702`. The A schedule pauses real in-flight retired-ring reserve and observes shutdown drain; B holds reserve through bounded drain, actual BUSY/ACTIVE restoration then exact accounting; original schedule refuses outstanding reservation and later collects exact `(pid,0,4100)`, `(pid,1,4101)`. These are selected schedules, not universal concurrency proof. E2.1 earlier first/B2/C manifests with 30/22/48 entries remain separate.
+
+E2.2b local evidence: `e22b_r1_3ebf3a1a_normal_san` (16-file manifest `76935088a2fe29e1bddfdf80a472f37a3800c2c87a17803e8eaa2ae247891a74`), `e22b_r2_43847d0a_normal_san` (60-file manifest `bd7270c7a9605a192feee6397658d5d82083c9b1a2bf621f5e9b22e8d145119a`), both under `/Users/creemac/Documents/C30E_evidence/`; intermediate `e22b_r2_5f19d473_normal_san` remains historical. Do not infer these directories are accessible from a fresh remote session.
+
+Committed evidence directories under `docs/experiments/`: `C30E_E2_2C_R1_EVIDENCE/`, `C30E_E2_2C_R2_EVIDENCE/`, `C30E_E2_2D_EVIDENCE/`, `C30E_E2_2D_R1_EVIDENCE/`, `C30E_E2_2D_R2_EVIDENCE/`, [C30E_E2_2D_R3_EVIDENCE/](../experiments/C30E_E2_2D_R3_EVIDENCE/). Use their `SHA256SUMS`, source/executable bindings, commands, preflight, statuses and full output. E2.2d initial evidence manifest SHA-256 `9cd86f3f418b92393640b26ec795dd9762bb8cb5e109ae98911a9649046a796f`. Initial zsh build-batch invocation error and R1 sanitizer leak-option failure (exit 134) are retained; neither is a successful qualification. The successful sanitizer run excludes unsupported leak detection.
+
+### 7.2 Accepted design invariants: recorder and base validator
+
+The observer (`c/c30e_cctv_observer.[ch]`) is separate from the offline validator (`c/c30e_cctv_validator.[ch]`). `tests/test_c30e_cctv_validator.c` is the main fixture driver; `tests/test_c30e_cctv_validator_manifest.c` links both to obtain and validate a copied manifest after recorder shutdown, not to create a live dependency. The recorder's schema is v1 and its accepted files are protected. The validator consumes caller-owned immutable copied evidence with explicit lengths, versions, run/source binding, and caller-owned diagnostic output. It makes no recorder calls and performs no authentication or independent live corroboration.
+
+- Event identity `(run_id, producer_id, producer_sequence)`; task identity `(run_id, task_id)` for nonzero task IDs. Producer is provenance, not task identity. Run/request/forward attributes and context are validated separately. A missing registration record is not proof of registered or unregistered activity.
+- Safe bounded `memcpy` into aligned local event structs; reject unsupported family even if mask permits it, truncated or inconsistent size/schema/run; compare named semantic payload fields, not C padding or unused bytes. Duplicates are not two unique valid records; unresolved wrap makes apparent repeated identity ambiguous. A slot occupied in an index is not automatically an authoritative admitted record.
+- Recorder ring capacity and byte budget constrain simultaneous storage, not cumulative footage. Aggregate capacity is `registry_slots * ring_capacity` with checked arithmetic; per-ring maximum is not aggregate maximum. `byte_budget` is configured, not a universal hard byte maximum. Bound cumulative input by validator limits.
+- `aggregate_count_trusted` refers to `stats.accepted`; aggregate ≤ 2^32 can support a conservative per-producer nonwrap bound, above it does not prove wrap. Explicit scoped nonwrap assertion is separate. A profile wrap policy alone is not evidence. Publication-order assertion and identity are separate. Do not infer exact loss causes from sequence gaps.
+- Missing vs explicitly empty independent expectations are distinct. Empty declared complete set must detect unexpected actual identities. Contradictory empty/nonempty declarations fail closed. Requirement flags cannot remove mandatory evidence. Drop/loss categories, epoch evidence and exact counts remain distinct; nonzero snapshot or header epoch prevents loss qualification under accepted R2 semantics.
+- `record_valid[]` is the accepted record-admission boundary for graph/temporal consumers. Later passes cannot re-admit malformed/rejected/conflicting/ambiguous records. In E2.2e review specifically check whether original indexed records lose authority after later conflicts. M2's reported expectation guard needs source-level review, not automatic acceptance.
+- API status (`C30E_V_OK`, `BAD_ARGUMENT`, `LIMIT`, `UNSUPPORTED`, `INTERNAL`) is not evidence classification. `dimensions_evaluated` reports completed checks; `dimensions_interrupted` records work cut short; `unqualified_dimensions` reports conclusions not established; `implemented_dimensions_valid` requires completed qualified implemented checks, not overall completeness. Classifications: `INVALID`, `DESCRIPTIVE_INCOMPLETE`, `INDETERMINATE`, `COMPLETE_FOR_PROFILE`. At R3 completeness is always unqualified because conservation is not implemented. At E2.2e only a positive predicate may license it; no initialization/default or missing-findings shortcut.
+
+### 7.3 Relationship evidence decisions (E2.2c-R2)
+
+Direct, inferred and unavailable evidence are distinct. Only a direct structurally admitted TASK event establishes an authoritative task definition. Candidate-only IDs (inferred/unavailable) can distinguish ambiguity from absence but cannot establish root, parent, lifecycle coverage, endpoint validity or decisive cycle. Direct observations establish context; inferred context disagreements create uncertainty, unavailable contexts do not establish conflicts. Only direct task observations count toward required lifecycle coverage. Parent/containment and execution-dependency DAGs are separate; repeated observations do not mean multiple relationships; distinct edge types remain distinct.
+
+Definitive cycles require qualified direct endpoints and admitted observed edges. Inferred cycles are warning-grade; unavailable/ambiguous/conflicting-context relationships do not contribute to definitive adjacency. Missing endpoints are decisive only with complete/empty relationship **and** task-definition coverage plus usable run-bound provenance (`task_existence_independent`); relationship coverage alone is insufficient. Zero endpoints are absence/ambiguous, not graph nodes. Task definition coverage is a scoped caller assertion, not independent authentication or a separate expected-task-ID set. R2 corrected unavailable task and lifecycle authority, inferred parent contradictions, ambiguous cycles, weak task provenance and inconsistent aggregate flags.
+
+Graph work bounded by `O(64 * (R + V + L + X))`, iterative Kahn `O(V+L)` cycle passes, sequence sorting `O(R log R)`. 64-probe budget; no recursive input-depth growth or quadratic matching. At E2.2c-R2 scratch 51,445,760 bytes (49.0625 MiB). This is configured allocation payload, not peak RSS (excludes caller input/findings and allocator bookkeeping).
+
+### 7.4 Temporal evidence decisions (E2.2d-R3)
+
+- `timestamp_ns` is assigned on reservation by host `CLOCK_MONOTONIC`, not operation begin/end or actual host receipt. Recorder writes `validity_flags=1` as a whole byte; no documented bit semantics. Only host-monotonic domain 1 and unavailable 255 exist in the accepted schema. Zero may be valid; equal timestamps may be valid. No fabricated operation time from sequence or array order. Payload timing fields are caller-supplied, not recorder-attested measurements.
+- Comparable scope requires explicit profile mode and qualified run-bound provenance. Same domain/run ID alone does not prove common origin. CPU scheduling interval and GPU host stage/exec interval are intra-record comparisons under explicit origin/availability rules; GPU lane does not mix with host lane. No calibration or conversion. `timing_availability` per-record field mask determines population, not numeric value or `gpu_time_valid` alone. `clock_error_ns` is an aggregate pairwise absolute difference uncertainty bound, not two endpoint bounds to double.
+- Numeric ordering is not enough to qualify evidence. Check comparable origin, error authority and DIRECT grade before qualifying positive or reversed intervals. Use checked absolute difference in either direction; unqualified error/grade yields uncertainty, not a false negative reversal. OPTIONAL missing-field severity differs from REQUIRED, but optional absence does not make inferred timing authoritative.
+- Record-local CPU/GPU timing is distinct from task association and GPU command facts. Task lifecycle conclusions require resolved direct task and unambiguous context. Task operation ordering is often unimplementable from existing payload durations and must report coverage limitations; numeric enum order is not a lifecycle order. No universal dependency END-before-BEGIN, no containment-as-causality, no summing/subtracting child durations as exclusive time.
+- GPU commands are scoped by nonzero device/command identity and consistent queue/encoder/dispatch/task/context. Separate encode/commit/scheduled/completed/published/consumed/discarded/error/refused. Completed does not imply published or consumed; completed then discarded is valid; direct contradictory terminal observations matter. Malformed state and grade must be checked even under timing-only profiles. State-only rules cannot qualify inferred-only command evidence.
+- R1 defects D01–D05: reversed subtraction previously left false zero difference; task association could bypass authoritative resolution; missing stage values treated as zero; ordered numbers bypassed uncertainty and timing policy; command scope/inferred state coverage and completion+discard semantics needed correction. The R1 contract changed to v6/v5/v5 and added four fixture groups (v109–112).
+- R2 F01: singleton ENCODE has no interval pair; per-field availability must be checked independently. F02: inferred-only terminal state and malformed grade/state consumed under timing-only profile. v113/v114 address these plus direct zero/optional absence/partial snapshots/terminal contradiction.
+- R3 F03: available inferred singleton timestamp still bypassed grade check because `v_tpair()` was never invoked. `authority_missing` for applicable inferred host-stage observation now emits `TEMPORAL_COVERAGE_MISSING` WARNING / INFERENCE regardless of OPTIONAL/REQUIRED; unavailable remains distinct and no-applicable states gain no obligation. v115 table-driven ten cases. Baseline with new fixture, unchanged R2 implementation: 114 passed, 1 failed (`INFERRED singleton zero REQUIRED`); corrected: 115 passed, 0 failed normal/fail-fast sanitizer. This is an important model for future defect closure: demonstrate the test actually fails before repair.
+
+Resource and version boundaries at accepted R3: limits 65,536 events, expected entries, tasks, relationship links/combined relationships; max retained findings 8,192; 64 bounded probes; one aggregate 64 MiB ceiling. R3 maximum payload 62,980,096 bytes (60.0625 MiB), no extra dynamic index; R1 scratch helper reused. Initial temporal scratch 58,785,792 bytes (56.0625 MiB). Do not label allocation payload as peak process memory, or use 64 MiB for each dimension separately. Limit/probe exhaustion/truncated diagnostics fail closed, with noncomplete classification and explicit dimension interruption. R3 header comment change does not introduce a new version.
+
+## 8. E2.2e semantic contract: accounting, reconciliation, completeness
+
+The detailed working draft and ledger must be read from the local checkout before implementation/review. This section captures the accepted assignment constraints and reported implementation checkpoints, not a certification of the in-progress v7 interface.
+
+### 8.1 Recorder equations and category semantics
+
+Accepted recorder source `c/c30e_cctv_observer.h` defines four conservation equations (local M1 calls them E1–E4; **these equation labels are not C30e phase E1 or E4**):
+
+```text
+E1: attempted = accepted + dropped_capacity + dropped_retired
+                + dropped_shutdown + dropped_conflict + dropped_invalid
+E2: accepted = committed + abandoned + outstanding
+E3: committed = collected + lost + pending
+E4: registrations_attempted = registrations + dropped_admission
+```
+
+Check each independently with checked uint64 arithmetic, no wrap or unsigned underflow, report equation identity, totals and discrepancies. Preserve balanced, contradiction, overflow, unavailable, unqualified and interrupted outcomes. Overflow in one equation must not obscure another result. Pending derives from actual ring occupancy and outstanding from open reservation presence, not residual arithmetic. `dropped_allocation` is initialization-level, `owner_violations` and `shutdown_refusals` out-of-band; none belongs to the emission equation. Registration admission failure belongs only to registration equation. Abandoned reservations and discarded committed events are different.
+
+The recorder header/source also supports investigation of E5 full-width `drop_epoch` consistency against `dropped_capacity + dropped_retired + dropped_conflict + dropped_shutdown + lost`, under qualified coherent, run/capture-bound no-wrap counters. Do not include invalid IDs, admission/allocation failures, ownership violations or abandoned reservations. Header epoch saturates at 255; it is not an exact count. M1 reports E5 gated implementation; independently inspect actual counter paths and result mapping before acceptance. `FK_DECLARED_LOSS` in historical validator sums eight categories (`dropped_capacity`, `dropped_retired`, `dropped_shutdown`, `dropped_conflict`, `dropped_invalid`, `abandoned`, `lost`, `dropped_admission`); it is not exclusively lost collected records or necessarily a count of dropped emissions. Preserve its historical detection obligations; identify categories correctly and avoid double-counting.
+
+### 8.2 Authority and scope are separate from numeric equality
+
+`FINAL`, `QUIESCENT`, `LIVE`, missing and unsupported snapshot kinds differ. Coherent capture of a set of counters is not established by atomic individual reads. LIVE can contain transient inconsistencies and must not be treated as definitive recorder corruption from arithmetic alone. A balanced set does not prove coherence, no recorder-side wrap, no missing counter values, finality or scope. Checked validator arithmetic cannot detect every upstream counter wrap. Explicit, versioned, well-formed and run-bound provenance with nonzero source is required; flags are caller assertions, not authenticated. Existing `aggregate_count_trusted` was only for accepted count; do not reinterpret it as every counter's authority. Final shutdown lifecycle requirements must be grounded in actual recorder code. Quiescence can have pending/outstanding work; if cutoff completeness is supported, distinguish it from full lifetime completeness.
+
+### 8.3 Reconciliation contract
+
+Recorder consistency, recorder-level loss, footage coverage, validator-admitted identities, independent expectation coverage and semantic completeness are distinct. Compare `stats.collected` with authoritative unique admitted records only when accounting authority and footage collection-boundary/scope authority agree. Same run is not sufficient. Distinguish complete cumulative footage, declared subset, unknown selection. Matching counts do not establish same identities or same cutoff. A declared subset can balance (`admitted <= collected`) without proving cumulative completeness. Rejected, duplicate, ambiguous and conflicting records cannot cover missing identities; an occupied slot alone is not enough. Missing footage does not identify a recorder drop category. A count-consistent snapshot may still document actual event loss. Existing event/expectation indexes and `record_valid[]` should be reused; no second admission mechanism or new dynamic scratch.
+
+### 8.4 Positive completeness and classification
+
+Do not enable a dormant success branch merely by adding CONSERVATION to the implemented mask. Completion, interruption, evidence qualification, and classification are independent. The gate must positively require successful API evaluation, every mandatory dimension completed/qualified, no interruption/truncation, valid manifest/schema/run, qualified identity/order/nonwrap, complete independent expectations, accounting authority/coherence/no recorder wrap and all applicable equations, complete cumulative footage scope bound to accounting cutoff, authoritative identity reconciliation, required task/graph and temporal coverage, no relevant declared/unexplained loss or unresolved mandatory obligation. Clearing required-dimension or requirement flags cannot defeat the gate. Empty trace can qualify only with genuinely independent empty expectations and qualified matching zero accounting and coverage. A balanced subset, live snapshot or incomplete/weak evidence cannot open the gate. Define scope for quiescent cutoff (or disallow with explanation); do not silently hide pending/outstanding work.
+
+Classification precedence previously used decisive contradiction > descriptive incompleteness > uncertainty > positive complete. M3 must review exact implementation, preserve established semantics unless explicitly corrected and tested; an API failure or truncated diagnostics must never leave a stale positive verdict. Single final decision path where practical, all flags/masks mutually consistent. `independent_corroboration` remains false for offline validation. No universal observability or independent authentication claim from `COMPLETE_FOR_PROFILE`. Critical-path eligibility remains UNKNOWN even for a qualified complete trace. No critical-path/recoverable time calculations or clock conversion in E2.2e.
+
+## 9. Current E2.2e work-in-progress ledger (as of last report)
+
+**Source basis:** executor reports in the active conversation; local changes not committed, not remotely visible, and not independently source-reviewed. No integrated sanitizer/evidence qualification yet. Do not conflate the following development counts with accepted R3. The local ledger is the primary detailed continuation record and must be reconciled with this summary upon resumption.
+
+| Checkpoint | Development result (reported) | State / decisions |
+|---|---|---|
+| Initial interruption | 115/115 retained | Draft contract + partial header. Removed premature CONSERVATION mask activation. Added coherence and recorder-side wrap authority requirements. Incomplete v7 API not accepted. |
+| Second interruption | 116/116 | Preliminary four-equation evaluator, checked arithmetic, explicit caller assertions. Reconciliation, epoch/category semantics, independent dimension, gate and qualification still pending. Ledger created. |
+| M1 completion | 132/132, exit 0; build `-Wall -Wextra` | E1–E4 checked, E5 gated, FINAL/QUIESCENT/LIVE authority, category handling, `FK_DECLARED_LOSS`, `v_finalize` precedence; v131 overflow case redesigned: E5 OVERFLOW, E1/E3 BALANCED, E2 CONTRADICTION, E4 BALANCED. v132 aggregate detail 2 (`dropped_capacity + lost`). No dynamic allocations; fail-closed mask. |
+| M2 completion | 149/149, build/run exit 0, `OVERALL: PASS`; v01–v132 retained, v133–v149 new | Reconciliation and expectation guard implemented as reported below. No commit/push. Ledger updated; no M3 work at report time. |
+| M3 | **Assigned; no response yet** | Positive gate / independent CONSERVATION qualification. Prompt already forwarded. M4 blocked pending actual report and checkpoint review. |
+
+Reported touched files: `c/c30e_cctv_validator.c`, `c/c30e_cctv_validator.h`, `tests/test_c30e_cctv_validator.c`, `docs/experiments/C30E_E2_2E_CONTINUATION_LEDGER.md` and draft contract; `docs/experiments/C30E_CPU_METAL_EXECUTION_SURVEILLANCE.md` had earlier unrelated edits. Preexisting `.meta-store/`, `logs/`, ZIPs, scratch builds/binaries and unrelated evidence must be preserved. No commit/push at M2. Read actual `git status` before acting; do not assume this is the exact local state after M3 started. Protected recorder and E1 files reportedly untouched. Last accepted scratch measure 60.0625 MiB must be re-established at M4; reports of no new dynamic allocation are not a measurement.
+
+### 9.1 M2 reported implementation and review obligations
+
+- `v_reconciliation_pass()` gated on accounting authority AND `footage_scope_qualified` provenance; `admitted_unique` counts occupied obs slots with `record_valid==1`, checked `v_sub_u64` against `stats.collected`. Reported overflow -> CONTRADICTION/ERROR, count mismatch -> CONTRADICTION/WARNING, equality -> BALANCED/INFO; unqualified -> SCOPE_UNPROVEN / IDENTITY_UNPROVEN / FOOTAGE_SCOPE_UNKNOWN warnings. DECLARED_SUBSET with admitted below collected BALANCED, excess CONTRADICTION. No scope inference from counts/snapshot kind.
+- `v_obs_find` match / `expected_seen` now require `record_valid==1`; rejected/ambiguous identities cannot satisfy expectations or count as unexpected evidence as reported. Verify full invalidation for *both* records in conflicting identity cases; simply guarding the original indexed record is insufficient if it remains valid after conflict. A prospective concern, not a demonstrated defect at this point.
+- M3 state: `ctx->accounting_authority`, `ctx->footage_scope_authority`, `ctx->reconciliation_done`, `ctx->reconciliation_match`; finding families `FK_RECONCILIATION_*`, `FK_FOOTAGE_SCOPE_UNKNOWN`. Reconciliation match can be true for a subset, so the positive gate must require complete cumulative coverage separately. Do not accidentally treat a warning/contradiction in footage as proven recorder-equation corruption. Review precise overflow and subtraction semantics against actual code; the summary alone does not establish them.
+- v133–149 cover full matching/fewer/excess footage, declared subset, unknown/malformed/missing scope provenance, unestablished authority, LIVE numeric matches, rejected records, declared emission loss separate, incomplete footage, complete/partial expectations, rejected-identity guard, weak provenance and contradictory empty declarations. v134/v136/v147 changed fixtures from `validity_flags=0` (which does not drive `record_valid`) to duplicate identities/invalid `task_state`; v139 expected IDENTITY_UNPROVEN due to unusable provenance ordering. Preserve original safety intent. M4 must reconcile the full original M2 coverage request against actual assertions; do not infer every requested boundary case is tested from 17 new fixture labels.
+
+### 9.2 M3 assignment already delivered (resume/check, do not redispatch blindly)
+
+**Engineer:** Hy / P1. **Type of work:** Development (with Validation). Implement independent CONSERVATION dimension and positive completeness only. Read `v_account_pass()`, `v_reconciliation_pass()`, `v_finalize()`, `v_unqualified_mask()`, `v_add()`, report init and all return paths. Document final predicate/truth table; retain 149 obligations (update obsolete unimplemented-dimension assumptions only with safety intent intact). Preserve no new dynamic allocations, 64 MiB ceiling, protected files, UNKNOWN eligibility and all original E2.2e restrictions.
+
+Required review matrix: positive qualified nonempty and independently empty traces, optional timing absence, supported quiescent cutoff if any; negative each mandatory predicate disabled from a positive case; each prior dimension independently unqualified; equation contradiction/overflow; incoherent/unknown-wrap/missing or mismatched authority; LIVE/invalid FINAL/pending/outstanding; declared loss, count mismatch, subset, unknown/unbound scope; duplicate/conflicting identities, expectations absent/weak/contradictory; relationship/temporal gaps; disabled caller requirements / zero mask; diagnostic truncation and interrupted/API error. Combine subset+matching expectations, accounting+duplicate masking, complete footage+weak accounting, qualified accounting+unqualified temporal, otherwise-valid+truncation. Assert status, classification, completeness, all masks, implemented-dimension validity, actual finding kind/severity/basis, UNKNOWN eligibility. Reproduce baseline defect if discovered; narrow correction only.
+
+At the M3 checkpoint run fresh resource preflight and bounded normal development suite, strict diagnostics; record exact commands/results/statuses, update ledger with predicate, classification, dimension semantics, tests, known limitations and M4 entry point. No commit/push, no M4, no production/runtime work in M3. The architect has already forwarded this assignment; wait for the response, not a duplicate research request. If interrupted, preserve actual scope and continuation ledger, do not expose premature positive results. If a partial gate accidentally opens, fail closed and record why.
+
+### 9.3 M4 and E2.2f: next conditional assignments, not yet authorized
+
+M4 is integrated **Qualification**, pending M3 checkpoint. Assign a suitable engineer after reviewing M3. Reconcile all original E2.2e obligations against actual code and test assertions; exercise combinations, not merely isolated cases. Audit positive gate and all failure paths, exact version/structure lengths, dimension mapping, original conflict invalidation, snapshot/footage authority, category/E5 arithmetic, empty/subset cases, truncation and all resource/limit behavior. Retain all fixture obligations, positive gate proof and prior counterexamples. Fix demonstrated scoped defects before acceptance, preserve their negative evidence. Fresh preflight, bounded normal and fail-fast ASan+UBSan, accepted-recorder manifest compatibility, actual aggregate maximum scratch recalculation, no unsupported leak claim. Bind source/executables/commands/complete outputs/statuses/manifest and ensure evidence actually exists and is tracked. Verify protected six files and frozen branch against accepted source, no unrelated staging. Commit/push only scoped completed E2.2e with evidence to `fork/feature-C30E-CCTV` when authorized under M4; independently inspect actual commit and evidence before accepting E2.2e. No new launch/production work.
+
+E2.2f is a separate independent standalone qualification gate after accepted E2.2e, not a rename of M4 executor tests. Review contract and implementation as an independent consumer, validate the standalone boundary and evidence authority, qualify only supported semantics, preserve limitations and resource bounds. Its exact authorization/fixture matrix will be issued after E2.2e review. Do not declare E2.2f complete from an E2.2e green suite.
+
+## 10. Roadmap and dependency gates after standalone validation
+
+Use the master surveillance specification and placement contract for full scope, particularly D1–D4 and approved E1 limitations. The E2 substeps below are the current collaboration's decomposition of the master E2 phase; E5/E6 below are the later *master* C30e phases, not the E2.5/E2.6 substeps.
+
+```mermaid
+flowchart TD
+    E1[Accepted E1 ordinary pinned profile] --> R[Accepted E2.1 recorder]
+    R --> A[Accepted E2.2a-d through R3]
+    A --> M1[M1 accounting: reported complete]
+    M1 --> M2[M2 reconciliation: reported complete]
+    M2 --> M3[M3 decision engine: assigned]
+    M3 --> M4[M4 integrated qualification and independent E2.2e review]
+    M4 --> F[E2.2f standalone qualification]
+    F --> P[E2.3 production camera implementation]
+    P --> X[E2.4 trace export]
+    X --> Q[E2.5-6 fixtures and independent acceptance]
+    Q --> S[E3 isolated runtime smoke]
+    S --> C[E4 formal CPU/GPU footage]
+    C --> K{GPU KV relevance established?}
+    K -->|Yes, separately authorized| KR[E4.5 standalone repair and matched replay]
+    K -->|No or unknown| D[E6 retain deferral record]
+    KR --> W[E5 representative real-agent analysis]
+    D --> W
+    W --> Z[C31 smallest evidence-driven experiment after approval]
+```
+
+| Gate | Purpose and constraints |
+|---|---|
+| E2.3 | Install source-bound camera points only after recorder and validator accepted. Disabled-by-default gates, bounded buffers, identity/phase/task/worker/queue/command correlation, direct vs inferred grades, verify disabled-path noninterference and overhead bounds. Use actual call sites, do not probe disabled shaders; preserve C30d 19-region semantics. No authenticated live inspection by implication. |
+| E2.4 | Trace export and human-readable task/worker ledger, qualified Perfetto/Chrome JSON or appropriate format; bind exported evidence to the admitted recorder snapshot/cutoff and privacy rules. No fake cross-clock timeline. |
+| E2.5–6 | Deterministic fixtures and independent acceptance, CPU-only/barrier/dependency/ready pairs, actual supported GPU shape/fallback, init failure, ring overflow, clock/counter missing, no double count, privacy and disabled noninterference. Stop for independent approval before runtime. |
+| E3 | Separate authorized isolated side binary/state only. CPU and Metal-requested minimal smokes demonstrate actual effective execution, dispatch/completion/publication/consumption, valid GPU time only where supported, output correctness and fallback reasons. Preserve original service/config/observer, no concurrent large model. Any new tolerance needs user approval. |
+| E4 | Formal matched CPU/GPU footage, interleaved repeats; archive workload/config/model/context/state and observer identity; separate cold/reuse/ordinary/verify, pressure/thermal/clock/overhead/drop coverage. Routine contexts 2K/8K/16K/32K/45K; 32K primary and 45K practical upper validation ceiling in master; larger only for approved unresolved question. Do not imply all 66K+ runs are feasible. Determine actual GPU KV relevance from compatible CPU work/semantics/shape/dependency, not mere presence or absence of GPU calls. |
+| E4.5 conditional | If actual/demonstrable potential KV relevance, preserve pre-repair footage; separately authorize and qualify isolated GPU KV repair (bounds, layout, bindings, visibility, fallback, lifetime, numerics/state/rollback), then matched replay. If not established, defer and record E6. Not a mandatory precondition to C31 in all cases. |
+| E5 | Approved real Brewer agent workloads; compare uncontended vs concurrent Bionic/Gemma assistance with privacy-safe system-level observations (not modifying Bionic). Quantify latency, throughput, CPU/GPU availability, memory/bandwidth/thermal/pressure, unknowns, variability and observer overhead. Qualified critical-path and recoverable-time analysis only with the necessary evidence and separate approval. Rank smallest C31 candidate with benefit/risk bounds. |
+| E6 | Maintain continuing GPU KV deferral if relevance remains unknown/unestablished; preserve row 22 and defect/evidence, reopen when new relevant data exists. Do not force speculative repair. |
+| C31 | Evidence-driven optimization only. Do not jump to scheduler/worker/device alternation, fusion, distributed execution or automated strategy selection. Start with a separately approved minimal matched experiment after C30e evidence review. |
+
+## 11. Parallel future directions (not authorized by CCTV progress)
+
+### 11.1 Distributed inference / multi-host orchestration
+
+Architect's concept (prior discussions, not implemented or qualified here): authenticated devices join a host/coordinator, heterogeneous Mac/Windows/Android CPU/GPU kernels and local memory/residency (resident portions plus paged/mmap-like weights), distribute appropriate MoE experts/work, dynamic connect/disconnect with safe fallback to host, broadcast pause/resume via proposed `/api/shift`, potentially local discovery/registry. `COLI_DISTR` coordinator is deferred. A Windows path existing or cross-building is not proof of native Windows execution; Android requires its own backend/portability work. Source-specific kernels, state ownership, model/quant identity, numeric parity, communication latency/bandwidth, device authentication, interruption/rejoin and resource scheduling must be researched and qualified separately. A device cannot be treated as one more identical CPU worker merely because it provides computing power. Earlier plan requested documentation under `docs/plan` (actual committed path not verified here). Do not infer distribution performance; resolve any CCTV/C31 dependencies and obtain separate architect approval before implementation. MLX import, other models/quants and additional GPU devices are future research candidates, not a current build task.
+
+### 11.2 OpenAI protocol compatibility (separate proposed workstream)
+
+Source: user Library `COLIBRI_OPENAI_COMPATIBILITY_PHASED_PLAN(2).md`, 2026-11-30, reviewed excerpt; exact repository location/revision not established in this consolidation. This is a research/planning proposal, not completed implementation. The target is a strict protocol adapter boundary in `c/openai_server.py`, with native inference owning tokenizer/rendering, logit transforms/sampling, budgets, stop, reasoning, KV state, backends. Reuse native capabilities from CLI/other adapters; no Python-side duplicate sampler. Prior Brewer findings: top-level `temperature`/`top_p` supported in examined interface, `max_completion_tokens` partially applied/clamped, `top_k` not native or OpenAI core, `chat_template_kwargs` not a generic parameter tunnel, penalties/logit bias nonzero/nonempty explicitly rejected in audited path, `seed` accepted but ignored, reasoning controls model dependent. These are historical findings, not latest runtime claims. Fix unsupported inference-affecting options by effective application with observable provenance or named rejection; no silent ignore or arbitrary client template execution. Capability-gated local aliases, conflict detection, strict/legacy policies, per-model rendering/budget and SSE tests. P0-04 minimal qualification, P3/P5 boundaries and dependency DAG were discussed; recover full latest plan before assigning. Do not mix API compatibility work into current E2.2e.
+
+### 11.3 Engineering-method transfer to Brewer
+
+The separate Brewer master handover (`BREWER_SESSION_HANDOVER.md`, 2026-12-13, user Library) captures how to institutionalize our Colibri orchestration: bounded tasks, dependency-aware scheduling, explicit acceptance predicates, persistent checkpoints, independent observer and observer observability, model allocation and controlled handover, negative evidence reuse. The two projects share methodology, not a codebase or authorization. The current document is the Colibri-side continuity mechanism. Repair/simplify/understand before expanding. Future agents should store explicit decisions and verifiable rationale, not assume raw hidden model reasoning is available or needed.
+
+## 12. Discovered inconsistencies, rejected approaches and review traps (quick index)
+
+| Trap / earlier finding | Established disposition or review instruction |
+|---|---|
+| Green fixture suite treated as proof | Temporal R1–R3 exposed semantic misses after green tests/sanitizers; reproduce actual counterexample, test authority and combinations. |
+| CPU/METAL requested environment treated as effective execution | Positive source/binary/runtime provenance and dispatch/consumption required. Silent fallback is not Metal success. |
+| Phase by S instead of production context | C30d and E1 phase-fix use `q36_prefill_active()`; diagnostic path must establish actual context; retain original failures. |
+| Expected MoE hook count ignores genuine Metal bypass | Mixed-hook analysis proves exact bypass counts with positive telemetry; never simply weaken the gate. |
+| Same-link or old binary proof reused across revisions | Only reuse after applicability analysis and exact artifact bindings. Recorded hashes are not fresh verification. |
+| Cross-engine bit identity imposed globally | Named operation oracle and approved tolerances; observed differences retained; no broad numerical equivalence. |
+| Aggregate worker residual interpreted as recoverable time | Noncausal unassigned capacity, no proof of scheduler loss, avoid parent/subset sum. |
+| Capacity treated as cumulative limit; unaligned struct reads | E2.2b corrections: simultaneous storage vs cumulative, aligned copies and named field comparisons. |
+| Weak expectation/epoch/wrap evidence accepted | E2.2b R1/R2 explicitly distinguishes absent/empty, nonwrap bound, drop epochs, interrupted and unqualified outcomes. |
+| Inferred/unavailable tasks or edges promoted | E2.2c R2 direct authority and candidate distinction; no definitive graph conclusions on ambiguous endpoints. |
+| Recorded timestamp treated as operation time; numeric order treated as grade | E2.2d schema-grounded rules, R1–R3 symmetric evidence qualification; zero/equal valid, no fabricated calibration. |
+| Premature CONSERVATION mask in interrupted v7 work | Rolled back to fail-closed until real pass and gate; never publish incomplete API as accepted. |
+| Arithmetic consistency implies snapshot integrity | Require coherent capture and absence of recorder-side wrap separately. |
+| Counts match or balanced subset implies trace complete | Explicit full cumulative scope/cutoff + unique admitted identities + independent expectations; review M3. |
+| Compacted context repeats research or loses negative evidence | Persistent ledger with exact IDs, next safe action and explicit status; use source-bound artifacts. |
+
+## 13. Artifact register and known availability gaps
+
+### 13.1 Committed authority index (reviewed or located at pinned branches)
+
+- `README.md` at R3: upstream inference architecture; does not describe all local fork acceptance details.
+- `docs/experiments/DEV_PHASED_PLAN_TTFT_AND_THROUGHPUT.md` at frozen IQ2; earlier detailed references in §4.
+- `docs/experiments/C30D_BASELINE_AND_QUALIFICATION.md`, `C30E_CPU_METAL_EXECUTION_SURVEILLANCE.md`, `C30E_PREINSTALLATION_OBSERVER_CONTRACT.md`, `C30E_E1_FINAL_ACCEPTANCE_PROPOSAL.md`, `C30E_E1_HISTORICAL_LIFECYCLE_INVESTIGATION.md`, `C30E_E1_R2R3A_V3_RECOVERY_RESULTS_20261210.json` and linked E1 records in §6.
+- `docs/experiments/C30E_E2_1_INFLIGHT_GUARD_QUALIFICATION.md`, E2.2b–d records/evidence in §7. At R3, compare recorder baseline→R3 identified validator and test sources plus scoped E2 documents/evidence, not E1 or recorder file changes. Review historical local evidence availability separately.
+- Source and fixtures: `c/c30e_cctv_observer.[ch]`, `c/c30e_cctv_validator.[ch]`, `tests/test_c30e_cctv_validator.c`, `tests/test_c30e_cctv_validator_manifest.c`. R3 exact evidence log names: `baseline-counterexample-commands.txt`, `baseline-counterexample.stderr.log`, `baseline-counterexample.status`, `normal-run.stderr.log`, `asan-ubsan-run.stderr.log`, `manifest-run.stderr.log`, `scratch-measurement-run.stdout.log`, `qualification-commands.txt`, `resource-preflight.log`, `source-and-executables.sha256`, `source-and-executables-verify.log`, `SHA256SUMS`. Read full evidence for any acceptance claim; do not regenerate historical manifests.
+
+### 13.2 Local-only or not found at R3 (explicit unresolved documentation dependency)
+
+The following exact paths returned not found at the pinned R3 revision. Earlier conversation/qualification preflights list them as untracked or current local work, so their absence from the committed tree is not proof they do not exist. **Do not invent contents, rename or create replacements as part of this handover.** Recover from the architect's actual checkout and reconcile before relying on their details:
+
+- `docs/experiments/C30E_E2_1_STANDALONE_ACCEPTANCE.md`
+- `docs/experiments/C30E_E2_2A_SEMANTIC_CONTRACT.md`
+- `docs/experiments/C30E_E2_2_STANDALONE_VALIDATION_PLAN.md` (includes reported VALIDATOR inspection amendment)
+- `docs/experiments/C30E_INDEPENDENT_INVESTIGATION_REPORT.md` (historical local report; prior Library copy exists)
+- `docs/experiments/C30E_E2_2E_CONTINUATION_LEDGER.md` (active M2/M3 ledger; highest-priority local read)
+- Current E2.2e draft semantic contract (exact local filename not verified), uncommitted source/API/test changes, future M3 report and integrated M4 evidence. Do not infer their final revisions or results.
+
+Historical local logs/evidence directories and scratch executables listed in §5–7 may not be in GitHub. Preserve them in place and request only appropriate privacy-safe evidence as needed. Prior transcript `Pasted text(20261213-062038).txt` establishes E2.2c acceptance and E2.2d/R1 discussion; this handover preserves the actionable outcomes. Prior Brewer and OpenAI Library documents are auxiliary source material, not required to execute the current M3 review. Early C1–C11 detailed history and any additional experimental documents not inspected individually remain delegated to original phased plans; this is not a claim that every historical experiment has been reverified.
+
+## 14. Fresh-session start procedure
+
+1. Read §0 and this section; establish whether the user's latest message is a report, a new authorization, or a request for independent review. Do not repeat a question already answered here.
+2. Read only relevant source/ledger/evidence for the active phase. Confirm branch, remote and local HEAD, dirty/untracked state and protected baselines. Suggested **read-only** commands below; not an authorization to launch tests or change state.
+
+```bash
+git status --short --branch
+git rev-parse HEAD
+git branch --show-current
+git diff --stat
+git diff -- c/c30e_cctv_validator.c c/c30e_cctv_validator.h tests/test_c30e_cctv_validator.c
+git diff e817e3c5fde0283fa7d975d6894486ae51fe31cd -- c/c30e_cctv_observer.c c/c30e_cctv_observer.h
+git diff ca54aed12a9556d479917631c3cee006e0852ce8 -- c/Makefile c/colibri.c c/qwen36.c c/backend_metal.mm
+```
+
+   Verify local references against the fork as appropriate; `git status`/diff cannot establish remote identity by themselves. Do not checkout/switch/reset a dirty branch for convenience. If only remote access is available, explicitly label local-workspace verification unavailable.
+3. If M3 report is received, verify its precise predicate, classification and fixture matrix against §8–9; reconcile omissions, contradictions or interruptions. Read the updated local ledger if available. A reported passing normal suite licenses at most the next internal checkpoint after review, never E2.2e acceptance.
+4. If M3 complete, prepare M4 with engineer, tier and type outside the prompt. If incomplete, issue narrowly scoped continuation preserving exact local work. If new commit/evidence becomes available, inspect actual source diff and artifacts before independent acceptance. Do not invent findings from unavailable source. Independently verify actual execution only if authorized and resources permit; state exactly which checks were performed.
+5. Update this handover with new accepted SHA, development/qualification status and evidence, preserving prior history. Never proceed to E2.2f or later phases without required independent acceptance and separate authorization. No app code change or experiment is part of this document's creation.
+
+## 15. Change history
+
+| Date | Revision | Change |
+|---|---|---|
+| 2026-12-13 | 1.0 | Initial repository- and conversation-grounded continuity consolidation. Remote R3 and E1 branches confirmed, historical C-series/E1/E2 decisions indexed, local M1/M2 reported milestones distinguished from accepted source, M3 assignment pending, engineer/type routing convention and future gates preserved. No code changes, build/run, commit or push. |
+
+**End of handover. Current stop: await M3 report and review before M4.**
