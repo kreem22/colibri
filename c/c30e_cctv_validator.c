@@ -1138,13 +1138,15 @@ static void v_tpair(v_ctx *ctx, uint64_t first, uint64_t second,
               C30E_V_BASIS_INFERENCE, index, pid, seq, task, hint);
         return;
     }
+    if (!error_qualified) {
+        /* A REQUIRED but unqualified clock-error declaration cannot support a
+         * definitive reversal, even when the declared value is zero. */
+        v_add(ctx, C30E_V_FK_INTERVAL_UNCERTAIN, C30E_V_SEV_WARNING,
+              C30E_V_BASIS_INFERENCE, index, pid, seq, task, difference);
+        return;
+    }
     if (clock_error_ns != 0) {
         uint64_t upper_bound = 0;
-        if (!error_qualified) {
-            v_add(ctx, C30E_V_FK_INTERVAL_UNCERTAIN, C30E_V_SEV_WARNING,
-                  C30E_V_BASIS_INFERENCE, index, pid, seq, task, difference);
-            return;
-        }
         if (v_add_u64(second, clock_error_ns, &upper_bound) != 0) {
             v_add(ctx, C30E_V_FK_TEMPORAL_ARITHMETIC_BOUNDARY,
                   C30E_V_SEV_WARNING, C30E_V_BASIS_INFERENCE,
@@ -1186,14 +1188,7 @@ static int v_temporal_pass(v_ctx *ctx, const c30e_v_input *in,
     int origin_unproven_emitted = 0, err_unqualified_emitted = 0;
     int err_bound_emitted = 0, scope_mismatch_emitted = 0;
     int context_ambiguous_emitted = 0, reservation_emitted = 0;
-    int dependency_note_emitted = 0, arithmetic_emitted = 0;
-    int err_qualified = 0;
-
-    if (p->clock_error_policy == C30E_V_CLOCK_ERROR_OPTIONAL) {
-        err_qualified = 1; /* zero err means no declared uncertainty */
-    } else if (provenance_usable && pv->clock_error_qualified == 1) {
-        err_qualified = 1;
-    }
+    int dependency_note_emitted = 0;
 
     if (scope_mode < (int)C30E_V_CLOCK_SCOPE_NONE ||
         scope_mode > (int)C30E_V_CLOCK_SCOPE_RUN) {
@@ -1368,7 +1363,10 @@ static int v_temporal_pass(v_ctx *ctx, const c30e_v_input *in,
                 uint64_t err = ev.gpu.clock_error_ns;
                 int origin_ok = provenance_usable &&
                                 pv->gpu_timing_origin_qualified == 1;
-                int err_ok = err_qualified;
+                /* OPTIONAL: a zero error asserts no uncertainty; a nonzero
+                 * error is data only and can never make a reversal decisive. */
+                int err_ok = (p->clock_error_policy ==
+                              C30E_V_CLOCK_ERROR_OPTIONAL) ? (err == 0) : 0;
                 int available = ev.gpu.gpu_time_valid == 1;
                 int comparable;
                 if (!available && !timing_unavail_emitted) {
@@ -1395,7 +1393,6 @@ static int v_temporal_pass(v_ctx *ctx, const c30e_v_input *in,
                                   h->task_id, err);
                         }
                     } else if (err > p->max_clock_error_ns) {
-                        err_ok = 0;
                         if (!err_bound_emitted) {
                             err_bound_emitted = 1;
                             v_add(ctx, C30E_V_FK_GPU_CLOCK_ERROR_BOUND_EXCEEDED,
@@ -1403,6 +1400,8 @@ static int v_temporal_pass(v_ctx *ctx, const c30e_v_input *in,
                                   h->producer_id, h->producer_sequence,
                                   h->task_id, err);
                         }
+                    } else {
+                        err_ok = 1; /* qualified metadata within declared bound */
                     }
                 }
                 /* Comparability depends on origin and validity, NOT on whether
@@ -1433,12 +1432,6 @@ static int v_temporal_pass(v_ctx *ctx, const c30e_v_input *in,
                             h->observation_grade == C30E_GRADE_DIRECT,
                             i, h->producer_id, h->producer_sequence,
                             h->task_id, 4);
-                }
-                if (err != 0 && !err_ok && !arithmetic_emitted) {
-                    arithmetic_emitted = 1;
-                    v_add(ctx, C30E_V_FK_TEMPORAL_ARITHMETIC_BOUNDARY,
-                          C30E_V_SEV_WARNING, C30E_V_BASIS_INFERENCE, i,
-                          h->producer_id, h->producer_sequence, h->task_id, err);
                 }
             }
         }
