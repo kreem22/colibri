@@ -1,0 +1,5 @@
+recorder_manifest_schema=1 event_size=216 producer=0 sequence=0 task=12079
+recorder_stats attempted=1 accepted=1 committed=1 collected=1 registrations=1/1
+actual_evidence status=0 class=2 complete=1 valid=1 evaluated=63 interrupted=0 unqualified=0 eligibility=0
+removed_evidence status=0 class=1 complete=0 expected_missing=1 reconciliation_contradiction=1
+PASS: actual recorder evidence validates; removal cannot manufacture completeness

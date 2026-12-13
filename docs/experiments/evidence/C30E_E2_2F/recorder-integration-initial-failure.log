@@ -1,0 +1,7 @@
+docs/experiments/evidence/C30E_E2_2F/recorder_integration.c:137:38: error: incompatible pointer types passing 'c30e_v_expected_event *' to parameter of type 'const c30e_cctv_expected_event *' [-Werror,-Wincompatible-pointer-types]
+  137 |     if (c30e_cctv_sink_verify(&sink, &expected, 1) != C30E_CCTV_OK ||
+      |                                      ^~~~~~~~~
+docs/experiments/evidence/C30E_E2_2F/../../../../c/c30e_cctv_observer.h:371:59: note: passing argument to parameter 'expected' here
+  371 |                           const c30e_cctv_expected_event *expected,
+      |                                                           ^
+1 error generated.

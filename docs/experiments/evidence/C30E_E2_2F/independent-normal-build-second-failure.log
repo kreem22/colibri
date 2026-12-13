@@ -1,0 +1,13 @@
+docs/experiments/evidence/C30E_E2_2F/independent_validator.c:151:10: error: no member named 'edge' in 'c30e_cctv_edge_event'
+  151 |     edge.edge.predecessor_task_id = from;
+      |     ~~~~ ^
+docs/experiments/evidence/C30E_E2_2F/independent_validator.c:152:10: error: no member named 'edge' in 'c30e_cctv_edge_event'
+  152 |     edge.edge.successor_task_id = to;
+      |     ~~~~ ^
+docs/experiments/evidence/C30E_E2_2F/independent_validator.c:153:10: error: no member named 'edge' in 'c30e_cctv_edge_event'
+  153 |     edge.edge.edge_type = C30E_EDGE_DATA;
+      |     ~~~~ ^
+docs/experiments/evidence/C30E_E2_2F/independent_validator.c:154:10: error: no member named 'edge' in 'c30e_cctv_edge_event'
+  154 |     edge.edge.observed = 1;
+      |     ~~~~ ^
+4 errors generated.

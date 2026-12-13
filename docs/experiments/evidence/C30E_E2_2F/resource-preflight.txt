@@ -1,0 +1,42 @@
+timestamp_utc=2026-12-13T17:04:39Z
+
+-- host --
+ProductName:		macOS
+ProductVersion:		27.2.1
+BuildVersion:		26B131
+Darwin Shilajits-MacBook-Air.local 27.2.0 Darwin Kernel Version 27.2.0: Wed Oct 14 23:47:07 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T8132 arm64
+17179869184
+10
+Filesystem      Size    Used   Avail Capacity iused ifree %iused  Mounted on
+/dev/disk3s5   460Gi   383Gi    49Gi    89%    2.5M  510M    0%   /System/Volumes/Data
+Apple clang version 21.0.0 (clang-2100.4.1.1)
+Target: arm64-apple-darwin27.2.0
+Thread model: posix
+InstalledDir: /Library/Developer/CommandLineTools/usr/bin
+core file size          (blocks, -c) 0
+data seg size           (kbytes, -d) unlimited
+file size               (blocks, -f) unlimited
+max locked memory       (kbytes, -l) unlimited
+max memory size         (kbytes, -m) unlimited
+open files                      (-n) 1048576
+pipe size            (512 bytes, -p) 1
+stack size              (kbytes, -s) 8176
+cpu time               (seconds, -t) unlimited
+max user processes              (-u) 2666
+virtual memory          (kbytes, -v) unlimited
+
+-- revisions --
+adda8f165ea199f8f7a25169798f71514e5cd49d
+feature-C30E-CCTV
+adda8f165ea199f8f7a25169798f71514e5cd49d
+commit
+
+-- accepted source bindings --
+124ab1ceac5f29a0a543c9abe45ef4e2f38bc18cdd1d08b2571166689c4cd298  -
+73688a8ffbf4cc24a76272c8d770a3bca9372dac576ba7318ebfb38953b9e05c  -
+8b8cafdd612d08bbd3029ffdaa6b90d4005bf56931c08f734f39895e6eebe922  -
+092cb7f17fc995f03b8cd90a9bcaec9274a8e0e03c68e22dc06cafe04320695b  -
+
+-- M4 integrity --
+verified_entries=      86
+72b0627665fc970bef8e73922ee334e33e6b0d5504b0e1ee6dd238497d20b57e  SHA256SUMS

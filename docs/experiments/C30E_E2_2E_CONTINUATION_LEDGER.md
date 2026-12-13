@@ -1,4 +1,4 @@
-# E2.2e continuation ledger — historical milestones and M4
+# E2.2e continuation ledger — historical milestones, M4 and E2.2f
 
 Baseline `4266c15a8053ab32d1079c2f8f764534edd2cd5f`, branch
 `feature-C30E-CCTV`. This is not an acceptance or qualification record. M1,
@@ -579,7 +579,7 @@ The verified 86-entry `SHA256SUMS` has SHA-256
   hashes and exact capacity-7 failure are referenced from the M4 commands
   record, while the corrected M4 run confirms capacities 7/8/9.
 
-### Current pointers and remaining boundary
+### M4 completion pointers (historical checkpoint)
 
 * **Development/source HEAD:** `b9a2d250a3f3afe553c8234be23ed2fa6191007a`.
   Later evidence/documentation-only commit(s) do not change the tested source.
@@ -593,8 +593,10 @@ The verified 86-entry `SHA256SUMS` has SHA-256
   The current handover follow-up is documentation-only and does not change the
   source candidate. Preserve all unrelated files.
 * `analysis_eligibility` remains UNKNOWN for every result, including
-  `COMPLETE_FOR_PROFILE`. No E2.2f, production integration, live inspection,
-  optimization, calibration, model launch or service operation is in scope.
+  `COMPLETE_FOR_PROFILE`. At the M4 checkpoint E2.2f and production
+  integration were not yet authorized; E2.2f authorization and its result are
+  recorded below. Production integration, live inspection, optimization,
+  calibration, model launch and service operations remain out of scope.
 
 ## E2.2e acceptance recorded for E2.2f
 
@@ -612,4 +614,45 @@ At E2.2f start the reviewed remote HEAD is
 `feature-C30E-CCTV` (`fork`). The E2.2f matrix is recorded before its
 execution in `docs/experiments/evidence/C30E_E2_2F/qualification-matrix.md`.
 No validator or recorder implementation file is authorized to change.
+
+## E2.2f independent standalone qualification — proposed disposition
+
+**Status:** bounded standalone examination complete; proposed PASS within the
+tested scope, pending independent review. This is not self-acceptance and does
+not qualify production observer integration or E2.3.
+
+The accepted implementation remained
+`b9a2d250a3f3afe553c8234be23ed2fa6191007a` (contract v7 / profile v6 /
+provenance v6). The separate E2.2f harnesses and evidence were built from
+checkout `adda8f165ea199f8f7a25169798f71514e5cd49d`. The pre-execution
+independent matrix, commands, exact source/executable hashes, complete
+outputs, statuses, results, limitations, and artifact manifest are under
+`docs/experiments/evidence/C30E_E2_2F/`.
+
+Strict normal and fail-fast ASan+UBSan independent semantic runs each passed
+235 checks. Accepted-recorder integration passed in both modes using a real
+nonempty collected event and copied post-shutdown manifest/FINAL stats;
+removing the collected record while retaining expectation and counters
+produced missing-identity and reconciliation findings rather than
+completeness. All 18 observed validator allocation failures were fail-closed
+in normal and sanitizer campaigns. Aggregate scratch was recalculated at
+62,980,096 bytes (60.0625 MiB), below the 67,108,864-byte ceiling.
+`analysis_eligibility` remained UNKNOWN.
+
+The M4 evidence's 86-entry `SHA256SUMS` verifies and the original package was
+not altered. Its validator public-header binding omission and manifest
+executable-path discrepancy are recorded in a separate E2.2f amendment. A
+fresh source/executable-bound recorder compatibility run supplies the missing
+independent verification; the mismatch is not retroactively repaired.
+ASan/UBSan leak detection was disabled and is not qualified. No substantive
+validator defect was reproduced in this bounded campaign; this is not an
+exhaustive correctness claim.
+
+Harness construction failures and corrected test fixture assumptions remain
+preserved and indexed. No validator or recorder production file changed.
+The E2.2f `SHA256SUMS` covers and verifies 63 retained artifacts; its SHA-256
+is `221c05a299baac4652922e8099a0849e0e41a8ecd534e145a200c2da14838aa2`.
+Production observer integration remains unauthorized; stop before E2.3.
+The evidence checkpoint commit and verified remote revision are recorded
+after scoped commit/push completion.
 

@@ -1,0 +1,6 @@
+recorder_manifest size=120 schema_version=1 schema=c30e-cctv/v1 registry_slots=2 ring_capacity=8 aggregate_events=16 aggregate_bytes=8480 byte_budget=134217728
+event size=216 producer=0 sequence=0 task=12079 final_snapshot_size=160
+recorder_stats attempted=1 accepted=1 committed=1 collected=1 registrations=1/1
+actual_evidence status=0 class=2 complete=1 valid=1 evaluated=63 interrupted=0 unqualified=0 eligibility=0
+removed_evidence status=0 class=1 complete=0 expected_missing=1 reconciliation_contradiction=1
+PASS: actual recorder evidence validates; removal cannot manufacture completeness

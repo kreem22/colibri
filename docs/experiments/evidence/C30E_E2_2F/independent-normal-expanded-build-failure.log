@@ -1,0 +1,7 @@
+docs/experiments/evidence/C30E_E2_2F/independent_validator.c:375:26: error: redefinition of 'changed'
+  375 |     c30e_cctv_task_event changed;
+      |                          ^
+docs/experiments/evidence/C30E_E2_2F/independent_validator.c:356:26: note: previous definition is here
+  356 |     c30e_cctv_task_event changed;
+      |                          ^
+1 error generated.

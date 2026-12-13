@@ -1,0 +1,98 @@
+E2.2f independent standalone qualification commands
+
+Accepted implementation revision:
+  b9a2d250a3f3afe553c8234be23ed2fa6191007a
+Qualification checkout at final harness builds:
+  adda8f165ea199f8f7a25169798f71514e5cd49d
+Branch:
+  feature-C30E-CCTV
+Source/header/harness/executable SHA-256 bindings:
+  source-bindings.sha256
+
+Fresh resource and source preflight:
+  timestamp_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  sw_vers
+  uname -a
+  sysctl -n hw.memsize
+  sysctl -n hw.ncpu
+  df -h .
+  clang --version
+  ulimit -a
+  git rev-parse HEAD
+  git branch --show-current
+  git rev-parse fork/feature-C30E-CCTV
+  git show b9a2d250a3f3afe553c8234be23ed2fa6191007a:c/c30e_cctv_validator.c | shasum -a 256
+  git show b9a2d250a3f3afe553c8234be23ed2fa6191007a:c/c30e_cctv_validator.h | shasum -a 256
+  git show b9a2d250a3f3afe553c8234be23ed2fa6191007a:c/c30e_cctv_observer.c | shasum -a 256
+  git show b9a2d250a3f3afe553c8234be23ed2fa6191007a:c/c30e_cctv_observer.h | shasum -a 256
+  (cd docs/experiments/evidence/C30E_E2_2E_M4 && shasum -c SHA256SUMS)
+Output: resource-preflight.txt. M4 manifest: 86/86 entries verified,
+SHA256SUMS hash 72b0627665fc970bef8e73922ee334e33e6b0d5504b0e1ee6dd238497d20b57e.
+
+Independent semantic harness, strict normal:
+  clang -std=c11 -Wall -Wextra -Werror -Wno-unused-parameter -Ic -o /tmp/c30e-e2f-independent docs/experiments/evidence/C30E_E2_2F/independent_validator.c c/c30e_cctv_validator.c
+  perl -e 'alarm shift; exec @ARGV' 60 /tmp/c30e-e2f-independent
+Result: build exit 0; run exit 0; 235 checks, 0 failures.
+Output/status: independent-normal-build.log, independent-normal-run.log,
+independent-normal.status.
+
+Independent semantic harness, fail-fast ASan+UBSan:
+  clang -std=c11 -Wall -Wextra -Werror -Wno-unused-parameter -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -Ic -o /tmp/c30e-e2f-independent-asan docs/experiments/evidence/C30E_E2_2F/independent_validator.c c/c30e_cctv_validator.c
+  ASAN_OPTIONS='halt_on_error=1:abort_on_error=1:detect_leaks=0' UBSAN_OPTIONS='halt_on_error=1:abort_on_error=1:print_stacktrace=1' perl -e 'alarm shift; exec @ARGV' 120 /tmp/c30e-e2f-independent-asan
+Result: build exit 0; run exit 0; 235 checks, 0 failures. Leak detection
+was disabled; leak-detection qualification is not claimed.
+Output/status: independent-asan-build.log, independent-asan-run.log,
+independent-asan.status.
+
+Accepted recorder, actual post-shutdown manifest and one-event run:
+  clang -std=c11 -Wall -Wextra -Werror -Wno-unused-parameter -Ic -o /tmp/c30e-e2f-recorder docs/experiments/evidence/C30E_E2_2F/recorder_integration.c c/c30e_cctv_validator.c c/c30e_cctv_observer.c -lpthread
+  perl -e 'alarm shift; exec @ARGV' 30 /tmp/c30e-e2f-recorder
+Result: build exit 0; run exit 0. Captured a direct TASK event through the
+accepted recorder, copied manifest/final stats after shutdown, validated the
+actual evidence complete, then removed the event while retaining the
+expectation/counters; removal was incomplete with missing-identity and
+reconciliation diagnostics.
+Output/status: recorder-integration-build.log, recorder-integration-run.log,
+recorder-integration.status.
+
+Accepted recorder integration, fail-fast ASan+UBSan:
+  clang -std=c11 -Wall -Wextra -Werror -Wno-unused-parameter -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -Ic -o /tmp/c30e-e2f-recorder-asan docs/experiments/evidence/C30E_E2_2F/recorder_integration.c c/c30e_cctv_validator.c c/c30e_cctv_observer.c -lpthread
+  ASAN_OPTIONS='halt_on_error=1:abort_on_error=1:detect_leaks=0' UBSAN_OPTIONS='halt_on_error=1:abort_on_error=1:print_stacktrace=1' perl -e 'alarm shift; exec @ARGV' 120 /tmp/c30e-e2f-recorder-asan
+Result: build exit 0; run exit 0. Leak detection was disabled and is not
+qualified.
+Output/status: recorder-asan-build.log, recorder-asan-run.log,
+recorder-asan.status.
+
+Independent allocation-failure sweep, normal:
+  clang -std=c11 -Wall -Wextra -Werror -Wno-unused-parameter -Dcalloc=e2f_calloc -Ic -c c/c30e_cctv_validator.c -o /tmp/c30e-e2f-alloc-validator.o
+  clang -std=c11 -Wall -Wextra -Werror -Wno-unused-parameter -Ic -o /tmp/c30e-e2f-alloc docs/experiments/evidence/C30E_E2_2F/allocation_failures.c /tmp/c30e-e2f-alloc-validator.o
+  perl -e 'alarm shift; exec @ARGV' 60 /tmp/c30e-e2f-alloc
+Result: both builds exit 0; run exit 0; each of 18 observed validator
+allocation calls failed independently, every injected result stayed
+fail-closed, and the normal positive result succeeded after injection ended.
+Output/status: allocation-build.log, allocation-run.log, allocation.status.
+
+Independent allocation-failure sweep, fail-fast ASan+UBSan:
+  clang -std=c11 -Wall -Wextra -Werror -Wno-unused-parameter -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -Dcalloc=e2f_calloc -Ic -c c/c30e_cctv_validator.c -o /tmp/c30e-e2f-alloc-validator-asan.o
+  clang -std=c11 -Wall -Wextra -Werror -Wno-unused-parameter -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -Ic -o /tmp/c30e-e2f-alloc-asan docs/experiments/evidence/C30E_E2_2F/allocation_failures.c /tmp/c30e-e2f-alloc-validator-asan.o
+  ASAN_OPTIONS='halt_on_error=1:abort_on_error=1:detect_leaks=0' UBSAN_OPTIONS='halt_on_error=1:abort_on_error=1:print_stacktrace=1' perl -e 'alarm shift; exec @ARGV' 120 /tmp/c30e-e2f-alloc-asan
+Result: both builds exit 0; run exit 0; same 18/18 injected allocation
+failures remained fail-closed. Leak detection was disabled and is not
+qualified.
+Output/status: allocation-asan-build.log, allocation-asan-run.log,
+allocation-asan.status.
+
+Aggregate scratch recalculation:
+  clang -std=c11 -Wall -Wextra -Werror -Wno-unused-parameter -Wno-unused-function -I. -o /tmp/c30e-e2f-scratch docs/experiments/evidence/C30E_E2_2E_M4/scratch_measurement.c
+  perl -e 'alarm shift; exec @ARGV' 10 /tmp/c30e-e2f-scratch
+Result: build exit 0; run exit 0; 62,980,096 bytes (60.062500 MiB) against
+the 67,108,864-byte (64 MiB) ceiling. This measures aggregate validator
+allocated payload, not process RSS.
+Output/status: scratch-build.log, scratch-run.log, scratch.status.
+
+Protected-source identity comparison:
+  git diff --exit-code ca54aed12a9556d479917631c3cee006e0852ce8..feature-IQ2_XXS -- c/Makefile c/colibri.c c/qwen36.c c/backend_metal.mm
+  git diff --exit-code ca54aed12a9556d479917631c3cee006e0852ce8..HEAD -- c/Makefile c/colibri.c c/qwen36.c c/backend_metal.mm
+  git diff --exit-code e817e3c5fde0283fa7d975d6894486ae51fe31cd..HEAD -- c/c30e_cctv_observer.c c/c30e_cctv_observer.h
+Result: each diff exit 0; feature-IQ2_XXS resolves to the accepted frozen
+E1 revision; SHA-256 values in protected-source-identity.txt.

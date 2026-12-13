@@ -1,0 +1,10 @@
+PASS case=positive-and-diagnostic-boundaries
+PASS case=empty-and-removed-observation
+PASS case=identity-and-sequence
+PASS case=bounded-probe-exhaustion
+PASS case=equations-provenance-and-epochs
+PASS case=loss-category-separation
+PASS case=snapshot-and-footage-scope
+PASS case=relationship-and-clock
+PASS case=malformed-api-input
+Independent cases: checks=231 failures=0
