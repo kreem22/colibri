@@ -357,3 +357,46 @@ None known — full suite green.
 
 Resume at `docs/experiments/C30E_E2_2E_CONTINUATION_LEDGER.md` outstanding obligations 1–4 above; no source work is pending at the M3 checkpoint — the gate is implemented, qualified, and covered by v150–v178. M4 begins with fixture completion (v26 assumption update) and ASan/UBSan qualification.
 
+
+---
+
+## Milestone M3-R1 complete — correctness fixes for reviewer findings M3-F01 through M3-F06
+
+M3-R1 is COMPLETE: all 180 development fixtures pass (178 retained M1/M2/M3 + v179, v180 new M3-F05 regressions); exit 0; clean compile with `-Wall -Wextra -Wno-unused-parameter`.
+
+### Files modified (M3-R1 segment)
+
+* `c/c30e_cctv_validator.c` — six findings addressed:
+  - M3-F01: `implemented_dimensions_valid` now requires `(!conservation_applicable || conservation_qualified)` so an unqualified implemented dimension prevents aggregate validity.
+  - M3-F02: removed vacuous `conservation_qualified = !conservation_applicable`; `conservation_qualified` initialized to 0, set only when all applicable equations BALANCED under authority.
+  - M3-F03: terminal `EVIDENCE_COMPLETE` finding emitted before `completeness_established = 1`, guarded by `findings_truncated` check; no stale positive verdict on diagnostic truncation.
+  - M3-F04: COMPLETE_FOR_PROFILE now requires `dimensions_evaluated == IMPLEMENTED_DIMENSIONS && !(unqualified_dimensions & IMPLEMENTED_DIMENSIONS)` plus all other mandatory safeguards.
+* `tests/test_c30e_cctv_validator.c` — M3-R1 fixture corrections and additions:
+  - v155–v157: `implemented_dimensions_valid == 0` when conservation unqualified (F01).
+  - v26: comment corrected — conservation "not applicable" under ACCOUNTING_NONE, not vacuously qualified (F02).
+  - v173: description corrected to sequence-order provenance, not CLOCK; `order_guaranteed = 0` test retained (F05).
+  - v179: genuine CLOCK scope failure blocks completeness from qualified positive fixture (F05).
+  - v180: legitimate optional timing absence with CLOCK_SCOPE_NONE permits completeness (F05).
+  - Added RUN(v179); RUN(v180) to main() RUN list.
+
+### Semantic decisions and source references (M3-R1)
+
+* CONSERVATION is now qualified when all applicable equations BALANCED under authority; positive COMPLETE_FOR_PROFILE results are supported and reachable. The M3 commit message and earlier ledger text that claimed the opposite are corrected in this ledger update; historical reports and commits are preserved unchanged as historical evidence.
+* All original E2.2e safeguards retained: fail-closed `CONSERVATION` outside `C30E_V_IMPLEMENTED_DIMENSIONS`, completeness unqualified outside genuinely qualified gate, `analysis_eligibility` UNKNOWN on every result, no new dynamic indexes/scratch allocations, 64 MiB ceiling preserved, recorder/E1 production files untouched.
+
+### Regression results (M3-R1)
+
+Build:
+  clang -std=c11 -Wall -Wextra -Wno-unused-parameter -Ic \
+    -o /tmp/test_c30e_cctv_validator c/c30e_cctv_validator.c \
+    tests/test_c30e_cctv_validator.c
+  → exit 0, clean compile
+Run:
+  perl -e 'alarm shift; exec @ARGV' 30 /tmp/test_c30e_cctv_validator
+  → "Results: 180 passed, 0 failed", "OVERALL: PASS", exit 0
+Retained v01–v178: 178/178 pass. New v179 and v180 pass.
+
+### Next implementation entry point (M4)
+
+Resume at outstanding obligations 1–4 above. M4 begins with fixture completion (v26 assumption update), ASan/UBSan qualification, manifest compatibility, and integrated qualification evidence review before E2.2f. Do not commit or push incomplete E2.2e work; M4 not authorized within this execution.
+

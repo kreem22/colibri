@@ -1401,7 +1401,8 @@ static void v_finalize(v_ctx *ctx) {
                   !ctx->clock_bad && !ctx->clock_unqualified &&
                   !ctx->interrupted &&
                   r->dimensions_evaluated == C30E_V_IMPLEMENTED_DIMENSIONS &&
-                  !r->findings_truncated);
+                  !r->findings_truncated &&
+                  (!ctx->conservation_applicable || ctx->conservation_qualified));
     r->unqualified_dimensions = v_unqualified_mask(ctx);
     if (r->dimensions_evaluated != C30E_V_IMPLEMENTED_DIMENSIONS ||
         r->findings_truncated)
@@ -1412,7 +1413,9 @@ static void v_finalize(v_ctx *ctx) {
         r->classification = C30E_V_DESCRIPTIVE_INCOMPLETE;
     } else if (ctx->uncertain || r->findings_truncated) {
         r->classification = C30E_V_INDETERMINATE;
-    } else if (r->completeness_established && r->api_status == C30E_V_OK) {
+    } else if (r->completeness_established && r->api_status == C30E_V_OK &&
+               r->dimensions_evaluated == C30E_V_IMPLEMENTED_DIMENSIONS &&
+               !(r->unqualified_dimensions & C30E_V_IMPLEMENTED_DIMENSIONS)) {
         r->classification = C30E_V_COMPLETE_FOR_PROFILE;
     } else {
         r->classification = C30E_V_INDETERMINATE;
@@ -2058,6 +2061,7 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
     ctx.footage_scope_authority = 0;
     ctx.reconciliation_done = 0;
     ctx.reconciliation_match = 0;
+    ctx.conservation_evaluated = 0;
 
     if (in == NULL) return C30E_V_BAD_ARGUMENT;
     if (in->contract_version != C30E_V_CONTRACT_VERSION) return C30E_V_BAD_ARGUMENT;
@@ -3602,7 +3606,7 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
 
     ctx.conservation_applicable =
         (p->accounting_policy != C30E_V_ACCOUNTING_NONE);
-    ctx.conservation_qualified = !ctx.conservation_applicable;
+    ctx.conservation_qualified = 0;
     /* This accounting evaluator is in the implemented mask: conservation
      * qualification is computed below from its results. NONE preserves the
      * accepted baseline path (conservation vacuously qualified). */
@@ -3693,16 +3697,22 @@ c30e_v_status c30e_v_validate(const c30e_v_input *in, c30e_v_report *report) {
         ctx.reconciliation_done && ctx.reconciliation_match &&
         /* Qualified task and relationship coverage: PARTIAL/UNKNOWN coverage
          * or a failed relationship check blocks completeness. */
-        !ctx.relationship_unqualified)
-        report->completeness_established = 1;
-
-    if (report->completeness_established) {
+        !ctx.relationship_unqualified) {
+        /* Emit the terminal evidence finding before establishing completeness.
+         * If the diagnostic buffer exhausts on this finding, completeness
+         * must not be asserted — v_finalize will classify accordingly. */
         v_add(&ctx, C30E_V_FK_EVIDENCE_COMPLETE, C30E_V_SEV_INFO,
               C30E_V_BASIS_OBSERVED, SIZE_MAX, 0, 0, 0, 0);
+        if (report->findings_truncated) {
+            report->completeness_established = 0;
+        } else {
+            report->completeness_established = 1;
+        }
     } else {
         v_add(&ctx, C30E_V_FK_TRACE_COMPLETION_UNQUALIFIED, C30E_V_SEV_INFO,
               C30E_V_BASIS_INFERENCE, SIZE_MAX, 0, 0, 0,
               v_unqualified_mask(&ctx));
+        report->completeness_established = 0;
     }
 
     report->api_status = status;

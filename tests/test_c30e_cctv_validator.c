@@ -869,7 +869,8 @@ static int v26(void) {
         ev_add(&f.s, 1, 1, 10, C30E_EV_TASK, 0);
         fx_stats(&f, 1); fx_exp(&f, 1, 1, 10);
         /* CLOCK is implemented in v5; CONSERVATION is implemented in E2.2e M3
-         * and vacuously qualified when accounting is not imposed (NONE). */
+         * and not applicable under NONE policy — it is neither qualified nor
+         * unqualified, so it does not appear in the unqualified mask. */
         f.p.required_dimensions |= C30E_V_DIM_CONSERVATION;
         c30e_v_report r = mk_report();
         (void)c30e_v_validate(fx_input(&f), &r);
@@ -5261,7 +5262,8 @@ static int v155(void) {  /* counters not trusted -> conservation unqualified */
           "classification INDETERMINATE");
     CHECK(r.unqualified_dimensions & C30E_V_DIM_CONSERVATION,
           "conservation bit in unqualified mask");
-    CHECK(r.implemented_dimensions_valid == 1, "aggregate validity preserved");
+    CHECK(r.implemented_dimensions_valid == 0,
+          "aggregate validity fails when conservation is unqualified");
     for (size_t j = 0; j < 4; j++)
         CHECK(r.accounting[j].result == C30E_V_ACCOUNT_RESULT_UNQUALIFIED,
               "equation UNQUALIFIED");
@@ -5286,7 +5288,8 @@ static int v156(void) {  /* incoherent counter capture -> conservation unqualifi
     CHECK(r.classification == C30E_V_INDETERMINATE, "classification INDETERMINATE");
     CHECK(r.unqualified_dimensions & C30E_V_DIM_CONSERVATION,
           "conservation bit in unqualified mask");
-    CHECK(r.implemented_dimensions_valid == 1, "aggregate validity preserved");
+    CHECK(r.implemented_dimensions_valid == 0,
+          "aggregate validity fails when conservation is unqualified");
     for (size_t j = 0; j < 4; j++)
         CHECK(r.accounting[j].result == C30E_V_ACCOUNT_RESULT_UNQUALIFIED,
               "equation UNQUALIFIED");
@@ -5305,7 +5308,8 @@ static int v157(void) {  /* unknown recorder-side counter wrap -> conservation u
     CHECK(r.classification == C30E_V_INDETERMINATE, "classification INDETERMINATE");
     CHECK(r.unqualified_dimensions & C30E_V_DIM_CONSERVATION,
           "conservation bit in unqualified mask");
-    CHECK(r.implemented_dimensions_valid == 1, "aggregate validity preserved");
+    CHECK(r.implemented_dimensions_valid == 0,
+          "aggregate validity fails when conservation is unqualified");
     OK("unknown wrap leaves conservation unqualified without blaming a drop category");
     return 0;
 }
@@ -5576,8 +5580,8 @@ static int v172(void) {  /* missing relationship coverage */
     return 0;
 }
 
-static int v173(void) {  /* unqualified required temporal evidence */
-    begin("v173 unqualified required temporal evidence");
+static int v173(void) {  /* sequence-order provenance unqualified (not CLOCK) */
+    begin("v173 sequence-order provenance unqualified");
     fixture f; fx_gate_base(&f);
     fx_exp(&f, 1, 1, 100);
     f.pv.order_guaranteed = 0;
@@ -5587,7 +5591,39 @@ static int v173(void) {  /* unqualified required temporal evidence */
     CHECK(has_finding_with_severity(&r, C30E_V_FK_ORDER_INDETERMINATE,
                                     C30E_V_SEV_WARNING),
           "ordering evidence indeterminate finding");
-    OK("unqualified temporal evidence keeps completeness closed");
+    OK("unqualified sequence-order provenance keeps completeness closed");
+    return 0;
+}
+
+static int v179(void) {  /* genuine CLOCK qualification failure blocks completeness */
+    begin("v179 unqualified CLOCK scope blocks completeness");
+    fixture f; fx_gate_base(&f);
+    fx_exp(&f, 1, 1, 100);
+    f.p.clock_scope = C30E_V_CLOCK_SCOPE_RUN;
+    f.pv.clock_scope_comparable = 0;
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(!r.completeness_established, "completeness not established");
+    CHECK(has_finding_with_severity(&r, C30E_V_FK_CLOCK_SCOPE_UNPROVEN,
+                                    C30E_V_SEV_WARNING),
+          "CLOCK scope unproven finding");
+    CHECK((r.unqualified_dimensions & C30E_V_DIM_CLOCK) != 0,
+          "CLOCK bit set in unqualified dimensions");
+    OK("unqualified CLOCK evidence keeps completeness closed");
+    return 0;
+}
+
+static int v180(void) {  /* legitimate optional timing absence does not block completeness */
+    begin("v180 optional timing absence with CLOCK_SCOPE_NONE");
+    fixture f; fx_gate_base(&f);
+    fx_exp(&f, 1, 1, 100);
+    /* clock_scope defaults to NONE; no clock evidence is required */
+    c30e_v_report r = mk_report();
+    (void)c30e_v_validate(fx_input(&f), &r);
+    CHECK(r.completeness_established == 1, "completeness established");
+    CHECK(r.classification == C30E_V_COMPLETE_FOR_PROFILE,
+          "classification COMPLETE_FOR_PROFILE");
+    OK("optional timing absence permits completeness when clock scope is NONE");
     return 0;
 }
 
@@ -5712,7 +5748,7 @@ int main(int argc, char **argv) {
     RUN(v163); RUN(v164); RUN(v165); RUN(v166); RUN(v167);
     RUN(v168); RUN(v169); RUN(v170); RUN(v171); RUN(v172);
     RUN(v173); RUN(v174); RUN(v175); RUN(v176); RUN(v177);
-    RUN(v178);
+    RUN(v178); RUN(v179); RUN(v180);
     fprintf(stderr, "\nResults: %d passed, %d failed\n", g_pass, g_fail);
     if (g_fail) { fprintf(stderr, "OVERALL: FAIL\n"); return 1; }
     fprintf(stderr, "OVERALL: PASS\n");

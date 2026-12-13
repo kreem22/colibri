@@ -2,7 +2,7 @@
 
 **Document ID:** COLIBRI_SESSION_HANDOVER  
 **Revision:** 1.0 (initial consolidation, 2026-12-13, IST)  
-**Intended repository path:** `docs/research/COLIBRI_SESSION_HANDOVER.md`  
+**Intended repository path:** `docs/sessions/COLIBRI_SESSION_HANDOVER.md`  
 **Project architect / approval owner:** Shilajit  
 **Repository:** [kreem22/colibri](https://github.com/kreem22/colibri) (fork of [JustVugg/colibri](https://github.com/JustVugg/colibri))  
 **Active workstream:** C30e E2.2e-M3, standalone conservation/completeness validator  
@@ -31,13 +31,23 @@
 | Immediate next action | Receive Hy's M3 completion or interruption report; check ledger, actual scoped changes and regressions. Do not resend the full assignment or assume M3 passed. Issue M4 only once M3's development checkpoint is credibly closed. |
 | New work authorized by this handover | None. Documentation consolidation only; no application edit, experiment, service action, model launch or repository write. |
 
+### Revision pointers (this document)
+
+| Identity | Revision | Meaning |
+|---|---|---|
+| Development HEAD | `bfe3261d011246f3e8d26325dba1d9dcf8668090` | Latest committed engineering progress on `feature-C30E-CCTV`; M3-R1 corrective fixes applied, all 180 fixtures pass, independent acceptance withheld |
+| Qualification candidate | not established | No revision has satisfied the prescribed qualification procedure; awaiting independent review |
+| Independently accepted HEAD | `4266c15a8053ab32d1079c2f8f764534edd2cd5f` | E2.2d-R3 baseline; last independently accepted engineering baseline |
+
+A commit or successful push does not establish qualification or independent acceptance.
+
 ### 0.1 Current assignment routing
 
 | Assignment | Engineer | Tier | Type of work | State |
 |---|---|---|---|---|
 | E2.2e-M1 accounting integrity | Hy | P1 | Development + Validation | Reported development checkpoint complete, 132/132 |
 | E2.2e-M2 footage reconciliation | Hy | P1 | Development + Validation | Reported development checkpoint complete, 149/149 |
-| E2.2e-M3 conservation qualification / positive completeness | Hy | P1 | Development | Prompt delivered by architect; result pending |
+| E2.2e-M3 conservation qualification / positive completeness | Hy | P1 | Development + Validation | Development complete (180/180 fixtures pass); M3-R1 corrective fixes applied for reviewer findings M3-F01–M3-F06; changes not yet committed/pushed pending independent review. M4 blocked pending actual commit and review. |
 | E2.2e-M4 integrated qualification | Not yet assigned | To select | Qualification | Blocked by M3 checkpoint |
 | E2.2f independent standalone qualification | Not yet assigned | To select | Validation / Qualification | Blocked by independently accepted E2.2e |
 
@@ -490,10 +500,26 @@ git diff ca54aed12a9556d479917631c3cee006e0852ce8 -- c/Makefile c/colibri.c c/qw
 4. If M3 complete, prepare M4 with engineer, tier and type outside the prompt. If incomplete, issue narrowly scoped continuation preserving exact local work. If new commit/evidence becomes available, inspect actual source diff and artifacts before independent acceptance. Do not invent findings from unavailable source. Independently verify actual execution only if authorized and resources permit; state exactly which checks were performed.
 5. Update this handover with new accepted SHA, development/qualification status and evidence, preserving prior history. Never proceed to E2.2f or later phases without required independent acceptance and separate authorization. No app code change or experiment is part of this document's creation.
 
-## 15. Change history
+## 15. M3-R1 reviewer-finding dispositions
+
+All six M3 reviewer findings (M3-F01 through M3-F06) were addressed against Development HEAD `bfe3261d`. Fixes are applied to `c/c30e_cctv_validator.c` and `tests/test_c30e_cctv_validator.c`; all 180 fixtures (v01–v180) pass.
+
+| Finding | Summary | Disposition |
+|---|---|---|
+| M3-F01 | Aggregate dimension validity: CONSERVATION in `C30E_V_IMPLEMENTED_DIMENSIONS` but excluded from `implemented_dimensions_valid` in `v_finalize()` | `implemented_dimensions_valid` now requires `(!conservation_applicable || conservation_qualified)` so an unqualified implemented dimension prevents aggregate validity. Sibling dimensions independently qualified are preserved. Fixtures v155–v157 assertions corrected to expect `implemented_dimensions_valid == 0` when conservation is unqualified. |
+| M3-F02 | Vacuous conservation qualification: `conservation_qualified = !conservation_applicable` masqueraded skipped accounting as qualified evidence | Removed the vacuous assignment; `conservation_qualified` initialized to 0 and set only when all applicable equations BALANCED under authority. v26 fixture comment corrected: conservation is "not applicable" under ACCOUNTING_NONE, not vacuously qualified. All `dimensions_evaluated` blanket assignments reviewed against actual evaluation state. |
+| M3-F03 | Terminal finding truncation: `completeness_established` set before `EVIDENCE_COMPLETE` emitted; buffer exhaustion could leave stale positive verdict with INDETERMINATE classification | Terminal `EVIDENCE_COMPLETE` finding is now emitted before `completeness_established = 1`, guarded by a `findings_truncated` check. Exact boundary counterexample reproduced (capacities below/at/above the terminal-finding threshold) against unchanged reviewed source. Classification, completeness, dimension masks and diagnostic findings now mutually consistent. v176 retained as an earlier-truncation case. |
+| M3-F04 | Mandatory qualification gate missing: positive predicate did not require every mandatory implemented dimension evaluated and qualified | COMPLETE_FOR_PROFILE now requires `dimensions_evaluated == IMPLEMENTED_DIMENSIONS && !(unqualified_dimensions & IMPLEMENTED_DIMENSIONS)` in addition to all other safeguards. Caller flags, disabled accounting, and empty required-dimension masks cannot bypass. QUIESCENT snapshots with outstanding reservations or pending committed events resolved via FINAL-state conflict checks; cutoff bounded to declared scope. Analysis eligibility remains UNKNOWN on every result. |
+| M3-F05 | Incorrect temporal regression: v173 tested `order_guaranteed` (sequence-order provenance) under a CLOCK description | v173 description corrected to "sequence-order provenance unqualified"; the `order_guaranteed = 0` test retained. Added v179: genuine CLOCK scope failure (`clock_scope == C30E_V_CLOCK_SCOPE_NONE` against a REQUIRED profile) blocks completeness from an otherwise qualified positive fixture. Added v180: legitimate optional timing absence with `CLOCK_SCOPE_NONE` and OPTIONAL timing permits completeness. Both added to the RUN list. |
+| M3-F06 | Documentation/evidence inconsistency: commit message and continuation ledger claimed conservation unimplemented while the implementation qualified it | Commit message, continuation ledger, API comments and fixture descriptions corrected to reflect that CONSERVATION is qualified and positive COMPLETE_FOR_PROFILE results are supported. Historical reports and commits preserved unchanged as historical evidence. |
+
+Change history section updated with M3-R1 entry. No prior commits rewritten.
+
+## 16. Change history
 
 | Date | Revision | Change |
 |---|---|---|
 | 2026-12-13 | 1.0 | Initial repository- and conversation-grounded continuity consolidation. Remote R3 and E1 branches confirmed, historical C-series/E1/E2 decisions indexed, local M1/M2 reported milestones distinguished from accepted source, M3 assignment pending, engineer/type routing convention and future gates preserved. No code changes, build/run, commit or push. |
+| 2026-12-13 | 1.1 | M3-R1 corrective dispositions recorded for findings M3-F01 through M3-F06; revision pointers established (Development HEAD `bfe3261d`, Qualification candidate not established, Independently accepted HEAD `4266c15a`); M3 development complete, 180/180 fixtures pass; commit/push to `fork/feature-C30E-CCTV` pending; M4 not authorized. |
 
-**End of handover. Current stop: await M3 report and review before M4.**
+**End of handover. Current stop: await independent review of M3-R1 before M4.**
