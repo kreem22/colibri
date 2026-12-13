@@ -16,13 +16,13 @@
 |---|---|
 | Active development branch | `feature-C30E-CCTV` |
 | Last independently accepted source | [`b9a2d250a3f3afe553c8234be23ed2fa6191007a`](https://github.com/kreem22/colibri/commit/b9a2d250a3f3afe553c8234be23ed2fa6191007a), E2.2e within tested implementation scope |
-| Remote active branch | `fork/feature-C30E-CCTV`; E2.2f started from reviewed HEAD `9b768d37eef776facc4e41cecd17589904f70471`; E2.2f evidence/handover commits and remote verification are to be recorded at finalization |
+| Remote active branch | `fork/feature-C30E-CCTV`; E2.2f evidence commit `30488ff28fc9d95d93f7663e3ac23bc5aa9a0e50` pushed and verified; this handover-pointer follow-up is the next scoped docs-only commit |
 | Frozen E1 branch | `feature-IQ2_XXS`, [`ca54aed12a9556d479917631c3cee006e0852ce8`](https://github.com/kreem22/colibri/commit/ca54aed12a9556d479917631c3cee006e0852ce8); remote comparison identical on 2026-12-13 |
 | Accepted standalone recorder | `e817e3c5fde0283fa7d975d6894486ae51fe31cd`, schema v1 `c30e-cctv/v1` |
 | Accepted validator interface | E2.2e contract v7 / profile v6 / provenance v6, accepted within tested implementation scope |
 | Accepted validator qualification | E2.2e: 188/188 normal and fail-fast ASan+UBSan; 18-site allocation campaign, manifest compatibility and 62,980,096-byte scratch PASS. E2.2f: 235 independent checks in normal and fail-fast ASan+UBSan; real-recorder integration and 18-site allocation campaign PASS; leak detection not qualified. |
-| Current local development checkpoint | E2.2f harnesses/evidence are bound to accepted implementation `b9a2d250a3f3afe553c8234be23ed2fa6191007a`; qualification runs were built from checkout `adda8f165ea199f8f7a25169798f71514e5cd49d`. |
-| Working-tree continuity | E2.2f evidence and documentation are being finalized for a scoped commit/push; unrelated modified and untracked artifacts remain untouched. |
+| Current local development checkpoint | E2.2f evidence commit `30488ff28fc9d95d93f7663e3ac23bc5aa9a0e50`; qualification runs are bound to accepted implementation `b9a2d250a3f3afe553c8234be23ed2fa6191007a` and were built from checkout `adda8f165ea199f8f7a25169798f71514e5cd49d`. |
+| Working-tree continuity | E2.2f evidence commit was pushed normally and verified on `fork/feature-C30E-CCTV`; unrelated modified and untracked artifacts remain untouched. |
 | Local ledger | `docs/experiments/C30E_E2_2E_CONTINUATION_LEDGER.md`; historical M1-M4 evidence and E2.2e acceptance are retained; E2.2f proposed disposition is recorded below. |
 | Protected source | `c/Makefile`, `c/colibri.c`, `c/qwen36.c`, `c/backend_metal.mm` at frozen E1; `c/c30e_cctv_observer.c`, `c/c30e_cctv_observer.h` at recorder baseline |
 | Aggregate scratch | Last accepted 62,980,096 bytes = 60.0625 MiB; hard ceiling 67,108,864 bytes = 64 MiB; headroom 4,128,768 bytes = 3.9375 MiB |
@@ -36,6 +36,7 @@
 | Identity | Revision | Meaning |
 |---|---|---|
 | E2.2f tested checkout | `adda8f165ea199f8f7a25169798f71514e5cd49d` | Exact checkout used for independent harness builds; accepted production implementation source is the E2.2e commit below |
+| E2.2f evidence commit | `30488ff28fc9d95d93f7663e3ac23bc5aa9a0e50` | Scoped evidence and handover checkpoint; pushed and verified on `fork/feature-C30E-CCTV` |
 | Evidence/documentation commit | `651ee8f98ff194b4c03f23012a57838627b09c91` | Contains the verified 86-artifact M4 evidence package and ledger/handover update; pushed and verified on `fork/feature-C30E-CCTV` |
 | Accepted E2.2e implementation | `b9a2d250a3f3afe553c8234be23ed2fa6191007a` | Independently accepted within tested implementation scope; contract v7 / profile v6 / provenance v6 |
 | E2.2f qualification disposition | Proposed PASS, pending independent review | 235 independent checks in strict normal and fail-fast ASan/UBSan; real-recorder integration and allocation campaign passed. Leak detection not qualified; see §19 and evidence package. |
@@ -558,7 +559,7 @@ Change history section updated with M3-R1 entry. No prior commits rewritten.
 | 2026-12-13 | 1.3 | Independent architectural review accepted M3-R2 within corrective-development scope; M3-F01 through M3-F06 technically closed; M4 authorized. E2.2e qualification candidate remains unset; independently accepted integrated baseline remains R3. M4 audit is in progress on `8ba5bbd7dcab883d5dd2b1055a5c422bc7d97a1f`. |
 | 2026-12-13 | 1.4 | M4 source commit `b9a2d250a3f3afe553c8234be23ed2fa6191007a` passed the 188-case normal and fail-fast ASan+UBSan campaigns, manifest compatibility and scratch qualification. Evidence commit `651ee8f98ff194b4c03f23012a57838627b09c91` was pushed and verified. E2.2e candidate is proposed pending independent review; independent accepted baseline remains R3. |
 | 2026-12-13 | 1.5 | Independent review accepted E2.2e within tested implementation scope; E2.2f authorized from reviewed remote HEAD `9b768d37eef776facc4e41cecd17589904f70471`. The pre-execution matrix and E2.2f checkpoint were recorded; M4 evidence-binding discrepancies were identified. |
-| 2026-12-13 | 1.6 | E2.2e independent acceptance recorded; E2.2f bounded normal/sanitizer matrix, real-recorder integration, allocation campaign and scratch check completed. Proposed E2.2f PASS pending independent review; 63-entry evidence manifest verified; no production sources changed. |
+| 2026-12-13 | 1.6 | E2.2e independent acceptance recorded; E2.2f bounded normal/sanitizer matrix, real-recorder integration, allocation campaign and scratch check completed. Proposed E2.2f PASS pending independent review; 63-entry evidence manifest verified. Evidence commit `30488ff28fc9d95d93f7663e3ac23bc5aa9a0e50` pushed and verified; no production sources changed. |
 
 ## 17. M3-R2 residual decision-integrity closure
 
@@ -742,8 +743,10 @@ binary hashes are in `source-bindings.sha256`; protected E1/recorder
 identities are in `protected-source-identity.txt`. The final evidence manifest
 `SHA256SUMS` covers and verifies 63 retained artifacts; its SHA-256 is
 `221c05a299baac4652922e8099a0849e0e41a8ecd534e145a200c2da14838aa2`.
-The evidence checkpoint commit and verified remote revision are recorded at
-finalization below.
+Evidence checkpoint commit `30488ff28fc9d95d93f7663e3ac23bc5aa9a0e50` was
+pushed normally to `fork/feature-C30E-CCTV` and verified as the remote tip
+before this handover-pointer follow-up. Unrelated worktree artifacts remain
+untouched.
 ASan/UBSan leak detection is disabled and not qualified. No substantive
 validator defect was reproduced; this bounded result is not an exhaustive
 correctness proof.

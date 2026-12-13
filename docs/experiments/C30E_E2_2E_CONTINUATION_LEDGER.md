@@ -653,6 +653,8 @@ preserved and indexed. No validator or recorder production file changed.
 The E2.2f `SHA256SUMS` covers and verifies 63 retained artifacts; its SHA-256
 is `221c05a299baac4652922e8099a0849e0e41a8ecd534e145a200c2da14838aa2`.
 Production observer integration remains unauthorized; stop before E2.3.
-The evidence checkpoint commit and verified remote revision are recorded
-after scoped commit/push completion.
+Evidence checkpoint commit `30488ff28fc9d95d93f7663e3ac23bc5aa9a0e50` was
+pushed normally to `fork/feature-C30E-CCTV` and verified as the remote tip
+before this handover-pointer follow-up. Unrelated worktree artifacts remain
+untouched.
 
