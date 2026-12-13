@@ -1,0 +1,56 @@
+Preflight
+---------
+Recorded in resource-preflight.log on 2026-12-13T05:51:51Z before qualification.
+Checkout HEAD at preflight: 6c85b2576a17584375154af48d5ca8b008b9ad0d
+Compiler: Apple clang 21.0.0 (clang-2100.4.1.1), arm64-apple-darwin27.2.0
+Default stack limit: 8176 KiB
+Hard timeout for every build and run: 60 seconds
+
+First build invocation (preserved, rejected)
+--------------------------------------------
+The initial build/run batch passed the compiler flags through an unquoted zsh
+variable, which zsh does not word-split. clang received the whole flag string
+as -std=... and exited 1; subsequent runs of the missing executables exited
+127. These are harness invocation errors, not validator failures. Logs and
+statuses were preserved as *-initial.status / *-initial.stdout.log /
+*-initial.stderr.log. No qualification result is taken from them.
+
+Normal validator fixtures (108 obligations)
+--------------------------------------------
+Build:
+timeout 60s clang -std=c11 -O0 -g -Wall -Wextra -Werror -Wno-unused-parameter -Ic tests/test_c30e_cctv_validator.c c/c30e_cctv_validator.c c/c30e_cctv_observer.c -lm -o /tmp/test_c30e_e2d
+Run:
+timeout 60s /tmp/test_c30e_e2d
+Build status: normal-build.status
+Run status: normal.status
+Result: 108 passed, 0 failed
+
+Fail-fast ASan and UBSan validator fixtures
+-------------------------------------------
+Build:
+timeout 60s clang -std=c11 -O0 -g -Wall -Wextra -Werror -Wno-unused-parameter -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -Ic tests/test_c30e_cctv_validator.c c/c30e_cctv_validator.c c/c30e_cctv_observer.c -lm -o /tmp/test_c30e_e2d_san
+Run:
+ASAN_OPTIONS=halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 timeout 60s /tmp/test_c30e_e2d_san
+Build status: asan-ubsan-build.status
+Run status: asan-ubsan.status
+Result: 108 passed, 0 failed; no sanitizer report
+
+Accepted-recorder manifest compatibility
+----------------------------------------
+Build:
+timeout 60s clang -std=c11 -O0 -g -Wall -Wextra -Werror -Wno-unused-parameter -Ic tests/test_c30e_cctv_validator_manifest.c c/c30e_cctv_validator.c c/c30e_cctv_observer.c -lm -o /tmp/test_c30e_manifest_e2d
+Run:
+timeout 60s /tmp/test_c30e_manifest_e2d
+Build status: manifest-build.status
+Run status: manifest.status
+Result: PASS after recorder shutdown
+
+Aggregate maximum scratch payload measurement
+---------------------------------------------
+Build:
+timeout 60s clang -std=c11 -O0 -g -Wall -Wextra -Werror -I. docs/experiments/C30E_E2_2D_EVIDENCE/scratch_measurement.c -o /tmp/c30e_e2d_sizes
+Run:
+timeout 60s /tmp/c30e_e2d_sizes
+Build status: scratch-measurement-build.status
+Run status: scratch-measurement.status
+Result: 58,785,792 bytes (56.062500 MiB), ceiling 67,108,864 bytes (64 MiB)
