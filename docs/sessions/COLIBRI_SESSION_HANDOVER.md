@@ -1759,4 +1759,4 @@ Normal and fail-fast ASan+UBSan lifecycle/build controls pass. The adapter
 campaign retains 14/14 normal and fail-fast groups. Runtime model/service,
 real gateway, leak detection and E3 production runtime remain unqualified.
 
-I1-R2 development/evidence commit: `dcbc7915`.
+I1-R2 development/evidence commit: `dcbc791522292b8836c37d6c452b387437ebc5ab`.
