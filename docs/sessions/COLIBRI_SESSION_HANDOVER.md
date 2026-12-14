@@ -973,3 +973,63 @@ claimed.
 attention to the caller-level lifecycle serialization precondition. Only
 after a separate acceptance and authorization may an E2.3b2 assignment be
 issued.
+
+## 23. E2.3b1-R2 residual cleanup dependency closure (in progress)
+
+R2 is a focused executor-reported corrective development checkpoint on the
+unchanged R1 source at `ab9bbd80896c82ab5a14d1a6978e5dcf3c9c9cca`. It does
+not redesign the adapter, modify the accepted recorder/validator or authorize
+E2.3b2. Section 22 and the R1 evidence remain preserved as historical B0/R1
+records.
+
+### 23.1 Independent architectural disposition (recorded, not self-accepted)
+
+- B1-F01 is corrected within the documented exclusive lifecycle serialization
+  precondition. The restricted single-serving-thread ownership architecture is
+  approved in principle. The unchanged recorder exposes no atomic
+  ownership-acquisition token, so no safety claim is made against arbitrary
+  concurrent external recorder lifecycle operations; the OFF check is a
+  precondition observation, not a lock. E2.3b2 must establish the precondition
+  through an exhaustive production recorder lifecycle call-site audit and
+  explicit ownership boundaries before wiring. The accepted recorder must not
+  be modified to eliminate this restricted precondition.
+- B1-F05 is corrected within the current single-request/single-forward/
+  single-task foundation scope; future camera identity allocation remains a
+  later implementation obligation.
+- B1-F06 is substantially corrected.
+- These are architect-supplied dispositions recorded here; R2 does not mark
+  its own work independently accepted.
+
+### 23.2 B1-F03 source-derived hypothesis and reproduced baseline counterexamples
+
+Source-derived hypothesis (from `cleanup_owned()` in the R1 adapter): the
+UNBIND step is gated only on `collector_bound && !collector_unbound &&
+collector_is_owner()`. It does not require a successful predecessor RETIRE or
+DISCARD. Consequently, when retire or discard fails while committed records
+remain pending, the collector is unbound anyway; shutdown then refuses
+(`BUSY` on occupied/unretired ring or `INCOMPLETE` on head != tail), and the
+bounded retry cannot recover because `collector_unbound` permanently excludes
+the discard path. The t10 R1 cleanup-failure controls did not discharge this
+interaction because they drain the sole committed event before injecting a
+single cleanup fault.
+
+Reproduced results (not hypothesis) against unchanged R1 source extracted from
+`ab9bbd80` via `git show` and built with
+`clang -std=c11 -Wall -Wextra -Werror -I<TMP> -Ic -DC30E_CCTV_ENABLED=1
+-DC30E_CCTV_CAPTURE_TEST -DC30E_CCTV_TEST_HOOKS`, one isolated process per case
+(`tests/test_c30e_cctv_capture_r2_baseline_cleanup.c <A|B|C|D>`). Exact observed
+state:
+
+| Case | finalize status / evidence | pending / outstanding | collector owner / tier | cleanup mask | shutdown refusals | bounded destroy-with-reset |
+|---|---|---|---|---|---|---|
+| A: multi-commit + collect fail + retire fail | 10 / none | 3 / 0 | 0 / DETAILED | 9 (RETIRE\|SHUTDOWN) | 1 -> 2 | status 10, tier DETAILED, pending 3, refused-owned-retained |
+| B: multi-commit + collect fail + discard fail | 10 / none | 3 / 0 | 0 / DETAILED | 10 (DISCARD\|SHUTDOWN) | 1 -> 2 | status 10, tier DETAILED, pending 3, refused-owned-retained |
+| C: fixture undersized sink + discard fail | 10 / none | 4 / 0 (committed 6, collected 2) | 0 / DETAILED | 10 (DISCARD\|SHUTDOWN) | 1 -> 2 | status 10, tier DETAILED, pending 4, refused-owned-retained |
+| D: open reservation + pending + retire fail | 10 / none | 3 / 1 | 0 / DETAILED | 9 (RETIRE\|SHUTDOWN) | 1 -> 2 | status 10, tier DETAILED, pending 3 (outstanding 0 after retire retry), refused-owned-retained |
+
+Every case returns FINALIZE_FAILED with no FINAL bundle, relinquishes collector
+ownership while a discard obligation is unresolved, and cannot release the
+owned recorder through the bounded destroy/retry path. This reproduces the
+source-derived hypothesis; the canonical source-bound logs, commands, flags,
+statuses and executable hash are recorded by the R2 runner in the scoped
+evidence directory.
