@@ -50,7 +50,8 @@
 | E2.3b2-I1-R3 final qualification | `2009ced6877bbf936e0d897e1e925e9acbe6c9b0` | Scoped source, build controls and final qualification evidence; 103/103 manifest entries verified from the committed tree. Executor-proposed I1-F02 closure pending independent review. See §29.5. |
 | E2.3c1 camera contract | `docs/experiments/C30E_E2_3C1_COMPUTATIONAL_CAMERA_CONTRACT.md` | Docs-only typed adapter contract, 40-layer source-bound budget, 1,023-event initial profile, schema limitations and decomposition; pending independent architecture review. |
 | E2.3c1-R1 camera refinement | `docs/experiments/C30E_E2_3C1_COMPUTATIONAL_CAMERA_CONTRACT_R1.md` | Docs-only refined semantics and budget: corrected multiplicity, 11 camera timing specs, C30d request-scoped reconciliation, MoE schema-v1 limitations, 860-event conservative profile, validator partial-scope limitation; pending independent architecture review. |
-| E2.3c1-A typed adapter | Current assignment; §30 | Reviewer decisions supersede R1's 860-event profile and reserve/commit sketch; implementation checkpoint is partial and pending independent review. |
+| E2.3c1-A source/evidence checkpoint | `56b9f34ea57efe2ac101ac0602f25490f4dd142e` | Executor-reported partial implementation with scoped fixture evidence; pushed pending remote verification; independent review not performed. See §30. |
+| E2.3c1-A handover pointer | This revision | Docs-only follow-up to the source/evidence checkpoint; current commit SHA is not self-referenced. |
 | Independently accepted HEAD | `4266c15a8053ab32d1079c2f8f764534edd2cd5f` | E2.2d-R3 baseline; last independently accepted engineering baseline |
 
 A commit or successful push does not establish qualification or independent acceptance.
