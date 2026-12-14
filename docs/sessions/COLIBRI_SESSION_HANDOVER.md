@@ -1,12 +1,12 @@
 # Colibri session handover
 
 **Document ID:** COLIBRI_SESSION_HANDOVER  
-**Revision:** 2.0 (E2.3b1-R2 residual cleanup dependency closure checkpoint)
+**Revision:** 2.1 (E2.3b2 initial continuity and gate audit checkpoint)
 **Intended repository path:** `docs/sessions/COLIBRI_SESSION_HANDOVER.md`  
 **Project architect / approval owner:** Shilajit  
 **Repository:** [kreem22/colibri](https://github.com/kreem22/colibri) (fork of [JustVugg/colibri](https://github.com/JustVugg/colibri))  
-**Active workstream:** C30e E2.3b1-R2, residual cleanup dependency, failure-path evidence and resource-scope closure
-**Status:** E2.2e is independently accepted within its tested implementation scope at `b9a2d250a3f3afe553c8234be23ed2fa6191007a`; E2.2f is independently accepted within its bounded standalone qualification scope. E2.3a architecture planning is complete as a review proposal. The original E2.3b1 implementation at `6ce24d116e4cf86cdb12a9ae211c354c54f556fc` remains the reproduced pre-repair baseline. E2.3b1-R1 corrections and bounded qualification are complete as executor-reported development evidence; independent acceptance is withheld pending review. E2.3b1-R2 residual cleanup dependency, failure-path evidence and resource-scope closure is complete as executor-reported development evidence at the pushed R2 checkpoint (see §23), with dispositions proposed pending independent review. E2.3b2, production wiring, target execution and live observation remain unauthorized.
+**Active workstream:** C30e E2.3b2, production lifecycle and build-gate integration, gated on ownership audit and safe adapter ownership transfer
+**Status:** E2.2e is independently accepted within its tested implementation scope at `b9a2d250a3f3afe553c8234be23ed2fa6191007a`; E2.2f is independently accepted within its bounded standalone qualification scope. E2.3b1-R2 at `cf7ee619cd95f538105968c8312da874d52ea0b9` is independently accepted within its isolated standalone adapter qualification scope. E2.3b2 is authorized subject to gates A and B; neither gate has been completed at this partial checkpoint. Production integration is unqualified; model launches, services and live observation remain unauthorized. Historical R1/R2 executor reports are preserved below.
 
 > **Read this first in a fresh session.** This is the authoritative continuity record for engineering intent, decision history, approvals, scope and next action. It is not an override of source truth or a substitute for experiment-specific evidence. Reconcile it against the actual checkout, local continuation ledger and committed evidence before issuing or executing a new assignment. Do not reproduce this entire document into a new prompt. Retrieve the relevant detailed artifact. Do not restart closed experiments or assume pending work is authorized.
 
@@ -16,7 +16,7 @@
 |---|---|
 | Active development branch | `feature-C30E-CCTV` |
 | Last independently accepted source | [`b9a2d250a3f3afe553c8234be23ed2fa6191007a`](https://github.com/kreem22/colibri/commit/b9a2d250a3f3afe553c8234be23ed2fa6191007a), E2.2e within tested implementation scope |
-| Remote active branch | `fork/feature-C30E-CCTV`; R1 source checkpoint `ab9bbd80896c82ab5a14d1a6978e5dcf3c9c9cca` and R2 residual-closure checkpoint `aa1a70f0b9b255d73bd638f48bf87fc148f75f6e` pushed normally and verified |
+| Remote active branch | `fork/feature-C30E-CCTV`; independently accepted R2 review checkpoint `cf7ee619cd95f538105968c8312da874d52ea0b9` was the verified E2.3b2 starting tip; current continuation is identified by git history |
 | Frozen E1 branch | `feature-IQ2_XXS`, [`ca54aed12a9556d479917631c3cee006e0852ce8`](https://github.com/kreem22/colibri/commit/ca54aed12a9556d479917631c3cee006e0852ce8); remote comparison identical on 2026-12-13 |
 | Accepted standalone recorder | `e817e3c5fde0283fa7d975d6894486ae51fe31cd`, schema v1 `c30e-cctv/v1` |
 | Accepted validator interface | E2.2e contract v7 / profile v6 / provenance v6, accepted within tested implementation scope |
@@ -28,8 +28,8 @@
 | Aggregate scratch | Last accepted 62,980,096 bytes = 60.0625 MiB; hard ceiling 67,108,864 bytes = 64 MiB; headroom 4,128,768 bytes = 3.9375 MiB |
 | Completeness | CONSERVATION is implemented and mandatory. E2.2e and E2.2f acceptance remain limited to their tested scopes; production observation is unqualified. |
 | Critical-path eligibility | `C30E_V_ELIG_UNKNOWN` on every result, including `COMPLETE_FOR_PROFILE` |
-| Immediate next action | Stop for independent review of §23 (R2) before any E2.3b2 assignment; the R2 commit/push and remote verification are complete. |
-| New work authorized by this handover | E2.3b1-R2 residual cleanup dependency, failure-path evidence and resource-scope corrections to the isolated adapter, fixtures, runner/resource control, scoped evidence and this handover only. The accepted recorder/validator and protected production files remain unchanged. E2.3b2 production lifecycle/build integration is not authorized. |
+| Immediate next action | Resume E2.3b2 at §24: finish the exhaustive ownership audit and harden the ambiguous destroy ownership interface, with its own isolated checkpoint, before any production modification. |
+| New work authorized by this handover | E2.3b2 narrowly scoped adapter ownership-interface hardening, ownership audit, minimal Qwen lifecycle and Makefile build gate, offline fixtures and evidence, subject to the assignment's gates. No model/service execution; recorder, validator and Metal implementation remain protected. |
 
 ### Revision pointers (this document)
 
@@ -44,7 +44,7 @@
 | E2.3a architecture proposal | `docs/experiments/C30E_E2_3_PRODUCTION_OBSERVER_INTEGRATION_PLAN.md` | Complete for independent architecture review only; implementation and runtime remain unauthorized. See §20. |
 | E2.3b1 capture adapter foundation | `6ce24d116e4cf86cdb12a9ae211c354c54f556fc` | Generic capture adapter, one-shot lifecycle, identity, explicit capture status, bounded resources; 11 offline fixtures; pending independent review. See §21. |
 | E2.3b1-R1 corrective development | `ab9bbd80896c82ab5a14d1a6978e5dcf3c9c9cca` | B1-F01 through B1-F06 corrections, bounded evidence run `docs/experiments/evidence/C30E_E2_3B1_R1/run-20261213T195800Z`; pushed and verified on `fork/feature-C30E-CCTV`; independent review pending. See §22. |
-| E2.3b1-R2 residual closure | `aa1a70f0b9b255d73bd638f48bf87fc148f75f6e` | Dependency-ordered cleanup, failure-path evidence consistency and default-profile resource scope; bounded evidence run `docs/experiments/evidence/C30E_E2_3B1_R2/run-20261214T000000Z`; pushed and verified on `fork/feature-C30E-CCTV`; executor-proposed dispositions pending independent review. See §23. |
+| E2.3b1-R2 residual closure | `cf7ee619cd95f538105968c8312da874d52ea0b9` | Independently accepted within isolated standalone scope; source checkpoint `aa1a70f0b9b255d73bd638f48bf87fc148f75f6e`, evidence `docs/experiments/evidence/C30E_E2_3B1_R2/run-20261214T000000Z`. See §23 and §24. |
 | Independently accepted HEAD | `4266c15a8053ab32d1079c2f8f764534edd2cd5f` | E2.2d-R3 baseline; last independently accepted engineering baseline |
 
 A commit or successful push does not establish qualification or independent acceptance.
@@ -59,7 +59,8 @@ A commit or successful push does not establish qualification or independent acce
 | E2.2e-M4 integrated qualification | Hy | P1 | Qualification | Scoped campaign accepted within tested implementation scope at `b9a2d250a3f3afe553c8234be23ed2fa6191007a` |
 | E2.2f independent standalone qualification | Independent architectural review | P1 | Validation / Qualification | Accepted within tested standalone scope; no production observation claim |
 | E2.3a production camera placement and integration architecture | Current examiner; independent reviewer to be selected | P1 | Analysis / Design | Review proposal complete; no E2.3b implementation authorization |
-| E2.3b1 generic capture adapter foundation | Current executor; independent reviewer to be selected | P1 | Corrective implementation / Validation | R1 source checkpoint `ab9bbd80896c82ab5a14d1a6978e5dcf3c9c9cca` and R2 residual-closure checkpoint pushed and remote-verified; R2 retained 11 fixture groups plus t12/t13, 13/13 normal and fail-fast ASan+UBSan, compile-off, resource and C/C++ controls passed; proposed dispositions pending independent review; stop before E2.3b2 |
+| E2.3b1 generic capture adapter foundation | Independent reviewer | P1 | Corrective implementation / Validation | R2 independently accepted within isolated standalone scope at `cf7ee619cd95f538105968c8312da874d52ea0b9`; E2.3b2 authorized subject to gates A and B. |
+| E2.3b2 lifecycle/build integration | Current executor; independent reviewer to be selected | P1 | Development / Validation | Partial initial audit; gates A and B incomplete, no production modification, see §24. |
 
 For every future copyable engineer assignment, place **Assigned engineer**, **Resource tier** and **Type of work** outside the prompt area. Use an appropriate label (Research, Analysis, Design, Development, Debugging, Validation, Qualification, Optimization, Documentation, Code Review); a secondary type may be added where useful. Do not insert these routing labels into the copyable prompt unless separately required by its own contract. The current M3 prompt is already delivered; this convention is prospective.
 
@@ -975,7 +976,7 @@ attention to the caller-level lifecycle serialization precondition. Only
 after a separate acceptance and authorization may an E2.3b2 assignment be
 issued.
 
-## 23. E2.3b1-R2 residual cleanup dependency closure (in progress)
+## 23. E2.3b1-R2 residual cleanup dependency closure (historical executor report; independently accepted within standalone scope)
 
 R2 is a focused executor-reported corrective development checkpoint at
 `aa1a70f0b9b255d73bd638f48bf87fc148f75f6e`, on the unchanged R1 source at
@@ -1093,12 +1094,12 @@ explicit 1 MiB recorder sub-budget. Actual measured values: recorder manifest
 allocation 524,432 bytes; sink 523,776 bytes; context 352 bytes; evidence 456
 bytes; conservative aggregate allocation bound 1,573,160 bytes; 64 MiB
 aggregate capture ceiling 67,108,864 bytes asserted. The 64/256/1,023
-recorder-to-sink collection-cost evidence in t04 is preserved unchanged and was
-not repeated. Offline validator scratch peak (62,980,096 bytes = 60.0625 MiB)
-is retained under the intended lifetime ordering: capture/evidence staging and
-validator scratch are separate 64 MiB ceilings and separate lifetimes, with
-caller evidence released before any offline validator run; no summed combined
-peak is claimed. No production overhead qualification is made.
+recorder-to-sink collection-cost controls in t04 were repeated in the R2
+campaign; their fresh timings and the R1 timings are retained in their logs
+and recorded in §24. The former assertion here that caller evidence is
+released before offline validation was incorrect: evidence must remain live
+through validation. Corrected overlapping lifetime accounting is in §24.
+No production overhead qualification is made.
 
 ### 23.6 R2 bounded qualification record (executor-reported)
 
@@ -1150,3 +1151,79 @@ calibration, optimization or E2.3b2 implementation was done or authorized here.
 **Stop point:** executor-reported R2 checkpoint pushed for independent review.
 Do not issue an E2.3b2 assignment until R2 is independently accepted and a
 separate authorization is given.
+
+## 24. E2.3b2 initial continuity and ownership-gate checkpoint (partial)
+
+The independent reviewer has accepted E2.3b1-R2 within its isolated
+standalone scope at `cf7ee619cd95f538105968c8312da874d52ea0b9` and authorized
+E2.3b2 subject to the two mandatory gates. This decision supersedes the
+historical pending-review and authorization statements in §23, without
+changing their historical meaning. The four R1 cleanup counterexamples were
+reproduced; the retained-plus-extended fixtures passed 13/13 in each normal
+and fail-fast ASan+UBSan campaign, with all 19 campaign steps passing.
+Production integration and leak detection remain unqualified.
+
+At assignment start, local HEAD and `fork/feature-C30E-CCTV` both equalled
+`cf7ee619cd95f538105968c8312da874d52ea0b9`; unrelated untracked artifacts
+were present and remain untouched. All 13 source, header, fixture and runner
+SHA-256 entries in lines 6–18 of the retained R2 `bindings.txt` were checked
+against the checkout with `shasum -a 256 -c` and matched. Recorder and
+validator source/header comparisons to their respective accepted commits
+were unchanged; remote frozen E1 `feature-IQ2_XXS` was
+`ca54aed12a9556d479917631c3cee006e0852ce8`.
+
+The default profile measured 524,432 recorder + 523,776 sink + 352 context
++ 456 evidence = **1,049,016 bytes** allocation payload; configured
+conservative bound was 1,573,160 bytes. During offline validation the
+caller-owned evidence and its sink allocation must remain live. Once recorder
+and context are released, retained default evidence is 523,776 + 456 =
+524,232 bytes. With the accepted maximum validator scratch payload of
+62,980,096 bytes, their subtotal is **63,504,328 bytes**, before event-view
+arrays, independent expectation storage, findings/report storage, other caller
+inputs and allocator overhead. These must be added for a real combined peak;
+their actual counts and sizes depend on the validation caller. This subtotal
+is not a complete peak or a combined 64 MiB ceiling guarantee.
+
+R1 final normal collection timings at 64/256/1,023 records were
+16,000/241,000/2,422,000 ns; R2 normal timings were
+14,000/225,000/3,035,000 ns. See the respective `normal-fixtures.log` files
+for exact commands and results. Neither set qualifies production overhead.
+
+### Gate A: ownership audit started, not established
+
+Read-only `git grep` over tracked `c/`, excluding the observer, adapter and
+validator source/header implementations, found no direct `c30e_cctv` symbol
+references. This is a useful initial search, not an exhaustive audit of
+macros, wrappers, indirect references, linked modules, alternate build
+configurations or thread ownership. In `c/qwen36.c`, ordinary `serve_one()`
+calls `serve_one_turn()`, which can return early when `q36_serve_start()`
+fails; mux calls `q36_serve_start()` separately and Clef has separate entry
+points. The Makefile's `qwen36$(EXE)` rule links tier, qpack and selected
+backend objects, and `BUILD_CONFIG` currently has no explicit CCTV gate.
+The pilot thread is created in `qwen36.c`; the existing service/worker,
+Metal and alternate entry-point paths still require exhaustive analysis.
+No exclusive recorder lifecycle owner is yet established and no supported
+invocation mode is qualified. Do not infer safety from the current absence of
+direct references or from an OFF check.
+
+### Gate B: ownership transfer ambiguity confirmed, not resolved
+
+In `c/c30e_cctv_capture.c`, `c30e_cctv_capture_context_destroy()` can return
+the same failure status on the `ctx->recorder_owned` retained path and after
+`free(ctx)`. A production caller cannot safely determine whether it still
+owns the pointer from that status, and must not dereference it to find out.
+An isolated minimal pointer-to-handle or equivalent explicit release/retain
+interface, including transient and persistent failure and exhausted-retry
+regressions, remains necessary. Preserve R2 dependency ordering; commit and
+push that hardening separately before any production wiring.
+
+### Stop and resume
+
+This is a partial documentation and initial audit checkpoint only: no
+production, adapter, fixture, build-system or evidence files were changed;
+no new tests or production builds were run. Finish gate A and gate B, record
+their evidence and checkpoints, and only then implement the authorized minimal
+build gate and lifecycle wiring, followed by the full requested offline
+qualification. All E2.3b2 work remains proposed pending independent review;
+E2.3c, model launches, services and production binary execution are not
+authorized by this checkpoint.
