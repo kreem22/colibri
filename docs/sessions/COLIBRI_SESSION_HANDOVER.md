@@ -1,14 +1,14 @@
 # Colibri session handover
 
 **Document ID:** COLIBRI_SESSION_HANDOVER  
-**Revision:** 2.6 (E2.3b2-I1 final build qualification closure)
+**Revision:** 2.7 (E2.3c1 computational camera contract)
 **Intended repository path:** `docs/sessions/COLIBRI_SESSION_HANDOVER.md`  
 **Project architect / approval owner:** Shilajit  
 **Repository:** [kreem22/colibri](https://github.com/kreem22/colibri) (fork of [JustVugg/colibri](https://github.com/JustVugg/colibri))  
-**Active workstream:** C30e E2.3b2-I1, controlled lifecycle and build-gate integration; computational cameras remain unauthorized
-**Status:** E2.2e is independently accepted within its tested implementation scope at `b9a2d250a3f3afe553c8234be23ed2fa6191007a`; E2.2f is independently accepted within its bounded standalone qualification scope. E2.3b1-R2 at `cf7ee619cd95f538105968c8312da874d52ea0b9` is independently accepted within its isolated standalone adapter qualification scope. E2.3b2 Gate A is accepted for the restricted single-serving-thread profile; Gate B is accepted at `9edb35ef1ca15818b902ad4a588b4f1a334cb923`. I1 integration and offline qualification are executor-proposed complete pending independent review; production runtime behavior, leak detection and E2.4 export remain unqualified. Model launches and service operations remain unauthorized.
+**Active workstream:** C30e E2.3c1, computational camera contract and bounded event budget; camera implementation remains unauthorized
+**Status:** E2.2e is independently accepted within its tested implementation scope at `b9a2d250a3f3afe553c8234be23ed2fa6191007a`; E2.2f is independently accepted within its bounded standalone qualification scope. E2.3b1-R2 at `cf7ee619cd95f538105968c8312da874d52ea0b9` is independently accepted within its isolated standalone adapter qualification scope. E2.3b2 is independently accepted within its restricted offline CPU integration scope at `0872d004805b0fd730783bfa5a9d8788d81485bd`: 76/76 campaign steps, 23/23 normal and sanitized execution scenarios, and 103/103 committed manifest entries passed or verified; protected components were unchanged. E2.3c1 is a docs-only contract proposal pending independent architecture review; production runtime behavior, leak detection and E2.4 export remain unqualified. Model launches and service operations remain unauthorized.
 
-**Current I1 checkpoint:** E2.3b2-I1-R3 proposes closure of the final I1-F02 build-control residual within offline scope. Its source, lifecycle assertions, qualification evidence and preserved failed attempt are recorded in §29.5; independent review remains outstanding.
+**Current checkpoint:** E2.3c1 records the smallest typed adapter contract, source-bound event budget, schema limitations and future ownership split. No implementation files are authorized; independent architecture review remains outstanding.
 
 > **Read this first in a fresh session.** This is the authoritative continuity record for engineering intent, decision history, approvals, scope and next action. It is not an override of source truth or a substitute for experiment-specific evidence. Reconcile it against the actual checkout, local continuation ledger and committed evidence before issuing or executing a new assignment. Do not reproduce this entire document into a new prompt. Retrieve the relevant detailed artifact. Do not restart closed experiments or assume pending work is authorized.
 
@@ -48,6 +48,7 @@
 | E2.3b1-R1 corrective development | `ab9bbd80896c82ab5a14d1a6978e5dcf3c9c9cca` | B1-F01 through B1-F06 corrections, bounded evidence run `docs/experiments/evidence/C30E_E2_3B1_R1/run-20261213T195800Z`; pushed and verified on `fork/feature-C30E-CCTV`; independent review pending. See §22. |
 | E2.3b1-R2 residual closure | `cf7ee619cd95f538105968c8312da874d52ea0b9` | Independently accepted within isolated standalone scope; source checkpoint `aa1a70f0b9b255d73bd638f48bf87fc148f75f6e`, evidence `docs/experiments/evidence/C30E_E2_3B1_R2/run-20261214T000000Z`. See §23 and §24. |
 | E2.3b2-I1-R3 final qualification | `2009ced6877bbf936e0d897e1e925e9acbe6c9b0` | Scoped source, build controls and final qualification evidence; 103/103 manifest entries verified from the committed tree. Executor-proposed I1-F02 closure pending independent review. See §29.5. |
+| E2.3c1 camera contract | `docs/experiments/C30E_E2_3C1_COMPUTATIONAL_CAMERA_CONTRACT.md` | Docs-only typed adapter contract, 40-layer source-bound budget, 1,023-event initial profile, schema limitations and decomposition; pending independent architecture review. |
 | Independently accepted HEAD | `4266c15a8053ab32d1079c2f8f764534edd2cd5f` | E2.2d-R3 baseline; last independently accepted engineering baseline |
 
 A commit or successful push does not establish qualification or independent acceptance.
@@ -64,6 +65,7 @@ A commit or successful push does not establish qualification or independent acce
 | E2.3a production camera placement and integration architecture | Current examiner; independent reviewer to be selected | P1 | Analysis / Design | Review proposal complete; no E2.3b implementation authorization |
 | E2.3b1 generic capture adapter foundation | Independent reviewer | P1 | Corrective implementation / Validation | R2 independently accepted within isolated standalone scope at `cf7ee619cd95f538105968c8312da874d52ea0b9`; E2.3b2 authorized subject to gates A and B. |
 | E2.3b2 lifecycle/build integration | Current executor; independent reviewer to be selected | P1 | Development / Validation | R3 offline build/lifecycle qualification proposed complete pending independent review; production runtime remains unqualified, see §29.5. |
+| E2.3c1 computational camera contract | Current executor; independent reviewer to be selected | P1 | Analysis / Design | Docs-only contract and event-budget proposal; implementation remains unauthorized. |
 
 For every future copyable engineer assignment, place **Assigned engineer**, **Resource tier** and **Type of work** outside the prompt area. Use an appropriate label (Research, Analysis, Design, Development, Debugging, Validation, Qualification, Optimization, Documentation, Code Review); a secondary type may be added where useful. Do not insert these routing labels into the copyable prompt unless separately required by its own contract. The current M3 prompt is already delivered; this convention is prospective.
 
@@ -1821,3 +1823,37 @@ review.
 
 R3 source/evidence commit: `2009ced6877bbf936e0d897e1e925e9acbe6c9b0`.
 Committed-tree manifest replay: 103/103 entries verified.
+
+**E2.3b2 acceptance checkpoint.** Per the accepted checkpoint supplied for
+E2.3c1, E2.3b2 is independently accepted within its restricted offline CPU
+integration scope at `0872d004805b0fd730783bfa5a9d8788d81485bd`. The accepted
+record is 76/76 campaign steps, 23/23 normal and sanitized execution
+scenarios, 103/103 committed manifest entries, and unchanged protected
+recorder, validator, adapter, inference-kernel, Metal and user-binary
+components. This acceptance is scope-limited and does not qualify production
+runtime, live Metal behavior, leak detection or E2.4 export.
+
+**E2.3c1 — computational camera contract and event budget.** The new
+docs-only contract is
+`docs/experiments/C30E_E2_3C1_COMPUTATIONAL_CAMERA_CONTRACT.md`. It fixes the
+smallest typed run/request/forward/task context, checked identity allocation,
+parent relationships, direct/inferred/unavailable authority, terminal/abort
+semantics and privacy-safe operation labels while preserving the lifecycle API.
+It binds the source facts to 40 layers (10 attention, 30 DeltaNet), 19 C30d
+regions, one serving-thread producer/collector and a 64 MiB aggregate ceiling.
+
+The source-bound representative volumes are 145 events for one prefill, 709
+for five decode forwards, 265 for one two-row verify, and 1,111 for the
+combined one-prefill/five-decode/two-row-verify workload. The proposed initial
+profile is one prefill, four decode forwards and one two-row verify: 970
+planned events within 1,023 usable slots, with a 53-event diagnostic margin.
+The profile intentionally treats MoE route/fetch/compute/settlement as a
+typed adapter aggregate because schema-v1 has no dedicated operation-stage
+field. Separate stage serialization, caller provenance authentication and
+Mach-relative GPU timing are explicit review decisions; no schema/validator
+change or camera installation is authorized.
+
+Future work is split into shared adapter contract A, Qwen logical/CPU cameras
+Q, and synchronous Metal camera M. Q and M may proceed independently only
+after A freezes ABI, identity semantics, event budget and labels. Stop for
+independent architecture review of E2.3c1.
