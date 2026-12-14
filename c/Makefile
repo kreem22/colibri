@@ -50,6 +50,9 @@ endif
 ifneq ($(filter -DCOLI_CUDA% -DCOLI_METAL% -DCOLI_VULKAN% -DCOLI_XDNA% -DQWEN36_QPACK%,$(CFLAGS) $(EXTRA_CFLAGS)),)
 $(error C30E_CCTV_ENABLED=1 does not support accelerated backend or qpack compile flags)
 endif
+ifneq ($(filter -DC30E_CCTV_CAPTURE_TEST -DC30E_CCTV_TEST_HOOKS -DC30E_CCTV_INTEGRATION_TEST,$(CFLAGS) $(EXTRA_CFLAGS)),)
+$(error C30E_CCTV_ENABLED=1 does not support production CCTV test-hook definitions)
+endif
 endif
 
 # Fallbacks for the rare toolchain that does not answer -dumpmachine: keep the
@@ -916,7 +919,7 @@ glm: colibri$(EXE)
 # rewrite it ONLY when they change (evaluated here at parse time, so the file's
 # timestamp moves exactly when the config moves). The binary and CUDA/loader objects depend
 # on it, so they relink on a config change and stay put otherwise. (#306)
-BUILD_CONFIG     := $(CC)|$(CFLAGS)|$(LDFLAGS)|CUDA=$(CUDA)|CUDA_DLL=$(CUDA_DLL)|ARCH=$(ARCH)|CUDA_ARCH=$(CUDA_ARCH)|METAL=$(METAL)|HIP=$(HIP)|HIP_DLL=$(HIP_DLL)|HIP_ARCH=$(HIP_ARCH)|VK=$(VK)|XDNA=$(XDNA)|C30E_CCTV_ENABLED=$(C30E_CCTV_ENABLED)
+BUILD_CONFIG     := $(CC)|$(CFLAGS)|$(LDFLAGS)|CUDA=$(CUDA)|CUDA_DLL=$(CUDA_DLL)|ARCH=$(ARCH)|CUDA_ARCH=$(CUDA_ARCH)|METAL=$(METAL)|HIP=$(HIP)|HIP_DLL=$(HIP_DLL)|HIP_ARCH=$(HIP_ARCH)|VK=$(VK)|XDNA=$(XDNA)
 BUILD_CONFIG_OLD := $(shell cat .build-config 2>/dev/null)
 BUILD_CONFIG_CHANGED :=
 ifneq "$(BUILD_CONFIG)" "$(BUILD_CONFIG_OLD)"
@@ -1479,25 +1482,28 @@ QWEN36_CFLAGS  += -DQWEN36_QPACK
 endif
 QWEN36_CCTV_OBJ =
 QWEN36_CCTV_LDFLAGS =
-QWEN36_CONFIG_FORCE =
-ifneq ($(BUILD_CONFIG_CHANGED),)
-.PHONY: qwen36-config-changed
-qwen36-config-changed:
-QWEN36_CONFIG_FORCE = qwen36-config-changed
+QWEN36_CCTV_CFLAGS =
+C30E_CCTV_CONFIG = C30E_CCTV_ENABLED=$(C30E_CCTV_ENABLED)
+C30E_CCTV_CONFIG_OLD := $(shell cat .c30e-cctv-build-config 2>/dev/null)
+C30E_CCTV_CONFIG_FORCE =
+ifneq "$(C30E_CCTV_CONFIG)" "$(C30E_CCTV_CONFIG_OLD)"
+.PHONY: qwen36-cctv-config-changed
+qwen36-cctv-config-changed:
+C30E_CCTV_CONFIG_FORCE = qwen36-cctv-config-changed
 endif
 ifeq ($(C30E_CCTV_ENABLED),1)
-QWEN36_CCTV_OBJ = c30e_cctv_observer.o c30e_cctv_capture.o
-QWEN36_CFLAGS += -DC30E_CCTV_ENABLED=1
+QWEN36_CCTV_OBJ = qwen36_c30e_cctv_observer.o qwen36_c30e_cctv_capture.o
+QWEN36_CCTV_CFLAGS = -DC30E_CCTV_ENABLED=1
 ifneq ($(LINUX),)
 QWEN36_CCTV_LDFLAGS = -luuid
 endif
 endif
 # CCTV objects are target-private: the validator is deliberately offline and
 # neither adapter nor recorder enters any other engine executable.
-c30e_cctv_observer.o: c30e_cctv_observer.c c30e_cctv_observer.h .build-config $(QWEN36_CONFIG_FORCE)
-	$(CC) $(QWEN36_CFLAGS) -c c30e_cctv_observer.c -o $@
-c30e_cctv_capture.o: c30e_cctv_capture.c c30e_cctv_capture.h c30e_cctv_observer.h .build-config $(QWEN36_CONFIG_FORCE)
-	$(CC) $(QWEN36_CFLAGS) -c c30e_cctv_capture.c -o $@
+qwen36_c30e_cctv_observer.o: c30e_cctv_observer.c c30e_cctv_observer.h $(C30E_CCTV_CONFIG_FORCE)
+	$(CC) $(QWEN36_CFLAGS) $(QWEN36_CCTV_CFLAGS) -c c30e_cctv_observer.c -o $@
+qwen36_c30e_cctv_capture.o: c30e_cctv_capture.c c30e_cctv_capture.h c30e_cctv_observer.h $(C30E_CCTV_CONFIG_FORCE)
+	$(CC) $(QWEN36_CFLAGS) $(QWEN36_CCTV_CFLAGS) -c c30e_cctv_capture.c -o $@
 # As objects rather than extra units on qwen36's command line (#1741), with
 # the flags that line gave them.
 qwen36_qpack.o: qwen36_qpack.c .build-config
@@ -1506,8 +1512,8 @@ qpack.o: qpack.c .build-config
 	$(CC) $(QWEN36_CFLAGS) -c qpack.c -o $@
 # Rebuild when CUDA_DLL changes; otherwise an existing CPU-only executable can
 # be reported as up to date despite selecting the Windows CUDA DLL tier.
-qwen36$(EXE): qwen36.c $(QWEN36_TIER_OBJ) $(QWEN36_QPACK_OBJ) $(QWEN36_CCTV_OBJ) $(CUDA_OBJ) $(METAL_OBJ) $(VK_OBJ) $(VK_SPV) .build-config $(QWEN36_CONFIG_FORCE)
-	$(CC) $(QWEN36_CFLAGS) qwen36.c $(QWEN36_TIER_OBJ) $(QWEN36_QPACK_OBJ) $(QWEN36_CCTV_OBJ) $(CUDA_OBJ) $(METAL_OBJ) $(VK_OBJ) -o qwen36$(EXE) $(QWEN36_LDFLAGS) $(QWEN36_CCTV_LDFLAGS)
+qwen36$(EXE): qwen36.c $(QWEN36_TIER_OBJ) $(QWEN36_QPACK_OBJ) $(QWEN36_CCTV_OBJ) $(CUDA_OBJ) $(METAL_OBJ) $(VK_OBJ) $(VK_SPV) .build-config $(C30E_CCTV_CONFIG_FORCE)
+	$(CC) $(QWEN36_CFLAGS) $(QWEN36_CCTV_CFLAGS) qwen36.c $(QWEN36_TIER_OBJ) $(QWEN36_QPACK_OBJ) $(QWEN36_CCTV_OBJ) $(CUDA_OBJ) $(METAL_OBJ) $(VK_OBJ) -o qwen36$(EXE) $(QWEN36_LDFLAGS) $(QWEN36_CCTV_LDFLAGS) && printf '%s\n' '$(C30E_CCTV_CONFIG)' > .c30e-cctv-build-config
 
 # Qwen-Image-2.1 text-to-image (docs/qwen-image.md). It reads the diffusers
 # checkpoint as it is: no conversion step. qi_gemm.h is its one matrix kernel.

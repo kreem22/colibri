@@ -11555,6 +11555,17 @@ static void q36_cctv_begin_at_accept(void) {
                                              C30E_TASK_BEGIN);
 }
 
+static void q36_cctv_set_control_outcome(int cancelled) {
+    if (!g_q36_cctv_selected) return;
+    g_q36_cctv_outcome = cancelled
+        ? Q36_CCTV_CANCELLED : Q36_CCTV_STOPPED;
+}
+
+static void q36_cctv_mark_ordinary_terminal(void) {
+    if (g_q36_cctv_selected && g_q36_cctv_admitted)
+        g_q36_cctv_outcome = Q36_CCTV_NORMAL;
+}
+
 static void q36_cctv_finish_selected(void) {
     if (!g_q36_cctv_selected) return;
     if (!g_q36_cctv_admitted) {
@@ -11608,6 +11619,12 @@ int q36_cctv_test_opportunity_available(void) {
 int q36_cctv_test_selected(void) { return g_q36_cctv_selected; }
 int q36_cctv_test_admitted(void) { return g_q36_cctv_admitted; }
 int q36_cctv_test_outcome(void) { return g_q36_cctv_outcome; }
+void q36_cctv_test_mark_control(int control) {
+    q36_cctv_set_control_outcome(control);
+}
+void q36_cctv_test_mark_ordinary_terminal(void) {
+    q36_cctv_mark_ordinary_terminal();
+}
 c30e_cctv_capture_status q36_cctv_test_begin_status(void) {
     return g_q36_cctv_capture_status;
 }
@@ -12145,9 +12162,7 @@ static int q36_serve_start(Model *m, ServeReq *q, int **ids_out, int *np_out, fl
         free(lo);
         g_echo_k = 0; g_echo_id = NULL;
 #if defined(C30E_CCTV_ENABLED) && C30E_CCTV_ENABLED
-        if (g_q36_cctv_selected)
-            g_q36_cctv_outcome = prefill_control == Q36_CONTROL_CANCEL
-                ? Q36_CCTV_CANCELLED : Q36_CCTV_STOPPED;
+        q36_cctv_set_control_outcome(prefill_control == Q36_CONTROL_CANCEL);
 #endif
         if(prefill_control == Q36_CONTROL_CANCEL) printf("ERROR %s CANCELLED\n",q->id);
         else printf("DONE %s STAT 0 0.000 0.0 %.2f %d 0\n",q->id,rss_gb(),np);
@@ -12229,13 +12244,13 @@ static void serve_one_turn(Model *m, ServeReq *q){
         int control = serve_control_pending(q->id);
         if(control == Q36_CONTROL_STOP){
 #if defined(C30E_CCTV_ENABLED) && C30E_CCTV_ENABLED
-            if (g_q36_cctv_selected) g_q36_cctv_outcome = Q36_CCTV_STOPPED;
+            q36_cctv_set_control_outcome(0);
 #endif
             limited=0; break;
         }
         if(control == Q36_CONTROL_CANCEL){
 #if defined(C30E_CCTV_ENABLED) && C30E_CCTV_ENABLED
-            if (g_q36_cctv_selected) g_q36_cctv_outcome = Q36_CCTV_CANCELLED;
+            q36_cctv_set_control_outcome(control);
 #endif
             free(lo); lo=NULL;
             q36_spec_end(m, &spec); q36_spec_free(&spec);   /* the state of the tokens fed, drafts undone */
@@ -12338,6 +12353,9 @@ static void serve_one_turn(Model *m, ServeReq *q){
         printf(" first_sample_s=%.6f", clk.first_sample_s);
     if (clk.first_emit_after_prefill_s >= 0)
         printf(" first_emit_after_prefill_s=%.6f", clk.first_emit_after_prefill_s);
+#if defined(C30E_CCTV_ENABLED) && C30E_CCTV_ENABLED
+    q36_cctv_mark_ordinary_terminal();
+#endif
     q36_exec_emit();
     /* stderr only; live serve_loop does not reach the CLI end-of-run report. */
     q36_e1_iq2_report();

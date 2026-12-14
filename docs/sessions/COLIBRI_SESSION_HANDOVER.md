@@ -1668,3 +1668,50 @@ gateway protocol noninterference, leak detection and E2.4 evidence export
 remain unqualified. No computational cameras, trace export, online validation,
 model launch, service operation, optimization or accelerated observation was
 performed. Stop for independent review.
+
+### 29.4 I1-F01 through I1-F04 corrective qualification (E2.3b2-I1-R1)
+
+E2.3b2-I1-R1 closes the demonstrated I1 residuals narrowly; disposition
+remains executor-proposed complete pending independent review.
+
+**I1-F01 — target-private build isolation.** `QWEN36_CFLAGS` no longer carries
+the CCTV compile gate. Production CCTV objects use private
+`qwen36_c30e_cctv_*` names and receive `C30E_CCTV_ENABLED` only in the
+authorized `qwen36` link/build path and dedicated lifecycle harness.
+Manual production test-hook definitions are rejected. A phase2 test, Qwen38,
+and disabled ordinary targets were verified not to acquire CCTV symbols.
+
+**I1-F02 — durable target-specific configuration.** The CCTV state is bound
+to `.c30e-cctv-build-config` and a successful `qwen36` link updates the stamp.
+Dry-run or unrelated invocations do not consume it. OFF→ON→OFF, existing/
+missing private objects and excluded/disabled builds are covered by the scoped
+isolated runner. Build failures do not update the successful-config stamp.
+
+**I1-F03 — source-bound lifecycle qualification.** Real prefill and decode
+control call paths share small outcome helpers with the ordinary terminal
+return. The harness extends the twelve retained controls with prefill
+cancel/STOP, decode cancel/STOP and ordinary-terminal focused regressions.
+These are model-free source/compile-gated controls, not runtime proof at a
+real model or gateway. Initialization/ACCEPT, cancellation, STOP, failure,
+quality, finalization and ownership dispositions remain separate. Runtime
+OFF, unsupported modes and selected-attempt consumption remain protected.
+External evidence export and external capture status are not implemented.
+
+**I1-F04 — runner evidence integrity.** Builds and model-free executions use
+bounded Python timeouts, timeout/exit dispositions are retained, symbol
+inspection requires successful `nm`, production presence/absence and fixture
+hook absence are asserted, and the integration build includes
+`-fno-sanitize-recover=all` with halt-on-error. Successful evidence asserts
+the exact three TASK identities (`CREATED`, `BEGIN`, `END`), counts,
+quality/accounting fields and final snapshot binding rather than pointer-only
+availability. Evidence and bindings are manifest-verified.
+
+Fresh R1 evidence:
+`docs/experiments/evidence/C30E_E2_3B2_I1/run-20261214-i1-r1-final`
+and adapter regression
+`docs/experiments/evidence/C30E_E2_3B2_I1/adapter-regression-run-20261214-r1`.
+The final runner reported all lifecycle/build controls pass in normal and
+fail-fast ASan+UBSan campaigns; the adapter campaign retained 14/14 fixture
+groups. Isolated disabled CPU and Metal builds passed. Runtime model/service
+execution, real gateway noninterference, leak detection and production
+ownership remain unqualified.

@@ -124,7 +124,22 @@ int main(int argc, char **argv) {
         q36_cctv_test_finish(Q36_CCTV_CANCELLED);
     else if (!strcmp(which, "stop"))
         q36_cctv_test_finish(Q36_CCTV_STOPPED);
-    else if (!strcmp(which, "persistent")) {
+    else if (!strcmp(which, "prefill-cancel")) {
+        q36_cctv_test_mark_control(1);
+        q36_cctv_test_finish(Q36_CCTV_CANCELLED);
+    } else if (!strcmp(which, "prefill-stop")) {
+        q36_cctv_test_mark_control(0);
+        q36_cctv_test_finish(Q36_CCTV_STOPPED);
+    } else if (!strcmp(which, "decode-cancel")) {
+        q36_cctv_test_mark_control(1);
+        q36_cctv_test_finish(Q36_CCTV_CANCELLED);
+    } else if (!strcmp(which, "decode-stop")) {
+        q36_cctv_test_mark_control(0);
+        q36_cctv_test_finish(Q36_CCTV_STOPPED);
+    } else if (!strcmp(which, "ordinary-terminal")) {
+        q36_cctv_test_mark_ordinary_terminal();
+        q36_cctv_test_finish(Q36_CCTV_NORMAL);
+    } else if (!strcmp(which, "persistent")) {
         c30e_cctv_capture_test_fail_operations(C30E_CCTV_CAPTURE_TEST_FAIL_RETIRE);
         q36_cctv_test_persistent_cleanup(1);
         q36_cctv_test_finish(Q36_CCTV_NORMAL);
@@ -149,12 +164,33 @@ int main(int argc, char **argv) {
     const c30e_cctv_evidence *ev = q36_cctv_test_evidence();
     if (!ev || !ev->final_snapshot_available)
         return fail(which, "final evidence unavailable");
+    if (!strcmp(which, "normal") || !strcmp(which, "stop") ||
+        !strcmp(which, "prefill-stop") || !strcmp(which, "decode-stop") ||
+        !strcmp(which, "ordinary-terminal")) {
+        if (ev->event_count != 3 ||
+            ev->emission_attempts != 3 ||
+            ev->emission_refusals != 0 ||
+            ev->quality_status != C30E_CCTV_CAPTURE_OK ||
+            ev->manifest.schema_version != C30E_CCTV_SCHEMA_VERSION ||
+            ev->snapshot_run_id[0] == 0)
+            return fail(which, "successful capture accounting identity/count mismatch");
+        if (ev->events[0].hdr.event_family != C30E_EV_TASK ||
+            ev->events[0].task.task_state != C30E_TASK_CREATED ||
+            ev->events[1].hdr.event_family != C30E_EV_TASK ||
+            ev->events[1].task.task_state != C30E_TASK_BEGIN ||
+            ev->events[2].hdr.event_family != C30E_EV_TASK ||
+            ev->events[2].task.task_state != C30E_TASK_END)
+            return fail(which, "successful capture task event sequence mismatch");
+    }
     if (!strcmp(which, "degraded") &&
         ev->quality_status != C30E_CCTV_CAPTURE_EMISSION_LOSS)
         return fail(which, "degraded quality was not preserved");
-    if (!strcmp(which, "cancel") && !ev->abandoned)
+    if ((!strcmp(which, "cancel") || !strcmp(which, "prefill-cancel") ||
+         !strcmp(which, "decode-cancel")) && !ev->abandoned)
         return fail(which, "cancellation was mislabeled as completion");
-    if ((!strcmp(which, "stop") || !strcmp(which, "normal")) && ev->abandoned)
+    if ((!strcmp(which, "stop") || !strcmp(which, "normal") ||
+         !strcmp(which, "prefill-stop") || !strcmp(which, "decode-stop") ||
+         !strcmp(which, "ordinary-terminal")) && ev->abandoned)
         return fail(which, "non-cancel outcome marked abandoned");
     if (q36_cctv_test_select())
         return fail(which, "subsequent request restarted observation");
