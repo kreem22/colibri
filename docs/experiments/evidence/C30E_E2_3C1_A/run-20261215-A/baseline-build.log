@@ -1,0 +1,2 @@
+COMMAND: clang -std=c11 -Wall -Wextra -Werror -DC30E_CCTV_ENABLED=1 -I/private/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/c30e_e2_3b1_r2.04yiMr -Ic -o /private/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/c30e_e2_3b1_r2.04yiMr/baseline_ownership c/c30e_cctv_observer.c /private/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/c30e_e2_3b1_r2.04yiMr/c30e_cctv_capture.c tests/test_c30e_cctv_capture_r1_baseline_ownership.c -lpthread
+exit_status=0

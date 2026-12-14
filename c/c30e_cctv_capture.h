@@ -72,6 +72,52 @@ typedef struct {
 
 typedef struct c30e_cctv_capture c30e_cctv_capture;
 
+/* Typed, bounded computational envelopes. Handles are values, not recorder
+ * slots; callers cannot select event families, labels, or payloads. */
+typedef enum {
+    C30E_CAPTURE_FORWARD = 1,
+    C30E_CAPTURE_LAYER = 2,
+    C30E_CAPTURE_ATTENTION = 3,
+    C30E_CAPTURE_DELTANET = 4,
+    C30E_CAPTURE_MOE = 5
+} c30e_cctv_capture_kind;
+
+typedef struct {
+    uint64_t token;
+} c30e_cctv_capture_handle;
+
+typedef enum {
+    C30E_CAPTURE_SCOPE_OPEN = 1,
+    C30E_CAPTURE_SCOPE_PROFILE_LIMIT = 2,
+    C30E_CAPTURE_SCOPE_UNSUPPORTED_FORWARD = 3,
+    C30E_CAPTURE_SCOPE_OBSERVATION_FAILURE = 4,
+    C30E_CAPTURE_SCOPE_CLOSED = 5
+} c30e_cctv_capture_scope_disposition;
+
+typedef struct {
+    uint32_t version;
+    uint32_t declared_profile;
+    uint32_t intentional_exclusions;
+    uint32_t declared_forward_limit;
+    uint32_t selected_forward_count;
+    uint32_t selected_forward_ids[2];
+    uint8_t scope_opened;
+    uint8_t scope_closed;
+    uint8_t disposition;
+    uint8_t unexpected_loss;
+    uint8_t timing_unavailable;
+    uint8_t observation_failure;
+    uint8_t reserved[2];
+} c30e_cctv_capture_scope;
+
+enum {
+    C30E_CAPTURE_EXCLUDE_VERIFY = 1u << 0,
+    C30E_CAPTURE_EXCLUDE_SPECULATIVE = 1u << 1,
+    C30E_CAPTURE_EXCLUDE_ROLLBACK = 1u << 2,
+    C30E_CAPTURE_EXCLUDE_ACCELERATED = 1u << 3,
+    C30E_CAPTURE_EXCLUDE_UNSUPPORTED_TOPOLOGY = 1u << 4
+};
+
 /*
  * Caller-owned, self-contained result. `manifest` is copied before capture
  * teardown and `final_stats` is available only after successful recorder
@@ -110,6 +156,7 @@ typedef struct c30e_cctv_evidence {
     uint64_t request_sequence;
     uint32_t forward_id;
     uint64_t task_id;
+    c30e_cctv_capture_scope scope;
 } c30e_cctv_evidence;
 
 void c30e_cctv_capture_config_set_defaults(c30e_cctv_capture_config *cfg);
@@ -140,6 +187,20 @@ c30e_cctv_capture_status c30e_cctv_capture_begin(c30e_cctv_capture *ctx);
  */
 c30e_cctv_capture_status c30e_cctv_capture_emit_task_state(
     c30e_cctv_capture *ctx, c30e_task_state task_state);
+
+/* `rows` is the actual row count at a forward boundary. Only two eligible
+ * forwards are admitted; an unsupported forward closes the window first. */
+c30e_cctv_capture_status c30e_cctv_capture_forward_begin(
+    c30e_cctv_capture *ctx, uint32_t rows, c30e_phase phase,
+    c30e_cctv_capture_handle *out);
+c30e_cctv_capture_status c30e_cctv_capture_envelope_begin(
+    c30e_cctv_capture *ctx, c30e_cctv_capture_handle parent,
+    c30e_cctv_capture_kind kind, uint32_t layer,
+    c30e_cctv_capture_handle *out);
+c30e_cctv_capture_status c30e_cctv_capture_envelope_end(
+    c30e_cctv_capture *ctx, c30e_cctv_capture_handle handle);
+c30e_cctv_capture_status c30e_cctv_capture_envelope_abort(
+    c30e_cctv_capture *ctx, c30e_cctv_capture_handle handle);
 
 /*
  * Finalize or abandon with bounded, checked cleanup. Success means a
@@ -182,6 +243,7 @@ void c30e_cctv_capture_test_fail_operations(uint32_t mask);
 uint32_t c30e_cctv_capture_test_pending_fail_operations(void);
 void c30e_cctv_capture_test_fail_allocation(unsigned allocation_index);
 void c30e_cctv_capture_test_force_identity_cursor(uint64_t value);
+void c30e_cctv_capture_test_fail_clock(int enabled);
 uint64_t c30e_cctv_capture_test_adapter_allocation_count(void);
 void c30e_cctv_capture_test_reset(void);
 #endif

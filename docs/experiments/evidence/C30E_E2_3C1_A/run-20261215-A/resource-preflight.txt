@@ -1,0 +1,40 @@
+Mon Dec 14 19:39:47 UTC 2026
+Darwin 27.2.0 ARM64 (kernel xnu-13432.41.4~25)
+hw.memsize: 17179869184
+Mach Virtual Memory Statistics: (page size of 16384 bytes)
+Pages free:                                     5326.
+Pages active:                                 154822.
+Pages inactive:                               153881.
+Pages speculative:                               122.
+Pages throttled:                                   0.
+Pages wired down:                             368673.
+Pages purgeable:                                 147.
+"Translation faults":                     1924906653.
+Pages copy-on-write:                        75673503.
+Pages zero filled:                         578164721.
+Pages reactivated:                         734829763.
+Pages purged:                               73990369.
+File-backed pages:                             86638.
+Anonymous pages:                              222187.
+Pages stored in compressor:                   651508.
+Pages occupied by compressor:                 327047.
+Decompressions:                            597923835.
+Compressions:                              635373693.
+Pageins:                                   113565708.
+Pageouts:                                     343755.
+Swapins:                                     2418386.
+Swapouts:                                    3345594.
+Filesystem      Size    Used   Avail Capacity iused ifree %iused  Mounted on
+/dev/disk3s5   460Gi   389Gi    41Gi    91%    2.6M  427M    1%   /System/Volumes/Data
+core file size          (blocks, -c) 0
+data seg size           (kbytes, -d) unlimited
+file size               (blocks, -f) unlimited
+max locked memory       (kbytes, -l) unlimited
+max memory size         (kbytes, -m) unlimited
+open files                      (-n) 1048576
+pipe size            (512 bytes, -p) 1
+stack size              (kbytes, -s) 8176
+cpu time               (seconds, -t) unlimited
+max user processes              (-u) 2666
+virtual memory          (kbytes, -v) unlimited
+exit_status=0

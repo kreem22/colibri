@@ -1,0 +1,4 @@
+COMMAND: perl -e alarm shift; exec @ARGV 120 /private/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/c30e_e2_3b1_r2.04yiMr/resource
+default-profile ring_slots=1024 usable_events=1023 registry_slots=1 sink_entries=1023 recorder_sub_budget=1048576 recorder_manifest_bytes=524432 sink_bytes=523776 context_bytes=840 evidence_bytes=496 aggregate_bound=1573688 ceiling=67108864
+resource: 1024/1023 default; one registry; normalized capacity and bounds pass
+exit_status=0

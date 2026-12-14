@@ -1,0 +1,25 @@
+COMMAND: env ASAN_OPTIONS=halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 perl -e alarm 120; exec @ARGV /private/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/c30e_e2_3b1_r2.04yiMr/r1_fixtures_sanitized
+E2.3b1-R1 capture adapter fixtures (real recorder)
+  allocation-bound=1082168 recorder-limit=1048576 recorder-manifest=32912 sink=32256 context=840 evidence=496
+  PASS: t01_successful_lifecycle
+  PASS: t02_foreign_recorder_ownership
+  PASS: t03_emission_loss_and_commit_failure
+  collect-cost N=64 comparisons_bound=2016 elapsed_ns=37000 (actual recorder-to-sink transfer)
+  collect-cost N=256 comparisons_bound=32640 elapsed_ns=491000 (actual recorder-to-sink transfer)
+  collect-cost N=1023 comparisons_bound=522753 elapsed_ns=7652000 (actual recorder-to-sink transfer)
+  PASS: t04_sink_capacity_and_cost
+  PASS: t05_abandonment
+  PASS: t06_validator_independence_and_missing_control
+  PASS: t07_identity_uniqueness
+  PASS: t08_identity_exhaustion
+  PASS: t09_registration_admission_failure
+  PASS: t10_failure_matrix
+  PASS: t11_runtime_off_disabled
+  PASS: t12_cleanup_dependency_closure
+  PASS: t13_failure_path_evidence_consistency
+  PASS: t14_ownership_transfer
+  PASS: t15_typed_computational_envelopes
+  PASS: t16_typed_scope_and_clock_failure
+
+16 passed, 0 failed
+exit_status=0

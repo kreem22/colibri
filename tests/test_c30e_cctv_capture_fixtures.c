@@ -1250,6 +1250,95 @@ static int t14_ownership_transfer(void) {
     return 0;
 }
 
+static int t15_typed_computational_envelopes(void) {
+    c30e_cctv_capture_config cfg;
+    enabled_config(&cfg, 1024);
+    c30e_cctv_capture *ctx = NULL;
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK(ctx != NULL, "typed context allocated");
+    CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK, "begin");
+    c30e_cctv_capture_handle f1 = {0}, l1 = {0}, a1 = {0}, f2 = {0};
+    CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 17, C30E_PHASE_PREFILL,
+                                            &f1), C30E_CCTV_CAPTURE_OK,
+             "batched prefill represented by one forward");
+    CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, f1, C30E_CAPTURE_LAYER,
+                                             0, &l1), C30E_CCTV_CAPTURE_OK,
+             "layer nested under forward");
+    CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, l1, C30E_CAPTURE_ATTENTION,
+                                             0, &a1), C30E_CCTV_CAPTURE_OK,
+             "operation nested under its layer");
+    CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, a1), C30E_CCTV_CAPTURE_OK,
+             "nested attention timed completion");
+    CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, l1), C30E_CCTV_CAPTURE_OK,
+             "layer timed completion");
+    CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, f1), C30E_CCTV_CAPTURE_OK,
+             "forward timed completion");
+    CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 1, C30E_PHASE_DECODE,
+                                            &f2), C30E_CCTV_CAPTURE_OK,
+             "distinct decode forward identity");
+    CHECK(f2.token != f1.token, "forward task identities differ");
+    CHECK_EQ(c30e_cctv_capture_envelope_abort(ctx, f2),
+             C30E_CCTV_CAPTURE_OK, "cancellation closes without completion");
+    CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, f2),
+             C30E_CCTV_CAPTURE_INVALID_STATE, "repeated completion rejected");
+    c30e_cctv_evidence *ev = NULL;
+    CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "finalized typed evidence");
+    CHECK(ev && ev->scope.selected_forward_count == 2 &&
+          ev->scope.selected_forward_ids[0] != ev->scope.selected_forward_ids[1],
+          "scope retains actual selected forwards");
+    int completed = 0, cancelled = 0;
+    for (size_t i = 0; i < ev->event_count; i++) {
+        if (ev->events[i].hdr.event_family != C30E_EV_TASK) continue;
+        if (ev->events[i].hdr.task_id == f1.token &&
+            ev->events[i].task.task_state == C30E_TASK_BEGIN)
+            CHECK_EQ(ev->events[i].task.work_rows, 17,
+                     "forward records actual batched prefill row count");
+        if (ev->events[i].task.task_state == C30E_TASK_COMPLETED) {
+            completed++;
+            if (ev->events[i].hdr.task_id == f1.token)
+                CHECK(ev->events[i].task.elapsed_ns > 0,
+                      "elapsed duration is measured once on completion");
+        }
+        if (ev->events[i].task.task_state == C30E_TASK_CANCELLED) cancelled++;
+    }
+    CHECK_EQ(completed, 3, "three normal envelopes complete");
+    CHECK_EQ(cancelled, 1, "aborted forward is cancelled, not completed");
+    c30e_cctv_capture_evidence_release(ev);
+    (void)c30e_cctv_capture_context_destroy(&ctx);
+    return 0;
+}
+
+static int t16_typed_scope_and_clock_failure(void) {
+    c30e_cctv_capture_config cfg;
+    enabled_config(&cfg, 1024);
+    c30e_cctv_capture *ctx = NULL;
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK(ctx != NULL, "context allocated");
+    CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK, "begin");
+    c30e_cctv_capture_test_fail_clock(1);
+    c30e_cctv_capture_handle f = {0};
+    CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 1, C30E_PHASE_DECODE, &f),
+             C30E_CCTV_CAPTURE_OK, "forward remains observable without timing");
+    CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, f), C30E_CCTV_CAPTURE_OK,
+             "clock failure does not change inference/capture lifecycle");
+    c30e_cctv_capture_test_fail_clock(0);
+    CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 1, C30E_PHASE_VERIFY, &f),
+             C30E_CCTV_CAPTURE_UNSUPPORTED,
+             "unsupported forward closes profile before that invocation");
+    c30e_cctv_evidence *ev = NULL;
+    CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "scope evidence finalized");
+    CHECK(ev->scope.timing_unavailable && ev->scope.observation_failure,
+          "clock failure remains explicit in bounded metadata");
+    CHECK(ev->scope.scope_closed &&
+          ev->scope.disposition == C30E_CAPTURE_SCOPE_UNSUPPORTED_FORWARD,
+          "intentional unsupported-forward closure is distinguished");
+    c30e_cctv_capture_evidence_release(ev);
+    (void)c30e_cctv_capture_context_destroy(&ctx);
+    return 0;
+}
+
 int main(void) {
     fprintf(stderr, "E2.3b1-R1 capture adapter fixtures (real recorder)\n");
     RUN_FIXTURE(t01_successful_lifecycle);
@@ -1266,6 +1355,8 @@ int main(void) {
     RUN_FIXTURE(t12_cleanup_dependency_closure);
     RUN_FIXTURE(t13_failure_path_evidence_consistency);
     RUN_FIXTURE(t14_ownership_transfer);
+    RUN_FIXTURE(t15_typed_computational_envelopes);
+    RUN_FIXTURE(t16_typed_scope_and_clock_failure);
     fprintf(stderr, "\n%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

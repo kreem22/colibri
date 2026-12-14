@@ -1,9 +1,10 @@
 # E2.3c1-R1 — Computational Camera Contract: Semantics and Budget Refinement
 
-**Disposition:** refined architecture and budgeting proposal for independent review.
-This document authorizes no implementation, build, model launch, production
-execution, camera installation, recorder change, Metal enablement or
-optimization.
+**Disposition:** accepted as supporting architectural analysis; its 860-event
+profile and public reserve/commit sketch are superseded by the E2.3c1-A
+assignment amendment below. This document alone authorized no implementation,
+build, model launch, production execution, camera installation, recorder
+change, Metal enablement or optimization.
 
 **Accepted predecessor:** E2.3b2 is independently accepted within its
 restricted offline CPU integration scope at
@@ -668,3 +669,39 @@ checkpoint; production execution remains separately unauthorized.
 ---
 
 **End of E2.3c1-R1 Computational Camera Contract Refinement**
+
+---
+
+## E2.3c1-A assignment amendment (2026-12-15)
+
+The independent reviewer decisions supplied with E2.3c1-A supersede R1's
+proposed 860-event profile, one-request/one-window multiplicity and public
+reserve/commit sketch. Preserve the preceding R1 analysis as historical
+supporting evidence; do not use those superseded proposals as implementation
+authority.
+
+- Detailed scope is CPU-only, ordinary single-slot serving and the supported
+  40-layer topology. It observes no more than the first two eligible actual
+  main-trunk forward invocations. Prefill is one batched forward with actual
+  rows; decode is one row. Verify/speculation, rollback and accelerated work
+  are excluded. An unsupported invocation closes the window before it.
+- Adapter constructors are limited to Forward, Layer, Attention, DeltaNet
+  and whole-MoE envelopes; host-monotonic duration is measured at typed
+  boundaries. Recorder reservation timestamps remain distinct. Request-to-
+  forward containment is not a dependency edge.
+- The fixed admission plan is 121 tasks × 3 events × two forwards = 726,
+  plus three lifecycle events and 76 reserved optional C30d scalar metric
+  events = 805 planned; 218 usable ring slots remain. The 76-event allowance
+  does not authorize a compound C30d summary payload. The ring remains 1,024
+  physical / 1,023 usable, with one producer, collector and terminal drain.
+- Retain bounded scope/completeness metadata outside the recorder schema.
+  Validator `COMPLETE_FOR_PROFILE` remains conditional on independent
+  expectations, qualified cumulative footage scope and every other mandatory
+  dimension. Recorder-run conservation is not whole-request completeness.
+  Critical-path and recoverable-time eligibility remain UNKNOWN.
+- No schema, validator, Qwen, Metal, Makefile, inference or production wiring
+  change is authorized. Stop for independent review before Qwen wiring.
+
+The E2.3c1-A implementation checkpoint and its unresolved qualification
+obligations are recorded in the master handover. This amendment does not assert
+independent acceptance.

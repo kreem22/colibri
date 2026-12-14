@@ -1,14 +1,14 @@
 # Colibri session handover
 
 **Document ID:** COLIBRI_SESSION_HANDOVER  
-**Revision:** 2.8 (E2.3c1-R1 camera semantics and budget refinement)
+**Revision:** 2.9 (E2.3c1-A typed adapter partial checkpoint)
 **Intended repository path:** `docs/sessions/COLIBRI_SESSION_HANDOVER.md`  
 **Project architect / approval owner:** Shilajit  
 **Repository:** [kreem22/colibri](https://github.com/kreem22/colibri) (fork of [JustVugg/colibri](https://github.com/JustVugg/colibri))  
-**Active workstream:** C30e E2.3c1-R1, computational camera semantics and budget refinement; camera implementation remains unauthorized
-**Status:** E2.2e is independently accepted within its tested implementation scope at `b9a2d250a3f3afe553c8234be23ed2fa6191007a`; E2.2f is independently accepted within its bounded standalone qualification scope. E2.3b1-R2 at `cf7ee619cd95f538105968c8312da874d52ea0b9` is independently accepted within its isolated standalone adapter qualification scope. E2.3b2 is independently accepted within its restricted offline CPU integration scope at `0872d004805b0fd730783bfa5a9d8788d81485bd`: 76/76 campaign steps, 23/23 normal and sanitized execution scenarios, and 103/103 committed manifest entries passed or verified; protected components were unchanged. E2.3c1 is a docs-only contract proposal pending independent architecture review; production runtime behavior, leak detection and E2.4 export remain unqualified. Model launches and service operations remain unauthorized.
+**Active workstream:** C30e E2.3c1-A, typed computational camera adapter; Qwen camera wiring remains unauthorized
+**Status:** E2.2e is independently accepted within its tested implementation scope at `b9a2d250a3f3afe553c8234be23ed2fa6191007a`; E2.2f is independently accepted within its bounded standalone qualification scope. E2.3b1-R2 at `cf7ee619cd95f538105968c8312da874d52ea0b9` is independently accepted within its isolated standalone adapter qualification scope. E2.3b2 is independently accepted within its restricted offline CPU integration scope at `0872d004805b0fd730783bfa5a9d8788d81485bd`: 76/76 campaign steps, 23/23 normal and sanitized execution scenarios, and 103/103 committed manifest entries passed or verified; protected components were unchanged. E2.3c1-A implementation is executor-reported PARTIAL and pending independent review; production runtime behavior, leak detection and E2.4 export remain unqualified. Model launches and service operations remain unauthorized.
 
-**Current checkpoint:** E2.3c1-R1 records corrected computational multiplicity, explicit timing semantics for all cameras, C30d request-scoped reconciliation, MoE visibility limitations within schema-v1, bounded observation window with validator limitation, and a revised 860-event conservative profile. No implementation files are authorized; independent architecture review remains outstanding.
+**Current checkpoint:** E2.3c1-A is executor-reported PARTIAL. Typed adapter constructors and scope metadata are implemented; 16 normal and fail-fast ASan+UBSan fixture groups pass. Exact capacity closure, repeated performance qualification, and several deterministic/validator controls remain open. No production camera wiring; independent review required.
 
 > **Read this first in a fresh session.** This is the authoritative continuity record for engineering intent, decision history, approvals, scope and next action. It is not an override of source truth or a substitute for experiment-specific evidence. Reconcile it against the actual checkout, local continuation ledger and committed evidence before issuing or executing a new assignment. Do not reproduce this entire document into a new prompt. Retrieve the relevant detailed artifact. Do not restart closed experiments or assume pending work is authorized.
 
@@ -30,8 +30,8 @@
 | Aggregate scratch | Last accepted 62,980,096 bytes = 60.0625 MiB; hard ceiling 67,108,864 bytes = 64 MiB; headroom 4,128,768 bytes = 3.9375 MiB |
 | Completeness | CONSERVATION is implemented and mandatory. E2.2e and E2.2f acceptance remain limited to their tested scopes; production observation is unqualified. |
 | Critical-path eligibility | `C30E_V_ELIG_UNKNOWN` on every result, including `COMPLETE_FOR_PROFILE` |
-| Immediate next action | Independently review the I1 integration and offline qualification in §29 before any further work. |
-| New work authorized by this handover | E2.3b2 narrowly scoped adapter ownership-interface hardening, ownership audit, minimal Qwen lifecycle and Makefile build gate, offline fixtures and evidence, subject to the assignment's gates. No model/service execution; recorder, validator and Metal implementation remain protected. |
+| Immediate next action | Complete E2.3c1-A capacity/admission and fixture/performance gaps listed in §30; then stop for independent review before Qwen camera wiring. |
+| New work authorized by this handover | E2.3c1-A adapter header/implementation, standalone fixtures/runner, scoped evidence, camera contract and handover amendments only. No production wiring, schema/validator, recorder, Qwen, Metal, Makefile, model/service execution or optimization. |
 
 ### Revision pointers (this document)
 
@@ -50,6 +50,7 @@
 | E2.3b2-I1-R3 final qualification | `2009ced6877bbf936e0d897e1e925e9acbe6c9b0` | Scoped source, build controls and final qualification evidence; 103/103 manifest entries verified from the committed tree. Executor-proposed I1-F02 closure pending independent review. See §29.5. |
 | E2.3c1 camera contract | `docs/experiments/C30E_E2_3C1_COMPUTATIONAL_CAMERA_CONTRACT.md` | Docs-only typed adapter contract, 40-layer source-bound budget, 1,023-event initial profile, schema limitations and decomposition; pending independent architecture review. |
 | E2.3c1-R1 camera refinement | `docs/experiments/C30E_E2_3C1_COMPUTATIONAL_CAMERA_CONTRACT_R1.md` | Docs-only refined semantics and budget: corrected multiplicity, 11 camera timing specs, C30d request-scoped reconciliation, MoE schema-v1 limitations, 860-event conservative profile, validator partial-scope limitation; pending independent architecture review. |
+| E2.3c1-A typed adapter | Current assignment; §30 | Reviewer decisions supersede R1's 860-event profile and reserve/commit sketch; implementation checkpoint is partial and pending independent review. |
 | Independently accepted HEAD | `4266c15a8053ab32d1079c2f8f764534edd2cd5f` | E2.2d-R3 baseline; last independently accepted engineering baseline |
 
 A commit or successful push does not establish qualification or independent acceptance.
@@ -67,6 +68,7 @@ A commit or successful push does not establish qualification or independent acce
 | E2.3b1 generic capture adapter foundation | Independent reviewer | P1 | Corrective implementation / Validation | R2 independently accepted within isolated standalone scope at `cf7ee619cd95f538105968c8312da874d52ea0b9`; E2.3b2 authorized subject to gates A and B. |
 | E2.3b2 lifecycle/build integration | Current executor; independent reviewer to be selected | P1 | Development / Validation | R3 offline build/lifecycle qualification proposed complete pending independent review; production runtime remains unqualified, see §29.5. |
 | E2.3c1-R1 camera semantics and budget refinement | Current executor; independent reviewer to be selected | P1 | Analysis / Design | Docs-only refined contract; multiplicity, timing, C30d, MoE, bounded window corrected; implementation remains unauthorized. |
+| E2.3c1-A typed computational camera adapter | Current executor; independent reviewer to be selected | P1 | Development / Qualification | Partial implementation and isolated fixture evidence at §30; Qwen/Metal wiring remains unauthorized. |
 
 For every future copyable engineer assignment, place **Assigned engineer**, **Resource tier** and **Type of work** outside the prompt area. Use an appropriate label (Research, Analysis, Design, Development, Debugging, Validation, Qualification, Optimization, Documentation, Code Review); a secondary type may be added where useful. Do not insert these routing labels into the copyable prompt unless separately required by its own contract. The current M3 prompt is already delivered; this convention is prospective.
 
@@ -1930,3 +1932,91 @@ operations, DIRECT/INFERRED/UNAVAILABLE, terminal states, C30d serial copy).
 `docs/experiments/C30E_E2_3C1_COMPUTATIONAL_CAMERA_CONTRACT_R1.md`
 
 **Stop for independent review.**
+
+## 30. E2.3c1-A — Typed computational camera adapter (partial)
+
+Assignment baseline verified before changes: branch `feature-C30E-CCTV`,
+HEAD and `fork/feature-C30E-CCTV` both
+`8213af0d9e85b305b2cc0b5fb833e9689a62a132`; accepted lifecycle checkpoint
+remains `0872d004805b0fd730783bfa5a9d8788d81485bd`. The worktree contained
+unrelated untracked artifacts; none were staged or modified intentionally.
+The R1 investigation remains supporting analysis. Its 860-event profile and
+public reserve/commit sketch are superseded by the E2.3c1-A decisions in the
+contract amendment.
+
+### Executor-reported implementation
+
+- Extended the existing opaque capture context with typed Forward, Layer,
+  Attention, DeltaNet and whole-MoE envelope constructors; handles are task
+  identities, not recorder slots. Fixed nesting is request → forward → layer
+  → operation. Parent containment is populated, not converted into dependency
+  edges. Operation labels are adapter-owned allowlisted constants.
+- Forward IDs and task IDs use checked run-local allocation. Detailed CPU scope
+  admits at most two actual prefill/decode invocations; verify is excluded and
+  closes the profile before its event. Batched prefill row count is accepted
+  as an actual-row argument and copied to `work_rows`; ordinary decode requires
+  one row. The one-shot
+  recorder lifecycle and ownership interface remain in use.
+- Typed task sequences emit BEGIN, END and COMPLETED on normal execution;
+  elapsed host-monotonic duration is assigned once at COMPLETED, independently
+  from recorder reservation timestamps. Abort emits cancellation without
+  successful completion. Clock and observation failures are represented in
+  bounded out-of-band scope metadata.
+- Evidence carries profile, exclusions, selected forward IDs, scope
+  disposition, timing/observation failure and unexpected-loss flags. No
+  recorder/validator schema changes or production instrumentation were made.
+- Preserved all 14 prior fixture groups and added typed identity/nesting,
+  cancellation, unsupported-forward and clock-failure controls (16 total).
+
+### Evidence and limits
+
+Evidence: `docs/experiments/evidence/C30E_E2_3C1_A/run-20261215-A/`.
+Runner: `sh tests/run_c30e_cctv_capture_fixtures.sh` with `TMPDIR` set to the
+approved per-user temporary directory and `C30E_R2_EVIDENCE_DIR` set to the
+evidence path. All 19 runner status rows are 0: baseline reproductions,
+normal and fail-fast ASan+UBSan (16/16 each), compile-OFF, resource and C++
+controls. The source/executable hashes, commands, logs, resource preflight and
+output-hash list are retained there. Compile/runtime OFF was verified
+noninterfering. Maximum configured ring remains 1,024 physical / 1,023 usable,
+one producer and one terminal collector drain.
+The verified committed-evidence manifest is `SHA256SUMS`
+(SHA-256 `9909ed30e1c30768b4d0ed71752294f07981540b94b56a8cda6e54b824283f36`).
+Initial development attempts exposed compile-OFF unresolved helper references
+and an incorrect unsupported-forward phase check; both were corrected before
+the final normal/sanitizer campaign. The complete runner status file records
+all final steps at exit 0.
+
+Exact adapter aggregate allocation bound measured by the existing resource
+fixture: **1,573,688 bytes** (recorder allocation limit 1,048,576; sink 523,776;
+context 840; evidence 496), below 67,108,864 bytes (64 MiB). This is a
+reservation bound, not observed resident memory.
+
+### Unresolved; assignment remains PARTIAL
+
+1. Prove constructor-level admission and closure for the complete 805-event
+   plan, including three lifecycle events, all 726 computational events,
+   reserved 76-event C30d allowance, cancellation, identity/timing failures,
+   ring pressure and legacy lifecycle emission. Verify the C30d reservation
+   cannot be spent by computational tasks; do not add a compound summary.
+2. Complete deterministic controls still required by the assignment:
+   identity exhaustion within nested constructors, repeated/illegal task
+   transitions, unsupported topology, exact terminal-capacity reservation,
+   ring pressure/unexpected loss on typed events, and full recorder-to-validator
+   controls with independent expectations plus removed-event negative control
+   bound to this profile. Review COMPLETE_FOR_PROFILE, footage-scope and
+   independent expectation semantics against the accepted validator; do not
+   infer whole-request completeness from recorder-run conservation.
+3. Repeated model-free measurements must separately report capture-path and
+   terminal-drain distributions at the approved maximum planned event count,
+   with p95 and platform/configuration. Current runner has only a single
+   1,023-event transfer measurement (3.178 ms normal; 7.652 ms sanitized on
+   this run); this is not a p95 qualification and is not the 805-event profile.
+   The provisional 5 ms targets are not qualified.
+4. Re-audit source and fixtures against every assignment clause. Critical-path
+   and recoverable-time eligibility remain UNKNOWN. No independent acceptance
+   is asserted.
+
+Next safe action: close these isolated adapter/fixture/evidence obligations,
+update this section incrementally, and stop for independent review before any
+Qwen camera wiring. Protected recorder, validator, Qwen, Metal, Makefile,
+inference kernels, frozen E1 and existing user binaries remain unchanged.
