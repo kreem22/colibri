@@ -1,0 +1,2 @@
+COMMAND: sh -c ! nm "$1" | grep -q c30e_cctv_ sh /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//qwen36_cctv_i1.vuYn7f/c/qwen36
+exit_status=0

@@ -1,0 +1,3 @@
+COMMAND: sh -c ! make -C "$1" -n qwen36 C30E_CCTV_ENABLED=2 sh /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//qwen36_cctv_i1.vuYn7f/c
+Makefile:43: *** C30E_CCTV_ENABLED must be exactly 0 or 1.  Stop.
+exit_status=0

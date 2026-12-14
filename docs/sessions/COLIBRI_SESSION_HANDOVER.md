@@ -1,12 +1,12 @@
 # Colibri session handover
 
 **Document ID:** COLIBRI_SESSION_HANDOVER  
-**Revision:** 2.4 (E2.3b2-G1A exclusive production recorder lifecycle audit)
+**Revision:** 2.5 (E2.3b2-I1 controlled production lifecycle integration)
 **Intended repository path:** `docs/sessions/COLIBRI_SESSION_HANDOVER.md`  
 **Project architect / approval owner:** Shilajit  
 **Repository:** [kreem22/colibri](https://github.com/kreem22/colibri) (fork of [JustVugg/colibri](https://github.com/JustVugg/colibri))  
 **Active workstream:** C30e E2.3b2-I1, controlled lifecycle and build-gate integration; computational cameras remain unauthorized
-**Status:** E2.2e is independently accepted within its tested implementation scope at `b9a2d250a3f3afe553c8234be23ed2fa6191007a`; E2.2f is independently accepted within its bounded standalone qualification scope. E2.3b1-R2 at `cf7ee619cd95f538105968c8312da874d52ea0b9` is independently accepted within its isolated standalone adapter qualification scope. E2.3b2 is authorized subject to gates A and B; neither gate has been completed at this partial checkpoint. Production integration is unqualified; model launches, services and live observation remain unauthorized. Historical R1/R2 executor reports are preserved below.
+**Status:** E2.2e is independently accepted within its tested implementation scope at `b9a2d250a3f3afe553c8234be23ed2fa6191007a`; E2.2f is independently accepted within its bounded standalone qualification scope. E2.3b1-R2 at `cf7ee619cd95f538105968c8312da874d52ea0b9` is independently accepted within its isolated standalone adapter qualification scope. E2.3b2 Gate A is accepted for the restricted single-serving-thread profile; Gate B is accepted at `9edb35ef1ca15818b902ad4a588b4f1a334cb923`. I1 integration and offline qualification are executor-proposed complete pending independent review; production runtime behavior, leak detection and E2.4 export remain unqualified. Model launches and service operations remain unauthorized.
 
 > **Read this first in a fresh session.** This is the authoritative continuity record for engineering intent, decision history, approvals, scope and next action. It is not an override of source truth or a substitute for experiment-specific evidence. Reconcile it against the actual checkout, local continuation ledger and committed evidence before issuing or executing a new assignment. Do not reproduce this entire document into a new prompt. Retrieve the relevant detailed artifact. Do not restart closed experiments or assume pending work is authorized.
 
@@ -28,7 +28,7 @@
 | Aggregate scratch | Last accepted 62,980,096 bytes = 60.0625 MiB; hard ceiling 67,108,864 bytes = 64 MiB; headroom 4,128,768 bytes = 3.9375 MiB |
 | Completeness | CONSERVATION is implemented and mandatory. E2.2e and E2.2f acceptance remain limited to their tested scopes; production observation is unqualified. |
 | Critical-path eligibility | `C30E_V_ELIG_UNKNOWN` on every result, including `COMPLETE_FOR_PROFILE` |
-| Immediate next action | Complete I1 in bounded commits; independently review the integrated offline qualification in §29 before any further work. |
+| Immediate next action | Independently review the I1 integration and offline qualification in §29 before any further work. |
 | New work authorized by this handover | E2.3b2 narrowly scoped adapter ownership-interface hardening, ownership audit, minimal Qwen lifecycle and Makefile build gate, offline fixtures and evidence, subject to the assignment's gates. No model/service execution; recorder, validator and Metal implementation remain protected. |
 
 ### Revision pointers (this document)
@@ -1572,9 +1572,11 @@ unrelated working-tree artifacts.
 ### 29.2 I1 checkpoint 2 — minimal production lifecycle wiring
 
 `c/qwen36.c` now has a compile-gated, process-static selected-attempt
-boundary. Runtime opt-in is exactly `C30E_CCTV=1`; selection occurs only at
-the ordinary single-slot `r == 2` SUBMIT dispatch with no Clef or pending
-image. The opportunity is consumed there before `serve_one`, but context
+boundary. Runtime opt-in is exactly `C30E_CCTV=1`; selection occurs only when
+the actual `SERVE` predicate (`SERVE[0] == '1'`) is active, neither Clef
+diagnostic environment is present, `g_q36_mux_slots == 1`, `g_clef == 0`,
+there is no pending image, and `serve_read_req` returned `r == 2` for ordinary
+SUBMIT. The opportunity is consumed there before `serve_one`, but context
 construction and adapter begin happen only after `q36_serve_start` emits and
 flushes its existing `ACCEPT`. A pre-ACCEPT rejection records an internal
 not-admitted disposition and performs no adapter or recorder operation. The
@@ -1589,7 +1591,8 @@ not fabricated. Begin, finalization, quality and destroy statuses are held
 independently. If destroy leaves the pointer non-NULL, it remains in a static
 process-owned slot and all future observation is disabled. Finalized evidence
 is bounded by adapter limits, remains static/process-owned through process
-exit and is released by an `atexit` owner on the serving thread. No evidence
+exit and is released explicitly on the main serving thread after `serve_loop`
+returns. No `atexit` callback, evidence
 export, validator, diagnostic output or prompt/request/token data was added.
 No inference path, output protocol, kernel, scheduler or backend selection was
 changed.
@@ -1600,4 +1603,68 @@ isolated temporary source tree using:
 (exit 0). Only existing deprecation/unused warnings were emitted. This was a
 build, not execution. The production executable remains unrun. Runtime gate,
 selection, all exit outcomes, persistent retention and isolated OFF→ON→OFF
-build controls are pending integrated qualification in §29.3.
+build controls are qualified in §29.3.
+
+### 29.3 I1 checkpoint 3 — integrated offline qualification (proposed pending review)
+
+Fresh isolated campaign command:
+`C30E_I1_EVIDENCE_DIR=docs/experiments/evidence/C30E_E2_3B2_I1/run-20261214-i1-final c/tests/run_qwen36_cctv_lifecycle.sh`
+(exit 0). All **38/38** steps passed. This includes a default-off Qwen build
+with no CCTV symbols; explicit OFF→ON→OFF rebuild and symbol controls;
+invalid-value, accelerated-variable and accelerated-compile-flag rejection;
+and a disabled `METAL=1` qwen36 build with no CCTV symbols. The enabled
+CPU-only qwen36 target compiled and linked. No generated qwen36 executable
+was run. The final `status.tsv` lists all commands' statuses; exact source,
+header, test-executable and per-mode qwen executable SHA-256 bindings are in
+`bindings.txt` and `gate-executable-hashes.txt`. The campaign's output
+manifest passed `shasum -a 256 -c`.
+
+The model-free lifecycle executable includes `qwen36.c` with its real
+selection/admission/finalization helpers, test-only seam functions, and the
+unchanged adapter/recorder compiled with test hooks only in this harness.
+Twelve isolated cases each passed strict normal and fail-fast ASan+UBSan:
+runtime OFF/no adapter allocation, unsupported CLI/Clef/mux/image exclusion,
+selected pre-ACCEPT rejection, successful acceptance, cancellation, STOP,
+degraded evidence, context allocation failure, recorder-init failure,
+transient cleanup failure with historical status and cleared handle, persistent
+cleanup failure with matching failure status and retained static handle, and
+evidence release at the main-thread serving boundary. A subsequent eligible
+SUBMIT cannot restart the consumed opportunity. Leak detection was explicitly
+disabled for sanitizer execution because the persistent-retention case
+intentionally exits with a bounded process-owned context; leak detection
+remains unqualified. No inference/protocol execution was performed; unchanged
+wire text and inference control paths were checked by source diff, not runtime.
+
+The accepted 14-group adapter suite was freshly rerun separately:
+`C30E_R2_EVIDENCE_DIR=docs/experiments/evidence/C30E_E2_3B2_I1/adapter-regression-run-20261214 sh tests/run_c30e_cctv_capture_fixtures.sh`
+(exit 0). All 19 runner steps passed, including 14/14 normal and 14/14
+fail-fast ASan+UBSan, compile-off/no-symbol control, resource controls and
+C/C++ linkage controls. Both evidence manifests were verified with
+`shasum -a 256 -c`; all listed files matched. The fresh preflight,
+complete command/output logs, statuses and bindings are retained in the two
+scoped evidence directories.
+
+Qualification iteration failures and resolutions: the initial OFF→ON symbol
+control caught a same-tick `.build-config` timestamp case where qwen36 could
+remain stale. The gate now attaches a phony prerequisite only when the
+fingerprinted configuration changes, forcing qwen36 relink and enabled CCTV
+object rebuild; the final rapid OFF→ON→OFF checks pass with OFF executable
+hashes identical and ON hash distinct. An initial strict harness build treated
+existing recorder `ATOMIC_VAR_INIT` deprecation pragmas as errors; the harness
+suppresses only existing deprecated/unused warning classes and keeps `-Werror`
+for other diagnostics. Initial harness assertions incorrectly expected the
+selected flag to clear at ACCEPT and assumed a persistent failure from a
+one-shot test injector; both controls were corrected, with a test-only
+re-injection between finalize and destroy to exercise the production retained-
+handle branch. Production retry policy/counters were not reset. An `atexit`
+release callback was removed to honor the no-callback constraint; evidence is
+instead explicitly released when the main serving thread returns from
+`serve_loop`. The failed exploratory attempts were not qualification results;
+the final evidence set is the superseding campaign.
+
+Final I1 disposition is executor-proposed complete, pending independent review.
+Gate A/B acceptance is recorded above; production runtime behaviour, real
+gateway protocol noninterference, leak detection and E2.4 evidence export
+remain unqualified. No computational cameras, trace export, online validation,
+model launch, service operation, optimization or accelerated observation was
+performed. Stop for independent review.

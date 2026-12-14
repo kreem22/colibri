@@ -1,0 +1,3 @@
+COMMAND: sh -c ! make -C "$1" -n qwen36 C30E_CCTV_ENABLED=1 EXTRA_CFLAGS=-DCOLI_METAL sh /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//qwen36_cctv_i1.vuYn7f/c
+Makefile:51: *** C30E_CCTV_ENABLED=1 does not support accelerated backend or qpack compile flags.  Stop.
+exit_status=0

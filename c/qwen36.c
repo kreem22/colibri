@@ -11490,6 +11490,9 @@ static int g_q36_cctv_opportunity = 1;
 static int g_q36_cctv_selected;
 static int g_q36_cctv_admitted;
 static int g_q36_cctv_outcome;
+#ifdef C30E_CCTV_INTEGRATION_TEST
+static int g_q36_cctv_test_persistent_cleanup;
+#endif
 static c30e_cctv_capture_status g_q36_cctv_capture_status =
     C30E_CCTV_CAPTURE_DISABLED;
 static c30e_cctv_capture_status g_q36_cctv_final_status =
@@ -11507,12 +11510,17 @@ static int q36_cctv_runtime_requested(void) {
 }
 
 static void q36_cctv_release_evidence(void) {
-    c30e_cctv_capture_evidence_release(g_q36_cctv_evidence);
-    g_q36_cctv_evidence = NULL;
+    if (g_q36_cctv_evidence) {
+        c30e_cctv_capture_evidence_release(g_q36_cctv_evidence);
+        g_q36_cctv_evidence = NULL;
+    }
 }
 
 static void q36_cctv_select_attempt(void) {
+    const char *serve = getenv("SERVE");
     if (!g_q36_cctv_opportunity || !q36_cctv_runtime_requested() ||
+        !serve || serve[0] != '1' || getenv("CLEF_RECORDS") ||
+        getenv("CLEF_TOKENIZE") ||
         g_q36_mux_slots != 1 || g_clef || g_pending_image.present)
         return;
     g_q36_cctv_opportunity = 0;
@@ -11529,7 +11537,10 @@ static void q36_cctv_begin_at_accept(void) {
     c30e_cctv_capture_config_set_defaults(&cfg);
     cfg.runtime_tier = C30E_CCTV_TIER_BASELINE;
     c30e_cctv_capture_context_init(&g_q36_cctv_context, &cfg);
-    if (!g_q36_cctv_context) return;
+    if (!g_q36_cctv_context) {
+        g_q36_cctv_capture_status = C30E_CCTV_CAPTURE_ALLOC_FAILED;
+        return;
+    }
     g_q36_cctv_capture_status =
         c30e_cctv_capture_begin(g_q36_cctv_context);
     if (g_q36_cctv_capture_status != C30E_CCTV_CAPTURE_OK) {
@@ -11542,7 +11553,6 @@ static void q36_cctv_begin_at_accept(void) {
                                              C30E_TASK_CREATED);
     (void)c30e_cctv_capture_emit_task_state(g_q36_cctv_context,
                                              C30E_TASK_BEGIN);
-    (void)atexit(q36_cctv_release_evidence);
 }
 
 static void q36_cctv_finish_selected(void) {
@@ -11564,6 +11574,11 @@ static void q36_cctv_finish_selected(void) {
                 g_q36_cctv_quality_status =
                     g_q36_cctv_evidence->quality_status;
         }
+#ifdef C30E_CCTV_INTEGRATION_TEST
+        if (g_q36_cctv_test_persistent_cleanup)
+            c30e_cctv_capture_test_fail_operations(
+                C30E_CCTV_CAPTURE_TEST_FAIL_RETIRE);
+#endif
         g_q36_cctv_destroy_status =
             c30e_cctv_capture_context_destroy(&g_q36_cctv_context);
         /* A non-NULL context remains reachable in this static slot until exit.
@@ -11583,6 +11598,9 @@ void q36_cctv_test_accept(void) { q36_cctv_begin_at_accept(); }
 void q36_cctv_test_finish(int outcome) {
     g_q36_cctv_outcome = outcome;
     q36_cctv_finish_selected();
+}
+void q36_cctv_test_persistent_cleanup(int enabled) {
+    g_q36_cctv_test_persistent_cleanup = enabled;
 }
 int q36_cctv_test_opportunity_available(void) {
     return g_q36_cctv_opportunity;
@@ -13862,6 +13880,9 @@ int main(int argc, char **argv) {
     if (getenv("SERVE") && getenv("SERVE")[0] == '1') {
         if (!g_tok) { fprintf(stderr, "[serve] tokenizer.json required (put in SNAP or set TOK)\n"); return 1; }
         serve_loop(&m);
+#if defined(C30E_CCTV_ENABLED) && C30E_CCTV_ENABLED
+        q36_cctv_release_evidence();
+#endif
         return 0;
     }
 
