@@ -78,9 +78,15 @@ int main(int argc, char **argv) {
         return 0;
     }
 
-    if (!strcmp(which, "alloc-fail"))
+    if (!strcmp(which, "alloc-fail") ||
+        !strcmp(which, "alloc-fail-normal") ||
+        !strcmp(which, "alloc-fail-stop") ||
+        !strcmp(which, "alloc-fail-cancel"))
         c30e_cctv_capture_test_fail_allocation(1);
-    if (!strcmp(which, "init-fail"))
+    if (!strcmp(which, "init-fail") ||
+        !strcmp(which, "init-fail-normal") ||
+        !strcmp(which, "init-fail-stop") ||
+        !strcmp(which, "init-fail-cancel"))
         c30e_cctv_capture_test_fail_operations(C30E_CCTV_CAPTURE_TEST_FAIL_INIT);
     if (!strcmp(which, "transient"))
         c30e_cctv_capture_test_fail_operations(C30E_CCTV_CAPTURE_TEST_FAIL_RETIRE);
@@ -88,17 +94,49 @@ int main(int argc, char **argv) {
     if (!q36_cctv_test_admitted() || !q36_cctv_test_selected())
         return fail(which, "ACCEPT boundary state incorrect");
 
-    if (!strcmp(which, "alloc-fail")) {
+    if (!strcmp(which, "alloc-fail") ||
+        !strcmp(which, "alloc-fail-normal") ||
+        !strcmp(which, "alloc-fail-stop") ||
+        !strcmp(which, "alloc-fail-cancel")) {
         if (q36_cctv_test_retained_context() ||
             c30e_cctv_get_tier() != C30E_CCTV_TIER_OFF)
             return fail(which, "allocation failure acquired recorder");
+        if (!strcmp(which, "alloc-fail-normal") ||
+            !strcmp(which, "alloc-fail-stop") ||
+            !strcmp(which, "alloc-fail-cancel")) {
+            if (!strcmp(which, "alloc-fail-stop"))
+                q36_cctv_test_mark_control(0);
+            if (!strcmp(which, "alloc-fail-cancel"))
+                q36_cctv_test_mark_control(1);
+            q36_cctv_test_finish_preserve();
+            if (q36_cctv_test_outcome() != Q36_CCTV_START_FAILED)
+                return fail(which, "allocation failure outcome changed");
+            if (q36_cctv_test_select())
+                return fail(which, "allocation failure allowed later restart");
+        }
         return 0;
     }
-    if (!strcmp(which, "init-fail")) {
+    if (!strcmp(which, "init-fail") ||
+        !strcmp(which, "init-fail-normal") ||
+        !strcmp(which, "init-fail-stop") ||
+        !strcmp(which, "init-fail-cancel")) {
         if (q36_cctv_test_begin_status() != C30E_CCTV_CAPTURE_ALLOC_FAILED ||
             q36_cctv_test_retained_context() ||
             c30e_cctv_get_tier() != C30E_CCTV_TIER_OFF)
             return fail(which, "init failure did not release safely");
+        if (!strcmp(which, "init-fail-normal") ||
+            !strcmp(which, "init-fail-stop") ||
+            !strcmp(which, "init-fail-cancel")) {
+            if (!strcmp(which, "init-fail-stop"))
+                q36_cctv_test_mark_control(0);
+            if (!strcmp(which, "init-fail-cancel"))
+                q36_cctv_test_mark_control(1);
+            q36_cctv_test_finish_preserve();
+            if (q36_cctv_test_outcome() != Q36_CCTV_START_FAILED)
+                return fail(which, "init failure outcome changed");
+            if (q36_cctv_test_select())
+                return fail(which, "init failure allowed later restart");
+        }
         return 0;
     }
     if (!strcmp(which, "transient")) {
@@ -126,19 +164,34 @@ int main(int argc, char **argv) {
         q36_cctv_test_finish(Q36_CCTV_STOPPED);
     else if (!strcmp(which, "prefill-cancel")) {
         q36_cctv_test_mark_control(1);
-        q36_cctv_test_finish(Q36_CCTV_CANCELLED);
+        q36_cctv_test_finish_preserve();
     } else if (!strcmp(which, "prefill-stop")) {
         q36_cctv_test_mark_control(0);
-        q36_cctv_test_finish(Q36_CCTV_STOPPED);
+        q36_cctv_test_finish_preserve();
     } else if (!strcmp(which, "decode-cancel")) {
         q36_cctv_test_mark_control(1);
-        q36_cctv_test_finish(Q36_CCTV_CANCELLED);
+        q36_cctv_test_finish_preserve();
     } else if (!strcmp(which, "decode-stop")) {
         q36_cctv_test_mark_control(0);
-        q36_cctv_test_finish(Q36_CCTV_STOPPED);
+        q36_cctv_test_finish_preserve();
     } else if (!strcmp(which, "ordinary-terminal")) {
-        q36_cctv_test_mark_ordinary_terminal();
-        q36_cctv_test_finish(Q36_CCTV_NORMAL);
+        q36_cctv_test_finish_preserve();
+    } else if (!strcmp(which, "alloc-fail-normal")) {
+        q36_cctv_test_finish_preserve();
+    } else if (!strcmp(which, "alloc-fail-stop")) {
+        q36_cctv_test_mark_control(0);
+        q36_cctv_test_finish_preserve();
+    } else if (!strcmp(which, "alloc-fail-cancel")) {
+        q36_cctv_test_mark_control(1);
+        q36_cctv_test_finish_preserve();
+    } else if (!strcmp(which, "init-fail-normal")) {
+        q36_cctv_test_finish_preserve();
+    } else if (!strcmp(which, "init-fail-stop")) {
+        q36_cctv_test_mark_control(0);
+        q36_cctv_test_finish_preserve();
+    } else if (!strcmp(which, "init-fail-cancel")) {
+        q36_cctv_test_mark_control(1);
+        q36_cctv_test_finish_preserve();
     } else if (!strcmp(which, "persistent")) {
         c30e_cctv_capture_test_fail_operations(C30E_CCTV_CAPTURE_TEST_FAIL_RETIRE);
         q36_cctv_test_persistent_cleanup(1);
@@ -171,9 +224,18 @@ int main(int argc, char **argv) {
             ev->emission_attempts != 3 ||
             ev->emission_refusals != 0 ||
             ev->quality_status != C30E_CCTV_CAPTURE_OK ||
-            ev->manifest.schema_version != C30E_CCTV_SCHEMA_VERSION ||
-            ev->snapshot_run_id[0] == 0)
+            ev->manifest.schema_version != C30E_CCTV_SCHEMA_VERSION)
             return fail(which, "successful capture accounting identity/count mismatch");
+        if (memcmp(ev->snapshot_run_id, ev->manifest.run_id,
+                   C30E_CCTV_RUN_ID_BYTES) != 0)
+            return fail(which, "snapshot run ID is not bound to manifest");
+        const c30e_cctv_capture_identity *identity =
+            q36_cctv_test_identity();
+        if (!identity ||
+            ev->request_sequence != identity->request_sequence ||
+            ev->forward_id != identity->forward_id ||
+            ev->task_id != identity->task_id)
+            return fail(which, "evidence identity is inconsistent");
         if (ev->events[0].hdr.event_family != C30E_EV_TASK ||
             ev->events[0].task.task_state != C30E_TASK_CREATED ||
             ev->events[1].hdr.event_family != C30E_EV_TASK ||
@@ -181,6 +243,14 @@ int main(int argc, char **argv) {
             ev->events[2].hdr.event_family != C30E_EV_TASK ||
             ev->events[2].task.task_state != C30E_TASK_END)
             return fail(which, "successful capture task event sequence mismatch");
+        for (unsigned i = 0; i < 3; i++) {
+            if (memcmp(ev->events[i].hdr.request_id, identity->request_id,
+                       C30E_CCTV_REQUEST_ID_BYTES) != 0 ||
+                ev->events[i].hdr.forward_id != ev->forward_id ||
+                ev->events[i].hdr.task_id != ev->task_id ||
+                ev->events[i].hdr.producer_sequence != i)
+                return fail(which, "event identity or recorder sequence mismatch");
+        }
     }
     if (!strcmp(which, "degraded") &&
         ev->quality_status != C30E_CCTV_CAPTURE_EMISSION_LOSS)

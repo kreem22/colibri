@@ -11503,6 +11503,8 @@ static c30e_cctv_capture_status g_q36_cctv_quality_status =
     C30E_CCTV_CAPTURE_DISABLED;
 static c30e_cctv_capture *g_q36_cctv_context;
 static c30e_cctv_evidence *g_q36_cctv_evidence;
+static c30e_cctv_capture_identity g_q36_cctv_identity;
+static int g_q36_cctv_identity_set;
 
 static int q36_cctv_runtime_requested(void) {
     const char *value = getenv("C30E_CCTV");
@@ -11549,6 +11551,12 @@ static void q36_cctv_begin_at_accept(void) {
         return;
     }
     g_q36_cctv_outcome = Q36_CCTV_NORMAL;
+    const c30e_cctv_capture_identity *identity =
+        c30e_cctv_capture_get_identity(g_q36_cctv_context);
+    if (identity) {
+        g_q36_cctv_identity = *identity;
+        g_q36_cctv_identity_set = 1;
+    }
     (void)c30e_cctv_capture_emit_task_state(g_q36_cctv_context,
                                              C30E_TASK_CREATED);
     (void)c30e_cctv_capture_emit_task_state(g_q36_cctv_context,
@@ -11556,14 +11564,10 @@ static void q36_cctv_begin_at_accept(void) {
 }
 
 static void q36_cctv_set_control_outcome(int cancelled) {
-    if (!g_q36_cctv_selected) return;
+    if (!g_q36_cctv_selected || g_q36_cctv_outcome == Q36_CCTV_START_FAILED)
+        return;
     g_q36_cctv_outcome = cancelled
         ? Q36_CCTV_CANCELLED : Q36_CCTV_STOPPED;
-}
-
-static void q36_cctv_mark_ordinary_terminal(void) {
-    if (g_q36_cctv_selected && g_q36_cctv_admitted)
-        g_q36_cctv_outcome = Q36_CCTV_NORMAL;
 }
 
 static void q36_cctv_finish_selected(void) {
@@ -11622,8 +11626,8 @@ int q36_cctv_test_outcome(void) { return g_q36_cctv_outcome; }
 void q36_cctv_test_mark_control(int control) {
     q36_cctv_set_control_outcome(control);
 }
-void q36_cctv_test_mark_ordinary_terminal(void) {
-    q36_cctv_mark_ordinary_terminal();
+void q36_cctv_test_finish_preserve(void) {
+    q36_cctv_finish_selected();
 }
 c30e_cctv_capture_status q36_cctv_test_begin_status(void) {
     return g_q36_cctv_capture_status;
@@ -11633,6 +11637,9 @@ c30e_cctv_capture_status q36_cctv_test_finalize_status(void) {
 }
 c30e_cctv_capture_status q36_cctv_test_destroy_status(void) {
     return g_q36_cctv_destroy_status;
+}
+const c30e_cctv_capture_identity *q36_cctv_test_identity(void) {
+    return g_q36_cctv_identity_set ? &g_q36_cctv_identity : NULL;
 }
 c30e_cctv_capture *q36_cctv_test_retained_context(void) {
     return g_q36_cctv_context;
@@ -12353,9 +12360,6 @@ static void serve_one_turn(Model *m, ServeReq *q){
         printf(" first_sample_s=%.6f", clk.first_sample_s);
     if (clk.first_emit_after_prefill_s >= 0)
         printf(" first_emit_after_prefill_s=%.6f", clk.first_emit_after_prefill_s);
-#if defined(C30E_CCTV_ENABLED) && C30E_CCTV_ENABLED
-    q36_cctv_mark_ordinary_terminal();
-#endif
     q36_exec_emit();
     /* stderr only; live serve_loop does not reach the CLI end-of-run report. */
     q36_e1_iq2_report();

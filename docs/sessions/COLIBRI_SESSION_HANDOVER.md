@@ -1717,3 +1717,44 @@ execution, real gateway noninterference, leak detection and production
 ownership remain unqualified.
 
 I1-R1 development/evidence commit: `0b11018243403c411453ca9f03691bf07037798c`.
+
+### 29.5 I1-F01 through I1-F04 residual closure (E2.3b2-I1-R2)
+
+E2.3b2-I1-R2 is executor-proposed complete pending independent review.
+
+**I1-F01 residual — compile-flag safeguards.** The Makefile rejects external
+`-DC30E_CCTV_ENABLED...` definitions and bare or valued CCTV test-hook
+definitions. The dedicated lifecycle harness remains the only authorized
+direct test-hook build; it does not enter production targets or excluded
+engines. Qwen38 and the phase2 test retain their compatibility controls.
+
+**I1-F02 residual — durable configuration.** Private CCTV objects now track
+`.build-config` and the target-private CCTV stamp. `EXTRA_CFLAGS` and
+`EXTRA_LDFLAGS` participate in the effective build fingerprint. Fresh isolated
+controls cover unrelated-target and dry-run transitions, forced failed enabled
+build/retry, missing private objects, existing reuse, and effective compile-
+flag change. Every applicable rebuild checks executable symbols.
+
+**I1-F03 residual — outcome preservation.** The ordinary terminal return is
+now a no-override finalization boundary. STOP/CANCEL outcomes and
+`START_FAILED` are preserved separately from capture quality, finalization and
+ownership status. Focused controls cover decode/prefill outcomes and
+allocation/init failure followed by normal, STOP or cancellation; subsequent
+requests remain excluded. These remain model-free static call-site controls,
+not real model-path runtime qualification (E3 remains deferred).
+
+**I1-F04 residual — evidence integrity.** R1's final manifest is not retro-
+fabricated: its original `.log` artifacts absent from the R1 committed tree
+are not claimed as recovered R1 evidence. R2 creates a fresh scoped campaign
+with complete `.log`, status, symbol, hash and manifest artifacts. The
+successful lifecycle fixture asserts full manifest/snapshot run-ID binding,
+request/forward/task identity, contiguous recorder producer sequence and
+zero-loss final accounting. The manifest is verified by committed hashes.
+
+Fresh R2 evidence:
+`docs/experiments/evidence/C30E_E2_3B2_I1/run-20261214-i1-r2`
+and
+`docs/experiments/evidence/C30E_E2_3B2_I1/adapter-regression-run-20261214-r2`.
+Normal and fail-fast ASan+UBSan lifecycle/build controls pass. The adapter
+campaign retains 14/14 normal and fail-fast groups. Runtime model/service,
+real gateway, leak detection and E3 production runtime remain unqualified.

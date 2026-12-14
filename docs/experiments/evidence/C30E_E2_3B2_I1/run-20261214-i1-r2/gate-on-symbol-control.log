@@ -1,0 +1,2 @@
+COMMAND: sh -c nm "$1" > "$2" && grep -q c30e_cctv_capture_context_init "$2" && ! grep -q c30e_cctv_capture_test_ "$2" && ! grep -q c30e_cctv_test_inject "$2" sh /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//qwen36_cctv_i1.3tF51k/c/qwen36 docs/experiments/evidence/C30E_E2_3B2_I1/run-20261214-i1-r2/gate-on.nm.txt
+exit_status=0

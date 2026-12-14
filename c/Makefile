@@ -38,6 +38,12 @@ endif
 EXTRA_CFLAGS  ?=
 EXTRA_LDFLAGS ?=
 C30E_CCTV_ENABLED ?= 0
+ifneq ($(filter -DC30E_CCTV_ENABLED%,$(CFLAGS) $(EXTRA_CFLAGS)),)
+$(error C30E_CCTV_ENABLED must be controlled by the Make variable, not an externally supplied compile definition)
+endif
+ifneq ($(filter -DC30E_CCTV_CAPTURE_TEST% -DC30E_CCTV_TEST_HOOKS% -DC30E_CCTV_INTEGRATION_TEST%,$(CFLAGS) $(EXTRA_CFLAGS)),)
+$(error production builds may not supply CCTV test-hook compile definitions)
+endif
 ifneq ($(C30E_CCTV_ENABLED),0)
 ifneq ($(C30E_CCTV_ENABLED),1)
 $(error C30E_CCTV_ENABLED must be exactly 0 or 1)
@@ -919,7 +925,7 @@ glm: colibri$(EXE)
 # rewrite it ONLY when they change (evaluated here at parse time, so the file's
 # timestamp moves exactly when the config moves). The binary and CUDA/loader objects depend
 # on it, so they relink on a config change and stay put otherwise. (#306)
-BUILD_CONFIG     := $(CC)|$(CFLAGS)|$(LDFLAGS)|CUDA=$(CUDA)|CUDA_DLL=$(CUDA_DLL)|ARCH=$(ARCH)|CUDA_ARCH=$(CUDA_ARCH)|METAL=$(METAL)|HIP=$(HIP)|HIP_DLL=$(HIP_DLL)|HIP_ARCH=$(HIP_ARCH)|VK=$(VK)|XDNA=$(XDNA)
+BUILD_CONFIG     := $(CC)|$(CFLAGS)|$(EXTRA_CFLAGS)|$(LDFLAGS)|$(EXTRA_LDFLAGS)|CUDA=$(CUDA)|CUDA_DLL=$(CUDA_DLL)|ARCH=$(ARCH)|CUDA_ARCH=$(CUDA_ARCH)|METAL=$(METAL)|HIP=$(HIP)|HIP_DLL=$(HIP_DLL)|HIP_ARCH=$(HIP_ARCH)|VK=$(VK)|XDNA=$(XDNA)
 BUILD_CONFIG_OLD := $(shell cat .build-config 2>/dev/null)
 BUILD_CONFIG_CHANGED :=
 ifneq "$(BUILD_CONFIG)" "$(BUILD_CONFIG_OLD)"
@@ -1500,9 +1506,9 @@ endif
 endif
 # CCTV objects are target-private: the validator is deliberately offline and
 # neither adapter nor recorder enters any other engine executable.
-qwen36_c30e_cctv_observer.o: c30e_cctv_observer.c c30e_cctv_observer.h $(C30E_CCTV_CONFIG_FORCE)
+qwen36_c30e_cctv_observer.o: c30e_cctv_observer.c c30e_cctv_observer.h .build-config $(C30E_CCTV_CONFIG_FORCE)
 	$(CC) $(QWEN36_CFLAGS) $(QWEN36_CCTV_CFLAGS) -c c30e_cctv_observer.c -o $@
-qwen36_c30e_cctv_capture.o: c30e_cctv_capture.c c30e_cctv_capture.h c30e_cctv_observer.h $(C30E_CCTV_CONFIG_FORCE)
+qwen36_c30e_cctv_capture.o: c30e_cctv_capture.c c30e_cctv_capture.h c30e_cctv_observer.h .build-config $(C30E_CCTV_CONFIG_FORCE)
 	$(CC) $(QWEN36_CFLAGS) $(QWEN36_CCTV_CFLAGS) -c c30e_cctv_capture.c -o $@
 # As objects rather than extra units on qwen36's command line (#1741), with
 # the flags that line gave them.

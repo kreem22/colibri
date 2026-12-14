@@ -1,0 +1,2 @@
+COMMAND: bounded 180 sh -c make -C "$1" qwen36 C30E_CCTV_ENABLED=1 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0 EXTRA_CFLAGS=-O0 >/dev/null && make -C "$1" qwen36 C30E_CCTV_ENABLED=1 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0 EXTRA_CFLAGS=-O1 >/dev/null && nm "$1/qwen36" > "$1/r2.nm" && grep -q c30e_cctv_capture_context_init "$1/r2.nm" sh /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//qwen36_cctv_i1.3tF51k/c
+exit_status=0

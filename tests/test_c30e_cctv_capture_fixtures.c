@@ -163,6 +163,12 @@ static int t01_successful_lifecycle(void) {
     CHECK_EQ(ev->final_stats.committed, 3, "three commits");
     CHECK_EQ(ev->final_stats.collected, 3, "three collected");
     CHECK_EQ(ev->final_stats.lost, 0, "no discarded committed events");
+    CHECK_EQ(ev->request_sequence, identity->request_sequence,
+             "evidence request sequence matches owned identity");
+    CHECK_EQ(ev->forward_id, identity->forward_id,
+             "evidence forward identity matches owned identity");
+    CHECK_EQ(ev->task_id, identity->task_id,
+             "evidence task identity matches owned identity");
     CHECK_EQ(ev->quality_status, C30E_CCTV_CAPTURE_OK,
              "evidence quality is independent and clean");
     CHECK(verify_equations(&ev->final_stats) == 0,
@@ -183,6 +189,16 @@ static int t01_successful_lifecycle(void) {
              "recorder-owned producer ID remains intact");
     CHECK_EQ(ev->events[0].hdr.producer_sequence, 0,
              "recorder-owned producer sequence remains intact");
+    for (unsigned i = 0; i < 3; i++) {
+        CHECK(memcmp(ev->events[i].hdr.request_id, identity->request_id, 16) == 0,
+              "every successful event binds its owned request identity");
+        CHECK_EQ(ev->events[i].hdr.forward_id, identity->forward_id,
+                 "every successful event binds its owned forward identity");
+        CHECK_EQ(ev->events[i].hdr.task_id, identity->task_id,
+                 "every successful event binds its owned task identity");
+        CHECK_EQ(ev->events[i].hdr.producer_sequence, i,
+                 "successful recorder sequence is contiguous");
+    }
     CHECK_EQ(c30e_cctv_capture_test_adapter_allocation_count(), 6,
              "finalization uses preallocated evidence staging");
 

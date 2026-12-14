@@ -1,0 +1,127 @@
+COMMAND: bounded 180 sh -c clang -O1 -Xclang -fopenmp -I/opt/homebrew/opt/libomp/include -I"$1" -DC30E_CCTV_ENABLED=1 -DC30E_CCTV_CAPTURE_TEST -DC30E_CCTV_INTEGRATION_TEST "$1/tests/baseline_decode_stop.c" "$1/c30e_cctv_observer.c" "$1/c30e_cctv_capture.c" -lpthread -lm -L/opt/homebrew/opt/libomp/lib -lomp -framework Accelerate -o "$1/tests/baseline_decode_stop" && "$1/tests/baseline_decode_stop" sh /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//qwen36_cctv_i1.3tF51k/r1/c
+In file included from /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//qwen36_cctv_i1.3tF51k/r1/c/tests/baseline_decode_stop.c:2:
+/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//qwen36_cctv_i1.3tF51k/r1/c/tests/../qwen36.c:6612:13: warning: 'cblas_sgemm' is deprecated: first deprecated in macOS 13.3 - An updated CBLAS interface supporting ILP64 is available.  Please compile with -DACCELERATE_NEW_LAPACK to access the new headers and -DACCELERATE_LAPACK_ILP64 for ILP64 support. [-Wdeprecated-declarations]
+ 6612 |             cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans, rb, ncol, hd,
+      |             ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks/vecLib.framework/Headers/cblas.h:610:6: note: 'cblas_sgemm' has been explicitly marked deprecated here
+  610 | void cblas_sgemm(const enum CBLAS_ORDER __Order,
+      |      ^
+In file included from /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//qwen36_cctv_i1.3tF51k/r1/c/tests/baseline_decode_stop.c:2:
+/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//qwen36_cctv_i1.3tF51k/r1/c/tests/../qwen36.c:6646:13: warning: 'cblas_sgemm' is deprecated: first deprecated in macOS 13.3 - An updated CBLAS interface supporting ILP64 is available.  Please compile with -DACCELERATE_NEW_LAPACK to access the new headers and -DACCELERATE_LAPACK_ILP64 for ILP64 support. [-Wdeprecated-declarations]
+ 6646 |             cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans, rb, kvd, ncol,
+      |             ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks/vecLib.framework/Headers/cblas.h:610:6: note: 'cblas_sgemm' has been explicitly marked deprecated here
+  610 | void cblas_sgemm(const enum CBLAS_ORDER __Order,
+      |      ^
+2 warnings generated.
+/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//qwen36_cctv_i1.3tF51k/r1/c/c30e_cctv_observer.c:47:41: warning: macro 'ATOMIC_VAR_INIT' has been marked as deprecated [-Wdeprecated-pragma]
+   47 | static _Atomic(c30e_lifecycle) g_life = ATOMIC_VAR_INIT(LIFE_OFF);
+      |                                         ^
+/Library/Developer/CommandLineTools/usr/lib/clang/21/include/stdatomic.h:62:41: note: macro marked 'deprecated' here
+   62 | #pragma clang deprecated(ATOMIC_VAR_INIT)
+      |                                         ^
+/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//qwen36_cctv_i1.3tF51k/r1/c/c30e_cctv_observer.c:48:41: warning: macro 'ATOMIC_VAR_INIT' has been marked as deprecated [-Wdeprecated-pragma]
+   48 | static _Atomic(c30e_cctv_tier) g_tier = ATOMIC_VAR_INIT(C30E_CCTV_TIER_OFF);
+      |                                         ^
+/Library/Developer/CommandLineTools/usr/lib/clang/21/include/stdatomic.h:62:41: note: macro marked 'deprecated' here
+   62 | #pragma clang deprecated(ATOMIC_VAR_INIT)
+      |                                         ^
+/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//qwen36_cctv_i1.3tF51k/r1/c/c30e_cctv_observer.c:49:43: warning: macro 'ATOMIC_VAR_INIT' has been marked as deprecated [-Wdeprecated-pragma]
+   49 | static _Atomic(unsigned) g_ops_inflight = ATOMIC_VAR_INIT(0);
+      |                                           ^
+/Library/Developer/CommandLineTools/usr/lib/clang/21/include/stdatomic.h:62:41: note: macro marked 'deprecated' here
+   62 | #pragma clang deprecated(ATOMIC_VAR_INIT)
+      |                                         ^
+/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//qwen36_cctv_i1.3tF51k/r1/c/c30e_cctv_observer.c:50:42: warning: macro 'ATOMIC_VAR_INIT' has been marked as deprecated [-Wdeprecated-pragma]
+   50 | static _Atomic(uint64_t) g_outstanding = ATOMIC_VAR_INIT(0);
+      |                                          ^
+/Library/Developer/CommandLineTools/usr/lib/clang/21/include/stdatomic.h:62:41: note: macro marked 'deprecated' here
+   62 | #pragma clang deprecated(ATOMIC_VAR_INIT)
+      |                                         ^
+/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//qwen36_cctv_i1.3tF51k/r1/c/c30e_cctv_observer.c:51:38: warning: macro 'ATOMIC_VAR_INIT' has been marked as deprecated [-Wdeprecated-pragma]
+   51 | static _Atomic(bool) g_initialized = ATOMIC_VAR_INIT(false);
+      |                                      ^
+/Library/Developer/CommandLineTools/usr/lib/clang/21/include/stdatomic.h:62:41: note: macro marked 'deprecated' here
+   62 | #pragma clang deprecated(ATOMIC_VAR_INIT)
+      |                                         ^
+/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//qwen36_cctv_i1.3tF51k/r1/c/c30e_cctv_observer.c:52:42: warning: macro 'ATOMIC_VAR_INIT' has been marked as deprecated [-Wdeprecated-pragma]
+   52 | static _Atomic(bool) g_collector_bound = ATOMIC_VAR_INIT(false);
+      |                                          ^
+/Library/Developer/CommandLineTools/usr/lib/clang/21/include/stdatomic.h:62:41: note: macro marked 'deprecated' here
+   62 | #pragma clang deprecated(ATOMIC_VAR_INIT)
+      |                                         ^
+/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//qwen36_cctv_i1.3tF51k/r1/c/c30e_cctv_observer.c:53:46: warning: macro 'ATOMIC_VAR_INIT' has been marked as deprecated [-Wdeprecated-pragma]
+   53 | static _Atomic(uint64_t) g_collector_token = ATOMIC_VAR_INIT(0);   /* 0 = unbound */
+      |                                              ^
+/Library/Developer/CommandLineTools/usr/lib/clang/21/include/stdatomic.h:62:41: note: macro marked 'deprecated' here
+   62 | #pragma clang deprecated(ATOMIC_VAR_INIT)
+      |                                         ^
+/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//qwen36_cctv_i1.3tF51k/r1/c/c30e_cctv_observer.c:54:41: warning: macro 'ATOMIC_VAR_INIT' has been marked as deprecated [-Wdeprecated-pragma]
+   54 | static _Atomic(uint64_t) g_drop_epoch = ATOMIC_VAR_INIT(0);
+      |                                         ^
+/Library/Developer/CommandLineTools/usr/lib/clang/21/include/stdatomic.h:62:41: note: macro marked 'deprecated' here
+   62 | #pragma clang deprecated(ATOMIC_VAR_INIT)
+      |                                         ^
+/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//qwen36_cctv_i1.3tF51k/r1/c/c30e_cctv_observer.c:55:38: warning: macro 'ATOMIC_VAR_INIT' has been marked as deprecated [-Wdeprecated-pragma]
+   55 | static _Atomic(uint64_t) g_next_id = ATOMIC_VAR_INIT(0);
+      |                                      ^
+/Library/Developer/CommandLineTools/usr/lib/clang/21/include/stdatomic.h:62:41: note: macro marked 'deprecated' here
+   62 | #pragma clang deprecated(ATOMIC_VAR_INIT)
+      |                                         ^
+/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//qwen36_cctv_i1.3tF51k/r1/c/c30e_cctv_observer.c:73:44: warning: macro 'ATOMIC_VAR_INIT' has been marked as deprecated [-Wdeprecated-pragma]
+   73 | static _Atomic(uint64_t) g_registrations = ATOMIC_VAR_INIT(0);
+      |                                            ^
+/Library/Developer/CommandLineTools/usr/lib/clang/21/include/stdatomic.h:62:41: note: macro marked 'deprecated' here
+   62 | #pragma clang deprecated(ATOMIC_VAR_INIT)
+      |                                         ^
+/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//qwen36_cctv_i1.3tF51k/r1/c/c30e_cctv_observer.c:74:54: warning: macro 'ATOMIC_VAR_INIT' has been marked as deprecated [-Wdeprecated-pragma]
+   74 | static _Atomic(uint64_t) g_registrations_attempted = ATOMIC_VAR_INIT(0);
+      |                                                      ^
+/Library/Developer/CommandLineTools/usr/lib/clang/21/include/stdatomic.h:62:41: note: macro marked 'deprecated' here
+   62 | #pragma clang deprecated(ATOMIC_VAR_INIT)
+      |                                         ^
+/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//qwen36_cctv_i1.3tF51k/r1/c/c30e_cctv_observer.c:75:48: warning: macro 'ATOMIC_VAR_INIT' has been marked as deprecated [-Wdeprecated-pragma]
+   75 | static _Atomic(uint64_t) g_dropped_admission = ATOMIC_VAR_INIT(0);
+      |                                                ^
+/Library/Developer/CommandLineTools/usr/lib/clang/21/include/stdatomic.h:62:41: note: macro marked 'deprecated' here
+   62 | #pragma clang deprecated(ATOMIC_VAR_INIT)
+      |                                         ^
+/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//qwen36_cctv_i1.3tF51k/r1/c/c30e_cctv_observer.c:76:49: warning: macro 'ATOMIC_VAR_INIT' has been marked as deprecated [-Wdeprecated-pragma]
+   76 | static _Atomic(uint64_t) g_dropped_allocation = ATOMIC_VAR_INIT(0);
+      |                                                 ^
+/Library/Developer/CommandLineTools/usr/lib/clang/21/include/stdatomic.h:62:41: note: macro marked 'deprecated' here
+   62 | #pragma clang deprecated(ATOMIC_VAR_INIT)
+      |                                         ^
+/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//qwen36_cctv_i1.3tF51k/r1/c/c30e_cctv_observer.c:77:47: warning: macro 'ATOMIC_VAR_INIT' has been marked as deprecated [-Wdeprecated-pragma]
+   77 | static _Atomic(uint64_t) g_dropped_shutdown = ATOMIC_VAR_INIT(0);
+      |                                               ^
+/Library/Developer/CommandLineTools/usr/lib/clang/21/include/stdatomic.h:62:41: note: macro marked 'deprecated' here
+   62 | #pragma clang deprecated(ATOMIC_VAR_INIT)
+      |                                         ^
+/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//qwen36_cctv_i1.3tF51k/r1/c/c30e_cctv_observer.c:78:46: warning: macro 'ATOMIC_VAR_INIT' has been marked as deprecated [-Wdeprecated-pragma]
+   78 | static _Atomic(uint64_t) g_dropped_invalid = ATOMIC_VAR_INIT(0);
+      |                                              ^
+/Library/Developer/CommandLineTools/usr/lib/clang/21/include/stdatomic.h:62:41: note: macro marked 'deprecated' here
+   62 | #pragma clang deprecated(ATOMIC_VAR_INIT)
+      |                                         ^
+/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//qwen36_cctv_i1.3tF51k/r1/c/c30e_cctv_observer.c:79:49: warning: macro 'ATOMIC_VAR_INIT' has been marked as deprecated [-Wdeprecated-pragma]
+   79 | static _Atomic(uint64_t) g_attempted_external = ATOMIC_VAR_INIT(0);
+      |                                                 ^
+/Library/Developer/CommandLineTools/usr/lib/clang/21/include/stdatomic.h:62:41: note: macro marked 'deprecated' here
+   62 | #pragma clang deprecated(ATOMIC_VAR_INIT)
+      |                                         ^
+/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//qwen36_cctv_i1.3tF51k/r1/c/c30e_cctv_observer.c:80:47: warning: macro 'ATOMIC_VAR_INIT' has been marked as deprecated [-Wdeprecated-pragma]
+   80 | static _Atomic(uint64_t) g_owner_violations = ATOMIC_VAR_INIT(0);
+      |                                               ^
+/Library/Developer/CommandLineTools/usr/lib/clang/21/include/stdatomic.h:62:41: note: macro marked 'deprecated' here
+   62 | #pragma clang deprecated(ATOMIC_VAR_INIT)
+      |                                         ^
+/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//qwen36_cctv_i1.3tF51k/r1/c/c30e_cctv_observer.c:81:48: warning: macro 'ATOMIC_VAR_INIT' has been marked as deprecated [-Wdeprecated-pragma]
+   81 | static _Atomic(uint64_t) g_shutdown_refusals = ATOMIC_VAR_INIT(0);
+      |                                                ^
+/Library/Developer/CommandLineTools/usr/lib/clang/21/include/stdatomic.h:62:41: note: macro marked 'deprecated' here
+   62 | #pragma clang deprecated(ATOMIC_VAR_INIT)
+      |                                         ^
+18 warnings generated.
+decode-stop-before=3 decode-stop-after=1
+exit_status=0

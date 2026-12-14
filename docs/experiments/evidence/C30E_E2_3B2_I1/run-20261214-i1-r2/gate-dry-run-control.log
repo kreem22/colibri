@@ -1,0 +1,2 @@
+COMMAND: sh -c make -C "$1" -n qwen36 C30E_CCTV_ENABLED=1 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0 > "$2" sh /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//qwen36_cctv_i1.3tF51k/c docs/experiments/evidence/C30E_E2_3B2_I1/run-20261214-i1-r2/gate-dry-run.txt
+exit_status=0
