@@ -1568,3 +1568,36 @@ as are production wiring and integration qualification. No production
 executable was run. The changes and evidence for this checkpoint are recorded
 at the build-gate commit in git history; continue to §29.2 without staging
 unrelated working-tree artifacts.
+
+### 29.2 I1 checkpoint 2 — minimal production lifecycle wiring
+
+`c/qwen36.c` now has a compile-gated, process-static selected-attempt
+boundary. Runtime opt-in is exactly `C30E_CCTV=1`; selection occurs only at
+the ordinary single-slot `r == 2` SUBMIT dispatch with no Clef or pending
+image. The opportunity is consumed there before `serve_one`, but context
+construction and adapter begin happen only after `q36_serve_start` emits and
+flushes its existing `ACCEPT`. A pre-ACCEPT rejection records an internal
+not-admitted disposition and performs no adapter or recorder operation. The
+one-shot cannot migrate to a later request.
+
+Lifecycle finalization is after the unchanged `serve_one` call, preserving its
+`q36_unpark()` behavior. Prefill/decode cancellation uses adapter abandon and
+is not labeled computational completion; STOP and ordinary terminal outcomes
+use finalize. The only emitted TASK states are CREATED, BEGIN and END, which
+the accepted adapter supports; unsupported CANCELLED/COMPLETED states are
+not fabricated. Begin, finalization, quality and destroy statuses are held
+independently. If destroy leaves the pointer non-NULL, it remains in a static
+process-owned slot and all future observation is disabled. Finalized evidence
+is bounded by adapter limits, remains static/process-owned through process
+exit and is released by an `atexit` owner on the serving thread. No evidence
+export, validator, diagnostic output or prompt/request/token data was added.
+No inference path, output protocol, kernel, scheduler or backend selection was
+changed.
+
+The supported `C30E_CCTV_ENABLED=1` CPU-only target compiled and linked in an
+isolated temporary source tree using:
+`make -C /private/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/opencode/i1-enabled-build/c qwen36 C30E_CCTV_ENABLED=1 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0`
+(exit 0). Only existing deprecation/unused warnings were emitted. This was a
+build, not execution. The production executable remains unrun. Runtime gate,
+selection, all exit outcomes, persistent retention and isolated OFF→ON→OFF
+build controls are pending integrated qualification in §29.3.

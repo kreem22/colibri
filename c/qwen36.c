@@ -40,6 +40,9 @@
 #endif
 #include "c30e_e1_iq2_accounting.h"
 #include <limits.h>
+#if defined(C30E_CCTV_ENABLED) && C30E_CCTV_ENABLED
+#include "c30e_cctv_capture.h"
+#endif
 #ifdef COLI_METAL
 #include "c30e_e1_iq2_result.h"
 #endif
@@ -11476,6 +11479,138 @@ typedef struct { char id[64]; int slot, max_tok; float temp, top_p; char *payloa
  * defines and the gateway already sends to qwen38). A second one before the
  * SUBMIT replaces the first, and says so. */
 static struct { unsigned char *patches; unsigned long long bytes; int grid_h, grid_w, present; } g_pending_image;
+
+#if defined(C30E_CCTV_ENABLED) && C30E_CCTV_ENABLED
+/* Restricted E2.3b2 profile: one selected ordinary text SUBMIT per process.
+ * The persistent context slot is deliberate: unresolved ownership must never
+ * disappear with a request-stack frame. Evidence is process-owned until exit. */
+enum { Q36_CCTV_NOT_ADMITTED, Q36_CCTV_NORMAL, Q36_CCTV_CANCELLED,
+       Q36_CCTV_STOPPED, Q36_CCTV_START_FAILED };
+static int g_q36_cctv_opportunity = 1;
+static int g_q36_cctv_selected;
+static int g_q36_cctv_admitted;
+static int g_q36_cctv_outcome;
+static c30e_cctv_capture_status g_q36_cctv_capture_status =
+    C30E_CCTV_CAPTURE_DISABLED;
+static c30e_cctv_capture_status g_q36_cctv_final_status =
+    C30E_CCTV_CAPTURE_DISABLED;
+static c30e_cctv_capture_status g_q36_cctv_destroy_status =
+    C30E_CCTV_CAPTURE_DISABLED;
+static c30e_cctv_capture_status g_q36_cctv_quality_status =
+    C30E_CCTV_CAPTURE_DISABLED;
+static c30e_cctv_capture *g_q36_cctv_context;
+static c30e_cctv_evidence *g_q36_cctv_evidence;
+
+static int q36_cctv_runtime_requested(void) {
+    const char *value = getenv("C30E_CCTV");
+    return value && value[0] == '1' && value[1] == '\0';
+}
+
+static void q36_cctv_release_evidence(void) {
+    c30e_cctv_capture_evidence_release(g_q36_cctv_evidence);
+    g_q36_cctv_evidence = NULL;
+}
+
+static void q36_cctv_select_attempt(void) {
+    if (!g_q36_cctv_opportunity || !q36_cctv_runtime_requested() ||
+        g_q36_mux_slots != 1 || g_clef || g_pending_image.present)
+        return;
+    g_q36_cctv_opportunity = 0;
+    g_q36_cctv_selected = 1;
+    g_q36_cctv_admitted = 0;
+    g_q36_cctv_outcome = Q36_CCTV_NOT_ADMITTED;
+}
+
+static void q36_cctv_begin_at_accept(void) {
+    if (!g_q36_cctv_selected || g_q36_cctv_admitted) return;
+    g_q36_cctv_admitted = 1;
+    g_q36_cctv_outcome = Q36_CCTV_START_FAILED;
+    c30e_cctv_capture_config cfg;
+    c30e_cctv_capture_config_set_defaults(&cfg);
+    cfg.runtime_tier = C30E_CCTV_TIER_BASELINE;
+    c30e_cctv_capture_context_init(&g_q36_cctv_context, &cfg);
+    if (!g_q36_cctv_context) return;
+    g_q36_cctv_capture_status =
+        c30e_cctv_capture_begin(g_q36_cctv_context);
+    if (g_q36_cctv_capture_status != C30E_CCTV_CAPTURE_OK) {
+        g_q36_cctv_destroy_status =
+            c30e_cctv_capture_context_destroy(&g_q36_cctv_context);
+        return;
+    }
+    g_q36_cctv_outcome = Q36_CCTV_NORMAL;
+    (void)c30e_cctv_capture_emit_task_state(g_q36_cctv_context,
+                                             C30E_TASK_CREATED);
+    (void)c30e_cctv_capture_emit_task_state(g_q36_cctv_context,
+                                             C30E_TASK_BEGIN);
+    (void)atexit(q36_cctv_release_evidence);
+}
+
+static void q36_cctv_finish_selected(void) {
+    if (!g_q36_cctv_selected) return;
+    if (!g_q36_cctv_admitted) {
+        g_q36_cctv_outcome = Q36_CCTV_NOT_ADMITTED;
+    } else if (g_q36_cctv_context) {
+        if (c30e_cctv_capture_get_state(g_q36_cctv_context) ==
+            C30E_CCTV_CAPTURE_STATE_ACTIVE) {
+            (void)c30e_cctv_capture_emit_task_state(g_q36_cctv_context,
+                                                     C30E_TASK_END);
+            g_q36_cctv_final_status =
+                g_q36_cctv_outcome == Q36_CCTV_CANCELLED
+                    ? c30e_cctv_capture_abandon(g_q36_cctv_context,
+                                                 &g_q36_cctv_evidence)
+                    : c30e_cctv_capture_finalize(g_q36_cctv_context,
+                                                  &g_q36_cctv_evidence);
+            if (g_q36_cctv_evidence)
+                g_q36_cctv_quality_status =
+                    g_q36_cctv_evidence->quality_status;
+        }
+        g_q36_cctv_destroy_status =
+            c30e_cctv_capture_context_destroy(&g_q36_cctv_context);
+        /* A non-NULL context remains reachable in this static slot until exit.
+         * The consumed opportunity prevents all subsequent recorder attempts. */
+    }
+    g_q36_cctv_selected = 0;
+}
+
+#ifdef C30E_CCTV_INTEGRATION_TEST
+/* Test-only entry points drive the exact production selection/admission/finish
+ * functions without a model. Each scenario runs in a fresh process. */
+int q36_cctv_test_select(void) {
+    q36_cctv_select_attempt();
+    return g_q36_cctv_selected;
+}
+void q36_cctv_test_accept(void) { q36_cctv_begin_at_accept(); }
+void q36_cctv_test_finish(int outcome) {
+    g_q36_cctv_outcome = outcome;
+    q36_cctv_finish_selected();
+}
+int q36_cctv_test_opportunity_available(void) {
+    return g_q36_cctv_opportunity;
+}
+int q36_cctv_test_selected(void) { return g_q36_cctv_selected; }
+int q36_cctv_test_admitted(void) { return g_q36_cctv_admitted; }
+int q36_cctv_test_outcome(void) { return g_q36_cctv_outcome; }
+c30e_cctv_capture_status q36_cctv_test_begin_status(void) {
+    return g_q36_cctv_capture_status;
+}
+c30e_cctv_capture_status q36_cctv_test_finalize_status(void) {
+    return g_q36_cctv_final_status;
+}
+c30e_cctv_capture_status q36_cctv_test_destroy_status(void) {
+    return g_q36_cctv_destroy_status;
+}
+c30e_cctv_capture *q36_cctv_test_retained_context(void) {
+    return g_q36_cctv_context;
+}
+const c30e_cctv_evidence *q36_cctv_test_evidence(void) {
+    return g_q36_cctv_evidence;
+}
+c30e_cctv_capture_status q36_cctv_test_emit(c30e_task_state state) {
+    return c30e_cctv_capture_emit_task_state(g_q36_cctv_context, state);
+}
+#endif
+#endif
+
 static void q36_pending_image_clear(void){
     free(g_pending_image.patches);
     memset(&g_pending_image, 0, sizeof g_pending_image);
@@ -11811,6 +11946,9 @@ static int q36_serve_start(Model *m, ServeReq *q, int **ids_out, int *np_out, fl
         q->max_tok = budget;
     }
     printf("ACCEPT %s %d\n",q->id,np); fflush(stdout);
+#if defined(C30E_CCTV_ENABLED) && C30E_CCTV_ENABLED
+    q36_cctv_begin_at_accept();
+#endif
     m->max_t = np + q->max_tok;
     /* Grow the cache BEFORE deciding, so the decision sees the state that will
      * actually be there: ensure_kv preserves both the rows and the record. */
@@ -11988,6 +12126,11 @@ static int q36_serve_start(Model *m, ServeReq *q, int **ids_out, int *np_out, fl
     if(prefill_control){
         free(lo);
         g_echo_k = 0; g_echo_id = NULL;
+#if defined(C30E_CCTV_ENABLED) && C30E_CCTV_ENABLED
+        if (g_q36_cctv_selected)
+            g_q36_cctv_outcome = prefill_control == Q36_CONTROL_CANCEL
+                ? Q36_CCTV_CANCELLED : Q36_CCTV_STOPPED;
+#endif
         if(prefill_control == Q36_CONTROL_CANCEL) printf("ERROR %s CANCELLED\n",q->id);
         else printf("DONE %s STAT 0 0.000 0.0 %.2f %d 0\n",q->id,rss_gb(),np);
         fflush(stdout);
@@ -12066,8 +12209,16 @@ static void serve_one_turn(Model *m, ServeReq *q){
          * timeout zero; il guadagno e' che il gateway smette di aspettare un
          * turno che nessuno vuole piu'. */
         int control = serve_control_pending(q->id);
-        if(control == Q36_CONTROL_STOP){ limited=0; break; }
+        if(control == Q36_CONTROL_STOP){
+#if defined(C30E_CCTV_ENABLED) && C30E_CCTV_ENABLED
+            if (g_q36_cctv_selected) g_q36_cctv_outcome = Q36_CCTV_STOPPED;
+#endif
+            limited=0; break;
+        }
         if(control == Q36_CONTROL_CANCEL){
+#if defined(C30E_CCTV_ENABLED) && C30E_CCTV_ENABLED
+            if (g_q36_cctv_selected) g_q36_cctv_outcome = Q36_CCTV_CANCELLED;
+#endif
             free(lo); lo=NULL;
             q36_spec_end(m, &spec); q36_spec_free(&spec);   /* the state of the tokens fed, drafts undone */
             if(sbn>0) serve_data(q->id,(char*)sbuf,sbn);
@@ -12772,7 +12923,16 @@ static void serve_loop(Model *m){
          * "routed now" flash worked while the residency colour never moved.
          * inkling.c, kimi_k3.c, qwen38.c, deepseek_v41.c and colibri.c
          * already do this. */
-        if(r==2){ serve_one(m,&q); q36_vision_detach(m); free(q.payload); emap_emit(m); }
+        if(r==2){
+#if defined(C30E_CCTV_ENABLED) && C30E_CCTV_ENABLED
+            q36_cctv_select_attempt();
+#endif
+            serve_one(m,&q);
+#if defined(C30E_CCTV_ENABLED) && C30E_CCTV_ENABLED
+            q36_cctv_finish_selected();
+#endif
+            q36_vision_detach(m); free(q.payload); emap_emit(m);
+        }
         if(r==3){ clef_serve_one(m,&q); q36_e1_iq2_report(); free(q.payload); }
     }
 }
