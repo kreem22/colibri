@@ -18,7 +18,7 @@
 |---|---|
 | Active development branch | `feature-C30E-CCTV` |
 | Last independently accepted source | [`b9a2d250a3f3afe553c8234be23ed2fa6191007a`](https://github.com/kreem22/colibri/commit/b9a2d250a3f3afe553c8234be23ed2fa6191007a), E2.2e within tested implementation scope |
-| Remote active branch | `fork/feature-C30E-CCTV`; independently accepted R2 review checkpoint `cf7ee619cd95f538105968c8312da874d52ea0b9` was the verified E2.3b2 starting tip; current continuation is identified by git history |
+| Remote active branch | `fork/feature-C30E-CCTV`; E2.3c1-A partial checkpoint and handover follow-up pushed and verified through `8f6f19ba306620fbdcc95dce0aa322a050f7579c` |
 | Frozen E1 branch | `feature-IQ2_XXS`, [`ca54aed12a9556d479917631c3cee006e0852ce8`](https://github.com/kreem22/colibri/commit/ca54aed12a9556d479917631c3cee006e0852ce8); remote comparison identical on 2026-12-13 |
 | Accepted standalone recorder | `e817e3c5fde0283fa7d975d6894486ae51fe31cd`, schema v1 `c30e-cctv/v1` |
 | Accepted validator interface | E2.2e contract v7 / profile v6 / provenance v6, accepted within tested implementation scope |
@@ -50,8 +50,8 @@
 | E2.3b2-I1-R3 final qualification | `2009ced6877bbf936e0d897e1e925e9acbe6c9b0` | Scoped source, build controls and final qualification evidence; 103/103 manifest entries verified from the committed tree. Executor-proposed I1-F02 closure pending independent review. See §29.5. |
 | E2.3c1 camera contract | `docs/experiments/C30E_E2_3C1_COMPUTATIONAL_CAMERA_CONTRACT.md` | Docs-only typed adapter contract, 40-layer source-bound budget, 1,023-event initial profile, schema limitations and decomposition; pending independent architecture review. |
 | E2.3c1-R1 camera refinement | `docs/experiments/C30E_E2_3C1_COMPUTATIONAL_CAMERA_CONTRACT_R1.md` | Docs-only refined semantics and budget: corrected multiplicity, 11 camera timing specs, C30d request-scoped reconciliation, MoE schema-v1 limitations, 860-event conservative profile, validator partial-scope limitation; pending independent architecture review. |
-| E2.3c1-A source/evidence checkpoint | `56b9f34ea57efe2ac101ac0602f25490f4dd142e` | Executor-reported partial implementation with scoped fixture evidence; pushed pending remote verification; independent review not performed. See §30. |
-| E2.3c1-A handover pointer | This revision | Docs-only follow-up to the source/evidence checkpoint; current commit SHA is not self-referenced. |
+| E2.3c1-A source/evidence checkpoint | `56b9f34ea57efe2ac101ac0602f25490f4dd142e` | Executor-reported partial implementation with scoped fixture evidence; pushed and verified on `fork/feature-C30E-CCTV`; independent review not performed. See §30. |
+| E2.3c1-A handover pointer | `8f6f19ba306620fbdcc95dce0aa322a050f7579c` | Docs-only checkpoint follow-up; current documentation commit is recorded by the next continuation. |
 | Independently accepted HEAD | `4266c15a8053ab32d1079c2f8f764534edd2cd5f` | E2.2d-R3 baseline; last independently accepted engineering baseline |
 
 A commit or successful push does not establish qualification or independent acceptance.
@@ -1977,7 +1977,9 @@ approved per-user temporary directory and `C30E_R2_EVIDENCE_DIR` set to the
 evidence path. All 19 runner status rows are 0: baseline reproductions,
 normal and fail-fast ASan+UBSan (16/16 each), compile-OFF, resource and C++
 controls. The source/executable hashes, commands, logs, resource preflight and
-output-hash list are retained there. Compile/runtime OFF was verified
+output-hash list are retained there. Source/evidence (`56b9f34e…`) and
+handover (`8f6f19ba…`) commits were pushed and verified against the remote
+branch. Compile/runtime OFF was verified
 noninterfering. Maximum configured ring remains 1,024 physical / 1,023 usable,
 one producer and one terminal collector drain.
 The verified committed-evidence manifest is `SHA256SUMS`
