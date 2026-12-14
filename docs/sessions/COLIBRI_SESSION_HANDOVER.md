@@ -1,12 +1,14 @@
 # Colibri session handover
 
 **Document ID:** COLIBRI_SESSION_HANDOVER  
-**Revision:** 2.5 (E2.3b2-I1 controlled production lifecycle integration)
+**Revision:** 2.6 (E2.3b2-I1 final build qualification closure)
 **Intended repository path:** `docs/sessions/COLIBRI_SESSION_HANDOVER.md`  
 **Project architect / approval owner:** Shilajit  
 **Repository:** [kreem22/colibri](https://github.com/kreem22/colibri) (fork of [JustVugg/colibri](https://github.com/JustVugg/colibri))  
 **Active workstream:** C30e E2.3b2-I1, controlled lifecycle and build-gate integration; computational cameras remain unauthorized
 **Status:** E2.2e is independently accepted within its tested implementation scope at `b9a2d250a3f3afe553c8234be23ed2fa6191007a`; E2.2f is independently accepted within its bounded standalone qualification scope. E2.3b1-R2 at `cf7ee619cd95f538105968c8312da874d52ea0b9` is independently accepted within its isolated standalone adapter qualification scope. E2.3b2 Gate A is accepted for the restricted single-serving-thread profile; Gate B is accepted at `9edb35ef1ca15818b902ad4a588b4f1a334cb923`. I1 integration and offline qualification are executor-proposed complete pending independent review; production runtime behavior, leak detection and E2.4 export remain unqualified. Model launches and service operations remain unauthorized.
+
+**Current I1 checkpoint:** E2.3b2-I1-R3 proposes closure of the final I1-F02 build-control residual within offline scope. Its source, lifecycle assertions, qualification evidence and preserved failed attempt are recorded in §29.5; independent review remains outstanding.
 
 > **Read this first in a fresh session.** This is the authoritative continuity record for engineering intent, decision history, approvals, scope and next action. It is not an override of source truth or a substitute for experiment-specific evidence. Reconcile it against the actual checkout, local continuation ledger and committed evidence before issuing or executing a new assignment. Do not reproduce this entire document into a new prompt. Retrieve the relevant detailed artifact. Do not restart closed experiments or assume pending work is authorized.
 
@@ -45,6 +47,7 @@
 | E2.3b1 capture adapter foundation | `6ce24d116e4cf86cdb12a9ae211c354c54f556fc` | Generic capture adapter, one-shot lifecycle, identity, explicit capture status, bounded resources; 11 offline fixtures; pending independent review. See §21. |
 | E2.3b1-R1 corrective development | `ab9bbd80896c82ab5a14d1a6978e5dcf3c9c9cca` | B1-F01 through B1-F06 corrections, bounded evidence run `docs/experiments/evidence/C30E_E2_3B1_R1/run-20261213T195800Z`; pushed and verified on `fork/feature-C30E-CCTV`; independent review pending. See §22. |
 | E2.3b1-R2 residual closure | `cf7ee619cd95f538105968c8312da874d52ea0b9` | Independently accepted within isolated standalone scope; source checkpoint `aa1a70f0b9b255d73bd638f48bf87fc148f75f6e`, evidence `docs/experiments/evidence/C30E_E2_3B1_R2/run-20261214T000000Z`. See §23 and §24. |
+| E2.3b2-I1-R3 final qualification | `2009ced6877bbf936e0d897e1e925e9acbe6c9b0` | Scoped source, build controls and final qualification evidence; 103/103 manifest entries verified from the committed tree. Executor-proposed I1-F02 closure pending independent review. See §29.5. |
 | Independently accepted HEAD | `4266c15a8053ab32d1079c2f8f764534edd2cd5f` | E2.2d-R3 baseline; last independently accepted engineering baseline |
 
 A commit or successful push does not establish qualification or independent acceptance.
@@ -60,7 +63,7 @@ A commit or successful push does not establish qualification or independent acce
 | E2.2f independent standalone qualification | Independent architectural review | P1 | Validation / Qualification | Accepted within tested standalone scope; no production observation claim |
 | E2.3a production camera placement and integration architecture | Current examiner; independent reviewer to be selected | P1 | Analysis / Design | Review proposal complete; no E2.3b implementation authorization |
 | E2.3b1 generic capture adapter foundation | Independent reviewer | P1 | Corrective implementation / Validation | R2 independently accepted within isolated standalone scope at `cf7ee619cd95f538105968c8312da874d52ea0b9`; E2.3b2 authorized subject to gates A and B. |
-| E2.3b2 lifecycle/build integration | Current executor; independent reviewer to be selected | P1 | Development / Validation | Partial initial audit; gates A and B incomplete, no production modification, see §24. |
+| E2.3b2 lifecycle/build integration | Current executor; independent reviewer to be selected | P1 | Development / Validation | R3 offline build/lifecycle qualification proposed complete pending independent review; production runtime remains unqualified, see §29.5. |
 
 For every future copyable engineer assignment, place **Assigned engineer**, **Resource tier** and **Type of work** outside the prompt area. Use an appropriate label (Research, Analysis, Design, Development, Debugging, Validation, Qualification, Optimization, Documentation, Code Review); a secondary type may be added where useful. Do not insert these routing labels into the copyable prompt unless separately required by its own contract. The current M3 prompt is already delivered; this convention is prospective.
 
@@ -1760,3 +1763,61 @@ campaign retains 14/14 normal and fail-fast groups. Runtime model/service,
 real gateway, leak detection and E3 production runtime remain unqualified.
 
 I1-R2 development/evidence commit: `dcbc791522292b8836c37d6c452b387437ebc5ab`.
+
+**E2.3b2-I1-R3 — final build qualification closure.** R3 addresses the
+remaining I1-F02 build controls and makes the requested lifecycle assertions
+explicit. The I1-F02 disposition is executor-proposed complete within this
+offline scope, pending independent review; no work here is independently
+accepted.
+
+The successful-link stamp now fingerprints the CCTV gate, compiler, effective
+Qwen36 compiler flags and effective Qwen36 linker flags. Enabled builds link to
+a target-local temporary executable and replace `qwen36` only after a
+successful link; this preserves an existing OFF executable and leaves the
+successful-configuration stamp unchanged on a failed ON link. The initial R3
+attempt exposed the original linker behavior that removed that executable.
+That failed run is retained locally at
+`docs/experiments/evidence/C30E_E2_3B2_I1/run-20261214-i1-r3`; its
+`failed-enabled-retry` control is nonzero and it has no qualification manifest.
+It is a local failure record, not part of the committed qualification run.
+
+Two intermediate passing campaigns (`run-20261214-i1-r3-final` and
+`run-20261214-i1-r3-verified`) were superseded after `git diff --check`
+identified trailing whitespace in the recorded effective-configuration stamp
+and raw build/link logs. The fingerprint and affected Make recipes now strip
+only boundary whitespace; the failed-link probe uses a missing library to
+retain a clean, complete diagnostic. These intermediate outputs remain
+local-only diagnostics, not qualification evidence.
+
+The final campaign is
+`docs/experiments/evidence/C30E_E2_3B2_I1/run-20261214-i1-r3-verified-clean`.
+Its 76 status entries all pass, including 24 normal and 24 fail-fast ASan+UBSan
+lifecycle fixtures. The isolated build controls exercise OFF -> unrelated
+target ON -> Qwen36 ON, ON -> unrelated target OFF -> Qwen36 OFF, OFF -> ON
+dry-run -> actual ON, retained OFF executable -> failed ON link -> successful
+retry, same-gate compiler-flag changes across unrelated/dry-run invocations,
+missing private-object rebuild and unchanged-configuration reuse. Each
+applicable build asserts executed compile/relink commands, target-private
+object bindings and executable state rather than make status or CCTV symbols
+alone.
+
+Lifecycle fixtures assert before/after outcomes across the no-override
+finalizer for STOPPED, CANCELLED, NORMAL and START_FAILED. Successful recorder
+integration asserts final recorder totals (3 attempted/accepted/committed/
+collected), zero lost/pending/outstanding events and zero relevant drop/loss
+flags, in addition to wrapper/event identity and sequence. No production
+lifecycle source changed. The final run has complete logs, statuses,
+source/executable bindings, and a 103-entry manifest. The manifest replayed
+against the committed tree verifies 103/103 listed artifacts. The first failed
+attempt remains separate and unchanged. The
+standalone adapter campaign was not rerun because no affected dependency
+required it.
+
+R3 remains limited to offline qualification. Production model/service runtime,
+real-gateway noninterference, leak detection, E3 production runtime and E2.4
+evidence export remain unqualified. No model launch, service operation,
+computational camera, or optimization was performed. Stop for independent
+review.
+
+R3 source/evidence commit: `2009ced6877bbf936e0d897e1e925e9acbe6c9b0`.
+Committed-tree manifest replay: 103/103 entries verified.
