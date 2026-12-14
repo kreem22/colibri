@@ -1,14 +1,14 @@
 # Colibri session handover
 
 **Document ID:** COLIBRI_SESSION_HANDOVER  
-**Revision:** 2.7 (E2.3c1 computational camera contract)
+**Revision:** 2.8 (E2.3c1-R1 camera semantics and budget refinement)
 **Intended repository path:** `docs/sessions/COLIBRI_SESSION_HANDOVER.md`  
 **Project architect / approval owner:** Shilajit  
 **Repository:** [kreem22/colibri](https://github.com/kreem22/colibri) (fork of [JustVugg/colibri](https://github.com/JustVugg/colibri))  
-**Active workstream:** C30e E2.3c1, computational camera contract and bounded event budget; camera implementation remains unauthorized
+**Active workstream:** C30e E2.3c1-R1, computational camera semantics and budget refinement; camera implementation remains unauthorized
 **Status:** E2.2e is independently accepted within its tested implementation scope at `b9a2d250a3f3afe553c8234be23ed2fa6191007a`; E2.2f is independently accepted within its bounded standalone qualification scope. E2.3b1-R2 at `cf7ee619cd95f538105968c8312da874d52ea0b9` is independently accepted within its isolated standalone adapter qualification scope. E2.3b2 is independently accepted within its restricted offline CPU integration scope at `0872d004805b0fd730783bfa5a9d8788d81485bd`: 76/76 campaign steps, 23/23 normal and sanitized execution scenarios, and 103/103 committed manifest entries passed or verified; protected components were unchanged. E2.3c1 is a docs-only contract proposal pending independent architecture review; production runtime behavior, leak detection and E2.4 export remain unqualified. Model launches and service operations remain unauthorized.
 
-**Current checkpoint:** E2.3c1 records the smallest typed adapter contract, source-bound event budget, schema limitations and future ownership split. No implementation files are authorized; independent architecture review remains outstanding.
+**Current checkpoint:** E2.3c1-R1 records corrected computational multiplicity, explicit timing semantics for all cameras, C30d request-scoped reconciliation, MoE visibility limitations within schema-v1, bounded observation window with validator limitation, and a revised 860-event conservative profile. No implementation files are authorized; independent architecture review remains outstanding.
 
 > **Read this first in a fresh session.** This is the authoritative continuity record for engineering intent, decision history, approvals, scope and next action. It is not an override of source truth or a substitute for experiment-specific evidence. Reconcile it against the actual checkout, local continuation ledger and committed evidence before issuing or executing a new assignment. Do not reproduce this entire document into a new prompt. Retrieve the relevant detailed artifact. Do not restart closed experiments or assume pending work is authorized.
 
@@ -49,6 +49,7 @@
 | E2.3b1-R2 residual closure | `cf7ee619cd95f538105968c8312da874d52ea0b9` | Independently accepted within isolated standalone scope; source checkpoint `aa1a70f0b9b255d73bd638f48bf87fc148f75f6e`, evidence `docs/experiments/evidence/C30E_E2_3B1_R2/run-20261214T000000Z`. See §23 and §24. |
 | E2.3b2-I1-R3 final qualification | `2009ced6877bbf936e0d897e1e925e9acbe6c9b0` | Scoped source, build controls and final qualification evidence; 103/103 manifest entries verified from the committed tree. Executor-proposed I1-F02 closure pending independent review. See §29.5. |
 | E2.3c1 camera contract | `docs/experiments/C30E_E2_3C1_COMPUTATIONAL_CAMERA_CONTRACT.md` | Docs-only typed adapter contract, 40-layer source-bound budget, 1,023-event initial profile, schema limitations and decomposition; pending independent architecture review. |
+| E2.3c1-R1 camera refinement | `docs/experiments/C30E_E2_3C1_COMPUTATIONAL_CAMERA_CONTRACT_R1.md` | Docs-only refined semantics and budget: corrected multiplicity, 11 camera timing specs, C30d request-scoped reconciliation, MoE schema-v1 limitations, 860-event conservative profile, validator partial-scope limitation; pending independent architecture review. |
 | Independently accepted HEAD | `4266c15a8053ab32d1079c2f8f764534edd2cd5f` | E2.2d-R3 baseline; last independently accepted engineering baseline |
 
 A commit or successful push does not establish qualification or independent acceptance.
@@ -65,7 +66,7 @@ A commit or successful push does not establish qualification or independent acce
 | E2.3a production camera placement and integration architecture | Current examiner; independent reviewer to be selected | P1 | Analysis / Design | Review proposal complete; no E2.3b implementation authorization |
 | E2.3b1 generic capture adapter foundation | Independent reviewer | P1 | Corrective implementation / Validation | R2 independently accepted within isolated standalone scope at `cf7ee619cd95f538105968c8312da874d52ea0b9`; E2.3b2 authorized subject to gates A and B. |
 | E2.3b2 lifecycle/build integration | Current executor; independent reviewer to be selected | P1 | Development / Validation | R3 offline build/lifecycle qualification proposed complete pending independent review; production runtime remains unqualified, see §29.5. |
-| E2.3c1 computational camera contract | Current executor; independent reviewer to be selected | P1 | Analysis / Design | Docs-only contract and event-budget proposal; implementation remains unauthorized. |
+| E2.3c1-R1 camera semantics and budget refinement | Current executor; independent reviewer to be selected | P1 | Analysis / Design | Docs-only refined contract; multiplicity, timing, C30d, MoE, bounded window corrected; implementation remains unauthorized. |
 
 For every future copyable engineer assignment, place **Assigned engineer**, **Resource tier** and **Type of work** outside the prompt area. Use an appropriate label (Research, Analysis, Design, Development, Debugging, Validation, Qualification, Optimization, Documentation, Code Review); a secondary type may be added where useful. Do not insert these routing labels into the copyable prompt unless separately required by its own contract. The current M3 prompt is already delivered; this convention is prospective.
 
@@ -1857,3 +1858,75 @@ Future work is split into shared adapter contract A, Qwen logical/CPU cameras
 Q, and synchronous Metal camera M. Q and M may proceed independently only
 after A freezes ABI, identity semantics, event budget and labels. Stop for
 independent architecture review of E2.3c1.
+
+### E2.3c1-R1 — Camera Semantics and Budget Refinement
+
+E2.3c1-R1 is executor-proposed complete pending independent review. No
+implementation, build, model launch, camera installation, recorder change,
+schema change, Metal enablement or optimization was performed. All work is
+documentation-only.
+
+**Source baseline:** Checkout at `59d28be7a0c0ea4efc87d603bb0cb0b52da35231`.
+Inspected `c/qwen36.c` (`step_ex_control`, `layers_forward_control`,
+`q36_serve_start`, `q36_spec_step`, `q36_spec_rollback`, `q36_spec_settle`,
+C30d regions at line 2259), `c/c30e_cctv_observer.h` (schema v1 frozen),
+`docs/experiments/C30E_E2_3_PRODUCTION_OBSERVER_INTEGRATION_PLAN.md` (C2–C6
+placement baseline).
+
+**C1-F01 — Computational multiplicity corrected.** The initial formula
+`4 + 21F + 120R` treated prefill as one row. Actual source facts:
+- Prefill (`step_ex_control`): batched path, `P = np - reuse` rows in one `layers_forward_control` call
+- Decode (`q36_step_rows`): per-row path, `D` forwards (S=1)
+- Verify (`q36_spec_step`): per-row path, `k+1` rows per verify (`k ≤ 7`)
+- Layer visits: batched prefill = 1 call (40 layers); per-row = 40 × (D + R_verify)
+- DeltaNet/MoE per-row only for decode/verify; prefill batched
+- 40-layer assumption (10 attn + 30 DN) bound to Qwen3.6-35B-A3B; other configs UNAVAILABLE
+
+**C1-F02 — Timing semantics specified.** For all 11 cameras (C0–C10):
+exact observation boundary, event family, timestamp meaning, duration source,
+units, clock authority (host `CLOCK_MONOTONIC`; GPU UNAVAILABLE), required
+identity, terminal state, record multiplicity. Terminal-only acceptable only
+where duration directly measured. Layer BEGIN/END at actual source boundary;
+no inference from neighbors. C30d `body_ms` is elapsed, not scheduled CPU time.
+
+**C1-F03 — C30d reconciliation.** C30d is request-scoped (19 regions, up to 64
+workers). Corrected from "19 per forward" to "1 summary + 19 region totals
+per request" at `q36_exec_emit()`. Parent envelopes (`*_whole`, `*_hold`) and
+child regions overlap; only envelopes sum to top-level wall ledger. DeltaNet
+recurrence regions called per DeltaNet layer per row on per-row path.
+`pre_attn_sgemm`: team=1, workers=0. Schema limitation: no request-scoped
+C30d summary payload → per-worker detail UNAVAILABLE. No forced C30d
+enablement or new instrumentation.
+
+**C1-F04 — Useful MoE visibility.** Schema-v1 cannot distinguish MoE
+routing/fetch/compute/settlement. Maximal honest representation: whole-MoE
+envelope TASK + inner regions as separate TASK with `source_symbol` = region
+name. Analytical limitations explicit: non-additive, string not enum, no
+provenance, route weights/logits/residency UNAVAILABLE. No schema change
+authorized.
+
+**C1-F05 — Bounded observation window.** Window = one selected request
+attempt (`q36_serve_start` to terminal). Requirements satisfied: inference
+continues unchanged; intentional exclusions distinct (UNAVAILABLE with
+reason); 163-event margin (16%) in conservative profile; no mid-operation
+abandonment (abort closes children as cancelled); no adaptive resize/sampling
+(truncation is fail-closed incomplete); no extra drains/collectors; whole-
+request C30d not misrepresented as window-local. Validator limitation:
+cannot distinguish intentional partial scope from complete capture; requires
+explicit `observation_scope` label outside validator scope.
+
+**Revised conservative profile.** 860 events within 1,023 usable slots (163
+margin, 16%): P=32, D=2, R_verify=2 → 36 per-row visits. Layer terminal TASK
+200, attention regions 50, DeltaNet regions 120, MoE whole envelope 200, C30d
+summary 20, request/phase/terminal 20, Metal IQ2 aggregate 200. Aggregate
+memory ~1.1 MiB (1.7% of 64 MiB ceiling). O(N²) sink scan ≤1M comparisons at
+capacity; qualification must fail closed as incomplete.
+
+**Shared adapter extension (Assignment A).** Frozen typed context, envelope,
+reserve/commit helpers; invariants unchanged (identity monotonic, allowlisted
+operations, DIRECT/INFERRED/UNAVAILABLE, terminal states, C30d serial copy).
+
+**Contract artifact:**
+`docs/experiments/C30E_E2_3C1_COMPUTATIONAL_CAMERA_CONTRACT_R1.md`
+
+**Stop for independent review.**
