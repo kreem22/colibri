@@ -5,9 +5,9 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)
-EVIDENCE=${C30E_R1_EVIDENCE_DIR:-"docs/experiments/evidence/C30E_E2_3B1_R1/run-$STAMP"}
+EVIDENCE=${C30E_R2_EVIDENCE_DIR:-"docs/experiments/evidence/C30E_E2_3B1_R2/run-$STAMP"}
 mkdir -p "$EVIDENCE"
-TMP=$(mktemp -d "${TMPDIR:-/tmp}/c30e_e2_3b1_r1.XXXXXX")
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/c30e_e2_3b1_r2.XXXXXX")
 STATUS="$EVIDENCE/status.tsv"
 : > "$STATUS"
 
@@ -48,6 +48,7 @@ record_bounded() {
 printf 'exit_status=0\n' >> "$EVIDENCE/resource-preflight.txt"
 
 BASELINE_REV=6ce24d116e4cf86cdb12a9ae211c354c54f556fc
+R1_REV=ab9bbd80896c82ab5a14d1a6978e5dcf3c9c9cca
 git show "$BASELINE_REV:c/c30e_cctv_capture.c" > "$TMP/c30e_cctv_capture.c"
 git show "$BASELINE_REV:c/c30e_cctv_capture.h" > "$TMP/c30e_cctv_capture.h"
 record_step baseline-build clang -std=c11 -Wall -Wextra -Werror \
@@ -55,6 +56,21 @@ record_step baseline-build clang -std=c11 -Wall -Wextra -Werror \
     c/c30e_cctv_observer.c "$TMP/c30e_cctv_capture.c" \
     tests/test_c30e_cctv_capture_r1_baseline_ownership.c -lpthread
 record_bounded baseline-ownership-reproduction "$TMP/baseline_ownership"
+
+# R2 residual cleanup counterexamples: built from the UNCHANGED R1 source and
+# run one case per isolated process so recorder globals cannot contaminate a
+# later case. These preserve the exact pre-correction failure state.
+mkdir -p "$TMP/r1"
+git show "$R1_REV:c/c30e_cctv_capture.c" > "$TMP/r1/c30e_cctv_capture.c"
+git show "$R1_REV:c/c30e_cctv_capture.h" > "$TMP/r1/c30e_cctv_capture.h"
+record_step baseline-cleanup-build clang -std=c11 -Wall -Wextra -Werror \
+    -I"$TMP/r1" -Ic -DC30E_CCTV_ENABLED=1 -DC30E_CCTV_CAPTURE_TEST \
+    -DC30E_CCTV_TEST_HOOKS -o "$TMP/baseline_cleanup" \
+    c/c30e_cctv_observer.c "$TMP/r1/c30e_cctv_capture.c" \
+    tests/test_c30e_cctv_capture_r2_baseline_cleanup.c -lpthread
+for r2case in A B C D; do
+    record_bounded "baseline-cleanup-$r2case" "$TMP/baseline_cleanup" "$r2case"
+done
 
 record_step normal-build clang -std=c11 -Wall -Wextra -Werror -Ic \
     -DC30E_CCTV_ENABLED=1 -DC30E_CCTV_CAPTURE_TEST \
@@ -108,6 +124,7 @@ record_bounded cpp-caller-control "$TMP/cpp_caller"
 {
     printf 'base_revision=%s\n' "$(git rev-parse HEAD)"
     printf 'baseline_adapter_revision=%s\n' "$BASELINE_REV"
+    printf 'r1_adapter_revision=%s\n' "$R1_REV"
     printf 'branch=%s\n' "$(git branch --show-current)"
     printf 'evidence_directory=%s\n' "$EVIDENCE"
     shasum -a 256 \
@@ -119,16 +136,20 @@ record_bounded cpp-caller-control "$TMP/cpp_caller"
         tests/test_c30e_cctv_capture_cpp.cpp \
         tests/test_c30e_cctv_capture_resource.c \
         tests/test_c30e_cctv_capture_r1_baseline_ownership.c \
+        tests/test_c30e_cctv_capture_r2_baseline_cleanup.c \
         tests/run_c30e_cctv_capture_fixtures.sh
-    shasum -a 256 "$TMP/baseline_ownership" "$TMP/r1_fixtures" \
-        "$TMP/r1_fixtures_sanitized" "$TMP/compile_off" \
-        "$TMP/resource" "$TMP/cpp_caller"
+    shasum -a 256 "$TMP/baseline_ownership" "$TMP/baseline_cleanup" \
+        "$TMP/r1_fixtures" "$TMP/r1_fixtures_sanitized" \
+        "$TMP/compile_off" "$TMP/resource" "$TMP/cpp_caller"
 } > "$EVIDENCE/bindings.txt"
 printf 'exit_status=0\n' >> "$EVIDENCE/bindings.txt"
 shasum -a 256 "$STATUS" "$EVIDENCE/resource-preflight.txt" \
     "$EVIDENCE/bindings.txt" "$EVIDENCE/compile-off-undefined-symbols.txt" \
     "$EVIDENCE/baseline-build.log" \
     "$EVIDENCE/baseline-ownership-reproduction.log" \
+    "$EVIDENCE/baseline-cleanup-build.log" \
+    "$EVIDENCE/baseline-cleanup-A.log" "$EVIDENCE/baseline-cleanup-B.log" \
+    "$EVIDENCE/baseline-cleanup-C.log" "$EVIDENCE/baseline-cleanup-D.log" \
     "$EVIDENCE/normal-build.log" "$EVIDENCE/normal-fixtures.log" \
     "$EVIDENCE/sanitizer-build.log" "$EVIDENCE/sanitizer-fixtures.log" \
     "$EVIDENCE/compile-off-build.log" "$EVIDENCE/compile-off-control.log" \
@@ -138,12 +159,13 @@ shasum -a 256 "$STATUS" "$EVIDENCE/resource-preflight.txt" \
     > "$EVIDENCE/evidence-output-hashes.txt"
 
 rm -f "$TMP/c30e_cctv_capture.c" "$TMP/c30e_cctv_capture.h" \
-    "$TMP/baseline_ownership" "$TMP/r1_fixtures" \
+    "$TMP/baseline_ownership" "$TMP/baseline_cleanup" "$TMP/r1_fixtures" \
     "$TMP/r1_fixtures_sanitized" "$TMP/compile_off" "$TMP/resource" \
     "$TMP/observer.o" "$TMP/capture.o" "$TMP/cpp_caller"
+rm -r "$TMP/r1"
 if [ -d "$TMP/r1_fixtures_sanitized.dSYM" ]; then
     rm -r "$TMP/r1_fixtures_sanitized.dSYM"
 fi
 rmdir "$TMP"
 
-printf 'All R1 bounded controls passed. Evidence: %s\n' "$EVIDENCE"
+printf 'All R2 bounded controls passed. Evidence: %s\n' "$EVIDENCE"

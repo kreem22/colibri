@@ -880,6 +880,262 @@ static int t11_runtime_off_disabled(void) {
     return 0;
 }
 
+/* CLEANUP_SHUTDOWN bit of the adapter's internal CLEANUP_* mask. */
+#define R2_CLEANUP_SHUTDOWN_BIT (1u << 3)
+
+/* R2 residual A-D: a failed retire/discard must not forfeit collector
+ * ownership, must not provoke a refused shutdown, and must remain recoverable
+ * through the bounded caller retry without clearing the historical failure. */
+static int t12_cleanup_dependency_closure(void) {
+    c30e_cctv_capture_config cfg;
+    c30e_cctv_capture *ctx = NULL;
+    c30e_cctv_evidence *ev = NULL;
+    c30e_cctv_stats before, after;
+    uint32_t mask;
+
+    /* A: multiple commits, collection failure, then retirement failure. */
+    enabled_config(&cfg, 16);
+    c30e_cctv_capture_test_reset();
+    ctx = NULL;
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK(ctx != NULL, "A context");
+    CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK, "A begin");
+    for (unsigned i = 0; i < 3; i++)
+        CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_COMPLETED),
+                 C30E_CCTV_CAPTURE_OK, "A commit");
+    memset(&before, 0, sizeof(before));
+    c30e_cctv_get_stats(&before);
+    c30e_cctv_capture_test_fail_operations(
+        C30E_CCTV_CAPTURE_TEST_FAIL_COLLECT |
+        C30E_CCTV_CAPTURE_TEST_FAIL_RETIRE);
+    ev = NULL;
+    CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev),
+             C30E_CCTV_CAPTURE_FINALIZE_FAILED, "A finalize fails closed");
+    CHECK(ev == NULL, "A returns no FINAL bundle");
+    CHECK(c30e_cctv_collector_is_owner(),
+          "A retains collector ownership with unresolved retire obligation");
+    memset(&after, 0, sizeof(after));
+    c30e_cctv_get_stats(&after);
+    CHECK_EQ(after.pending, 3, "A keeps pending records visible");
+    CHECK_EQ(after.outstanding, 0, "A has no open reservation");
+    CHECK_EQ(after.shutdown_refusals, before.shutdown_refusals,
+             "A does not attempt a refused shutdown");
+    mask = c30e_cctv_capture_get_cleanup_error_mask(ctx);
+    CHECK((mask & (1u << 0)) != 0, "A records the retire failure");
+    CHECK((mask & R2_CLEANUP_SHUTDOWN_BIT) == 0,
+          "A does not attempt downstream shutdown teardown");
+    CHECK_EQ(c30e_cctv_get_tier(), C30E_CCTV_TIER_DETAILED,
+             "A retains owned recorder");
+    CHECK_EQ(c30e_cctv_capture_get_status(ctx),
+             C30E_CCTV_CAPTURE_FINALIZE_FAILED, "A status reports failure");
+    c30e_cctv_capture_test_reset();
+    CHECK_EQ(c30e_cctv_capture_context_destroy(ctx),
+             C30E_CCTV_CAPTURE_FINALIZE_FAILED,
+             "A historical failure is not silently cleared by retry");
+    CHECK_EQ(c30e_cctv_get_tier(), C30E_CCTV_TIER_OFF,
+             "A bounded retry releases the recorder");
+    CHECK(!c30e_cctv_collector_is_owner(), "A collector unbound on recovery");
+    memset(&after, 0, sizeof(after));
+    c30e_cctv_get_stats(&after);
+    CHECK_EQ(after.pending, 0, "A pending records discarded on recovery");
+    CHECK_EQ(after.outstanding, 0, "A no reservation on recovery");
+
+    /* B: multiple commits, collection failure, then discard failure. */
+    enabled_config(&cfg, 16);
+    c30e_cctv_capture_test_reset();
+    ctx = NULL;
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK(ctx != NULL, "B context");
+    CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK, "B begin");
+    for (unsigned i = 0; i < 3; i++)
+        CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_COMPLETED),
+                 C30E_CCTV_CAPTURE_OK, "B commit");
+    memset(&before, 0, sizeof(before));
+    c30e_cctv_get_stats(&before);
+    c30e_cctv_capture_test_fail_operations(
+        C30E_CCTV_CAPTURE_TEST_FAIL_COLLECT |
+        C30E_CCTV_CAPTURE_TEST_FAIL_DISCARD);
+    ev = NULL;
+    CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev),
+             C30E_CCTV_CAPTURE_FINALIZE_FAILED, "B finalize fails closed");
+    CHECK(ev == NULL, "B returns no FINAL bundle");
+    CHECK(c30e_cctv_collector_is_owner(),
+          "B retains collector ownership with unresolved discard obligation");
+    memset(&after, 0, sizeof(after));
+    c30e_cctv_get_stats(&after);
+    CHECK_EQ(after.pending, 3, "B keeps pending records visible");
+    CHECK_EQ(after.shutdown_refusals, before.shutdown_refusals,
+             "B does not attempt a refused shutdown");
+    mask = c30e_cctv_capture_get_cleanup_error_mask(ctx);
+    CHECK((mask & (1u << 1)) != 0, "B records the discard failure");
+    CHECK((mask & R2_CLEANUP_SHUTDOWN_BIT) == 0,
+          "B does not attempt downstream shutdown teardown");
+    CHECK_EQ(c30e_cctv_get_tier(), C30E_CCTV_TIER_DETAILED,
+             "B retains owned recorder");
+    c30e_cctv_capture_test_reset();
+    CHECK_EQ(c30e_cctv_capture_context_destroy(ctx),
+             C30E_CCTV_CAPTURE_FINALIZE_FAILED, "B failure not silently cleared");
+    CHECK_EQ(c30e_cctv_get_tier(), C30E_CCTV_TIER_OFF,
+             "B bounded retry releases the recorder");
+    memset(&after, 0, sizeof(after));
+    c30e_cctv_get_stats(&after);
+    CHECK_EQ(after.pending, 0, "B pending records discarded on recovery");
+
+    /* C: fixture-only undersized sink leaves pending records; discard fails. */
+    enabled_config(&cfg, 16);
+    cfg.sink_capacity = 2;
+    c30e_cctv_capture_test_reset();
+    ctx = NULL;
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK(ctx != NULL, "C undersized-sink context");
+    CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK, "C begin");
+    for (unsigned i = 0; i < 6; i++)
+        CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_COMPLETED),
+                 C30E_CCTV_CAPTURE_OK, "C commit");
+    memset(&before, 0, sizeof(before));
+    c30e_cctv_get_stats(&before);
+    c30e_cctv_capture_test_fail_operations(
+        C30E_CCTV_CAPTURE_TEST_FAIL_DISCARD);
+    ev = NULL;
+    CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev),
+             C30E_CCTV_CAPTURE_FINALIZE_FAILED, "C finalize fails closed");
+    CHECK(ev == NULL, "C returns no FINAL bundle");
+    CHECK(c30e_cctv_collector_is_owner(),
+          "C retains collector ownership with undersized-sink pending records");
+    memset(&after, 0, sizeof(after));
+    c30e_cctv_get_stats(&after);
+    CHECK_EQ(after.pending, 4, "C four records remain pending");
+    CHECK_EQ(after.collected, 2, "C sink retained exactly two records");
+    CHECK_EQ(after.shutdown_refusals, before.shutdown_refusals,
+             "C does not attempt a refused shutdown");
+    mask = c30e_cctv_capture_get_cleanup_error_mask(ctx);
+    CHECK((mask & (1u << 1)) != 0, "C records the discard failure");
+    CHECK((mask & R2_CLEANUP_SHUTDOWN_BIT) == 0,
+          "C does not attempt downstream shutdown teardown");
+    c30e_cctv_capture_test_reset();
+    CHECK_EQ(c30e_cctv_capture_context_destroy(ctx),
+             C30E_CCTV_CAPTURE_FINALIZE_FAILED, "C failure not silently cleared");
+    CHECK_EQ(c30e_cctv_get_tier(), C30E_CCTV_TIER_OFF,
+             "C bounded retry releases the recorder");
+    memset(&after, 0, sizeof(after));
+    c30e_cctv_get_stats(&after);
+    CHECK_EQ(after.pending, 0, "C pending records discarded on recovery");
+
+    /* D: open reservation plus pending committed records plus retire failure. */
+    enabled_config(&cfg, 16);
+    c30e_cctv_capture_test_reset();
+    ctx = NULL;
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK(ctx != NULL, "D context");
+    CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK, "D begin");
+    for (unsigned i = 0; i < 3; i++)
+        CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_COMPLETED),
+                 C30E_CCTV_CAPTURE_OK, "D commit");
+    c30e_cctv_capture_test_fail_operations(
+        C30E_CCTV_CAPTURE_TEST_FAIL_COMMIT);
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_COMPLETED),
+             C30E_CCTV_CAPTURE_EMISSION_LOSS, "D open reservation retained");
+    c30e_cctv_capture_test_reset();
+    memset(&before, 0, sizeof(before));
+    c30e_cctv_get_stats(&before);
+    CHECK_EQ(before.outstanding, 1, "D one open reservation");
+    c30e_cctv_capture_test_fail_operations(
+        C30E_CCTV_CAPTURE_TEST_FAIL_COLLECT |
+        C30E_CCTV_CAPTURE_TEST_FAIL_RETIRE);
+    ev = NULL;
+    CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev),
+             C30E_CCTV_CAPTURE_FINALIZE_FAILED, "D finalize fails closed");
+    CHECK(ev == NULL, "D returns no FINAL bundle");
+    CHECK(c30e_cctv_collector_is_owner(),
+          "D retains collector ownership with reservation and retire failure");
+    memset(&after, 0, sizeof(after));
+    c30e_cctv_get_stats(&after);
+    CHECK_EQ(after.pending, 3, "D three committed records remain pending");
+    CHECK_EQ(after.outstanding, 1, "D reservation remains open");
+    CHECK_EQ(after.shutdown_refusals, before.shutdown_refusals,
+             "D does not attempt a refused shutdown");
+    mask = c30e_cctv_capture_get_cleanup_error_mask(ctx);
+    CHECK((mask & (1u << 0)) != 0, "D records the retire failure");
+    CHECK((mask & R2_CLEANUP_SHUTDOWN_BIT) == 0,
+          "D does not attempt downstream shutdown teardown");
+    c30e_cctv_capture_test_reset();
+    CHECK_EQ(c30e_cctv_capture_context_destroy(ctx),
+             C30E_CCTV_CAPTURE_FINALIZE_FAILED, "D failure not silently cleared");
+    CHECK_EQ(c30e_cctv_get_tier(), C30E_CCTV_TIER_OFF,
+             "D bounded retry releases the recorder");
+    memset(&after, 0, sizeof(after));
+    c30e_cctv_get_stats(&after);
+    CHECK_EQ(after.pending, 0, "D pending records discarded on recovery");
+    CHECK_EQ(after.outstanding, 0, "D reservation abandoned on recovery");
+    return 0;
+}
+
+/* R2 B1-F04: unsupported emission is not silently OK, caller misuse is not
+ * invented recorder loss, and the FINAL bundle binds to the actual run. */
+static int t13_failure_path_evidence_consistency(void) {
+    c30e_cctv_capture_config cfg;
+    enabled_config(&cfg, 16);
+    c30e_cctv_capture_test_reset();
+    c30e_cctv_capture *ctx = NULL;
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK(ctx != NULL, "consistency context");
+    CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK, "begin");
+    c30e_cctv_run_manifest observed;
+    memset(&observed, 0, sizeof(observed));
+    CHECK_EQ(c30e_cctv_get_manifest(&observed), C30E_CCTV_OK,
+             "active manifest observed before teardown");
+
+    /* Out-of-enum values are rejected caller misuse: no recorder call, no
+     * loss/refusal counter and no capture-quality degradation. */
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, (c30e_task_state)0),
+             C30E_CCTV_CAPTURE_UNSUPPORTED, "zero task state rejected");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, (c30e_task_state)200),
+             C30E_CCTV_CAPTURE_UNSUPPORTED, "out-of-range task state rejected");
+    CHECK_EQ(c30e_cctv_capture_get_status(ctx), C30E_CCTV_CAPTURE_OK,
+             "caller misuse does not degrade public status");
+
+    /* Defined recorder TASK states outside the allowlist are omitted expected
+     * observations: degrade status/quality, invent no recorder loss counters. */
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_GPU_COMPLETED),
+             C30E_CCTV_CAPTURE_UNSUPPORTED, "GPU observation unsupported");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_GPU_DISCARDED),
+             C30E_CCTV_CAPTURE_UNSUPPORTED, "GPU discard unsupported");
+    CHECK_EQ(c30e_cctv_capture_get_status(ctx),
+             C30E_CCTV_CAPTURE_UNSUPPORTED,
+             "unsupported expected observation degrades public status");
+
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_COMPLETED),
+             C30E_CCTV_CAPTURE_OK, "one allowlisted event accepted");
+    c30e_cctv_evidence *ev = NULL;
+    CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "degraded capture finalizes");
+    CHECK(ev != NULL && ev->final_snapshot_available,
+          "FINAL snapshot available after successful shutdown");
+    CHECK_EQ(ev->quality_status, C30E_CCTV_CAPTURE_UNSUPPORTED,
+             "evidence quality records omitted observation");
+    CHECK_EQ(ev->emission_attempts, 1,
+             "only the allowlisted event was attempted at the recorder");
+    CHECK_EQ(ev->emission_refusals, 0, "no invented refusal counters");
+    CHECK_EQ(ev->emission_loss, 0, "no invented emission-loss flag");
+    CHECK_EQ(ev->cleanup_failed, 0, "cleanup succeeded");
+    CHECK_EQ(ev->cleanup_error_mask, 0, "no cleanup failure recorded");
+    CHECK_EQ(ev->final_stats.attempted, 1, "recorder attempted exactly once");
+    CHECK_EQ(ev->final_stats.lost, 0, "recorder lost nothing");
+    CHECK_EQ(ev->final_stats.registrations, 1, "one registered producer");
+    CHECK(memcmp(ev->manifest.run_id, observed.run_id,
+                 C30E_CCTV_RUN_ID_BYTES) == 0,
+          "post-shutdown manifest retains the exact observed run binding");
+    CHECK(memcmp(ev->snapshot_run_id, ev->manifest.run_id,
+                 C30E_CCTV_RUN_ID_BYTES) == 0,
+          "snapshot run id binds to the owned manifest");
+    CHECK_EQ(ev->manifest.buffer_capacity_bytes, ev->recorder_allocated_bytes,
+             "recorder allocation taken from the actual manifest");
+    c30e_cctv_capture_evidence_release(ev);
+    CHECK_EQ(c30e_cctv_capture_context_destroy(ctx),
+             C30E_CCTV_CAPTURE_UNSUPPORTED, "degraded status persists");
+    return 0;
+}
+
 int main(void) {
     fprintf(stderr, "E2.3b1-R1 capture adapter fixtures (real recorder)\n");
     RUN_FIXTURE(t01_successful_lifecycle);
@@ -893,6 +1149,8 @@ int main(void) {
     RUN_FIXTURE(t09_registration_admission_failure);
     RUN_FIXTURE(t10_failure_matrix);
     RUN_FIXTURE(t11_runtime_off_disabled);
+    RUN_FIXTURE(t12_cleanup_dependency_closure);
+    RUN_FIXTURE(t13_failure_path_evidence_consistency);
     fprintf(stderr, "\n%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

@@ -303,8 +303,13 @@ static void cleanup_failure(c30e_cctv_capture *ctx, uint32_t bit) {
 /*
  * Cleanup is single-thread-owned, dependency-ordered, and bounded to two
  * explicit attempts per operation (the initial attempt plus one caller retry).
- * A foreign collector is never unbound; discard is only attempted while this
- * thread is the collector owner and after this producer was retired.
+ * A downstream step is reached only after its predecessor has succeeded, or
+ * when that predecessor is not applicable. Collector ownership is retained
+ * while a retirement/discard obligation still requires it: the unchanged
+ * recorder cannot discard pending records or shut down once unbound, so a
+ * premature unbind permanently removes the only recovery path. A blocked step
+ * consumes no attempt and records no downstream failure; a later successful
+ * retry never clears a historical failure bit.
  */
 static bool cleanup_owned(c30e_cctv_capture *ctx) {
     if (!ctx->recorder_owned) return true;
@@ -313,7 +318,11 @@ static bool cleanup_owned(c30e_cctv_capture *ctx) {
         return false;
     }
 
-    if (ctx->producer_registered && !ctx->producer_retired) {
+    bool retire_required = ctx->producer_registered != 0;
+    bool discard_required = ctx->producer_registered != 0 &&
+                            ctx->collector_bound != 0;
+
+    if (retire_required && !ctx->producer_retired) {
         if (cleanup_call_allowed(ctx, 0)) {
             int rc = test_should_fail(CAPTURE_FAIL_RETIRE)
                          ? C30E_CCTV_BUSY
@@ -325,23 +334,26 @@ static bool cleanup_owned(c30e_cctv_capture *ctx) {
         }
     }
 
-    if (ctx->producer_registered && ctx->producer_retired &&
-        ctx->collector_bound && !ctx->collector_unbound) {
+    bool retire_ok = !retire_required || ctx->producer_retired != 0;
+
+    if (discard_required && retire_ok && !ctx->discarded_events) {
         if (!c30e_cctv_collector_is_owner()) {
             cleanup_failure(ctx, CLEANUP_DISCARD);
         } else if (cleanup_call_allowed(ctx, 1)) {
             int rc = test_should_fail(CAPTURE_FAIL_DISCARD)
                          ? C30E_CCTV_BUSY
                          : c30e_cctv_ring_discard_pending(ctx->producer_id);
-            if (rc != C30E_CCTV_OK) cleanup_failure(ctx, CLEANUP_DISCARD);
-            else ctx->discarded_events = 1;
+            if (rc == C30E_CCTV_OK) ctx->discarded_events = 1;
+            else cleanup_failure(ctx, CLEANUP_DISCARD);
         } else {
             cleanup_failure(ctx, CLEANUP_DISCARD);
         }
     }
 
-    if (ctx->collector_bound && !ctx->collector_unbound &&
-        c30e_cctv_collector_is_owner()) {
+    bool discard_ok = !discard_required || ctx->discarded_events != 0;
+
+    if (ctx->collector_bound && !ctx->collector_unbound && retire_ok &&
+        discard_ok && c30e_cctv_collector_is_owner()) {
         if (cleanup_call_allowed(ctx, 2)) {
             int rc = test_should_fail(CAPTURE_FAIL_UNBIND)
                          ? C30E_CCTV_BUSY : c30e_cctv_collector_unbind();
@@ -352,7 +364,10 @@ static bool cleanup_owned(c30e_cctv_capture *ctx) {
         }
     }
 
-    if (ctx->recorder_owned && !ctx->recorder_shutdown) {
+    bool unbind_ok = !ctx->collector_bound || ctx->collector_unbound != 0;
+
+    if (ctx->recorder_owned && !ctx->recorder_shutdown && retire_ok &&
+        discard_ok && unbind_ok) {
         if (cleanup_call_allowed(ctx, 3)) {
             int rc = test_should_fail(CAPTURE_FAIL_SHUTDOWN)
                          ? C30E_CCTV_BUSY : c30e_cctv_shutdown();
@@ -389,10 +404,23 @@ static c30e_cctv_capture_status assign_identity(c30e_cctv_capture *ctx) {
 }
 
 static bool final_snapshot(c30e_cctv_capture *ctx) {
+    if (!ctx->recorder_shutdown) return false;
+    /*
+     * Authority is the documented exclusive-lifecycle contract plus an actual
+     * successful shutdown, not a comparison of two local copies of a manifest
+     * that were already identical. Read the recorder's own post-shutdown
+     * manifest and bind the bundle to the exact run observed at begin. This is
+     * run binding, not a fabricated independent provenance expectation.
+     */
+    c30e_cctv_run_manifest post;
+    memset(&post, 0, sizeof(post));
+    if (c30e_cctv_get_manifest(&post) != C30E_CCTV_OK ||
+        post.schema_version != C30E_CCTV_SCHEMA_VERSION ||
+        memcmp(post.run_id, ctx->manifest.run_id, C30E_CCTV_RUN_ID_BYTES) != 0)
+        return false;
     c30e_cctv_get_final_stats(&ctx->evidence->final_stats);
-    return ctx->recorder_shutdown &&
-           memcmp(ctx->manifest.run_id, ctx->evidence->manifest.run_id,
-                  C30E_CCTV_RUN_ID_BYTES) == 0;
+    ctx->evidence->manifest = post;
+    return true;
 }
 
 static c30e_cctv_capture_status finish_capture(
@@ -438,7 +466,8 @@ static c30e_cctv_capture_status finish_capture(
         set_quality(ctx, C30E_CCTV_CAPTURE_COLLECTION_FAILURE);
     }
 
-    ctx->evidence->manifest = ctx->manifest;
+    /* The evidence manifest is populated by final_snapshot() only after an
+     * actually successful shutdown; no pre-teardown copy is authoritative. */
     bool cleanup_ok = cleanup_owned(ctx);
     if (!cleanup_ok || !final_snapshot(ctx)) {
         ctx->state = C30E_CCTV_CAPTURE_STATE_FAILED;
@@ -468,9 +497,8 @@ static c30e_cctv_capture_status finish_capture(
     ev->evidence_allocation_bytes = sizeof(*ev);
     ev->collect_calls = ctx->collect_calls;
     ev->event_count = ctx->sink.count;
-    ev->manifest = ctx->manifest;
-    memcpy(ev->manifest.run_id, ctx->manifest.run_id,
-           sizeof(ev->manifest.run_id));
+    /* ev->manifest was set by final_snapshot() from the post-shutdown recorder
+     * manifest with the exact begin-run binding. */
     memcpy(ev->capture_id, ctx->identity.capture_id,
            sizeof(ev->capture_id));
     memcpy(ev->snapshot_run_id, ev->manifest.run_id,
@@ -592,9 +620,20 @@ c30e_cctv_capture_status c30e_cctv_capture_emit_task_state(
         return C30E_CCTV_CAPTURE_INVALID_STATE;
 #if C30E_CCTV_COMPILE_ENABLED
     if (!is_owner_thread(ctx)) return C30E_CCTV_CAPTURE_WRONG_THREAD;
+    /* Rejected caller misuse: an out-of-enum value is outside the capture
+     * contract, was never an expected observation and made no recorder call.
+     * It must not be mislabelled as recorder-side emission loss. */
     if (task_state < C30E_TASK_CREATED ||
-        task_state > C30E_TASK_CPU_RECOMPUTED)
+        task_state > C30E_TASK_GPU_DISCARDED)
         return C30E_CCTV_CAPTURE_UNSUPPORTED;
+    /* A defined recorder TASK state outside this adapter's allowlisted emit
+     * set is an omitted expected observation. Public status and quality are
+     * degraded, but no recorder attempt/loss/refusal counter is invented for
+     * an event that was never submitted. */
+    if (task_state > C30E_TASK_CPU_RECOMPUTED) {
+        set_quality(ctx, C30E_CCTV_CAPTURE_UNSUPPORTED);
+        return C30E_CCTV_CAPTURE_UNSUPPORTED;
+    }
 
     if (ctx->emission_attempts != UINT64_MAX) ctx->emission_attempts++;
     c30e_cctv_event *event = c30e_cctv_reserve_event(
