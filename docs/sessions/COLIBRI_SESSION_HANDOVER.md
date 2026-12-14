@@ -1715,3 +1715,5 @@ fail-fast ASan+UBSan campaigns; the adapter campaign retained 14/14 fixture
 groups. Isolated disabled CPU and Metal builds passed. Runtime model/service
 execution, real gateway noninterference, leak detection and production
 ownership remain unqualified.
+
+I1-R1 development/evidence commit: `0b11018243403c411453ca9f03691bf07037798c`.
