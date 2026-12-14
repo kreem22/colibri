@@ -1,11 +1,11 @@
 # Colibri session handover
 
 **Document ID:** COLIBRI_SESSION_HANDOVER  
-**Revision:** 2.1 (E2.3b2 initial continuity and gate audit checkpoint)
+**Revision:** 2.2 (E2.3b2-G1 partial ownership gate continuation)
 **Intended repository path:** `docs/sessions/COLIBRI_SESSION_HANDOVER.md`  
 **Project architect / approval owner:** Shilajit  
 **Repository:** [kreem22/colibri](https://github.com/kreem22/colibri) (fork of [JustVugg/colibri](https://github.com/JustVugg/colibri))  
-**Active workstream:** C30e E2.3b2, production lifecycle and build-gate integration, gated on ownership audit and safe adapter ownership transfer
+**Active workstream:** C30e E2.3b2-G1, ownership audit and safe adapter ownership transfer; no production wiring or Makefile changes authorized in G1
 **Status:** E2.2e is independently accepted within its tested implementation scope at `b9a2d250a3f3afe553c8234be23ed2fa6191007a`; E2.2f is independently accepted within its bounded standalone qualification scope. E2.3b1-R2 at `cf7ee619cd95f538105968c8312da874d52ea0b9` is independently accepted within its isolated standalone adapter qualification scope. E2.3b2 is authorized subject to gates A and B; neither gate has been completed at this partial checkpoint. Production integration is unqualified; model launches, services and live observation remain unauthorized. Historical R1/R2 executor reports are preserved below.
 
 > **Read this first in a fresh session.** This is the authoritative continuity record for engineering intent, decision history, approvals, scope and next action. It is not an override of source truth or a substitute for experiment-specific evidence. Reconcile it against the actual checkout, local continuation ledger and committed evidence before issuing or executing a new assignment. Do not reproduce this entire document into a new prompt. Retrieve the relevant detailed artifact. Do not restart closed experiments or assume pending work is authorized.
@@ -28,7 +28,7 @@
 | Aggregate scratch | Last accepted 62,980,096 bytes = 60.0625 MiB; hard ceiling 67,108,864 bytes = 64 MiB; headroom 4,128,768 bytes = 3.9375 MiB |
 | Completeness | CONSERVATION is implemented and mandatory. E2.2e and E2.2f acceptance remain limited to their tested scopes; production observation is unqualified. |
 | Critical-path eligibility | `C30E_V_ELIG_UNKNOWN` on every result, including `COMPLETE_FOR_PROFILE` |
-| Immediate next action | Resume E2.3b2 at §24: finish the exhaustive ownership audit and harden the ambiguous destroy ownership interface, with its own isolated checkpoint, before any production modification. |
+| Immediate next action | Resume E2.3b2-G1 at §25: finish the exhaustive ownership audit and harden the reproduced ambiguous destroy ownership interface, then qualify and stop for independent review before any production modification. |
 | New work authorized by this handover | E2.3b2 narrowly scoped adapter ownership-interface hardening, ownership audit, minimal Qwen lifecycle and Makefile build gate, offline fixtures and evidence, subject to the assignment's gates. No model/service execution; recorder, validator and Metal implementation remain protected. |
 
 ### Revision pointers (this document)
@@ -1227,3 +1227,72 @@ build gate and lifecycle wiring, followed by the full requested offline
 qualification. All E2.3b2 work remains proposed pending independent review;
 E2.3c, model launches, services and production binary execution are not
 authorized by this checkpoint.
+
+## 25. E2.3b2-G1 ownership gates (partial continuation)
+
+Starting HEAD and remote tip were both
+`e53da1c2f0b331cdf86781fd01bb395d193c5813`. The separately accepted R2
+adapter, existing resource accounting and protected identities recorded in
+§24 were not re-investigated. This assignment does not authorize Qwen or
+Makefile modifications. Neither gate is closed at this checkpoint.
+
+### Gate A — additional source-bound observations, audit incomplete
+
+`c/qwen36.c:12747-12777` dispatches the single-slot ordinary request at
+`serve_one` and Clef at `clef_serve_one`; `:12654-12745` uses a distinct mux
+loop. `:11769-11813` shows that request admission is not synonymous with
+function entry: tokenization, vision checks and budget refusal precede
+`ACCEPT`. `:12026-12034` returns early from the ordinary path on failed
+`q36_serve_start`. The source has a pilot `pthread_create` at `:2221` and
+many OpenMP regions; their presence does not alone establish or disprove
+exclusive recorder ownership. `c/Makefile:1420-1473` describes qwen36's
+separate CUDA tier and Metal qpack object paths and its actual link rule.
+
+| Entry point | Observed dispatch / proposed capture disposition | Remaining proof |
+|---|---|---|
+| Single-slot ordinary text | `serve_loop` calls `serve_one` synchronously; candidate serving-thread lifecycle boundary | Establish caller thread from full startup path, request type and every exit; audit all linked code and possible competing operations before proposing authority. |
+| Mux | Separate `serve_mux`, including direct `q36_serve_start`; unsupported for first profile | Verify selected configuration and exclusion path. |
+| Clef | Separate `clef_serve_one`; unsupported for first profile | Verify all alternate entry points and explicit disposition. |
+| CLI, service, alternate model, image | Not qualified for the first profile | Trace exact dispatch and threads; do not assume ordinary request implies text-only. |
+
+The preliminary search and these references are not an exhaustive closure
+of function pointers, wrappers, dynamically selected backends, linked modules,
+thread creation, teardown or alternative entry points. Neither the absence
+of direct matches nor OFF-then-init is a recorder ownership token. Gate A
+remains **not established**, not an independently established architectural
+conflict; no production modification is permissible until it is established.
+
+### Gate B — source-bound ambiguity reproduced; correction outstanding
+
+`tests/test_c30e_cctv_capture_g1_baseline_destroy.c` was compiled against
+the unchanged adapter extracted from `cf7ee619cd95f538105968c8312da874d52ea0b9`;
+the source SHA-256 was
+`f2bd0ec72153d267686e1215da9ffd9fefc694c6e11762736576e1903484e830`.
+The simulated collector/retire faults are adapter fixture injections, not
+actual recorder failures. Two separate processes yielded the same
+`FINALIZE_FAILED` (`10`) from destroy, while the first released the recorder
+and the second retained collector ownership and one pending event. No freed
+pointer was dereferenced and the retained case exited in its own process:
+
+```
+case=released finalize=10 evidence=none destroy=10 tier=0 collector_owner=0 pending=0 outstanding=0
+case=retained finalize=10 evidence=none destroy=10 tier=2 collector_owner=1 pending=1 outstanding=0
+```
+
+Both executions exited 0. Exact build command, executed from repository root:
+`clang -std=c11 -Wall -Wextra -Werror -Ic -DC30E_CCTV_ENABLED=1 -DC30E_CCTV_CAPTURE_TEST -DC30E_CCTV_TEST_HOOKS c/c30e_cctv_observer.c /private/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/opencode/g1-baseline-capture.c tests/test_c30e_cctv_capture_g1_baseline_destroy.c -lpthread -o /private/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/opencode/g1-baseline-destroy` (exit 0);
+the source was extracted with `git show cf7ee619cd95f538105968c8312da874d52ea0b9:c/c30e_cctv_capture.c`.
+The executable SHA-256 was
+`991b7d37b882acf49271fdd40ea2cde9ae24ed28aed967f55c39ee31b89a03b7`;
+fixture SHA-256 was
+`fc6882eea96f6882bbde2132a0a02b13c04a2120935a285a173e3843e410c8e3`.
+Each run used that executable with argument `released` or `retained`.
+
+Gate B remains **open**: the pointer-to-handle interface and all requested
+release/retention, wrong-thread, OFF, persistent failure and repeated-destroy
+regressions have not been implemented or qualified. No claim is made that
+these initial baseline runs constitute the requested full qualification.
+No adapter implementation, production source, build system, recorder or
+validator was changed. Finish the exhaustive Gate A audit and the isolated
+Gate B correction and full evidence campaign, and stop for independent
+review before production wiring.
