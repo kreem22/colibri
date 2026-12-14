@@ -1,11 +1,11 @@
 # Colibri session handover
 
 **Document ID:** COLIBRI_SESSION_HANDOVER  
-**Revision:** 2.3 (E2.3b2-G1B explicit context ownership transfer)
+**Revision:** 2.4 (E2.3b2-G1A exclusive production recorder lifecycle audit)
 **Intended repository path:** `docs/sessions/COLIBRI_SESSION_HANDOVER.md`  
 **Project architect / approval owner:** Shilajit  
 **Repository:** [kreem22/colibri](https://github.com/kreem22/colibri) (fork of [JustVugg/colibri](https://github.com/JustVugg/colibri))  
-**Active workstream:** C30e E2.3b2-G1B, isolated context ownership transfer; no Gate A investigation, production wiring or Makefile changes authorized
+**Active workstream:** C30e E2.3b2-G1A, read-only production ownership audit; no implementation, production wiring or Makefile changes authorized
 **Status:** E2.2e is independently accepted within its tested implementation scope at `b9a2d250a3f3afe553c8234be23ed2fa6191007a`; E2.2f is independently accepted within its bounded standalone qualification scope. E2.3b1-R2 at `cf7ee619cd95f538105968c8312da874d52ea0b9` is independently accepted within its isolated standalone adapter qualification scope. E2.3b2 is authorized subject to gates A and B; neither gate has been completed at this partial checkpoint. Production integration is unqualified; model launches, services and live observation remain unauthorized. Historical R1/R2 executor reports are preserved below.
 
 > **Read this first in a fresh session.** This is the authoritative continuity record for engineering intent, decision history, approvals, scope and next action. It is not an override of source truth or a substitute for experiment-specific evidence. Reconcile it against the actual checkout, local continuation ledger and committed evidence before issuing or executing a new assignment. Do not reproduce this entire document into a new prompt. Retrieve the relevant detailed artifact. Do not restart closed experiments or assume pending work is authorized.
@@ -28,7 +28,7 @@
 | Aggregate scratch | Last accepted 62,980,096 bytes = 60.0625 MiB; hard ceiling 67,108,864 bytes = 64 MiB; headroom 4,128,768 bytes = 3.9375 MiB |
 | Completeness | CONSERVATION is implemented and mandatory. E2.2e and E2.2f acceptance remain limited to their tested scopes; production observation is unqualified. |
 | Critical-path eligibility | `C30E_V_ELIG_UNKNOWN` on every result, including `COMPLETE_FOR_PROFILE` |
-| Immediate next action | Independent review of G1B ownership-transfer correction and qualification in §26; Gate A remains unestablished and production wiring is not authorized by G1B. |
+| Immediate next action | Independent architectural review of the G1A ownership audit and proposed disposition A in §28; no production wiring is authorized until that review accepts Gate A. |
 | New work authorized by this handover | E2.3b2 narrowly scoped adapter ownership-interface hardening, ownership audit, minimal Qwen lifecycle and Makefile build gate, offline fixtures and evidence, subject to the assignment's gates. No model/service execution; recorder, validator and Metal implementation remain protected. |
 
 ### Revision pointers (this document)
@@ -1351,3 +1351,190 @@ was not redundantly re-investigated. No production executable/model was run.
 
 This is executor-proposed Gate B closure, not independent acceptance. Gate A
 and all production integration obligations remain open; stop for review.
+
+## 27. E2.3b2-G1B independent acceptance (recorded)
+
+The independent reviewer accepted G1B at
+`9edb35ef1ca15818b902ad4a588b4f1a334cb923`. Accepted facts: strict normal and
+fail-fast ASan+UBSan fixtures were 14/14 in each campaign; all 19 qualification
+campaign steps passed; the pointer-to-handle ownership transfer is accepted;
+bounded cleanup and historical failure preservation were maintained. Production
+integration and leak detection remain unqualified. This decision supersedes
+the executor-proposed disposition at the end of §26 without changing its
+historical meaning. Gate B is closed; §25's Gate B "open" status is historical.
+
+## 28. E2.3b2-G1A exclusive production recorder lifecycle audit (proposed pending independent architectural review)
+
+Starting local and verified remote HEAD were both
+`9edb35ef1ca15818b902ad4a588b4f1a334cb923`. This was a read-only source
+investigation. No build, model launch, service, production execution or
+implementation was performed; only this handover document was modified.
+
+### 28.1 Precise ownership question
+
+The accepted recorder has no atomic ownership-acquisition token.
+`c30e_cctv_init` (`c/c30e_cctv_observer.c:190-300`) returns `C30E_CCTV_OK` when
+`g_life != LIFE_OFF || g_initialized` (`:193-196`); two callers could each
+believe they acquired the recorder. The adapter header states the precondition
+(`c/c30e_cctv_capture.h:4-12`): the caller must exclusively serialize all
+init/shutdown/register/retire/bind/unbind operations, and observing OFF before
+initialization is the ownership boundary, not a lock or token. The adapter's
+`c30e_cctv_capture_begin` (`c/c30e_cctv_capture.c:521-613`) sets the owner
+thread (`:532-533`), checks OFF (`:537-542`), calls init (`:558`), marks
+`recorder_owned` (`:564`), registers a producer (`:582-592`) and binds the
+collector (`:594-604`). The recorder is a process-global singleton (`g_tier`,
+`g_rings`, `g_manifest`, `g_final_stats` are file-static). Successful shutdown
+resets tier OFF, `g_life = LIFE_OFF`, `g_initialized = false`
+(`c30e_cctv_observer.c:370-376`), so the singleton can be re-initialized and a
+prior final snapshot invalidated (`:34-39` of the header). Therefore the
+requirement to prove is: exactly one caller performs the full lifecycle at one
+synchronous point, with a process-level one-shot guard preventing a second
+cycle, and no other compiled unit or thread has recorder authority.
+
+### 28.2 Build dependency closure of `qwen36$(EXE)`
+
+The actual rule is `c/Makefile:1472-1473`: one `$(CC)` command compiles
+`qwen36.c` with `QWEN36_TIER_OBJ` (`qwen36_tier.o`, or empty),
+`QWEN36_QPACK_OBJ` (`qwen36_qpack.o qpack.o` only when `METAL=1`,
+`:1456-1469`), `CUDA_OBJ`, `METAL_OBJ` and `VK_OBJ`. A tracked-source scan for
+`c30e_cctv` over `c/*.{c,h,mm,cpp,cu,cuh}` matched exactly six files: the
+adapter, observer and validator implementations and headers. No production
+unit (`qwen36.c`, `qwen36_tier.c`, `qwen36_qpack.c`, `qpack.c`,
+`backend_metal.mm`, `colibri.c`, `vk_tier.c`, CUDA chain headers) contains any
+`c30e_cctv` reference; no header included by `qwen36.c` pulls in the adapter or
+observer headers; there is no `dlsym`/`GetProcAddress`/`dlopen` in `qwen36.c`;
+and no recorder lifecycle symbol reference exists outside those six files. The
+Makefile has no `C30E_CCTV` or `C30E_CCTV_ENABLED` reference and `BUILD_CONFIG`
+(`:905-922`) has no CCTV field. The compile gate
+`C30E_CCTV_COMPILE_ENABLED` is 1 only if `C30E_CCTV_ENABLED` is defined nonzero
+(`c30e_cctv_observer.h:439-448`), so the adapter currently compiles out even if
+linked. `qwen36.c`'s similarly named includes (`c30e_prefill_capture.h`,
+`c30e_qual_capture.h`, `c30e_e1_iq2_*`) are E1 computational/qual cameras, not
+the CCTV recorder. Conclusion: the current `qwen36$(EXE)` closure contains
+zero recorder lifecycle callers; the absence is established by build-target
+and symbol-reference inspection, not by direct grep alone. Alternate targets
+that consume `qwen36.c` as an extra source (`qwen36_qpack_metal_test`,
+`qwen36-canonical$(EXE)`) are test/diagnostic executables, excluded from the
+production profile.
+
+### 28.3 Execution and thread ownership of ordinary serving
+
+`main()` (`c/qwen36.c:13123`) selects, after model and tier initialization,
+`SERVE=1` → `serve_loop(&m)` (`:13702-13705`), which is a synchronous call on
+the main thread and does not return in steady state. `CLEF_RECORDS`/
+`CLEF_TOKENIZE` route to `q36_clef_test_modes` (`:13698-13701`) and the CLI
+`is_ref` path is a separate argv branch (`:13266-13305`, `:13719+`).
+`serve_loop` (`:12747-12778`) dispatches `g_q36_mux_slots > 1` to `serve_mux`
+(`:12763`), and otherwise loops: `r == 2` → `serve_one` (`:12775`),
+`r == 3` → `clef_serve_one` (`:12776`). `serve_one` calls `serve_one_turn`
+synchronously (`:12189-12192`); `serve_one_turn` calls `q36_serve_start`
+(`:12034`) and runs generation on the same thread. The only `pthread_create`
+in `qwen36.c` is the pilot prefetch worker (`:2217-2226`), created during model
+setup; it performs expert prefetching and has no recorder reference. The many
+OpenMP regions are compute kernels; `vk_tier.c` has an uploader thread
+(`:3063`), also with no recorder reference. `atexit` registrations in
+`qwen36.c` (`:722`, `:13094`, `:13099`, `:13438`, `:13557`, `:13639`,
+`:13684`) are IQ2/Vulkan/Metal/quant teardown, none CCTV. Thus, in the selected
+single-slot serving path, every recorder operation would occur on the main
+serving thread; pilot, OpenMP, uploader and Metal threads have no recorder
+authority because no compiled unit they execute contains a recorder symbol
+reference. This is a synchronous-invocation and static-reference finding, not
+a runtime thread-identity qualification.
+
+### 28.4 Admission versus entry; one-shot consumption
+
+`serve_read_req` (`c/qwen36.c:11484-11580`) returns `2` for `SUBMIT`, `3` for
+Clef `DECIDE`, `4`/`5` for `CANCEL`/`STOP`, `0` for an IMAGE frame or malformed
+command, `-1` for fatal/EOF; `serve_loop` retries on `0/4/5` and returns on
+`< 0`. A vision request is not a separate dispatch code: an `IMAGE` frame sets
+`g_pending_image.present` (`:11504`), and the following `SUBMIT` returns `2`.
+`q36_serve_start` (`:11773-12025`) tokenizes, then refuses before admission
+when an image is present without a vision tower (`:11785-11788`), on `BAD_IMAGE`
+(`:11791-11798`) or on `CONTEXT_EXCEEDED` (`:11804-11807`); it emits
+`ACCEPT` only at `:11813` and returns 1 only at `:12023`. Cancellation during
+prefill still returns 0 after `ACCEPT` (`:11987-11995`). Therefore request
+entry (`serve_one` call) is not admission: `ACCEPT` at `:11813` is the existing
+admission marker. If the future caller begins a capture at request entry, a
+rejected request would consume the single process-level capture opportunity
+without an admitted request; to avoid that, the lifecycle boundary should be
+placed at/after `ACCEPT`. The future implementation must finalize on every
+post-ACCEPT exit path, including the late-cancellation return at `:11995`.
+
+### 28.5 Supported and excluded execution modes (source-bound predicates)
+
+| Mode | Existing predicate | Disposition |
+|---|---|---|
+| Ordinary single-slot text serving | `SERVE=1` (`:13702`), `g_q36_mux_slots == 1` (`:12763`), `serve_read_req == 2` (`:12775`), `!g_pending_image.present` (`:11783`) | Supported profile |
+| Mux serving | `g_q36_mux_slots > 1` (`:12750`, `:12763`) → `serve_mux` | Excluded |
+| Clef `DECIDE` | `serve_read_req == 3` (`:11523`, `:12776`), `g_clef` guard (`:11507`); `CLEF_RECORDS`/`CLEF_TOKENIZE` (`:13698`) | Excluded |
+| Vision/image request | `g_pending_image.present` (`:11504`, `:11783`) and `m->vis_ready` (`:11785`) | Excluded |
+| CLI / reference inference | `is_ref` argv branch (`:13266`, `:13719`), no `SERVE=1` | Excluded |
+| Alternate engines | Other `serve_loop` definitions in `olmoe.c`, `qwen38.c`, `kimi_k3.c`, `inkling.c`, `mimo.c`, `glm53.c`, `deepseek_v41.c`, `qwenimage.c` — separate executables | Excluded |
+| CUDA / Metal / Vulkan / qpack tier variants | `CUDA_OBJ`/`METAL_OBJ`/`VK_OBJ`/`QWEN36_QPACK_OBJ` in `:1472-1473`; `g_cuda_chain`, `g_vk_chain`, `QWEN36_QPACK` | Excluded from first profile unless separately audited; none references the recorder today |
+
+Distinguishing entry from admission (`:11813`) and the one-shot consumption of
+a rejected-but-selected request are obligations for the future caller, not
+implemented here.
+
+### 28.6 Future caller contract (smallest safe lifecycle boundary)
+
+The smallest safe boundary is one process-level capture on the main serving
+thread, consuming a single one-shot opportunity. The future implementation
+must: (1) establish the compile gate by adding a `C30E_CCTV_ENABLED` build
+option and linking the accepted adapter and observer objects into
+`qwen36$(EXE)` exactly once; (2) check the runtime gate (`SERVE=1`, mux == 1,
+`r == 2`, no pending image) and consume the process-level one-shot flag;
+(3) construct and `c30e_cctv_capture_begin` after `ACCEPT` (`:11813`), never
+before the ownership boundary is confirmed; (4) observe task states only on the
+owner thread; (5) `finalize` or `abandon` on every post-admission exit,
+including late cancellation (`:11995`), keeping caller-owned evidence live for
+offline validation; (6) release via pointer-to-handle
+`c30e_cctv_capture_context_destroy(&handle)`; (7) when the handle is unchanged,
+retain explicit ownership, disable all further observation and continue
+inference without observation; (8) never forget, reuse or reinitialize an
+unresolved context, and never reset production retry counters; (9) preserve
+inference behaviour and the wire protocol (READY/CAPS/STAT/ACCEPT/DATA/DONE/
+PROF/CANCELLED) unchanged — evidence flows offline, not to stdout. Necessary
+lifecycle markers (compile/runtime gate, one-shot flag, admission marker) are
+distinct from the E1 computational cameras, which remain outside E2.3b2.
+
+### 28.7 Source-bound ownership matrix
+
+| Path (file/function) | Calling thread | Recorder authority | Disposition | Evidence | Remaining uncertainty |
+|---|---|---|---|---|---|
+| `qwen36.c:13704` main → `serve_loop` | main | future single owner | Supported boundary | synchronous call, steady-state loop (`:12747-12778`) | runtime thread identity under real gateway not yet qualified |
+| `qwen36.c:12775` `serve_one` → `:12189` → `serve_one_turn` → `q36_serve_start` | main | future single owner (after `ACCEPT`) | Supported | `:11813` admission; `:12034` synchronous start | finalize on all post-ACCEPT exits is an I1 obligation |
+| `qwen36.c:12763` `serve_mux` → `q36_serve_start` | main | none | Excluded | `g_q36_mux_slots > 1` predicate | no runtime config audit in this read-only scope |
+| `qwen36.c:12776` `clef_serve_one`; `:13700` clef modes | main | none | Excluded | `serve_read_req == 3`, `g_clef` (`:11507`, `:11523`) | alternate entry points remain unexercised |
+| `qwen36.c:11783` pending image / `m->vis_ready` | main | none | Excluded | `g_pending_image.present` (`:11504`) | — |
+| `qwen36.c:2217-2226` pilot `pthread_create`; OpenMP regions; `vk_tier.c:3063` uploader | worker threads | none | No recorder authority | zero `c30e_cctv` references in any linked unit | dynamic third-party code not part of this build closure |
+| `c30e_cctv_capture.c` adapter lifecycle | owner thread only | init/register/bind/shutdown/unbind | Gated, not wired | `:521-613`; `c30e_cctv_capture.h:4-12` | one-shot guard and build gate are future I1 work |
+| `atexit` handlers `qwen36.c:722,13094,13099,13438,13557,13639,13684` | process exit | none | No recorder authority | all are IQ2/VK/Metal/quant teardown | — |
+
+### 28.8 Gate A disposition
+
+**Proposed disposition A — ownership precondition established for an
+explicitly bounded production profile.** The bounded profile is: the
+`qwen36$(EXE)` target (`c/Makefile:1472-1473`) with a new
+`C30E_CCTV_ENABLED` compile gate, `SERVE=1`, `g_q36_mux_slots == 1`, a single
+`SUBMIT` text request with `!g_pending_image.present`, and no Clef/CLI/alternate
+engine. The supporting facts are: zero recorder lifecycle callers in the
+current build closure (§28.2); a single synchronous main-thread serving path
+(§28.3); all other threads and units lacking recorder references (§28.7); and
+an existing admission marker (§28.4). The precondition is realized only if the
+future I1 wiring places all lifecycle operations at one point on the serving
+thread with a process-level one-shot guard, exactly as §28.6 specifies. This is
+a static, source-bound architectural finding, not a runtime proof; the
+architectural conflict of disposition C is not demonstrated, and the missing
+evidence of disposition B does not block the bounded profile. No implementation
+was introduced to manufacture this result.
+
+If this disposition is independently accepted, the subsequent **E2.3b2-I1**
+assignment is scoped to: entry point `c/qwen36.c:12775-12776` single-slot
+`serve_loop` branch, with `c30e_cctv_capture_begin` placed at/after the
+`ACCEPT` marker (`c/qwen36.c:11813`) and pointer-to-handle destroy at turn
+completion, plus the minimal `C30E_CCTV_ENABLED` gate and adapter/observer link
+addition in `c/Makefile`. Authorized source scope: `c/qwen36.c` and
+`c/Makefile` only, reusing the accepted adapter, recorder and validator
+unchanged. No E2.3c, model launch, service or optimization is authorized by
+this disposition. Stop for independent architectural review.
