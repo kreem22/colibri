@@ -5,7 +5,7 @@
 **Intended repository path:** `docs/sessions/COLIBRI_SESSION_HANDOVER.md`  
 **Project architect / approval owner:** Shilajit  
 **Repository:** [kreem22/colibri](https://github.com/kreem22/colibri) (fork of [JustVugg/colibri](https://github.com/JustVugg/colibri))  
-**Active workstream:** C30e E2.3b2-G1A, read-only production ownership audit; no implementation, production wiring or Makefile changes authorized
+**Active workstream:** C30e E2.3b2-I1, controlled lifecycle and build-gate integration; computational cameras remain unauthorized
 **Status:** E2.2e is independently accepted within its tested implementation scope at `b9a2d250a3f3afe553c8234be23ed2fa6191007a`; E2.2f is independently accepted within its bounded standalone qualification scope. E2.3b1-R2 at `cf7ee619cd95f538105968c8312da874d52ea0b9` is independently accepted within its isolated standalone adapter qualification scope. E2.3b2 is authorized subject to gates A and B; neither gate has been completed at this partial checkpoint. Production integration is unqualified; model launches, services and live observation remain unauthorized. Historical R1/R2 executor reports are preserved below.
 
 > **Read this first in a fresh session.** This is the authoritative continuity record for engineering intent, decision history, approvals, scope and next action. It is not an override of source truth or a substitute for experiment-specific evidence. Reconcile it against the actual checkout, local continuation ledger and committed evidence before issuing or executing a new assignment. Do not reproduce this entire document into a new prompt. Retrieve the relevant detailed artifact. Do not restart closed experiments or assume pending work is authorized.
@@ -28,7 +28,7 @@
 | Aggregate scratch | Last accepted 62,980,096 bytes = 60.0625 MiB; hard ceiling 67,108,864 bytes = 64 MiB; headroom 4,128,768 bytes = 3.9375 MiB |
 | Completeness | CONSERVATION is implemented and mandatory. E2.2e and E2.2f acceptance remain limited to their tested scopes; production observation is unqualified. |
 | Critical-path eligibility | `C30E_V_ELIG_UNKNOWN` on every result, including `COMPLETE_FOR_PROFILE` |
-| Immediate next action | Independent architectural review of the G1A ownership audit and proposed disposition A in §28; no production wiring is authorized until that review accepts Gate A. |
+| Immediate next action | Complete I1 in bounded commits; independently review the integrated offline qualification in §29 before any further work. |
 | New work authorized by this handover | E2.3b2 narrowly scoped adapter ownership-interface hardening, ownership audit, minimal Qwen lifecycle and Makefile build gate, offline fixtures and evidence, subject to the assignment's gates. No model/service execution; recorder, validator and Metal implementation remain protected. |
 
 ### Revision pointers (this document)
@@ -1538,3 +1538,33 @@ addition in `c/Makefile`. Authorized source scope: `c/qwen36.c` and
 `c/Makefile` only, reusing the accepted adapter, recorder and validator
 unchanged. No E2.3c, model launch, service or optimization is authorized by
 this disposition. Stop for independent architectural review.
+
+## 29. E2.3b2-I1 controlled production integration (in progress)
+
+The independent architect accepted Gate A for the restricted single-serving-
+thread profile and Gate B at `9edb35ef1ca15818b902ad4a588b4f1a334cb923`.
+Recorder lifecycle serialization must be realized by the implementation;
+OFF-then-init is not an atomic token. General concurrent ownership and
+production runtime behaviour remain unqualified. The authorized profile is
+the CPU-only `qwen36$(EXE)` ordinary `SERVE=1`, single-slot, text SUBMIT path,
+no pending image, no Clef, one selected attempt per process. Mux, vision,
+Clef, CLI, alternate engines, diagnostics and accelerated configurations are
+excluded from observation only; inference behavior is unchanged.
+
+### 29.1 I1 checkpoint 1 — build-gate integration
+
+At start, local and remote HEAD were
+`6673fd7d889c88c82a02720ad93cbc5fe65276a0`. The `C30E_CCTV_ENABLED` Makefile
+gate is default-off, validates 0/1, and rejects enabled accelerated backend
+configurations. It is included in `.build-config`; enabled builds define
+`C30E_CCTV_ENABLED=1` and link the observer and adapter exactly once only into
+`qwen36$(EXE)`. Separate object rules list implementation/header dependencies
+and `.build-config`; validator remains unlinked. The other engine targets,
+existing disabled CPU/Metal builds and protected files are unchanged.
+
+This is a partial build-gate checkpoint only. Isolated build-artifact,
+OFF→ON→OFF stale-object and actual symbol-closure controls are outstanding,
+as are production wiring and integration qualification. No production
+executable was run. The changes and evidence for this checkpoint are recorded
+at the build-gate commit in git history; continue to §29.2 without staging
+unrelated working-tree artifacts.

@@ -37,6 +37,15 @@ endif
 # your own flag: make colibri EXTRA_CFLAGS=-DFOO
 EXTRA_CFLAGS  ?=
 EXTRA_LDFLAGS ?=
+C30E_CCTV_ENABLED ?= 0
+ifneq ($(filter $(C30E_CCTV_ENABLED),0 1),$(C30E_CCTV_ENABLED))
+$(error C30E_CCTV_ENABLED must be exactly 0 or 1)
+endif
+ifeq ($(C30E_CCTV_ENABLED),1)
+ifneq ($(filter 1,$(CUDA) $(CUDA_DLL) $(HIP) $(HIP_DLL) $(METAL) $(VK) $(XDNA)),)
+$(error C30E_CCTV_ENABLED=1 is qualified only for the CPU-only qwen36 target; disable CUDA/HIP/Metal/Vulkan/XDNA)
+endif
+endif
 
 # Fallbacks for the rare toolchain that does not answer -dumpmachine: keep the
 # #129 signal (OS=Windows_NT, set in every Windows shell) for Windows, then
@@ -902,7 +911,7 @@ glm: colibri$(EXE)
 # rewrite it ONLY when they change (evaluated here at parse time, so the file's
 # timestamp moves exactly when the config moves). The binary and CUDA/loader objects depend
 # on it, so they relink on a config change and stay put otherwise. (#306)
-BUILD_CONFIG     := $(CC)|$(CFLAGS)|$(LDFLAGS)|CUDA=$(CUDA)|CUDA_DLL=$(CUDA_DLL)|ARCH=$(ARCH)|CUDA_ARCH=$(CUDA_ARCH)|METAL=$(METAL)|HIP=$(HIP)|HIP_DLL=$(HIP_DLL)|HIP_ARCH=$(HIP_ARCH)|VK=$(VK)|XDNA=$(XDNA)
+BUILD_CONFIG     := $(CC)|$(CFLAGS)|$(LDFLAGS)|CUDA=$(CUDA)|CUDA_DLL=$(CUDA_DLL)|ARCH=$(ARCH)|CUDA_ARCH=$(CUDA_ARCH)|METAL=$(METAL)|HIP=$(HIP)|HIP_DLL=$(HIP_DLL)|HIP_ARCH=$(HIP_ARCH)|VK=$(VK)|XDNA=$(XDNA)|C30E_CCTV_ENABLED=$(C30E_CCTV_ENABLED)
 BUILD_CONFIG_OLD := $(shell cat .build-config 2>/dev/null)
 ifneq "$(BUILD_CONFIG)" "$(BUILD_CONFIG_OLD)"
 # $(file ...) writes via make's own primitive (GNU Make >= 4.0, 2013), NOT by
@@ -1461,6 +1470,21 @@ ifeq ($(METAL),1)
 QWEN36_QPACK_OBJ = qwen36_qpack.o qpack.o
 QWEN36_CFLAGS  += -DQWEN36_QPACK
 endif
+QWEN36_CCTV_OBJ =
+QWEN36_CCTV_LDFLAGS =
+ifeq ($(C30E_CCTV_ENABLED),1)
+QWEN36_CCTV_OBJ = c30e_cctv_observer.o c30e_cctv_capture.o
+QWEN36_CFLAGS += -DC30E_CCTV_ENABLED=1
+ifneq ($(LINUX),)
+QWEN36_CCTV_LDFLAGS = -luuid
+endif
+endif
+# CCTV objects are target-private: the validator is deliberately offline and
+# neither adapter nor recorder enters any other engine executable.
+c30e_cctv_observer.o: c30e_cctv_observer.c c30e_cctv_observer.h .build-config
+	$(CC) $(QWEN36_CFLAGS) -c c30e_cctv_observer.c -o $@
+c30e_cctv_capture.o: c30e_cctv_capture.c c30e_cctv_capture.h c30e_cctv_observer.h .build-config
+	$(CC) $(QWEN36_CFLAGS) -c c30e_cctv_capture.c -o $@
 # As objects rather than extra units on qwen36's command line (#1741), with
 # the flags that line gave them.
 qwen36_qpack.o: qwen36_qpack.c .build-config
@@ -1469,8 +1493,8 @@ qpack.o: qpack.c .build-config
 	$(CC) $(QWEN36_CFLAGS) -c qpack.c -o $@
 # Rebuild when CUDA_DLL changes; otherwise an existing CPU-only executable can
 # be reported as up to date despite selecting the Windows CUDA DLL tier.
-qwen36$(EXE): qwen36.c $(QWEN36_TIER_OBJ) $(QWEN36_QPACK_OBJ) $(CUDA_OBJ) $(METAL_OBJ) $(VK_OBJ) $(VK_SPV) .build-config
-	$(CC) $(QWEN36_CFLAGS) qwen36.c $(QWEN36_TIER_OBJ) $(QWEN36_QPACK_OBJ) $(CUDA_OBJ) $(METAL_OBJ) $(VK_OBJ) -o qwen36$(EXE) $(QWEN36_LDFLAGS)
+qwen36$(EXE): qwen36.c $(QWEN36_TIER_OBJ) $(QWEN36_QPACK_OBJ) $(QWEN36_CCTV_OBJ) $(CUDA_OBJ) $(METAL_OBJ) $(VK_OBJ) $(VK_SPV) .build-config
+	$(CC) $(QWEN36_CFLAGS) qwen36.c $(QWEN36_TIER_OBJ) $(QWEN36_QPACK_OBJ) $(QWEN36_CCTV_OBJ) $(CUDA_OBJ) $(METAL_OBJ) $(VK_OBJ) -o qwen36$(EXE) $(QWEN36_LDFLAGS) $(QWEN36_CCTV_LDFLAGS)
 
 # Qwen-Image-2.1 text-to-image (docs/qwen-image.md). It reads the diffusers
 # checkpoint as it is: no conversion step. qi_gemm.h is its one matrix kernel.
