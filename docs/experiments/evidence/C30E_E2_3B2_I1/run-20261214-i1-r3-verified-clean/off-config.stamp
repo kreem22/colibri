@@ -1,0 +1,1 @@
+C30E_CCTV_ENABLED=0|CC=clang|CFLAGS=-O3 -Xclang -fopenmp -I/opt/homebrew/opt/libomp/include -Wall -Wextra -Wno-unused-parameter -Wno-misleading-indentation -Wno-unused-function -MMD -MP|LDFLAGS=-lm -L/opt/homebrew/opt/libomp/lib -lomp -framework Accelerate

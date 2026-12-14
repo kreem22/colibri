@@ -108,8 +108,12 @@ int main(int argc, char **argv) {
                 q36_cctv_test_mark_control(0);
             if (!strcmp(which, "alloc-fail-cancel"))
                 q36_cctv_test_mark_control(1);
+            int before = q36_cctv_test_outcome();
+            if (before != Q36_CCTV_START_FAILED)
+                return fail(which, "allocation failure outcome before finalizer changed");
             q36_cctv_test_finish_preserve();
-            if (q36_cctv_test_outcome() != Q36_CCTV_START_FAILED)
+            if (q36_cctv_test_outcome() != before ||
+                q36_cctv_test_outcome() != Q36_CCTV_START_FAILED)
                 return fail(which, "allocation failure outcome changed");
             if (q36_cctv_test_select())
                 return fail(which, "allocation failure allowed later restart");
@@ -131,8 +135,12 @@ int main(int argc, char **argv) {
                 q36_cctv_test_mark_control(0);
             if (!strcmp(which, "init-fail-cancel"))
                 q36_cctv_test_mark_control(1);
+            int before = q36_cctv_test_outcome();
+            if (before != Q36_CCTV_START_FAILED)
+                return fail(which, "init failure outcome before finalizer changed");
             q36_cctv_test_finish_preserve();
-            if (q36_cctv_test_outcome() != Q36_CCTV_START_FAILED)
+            if (q36_cctv_test_outcome() != before ||
+                q36_cctv_test_outcome() != Q36_CCTV_START_FAILED)
                 return fail(which, "init failure outcome changed");
             if (q36_cctv_test_select())
                 return fail(which, "init failure allowed later restart");
@@ -158,11 +166,14 @@ int main(int argc, char **argv) {
         c30e_cctv_capture_test_fail_operations(C30E_CCTV_CAPTURE_TEST_FAIL_COMMIT);
         (void)q36_cctv_test_emit(C30E_TASK_END);
     }
-    if (!strcmp(which, "cancel"))
-        q36_cctv_test_finish(Q36_CCTV_CANCELLED);
-    else if (!strcmp(which, "stop"))
-        q36_cctv_test_finish(Q36_CCTV_STOPPED);
-    else if (!strcmp(which, "prefill-cancel")) {
+    int preserved_outcome = -1;
+    if (!strcmp(which, "cancel")) {
+        q36_cctv_test_mark_control(1);
+        preserved_outcome = Q36_CCTV_CANCELLED;
+    } else if (!strcmp(which, "stop")) {
+        q36_cctv_test_mark_control(0);
+        preserved_outcome = Q36_CCTV_STOPPED;
+    } else if (!strcmp(which, "prefill-cancel")) {
         q36_cctv_test_mark_control(1);
         q36_cctv_test_finish_preserve();
     } else if (!strcmp(which, "prefill-stop")) {
@@ -208,7 +219,17 @@ int main(int argc, char **argv) {
             return fail(which, "retained context was lost or reused");
         return 0;
     } else {
-        q36_cctv_test_finish(Q36_CCTV_NORMAL);
+        preserved_outcome = Q36_CCTV_NORMAL;
+    }
+
+    if (preserved_outcome != -1) {
+        int before = q36_cctv_test_outcome();
+        if (before != preserved_outcome)
+            return fail(which, "outcome before no-override finalizer changed");
+        q36_cctv_test_finish_preserve();
+        if (q36_cctv_test_outcome() != before ||
+            q36_cctv_test_outcome() != preserved_outcome)
+            return fail(which, "outcome changed across no-override finalizer");
     }
 
     if (q36_cctv_test_retained_context() ||
@@ -223,9 +244,23 @@ int main(int argc, char **argv) {
         if (ev->event_count != 3 ||
             ev->emission_attempts != 3 ||
             ev->emission_refusals != 0 ||
+            ev->final_stats.attempted != 3 ||
+            ev->final_stats.accepted != 3 ||
+            ev->final_stats.committed != 3 ||
+            ev->final_stats.collected != 3 ||
+            ev->final_stats.lost != 0 ||
+            ev->final_stats.pending != 0 ||
+            ev->final_stats.outstanding != 0 ||
+            ev->final_stats.dropped_capacity != 0 ||
+            ev->final_stats.dropped_retired != 0 ||
+            ev->final_stats.dropped_shutdown != 0 ||
+            ev->final_stats.dropped_conflict != 0 ||
+            ev->final_stats.dropped_invalid != 0 ||
             ev->quality_status != C30E_CCTV_CAPTURE_OK ||
+            ev->emission_loss || ev->collection_failure ||
+            ev->sink_overflow || ev->discarded_events ||
             ev->manifest.schema_version != C30E_CCTV_SCHEMA_VERSION)
-            return fail(which, "successful capture accounting identity/count mismatch");
+            return fail(which, "successful recorder final accounting or zero-loss identity mismatch");
         if (memcmp(ev->snapshot_run_id, ev->manifest.run_id,
                    C30E_CCTV_RUN_ID_BYTES) != 0)
             return fail(which, "snapshot run ID is not bound to manifest");

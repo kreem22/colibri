@@ -25,6 +25,29 @@ record() {
     [ "$result" -eq 0 ]
 }
 
+assert_qwen36_link() {
+    grep -F -- '-o qwen36' "$1" >/dev/null
+}
+
+assert_qwen36_cctv_compile_and_link() {
+    grep -F -- '-c c30e_cctv_observer.c -o qwen36_c30e_cctv_observer.o' "$1" >/dev/null
+    grep -F -- '-c c30e_cctv_capture.c -o qwen36_c30e_cctv_capture.o' "$1" >/dev/null
+    grep -F -- '-o qwen36' "$1" >/dev/null
+    grep -F -- 'qwen36_c30e_cctv_observer.o' "$1" >/dev/null
+    grep -F -- 'qwen36_c30e_cctv_capture.o' "$1" >/dev/null
+}
+
+assert_qwen36_off_link() {
+    grep -F -- '-o qwen36' "$1" >/dev/null
+    ! grep -F -- 'qwen36_c30e_cctv_' "$1" >/dev/null
+}
+
+record_build_binding() {
+    shasum -a 256 "$TMP/c/qwen36" "$TMP/c/.c30e-cctv-build-config" \
+        "$TMP/c/.build-config" "$TMP/c/qwen36_c30e_cctv_observer.o" \
+        "$TMP/c/qwen36_c30e_cctv_capture.o" > "$EVIDENCE/$1.bindings.txt"
+}
+
 bounded() {
     seconds=$1
     shift
@@ -102,18 +125,25 @@ record baseline-r1-decode-stop bounded 180 sh -c \
 
 record gate-default-build bounded 180 make -C "$TMP/c" qwen36 \
     METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0
+assert_qwen36_link "$EVIDENCE/gate-default-build.log"
+assert_qwen36_off_link "$EVIDENCE/gate-default-build.log"
 record gate-default-symbol-control sh -c \
     'nm "$1" > "$2" && ! grep -q c30e_cctv_ "$2"' sh "$TMP/c/qwen36" "$EVIDENCE/gate-default.nm.txt"
 shasum -a 256 "$TMP/c/qwen36" > "$EVIDENCE/gate-executable-hashes.txt"
 record gate-explicit-off-control bounded 180 make -C "$TMP/c" qwen36 \
     C30E_CCTV_ENABLED=0 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0
+! grep -F -- '-o qwen36' "$EVIDENCE/gate-explicit-off-control.log" >/dev/null
 record gate-on-build bounded 180 make -C "$TMP/c" qwen36 C30E_CCTV_ENABLED=1 \
     METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0
+assert_qwen36_cctv_compile_and_link "$EVIDENCE/gate-on-build.log"
+record_build_binding gate-on-build
 record gate-on-symbol-control sh -c \
     'nm "$1" > "$2" && grep -q c30e_cctv_capture_context_init "$2" && ! grep -q c30e_cctv_capture_test_ "$2" && ! grep -q c30e_cctv_test_inject "$2"' sh "$TMP/c/qwen36" "$EVIDENCE/gate-on.nm.txt"
 shasum -a 256 "$TMP/c/qwen36" >> "$EVIDENCE/gate-executable-hashes.txt"
-record gate-off-rebuild bounded 180 make -C "$TMP/c" qwen36 C30E_CCTV_ENABLED=0 \
-    METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0
+record gate-off-rebuild bounded 180 sh -c \
+    'make -C "$1" qwen38 C30E_CCTV_ENABLED=0 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0 && make -C "$1" qwen36 C30E_CCTV_ENABLED=0 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0' sh "$TMP/c"
+assert_qwen36_off_link "$EVIDENCE/gate-off-rebuild.log"
+record_build_binding gate-off-rebuild
 record gate-off-after-on-symbol-control sh -c \
     'nm "$1" > "$2" && ! grep -q c30e_cctv_ "$2"' sh "$TMP/c/qwen36" "$EVIDENCE/gate-off.nm.txt"
 shasum -a 256 "$TMP/c/qwen36" >> "$EVIDENCE/gate-executable-hashes.txt"
@@ -135,27 +165,55 @@ record test-hook-valued-gate-rejection sh -c \
 record conflicting-gate-definition-rejection sh -c \
     '! make -C "$1" -n qwen36 C30E_CCTV_ENABLED=0 EXTRA_CFLAGS=-DC30E_CCTV_ENABLED=1' sh "$TMP/c"
 
-record excluded-qwen38-build bounded 180 make -C "$TMP/c" qwen38 \
-    C30E_CCTV_ENABLED=1 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0
+record gate-off-unrelated-on-then-qwen bounded 180 sh -c \
+    'make -C "$1" qwen38 C30E_CCTV_ENABLED=1 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0 && make -C "$1" qwen36 C30E_CCTV_ENABLED=1 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0 && nm "$1/qwen38" > "$1/r3-qwen38-on.nm" && ! grep -q c30e_cctv_ "$1/r3-qwen38-on.nm" && nm "$1/qwen36" > "$1/r3-qwen36-on.nm" && grep -q c30e_cctv_capture_context_init "$1/r3-qwen36-on.nm"' sh "$TMP/c"
+assert_qwen36_cctv_compile_and_link "$EVIDENCE/gate-off-unrelated-on-then-qwen.log"
+nm "$TMP/c/qwen38" > "$EVIDENCE/excluded-qwen38.nm.txt"
+! grep -q c30e_cctv_ "$EVIDENCE/excluded-qwen38.nm.txt"
+record_build_binding gate-off-unrelated-on-then-qwen
 record excluded-qwen38-symbol-control sh -c \
     'nm "$1" > "$2" && ! grep -q c30e_cctv_ "$2"' sh "$TMP/c/qwen38" "$EVIDENCE/excluded-qwen38.nm.txt"
 
+record gate-dry-run-off-build bounded 180 make -C "$TMP/c" qwen36 \
+    C30E_CCTV_ENABLED=0 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0
+assert_qwen36_off_link "$EVIDENCE/gate-dry-run-off-build.log"
 record gate-dry-run-control sh -c \
-    'make -C "$1" -n qwen36 C30E_CCTV_ENABLED=1 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0 > "$2"' sh "$TMP/c" "$EVIDENCE/gate-dry-run.txt"
+    'shasum -a 256 "$1/qwen36" "$1/.c30e-cctv-build-config" "$1/.build-config" > "$2.before" && make -C "$1" -n qwen36 C30E_CCTV_ENABLED=1 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0 > "$2" && shasum -a 256 "$1/qwen36" "$1/.c30e-cctv-build-config" "$1/.build-config" > "$2.after" && cmp "$2.before" "$2.after" && grep -F -- "-o qwen36" "$2"' sh "$TMP/c" "$EVIDENCE/gate-dry-run.txt"
 record gate-dry-run-then-build bounded 180 make -C "$TMP/c" qwen36 \
     C30E_CCTV_ENABLED=1 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0
-record gate-change-unrelated-then-qwen bounded 180 sh -c \
-    'make -C "$1" qwen36 C30E_CCTV_ENABLED=1 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0 >/dev/null && make -C "$1" qwen38 C30E_CCTV_ENABLED=1 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0 >/dev/null && make -C "$1" qwen36 C30E_CCTV_ENABLED=1 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0 >/dev/null && nm "$1/qwen36" > "$1/r2.nm" && grep -q c30e_cctv_capture_context_init "$1/r2.nm"' sh "$TMP/c"
+assert_qwen36_cctv_compile_and_link "$EVIDENCE/gate-dry-run-then-build.log"
+record_build_binding gate-dry-run-then-build
+record gate-flag-unrelated-then-qwen bounded 180 sh -c \
+    'make -C "$1" qwen36 C30E_CCTV_ENABLED=1 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0 EXTRA_CFLAGS=-O0 && make -C "$1" qwen38 C30E_CCTV_ENABLED=1 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0 EXTRA_CFLAGS=-O1 && make -C "$1" qwen36 C30E_CCTV_ENABLED=1 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0 EXTRA_CFLAGS=-O1 && nm "$1/qwen36" > "$1/r3-flag-unrelated.nm" && grep -q c30e_cctv_capture_context_init "$1/r3-flag-unrelated.nm"' sh "$TMP/c"
+grep -F -- '-O0' "$EVIDENCE/gate-flag-unrelated-then-qwen.log" >/dev/null
+grep -F -- '-O1' "$EVIDENCE/gate-flag-unrelated-then-qwen.log" >/dev/null
+assert_qwen36_cctv_compile_and_link "$EVIDENCE/gate-flag-unrelated-then-qwen.log"
+record_build_binding gate-flag-unrelated-then-qwen
 record gate-change-dryrun-then-qwen bounded 180 sh -c \
-    'make -C "$1" -n qwen36 C30E_CCTV_ENABLED=1 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0 >/dev/null && make -C "$1" qwen36 C30E_CCTV_ENABLED=1 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0 >/dev/null && nm "$1/qwen36" > "$1/r2.nm" && grep -q c30e_cctv_capture_context_init "$1/r2.nm"' sh "$TMP/c"
+    'make -C "$1" qwen36 C30E_CCTV_ENABLED=1 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0 EXTRA_CFLAGS=-O0 && make -C "$1" -n qwen36 C30E_CCTV_ENABLED=1 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0 EXTRA_CFLAGS=-O1 > "$2" && make -C "$1" qwen36 C30E_CCTV_ENABLED=1 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0 EXTRA_CFLAGS=-O1 && nm "$1/qwen36" > "$1/r3-flag-dryrun.nm" && grep -q c30e_cctv_capture_context_init "$1/r3-flag-dryrun.nm"' sh "$TMP/c" "$EVIDENCE/effective-compile-flag-dry-run.txt"
+grep -F -- '-O1' "$EVIDENCE/effective-compile-flag-dry-run.txt" >/dev/null
+assert_qwen36_cctv_compile_and_link "$EVIDENCE/gate-change-dryrun-then-qwen.log"
+record_build_binding gate-change-dryrun-then-qwen
 record failed-enabled-retry bounded 180 sh -c \
-    'rm -f "$1/qwen36" && ! make -C "$1" qwen36 C30E_CCTV_ENABLED=1 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0 EXTRA_LDFLAGS=-Wl,-not-an-option >/dev/null 2>&1 && make -C "$1" qwen36 C30E_CCTV_ENABLED=1 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0 >/dev/null && nm "$1/qwen36" > "$1/r2.nm" && grep -q c30e_cctv_capture_context_init "$1/r2.nm"' sh "$TMP/c"
+    'make -C "$1" qwen36 C30E_CCTV_ENABLED=0 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0 >/dev/null && shasum -a 256 "$1/qwen36" > "$2/off-executable.sha256" && cp "$1/.c30e-cctv-build-config" "$2/off-config.stamp" && ! make -C "$1" qwen36 C30E_CCTV_ENABLED=1 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0 EXTRA_LDFLAGS=-lcolibri_c30e_missing > "$1/r3-failed-link.log" 2>&1 && cat "$1/r3-failed-link.log" && test -f "$1/qwen36" && shasum -a 256 "$1/qwen36" > "$2/after-failed-executable.sha256" && cmp "$2/off-executable.sha256" "$2/after-failed-executable.sha256" && cmp "$2/off-config.stamp" "$1/.c30e-cctv-build-config" && make -C "$1" qwen36 C30E_CCTV_ENABLED=1 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0 && nm "$1/qwen36" > "$1/r3-retry.nm" && grep -q c30e_cctv_capture_context_init "$1/r3-retry.nm"' sh "$TMP/c" "$EVIDENCE"
+assert_qwen36_cctv_compile_and_link "$EVIDENCE/failed-enabled-retry.log"
+record_build_binding failed-enabled-retry
 record missing-private-object-rebuild bounded 180 sh -c \
-    'rm -f "$1/qwen36_c30e_cctv_observer.o" "$1/qwen36_c30e_cctv_capture.o" && make -C "$1" qwen36 C30E_CCTV_ENABLED=1 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0 >/dev/null && nm "$1/qwen36" > "$1/r2.nm" && grep -q c30e_cctv_capture_context_init "$1/r2.nm"' sh "$TMP/c"
+    'rm -f "$1/qwen36_c30e_cctv_capture.o" && make -C "$1" qwen36 C30E_CCTV_ENABLED=1 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0 && test -f "$1/qwen36_c30e_cctv_capture.o" && nm "$1/qwen36" > "$1/r3-missing-object.nm" && grep -q c30e_cctv_capture_context_init "$1/r3-missing-object.nm"' sh "$TMP/c"
+grep -F -- '-c c30e_cctv_capture.c -o qwen36_c30e_cctv_capture.o' "$EVIDENCE/missing-private-object-rebuild.log" >/dev/null
+assert_qwen36_link "$EVIDENCE/missing-private-object-rebuild.log"
+record_build_binding missing-private-object-rebuild
 record existing-object-reuse bounded 180 sh -c \
-    'make -C "$1" qwen36 C30E_CCTV_ENABLED=1 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0 >/dev/null && test -f "$1/qwen36_c30e_cctv_observer.o" && test -f "$1/qwen36_c30e_cctv_capture.o" && make -C "$1" qwen36 C30E_CCTV_ENABLED=1 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0 >/dev/null && nm "$1/qwen36" > "$1/r2.nm" && grep -q c30e_cctv_capture_context_init "$1/r2.nm"' sh "$TMP/c"
+    'shasum -a 256 "$1/qwen36" "$1/.c30e-cctv-build-config" "$1/.build-config" "$1/qwen36_c30e_cctv_observer.o" "$1/qwen36_c30e_cctv_capture.o" > "$2.before" && make -C "$1" qwen36 C30E_CCTV_ENABLED=1 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0 && shasum -a 256 "$1/qwen36" "$1/.c30e-cctv-build-config" "$1/.build-config" "$1/qwen36_c30e_cctv_observer.o" "$1/qwen36_c30e_cctv_capture.o" > "$2.after" && cmp "$2.before" "$2.after" && nm "$1/qwen36" > "$1/r3-reuse.nm" && grep -q c30e_cctv_capture_context_init "$1/r3-reuse.nm"' sh "$TMP/c" "$EVIDENCE/existing-object-reuse.bindings.txt"
+! grep -F -- '-o qwen36' "$EVIDENCE/existing-object-reuse.log" >/dev/null
 record effective-compile-flag-change bounded 180 sh -c \
-    'make -C "$1" qwen36 C30E_CCTV_ENABLED=1 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0 EXTRA_CFLAGS=-O0 >/dev/null && make -C "$1" qwen36 C30E_CCTV_ENABLED=1 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0 EXTRA_CFLAGS=-O1 >/dev/null && nm "$1/qwen36" > "$1/r2.nm" && grep -q c30e_cctv_capture_context_init "$1/r2.nm"' sh "$TMP/c"
+    'make -C "$1" qwen36 C30E_CCTV_ENABLED=1 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0 EXTRA_CFLAGS=-O0 && make -C "$1" -n qwen36 C30E_CCTV_ENABLED=1 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0 EXTRA_CFLAGS=-O1 > "$2/effective-compile-flag-dry-run.txt" && make -C "$1" qwen36 C30E_CCTV_ENABLED=1 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0 EXTRA_CFLAGS=-O1 && nm "$1/qwen36" > "$1/r3-flags.nm" && grep -q c30e_cctv_capture_context_init "$1/r3-flags.nm"' sh "$TMP/c" "$EVIDENCE"
+grep -F -- '-O0' "$EVIDENCE/effective-compile-flag-change.log" >/dev/null
+grep -F -- '-O1' "$EVIDENCE/effective-compile-flag-change.log" >/dev/null
+grep -F -- '-O1' "$EVIDENCE/effective-compile-flag-dry-run.txt" >/dev/null
+grep -F -- '-c c30e_cctv_observer.c -o qwen36_c30e_cctv_observer.o' "$EVIDENCE/effective-compile-flag-change.log" >/dev/null
+assert_qwen36_cctv_compile_and_link "$EVIDENCE/effective-compile-flag-change.log"
+record_build_binding effective-compile-flag-change
 
 record phase2-with-cctv-build bounded 180 make -C "$TMP/c" qwen36-phase2-stats-check \
     C30E_CCTV_ENABLED=1 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0
@@ -185,13 +243,17 @@ done
         c/tests/run_qwen36_cctv_lifecycle.sh \
         "$TMP/c/tests/test_qwen36_cctv_lifecycle.normal" \
         "$TMP/c/tests/test_qwen36_cctv_lifecycle.asan-ubsan" \
-        "$TMP/c/qwen36"
+        "$TMP/c/qwen36" "$TMP/c/qwen36_c30e_cctv_observer.o" \
+        "$TMP/c/qwen36_c30e_cctv_capture.o" \
+        "$TMP/c/.c30e-cctv-build-config" "$TMP/c/.build-config"
 } > "$EVIDENCE/bindings.txt"
-shasum -a 256 "$EVIDENCE"/*.log "$STATUS" \
-    "$EVIDENCE/resource-preflight.txt" "$EVIDENCE/bindings.txt" \
-    "$EVIDENCE/gate-executable-hashes.txt" \
-    "$EVIDENCE"/gate-*.nm.txt "$EVIDENCE/excluded-qwen38.nm.txt" \
-    "$EVIDENCE/gate-dry-run.txt" \
-    > "$EVIDENCE/evidence-output-hashes.txt"
-shasum -a 256 -c "$EVIDENCE/evidence-output-hashes.txt" \
-    > "$EVIDENCE/manifest-verification.txt"
+(
+    cd "$EVIDENCE"
+    find . -type f ! -name evidence-output-hashes.txt \
+        ! -name manifest-verification.txt | LC_ALL=C sort |
+        while IFS= read -r path; do shasum -a 256 "$path"; done
+) > "$EVIDENCE/evidence-output-hashes.txt"
+(
+    cd "$EVIDENCE"
+    shasum -a 256 -c evidence-output-hashes.txt
+) > "$EVIDENCE/manifest-verification.txt"

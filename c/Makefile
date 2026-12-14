@@ -1489,7 +1489,14 @@ endif
 QWEN36_CCTV_OBJ =
 QWEN36_CCTV_LDFLAGS =
 QWEN36_CCTV_CFLAGS =
-C30E_CCTV_CONFIG = C30E_CCTV_ENABLED=$(C30E_CCTV_ENABLED)
+ifeq ($(C30E_CCTV_ENABLED),1)
+QWEN36_CCTV_OBJ = qwen36_c30e_cctv_observer.o qwen36_c30e_cctv_capture.o
+QWEN36_CCTV_CFLAGS = -DC30E_CCTV_ENABLED=1
+ifneq ($(LINUX),)
+QWEN36_CCTV_LDFLAGS = -luuid
+endif
+endif
+C30E_CCTV_CONFIG = C30E_CCTV_ENABLED=$(C30E_CCTV_ENABLED)|CC=$(CC)|CFLAGS=$(strip $(QWEN36_CFLAGS) $(QWEN36_CCTV_CFLAGS))|LDFLAGS=$(strip $(QWEN36_LDFLAGS) $(QWEN36_CCTV_LDFLAGS))
 C30E_CCTV_CONFIG_OLD := $(shell cat .c30e-cctv-build-config 2>/dev/null)
 C30E_CCTV_CONFIG_FORCE =
 ifneq "$(C30E_CCTV_CONFIG)" "$(C30E_CCTV_CONFIG_OLD)"
@@ -1497,12 +1504,14 @@ ifneq "$(C30E_CCTV_CONFIG)" "$(C30E_CCTV_CONFIG_OLD)"
 qwen36-cctv-config-changed:
 C30E_CCTV_CONFIG_FORCE = qwen36-cctv-config-changed
 endif
+# Keep the prior qwen36 executable until an enabled CCTV link succeeds.
+QWEN36_CCTV_LINK_OUTPUT = qwen36$(EXE)
+QWEN36_CCTV_LINK_PREPARE =
+QWEN36_CCTV_LINK_COMMIT =
 ifeq ($(C30E_CCTV_ENABLED),1)
-QWEN36_CCTV_OBJ = qwen36_c30e_cctv_observer.o qwen36_c30e_cctv_capture.o
-QWEN36_CCTV_CFLAGS = -DC30E_CCTV_ENABLED=1
-ifneq ($(LINUX),)
-QWEN36_CCTV_LDFLAGS = -luuid
-endif
+QWEN36_CCTV_LINK_OUTPUT = qwen36$(EXE).c30e-cctv-tmp
+QWEN36_CCTV_LINK_PREPARE = rm -f qwen36$(EXE).c30e-cctv-tmp &&
+QWEN36_CCTV_LINK_COMMIT = && mv -f qwen36$(EXE).c30e-cctv-tmp qwen36$(EXE)
 endif
 # CCTV objects are target-private: the validator is deliberately offline and
 # neither adapter nor recorder enters any other engine executable.
@@ -1519,7 +1528,7 @@ qpack.o: qpack.c .build-config
 # Rebuild when CUDA_DLL changes; otherwise an existing CPU-only executable can
 # be reported as up to date despite selecting the Windows CUDA DLL tier.
 qwen36$(EXE): qwen36.c $(QWEN36_TIER_OBJ) $(QWEN36_QPACK_OBJ) $(QWEN36_CCTV_OBJ) $(CUDA_OBJ) $(METAL_OBJ) $(VK_OBJ) $(VK_SPV) .build-config $(C30E_CCTV_CONFIG_FORCE)
-	$(CC) $(QWEN36_CFLAGS) $(QWEN36_CCTV_CFLAGS) qwen36.c $(QWEN36_TIER_OBJ) $(QWEN36_QPACK_OBJ) $(QWEN36_CCTV_OBJ) $(CUDA_OBJ) $(METAL_OBJ) $(VK_OBJ) -o qwen36$(EXE) $(QWEN36_LDFLAGS) $(QWEN36_CCTV_LDFLAGS) && printf '%s\n' '$(C30E_CCTV_CONFIG)' > .c30e-cctv-build-config
+	$(QWEN36_CCTV_LINK_PREPARE) $(CC) $(QWEN36_CFLAGS) $(QWEN36_CCTV_CFLAGS) qwen36.c $(QWEN36_TIER_OBJ) $(QWEN36_QPACK_OBJ) $(QWEN36_CCTV_OBJ) $(CUDA_OBJ) $(METAL_OBJ) $(VK_OBJ) -o $(QWEN36_CCTV_LINK_OUTPUT) $(strip $(QWEN36_LDFLAGS) $(QWEN36_CCTV_LDFLAGS)) $(QWEN36_CCTV_LINK_COMMIT) && printf '%s\n' '$(subst ','\'',$(C30E_CCTV_CONFIG))' > .c30e-cctv-build-config
 
 # Qwen-Image-2.1 text-to-image (docs/qwen-image.md). It reads the diffusers
 # checkpoint as it is: no conversion step. qi_gemm.h is its one matrix kernel.
@@ -1982,7 +1991,7 @@ tests/test_qwen36_sample$(EXE): tests/test_qwen36_sample.c
 # Model-free test seam exercises the real qwen36 CCTV selection/admission/
 # finalization helpers; fixture hooks are confined to this test executable.
 tests/test_qwen36_cctv_lifecycle$(EXE): tests/test_qwen36_cctv_lifecycle.c qwen36.c c30e_cctv_capture.c c30e_cctv_capture.h c30e_cctv_observer.c c30e_cctv_observer.h
-	$(CC) $(QWEN36_CFLAGS) -DC30E_CCTV_ENABLED=1 -DC30E_CCTV_CAPTURE_TEST -DC30E_CCTV_INTEGRATION_TEST $< c30e_cctv_observer.c c30e_cctv_capture.c -o $@ $(QWEN36_LDFLAGS) $(if $(LINUX),-luuid,)
+	$(CC) $(QWEN36_CFLAGS) -DC30E_CCTV_ENABLED=1 -DC30E_CCTV_CAPTURE_TEST -DC30E_CCTV_INTEGRATION_TEST $< c30e_cctv_observer.c c30e_cctv_capture.c -o $@ $(strip $(QWEN36_LDFLAGS) $(if $(LINUX),-luuid,))
 
 # Reproducible local timing evidence; intentionally not a noisy CI perf gate.
 tests/bench_qwen36_dense_batch$(EXE): tests/bench_qwen36_dense_batch.c qwen36.c \
