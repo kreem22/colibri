@@ -12,6 +12,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 static int g_pass;
 static int g_fail;
@@ -84,7 +86,7 @@ static int t01_successful_lifecycle(void) {
     c30e_cctv_capture *unstarted = NULL;
     c30e_cctv_capture_context_init(&unstarted, &cfg);
     CHECK(unstarted != NULL, "eligible context can exist without recorder");
-    CHECK_EQ(c30e_cctv_capture_context_destroy(unstarted), C30E_CCTV_CAPTURE_OK,
+    CHECK_EQ(c30e_cctv_capture_context_destroy(&unstarted), C30E_CCTV_CAPTURE_OK,
              "destroying an unstarted context is local-only");
     CHECK_EQ(c30e_cctv_get_tier(), C30E_CCTV_TIER_OFF,
              "unstarted destruction leaves recorder OFF");
@@ -187,7 +189,7 @@ static int t01_successful_lifecycle(void) {
     CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_INVALID_STATE,
              "begin is rejected after FINALIZED");
     c30e_cctv_capture_evidence_release(ev);
-    CHECK_EQ(c30e_cctv_capture_context_destroy(ctx), C30E_CCTV_CAPTURE_OK,
+    CHECK_EQ(c30e_cctv_capture_context_destroy(&ctx), C30E_CCTV_CAPTURE_OK,
              "finalized context destroys cleanly");
     return 0;
 }
@@ -220,7 +222,7 @@ static int t02_foreign_recorder_ownership(void) {
         CHECK_EQ(c30e_cctv_capture_begin(ctx),
                  C30E_CCTV_CAPTURE_OWNERSHIP_CONFLICT,
                  "active foreign run rejected before adapter mutation");
-        CHECK_EQ(c30e_cctv_capture_context_destroy(ctx),
+        CHECK_EQ(c30e_cctv_capture_context_destroy(&ctx),
                  C30E_CCTV_CAPTURE_OWNERSHIP_CONFLICT,
                  "destroy releases only local candidate allocations");
 
@@ -242,7 +244,7 @@ static int t02_foreign_recorder_ownership(void) {
         c30e_cctv_capture_config_set_defaults(&off_cfg);
         c30e_cctv_capture *disabled = NULL;
         c30e_cctv_capture_context_init(&disabled, &off_cfg);
-        CHECK_EQ(c30e_cctv_capture_context_destroy(disabled),
+        CHECK_EQ(c30e_cctv_capture_context_destroy(&disabled),
                  C30E_CCTV_CAPTURE_DISABLED,
                  "runtime-OFF context does not touch foreign recorder");
         c30e_cctv_get_stats(&after_stats);
@@ -277,7 +279,7 @@ static int t03_emission_loss_and_commit_failure(void) {
     CHECK_EQ(ev->event_count, 1, "accepted event retained");
     CHECK(verify_equations(&ev->final_stats) == 0, "accounting balances");
     c30e_cctv_capture_evidence_release(ev);
-    CHECK_EQ(c30e_cctv_capture_context_destroy(ctx),
+    CHECK_EQ(c30e_cctv_capture_context_destroy(&ctx),
              C30E_CCTV_CAPTURE_EMISSION_LOSS, "quality loss remains visible");
 
     enabled_config(&cfg, 8);
@@ -300,7 +302,7 @@ static int t03_emission_loss_and_commit_failure(void) {
     CHECK_EQ(ev->final_stats.outstanding, 0, "no outstanding reservation");
     CHECK(verify_equations(&ev->final_stats) == 0, "accounting balances");
     c30e_cctv_capture_evidence_release(ev);
-    (void)c30e_cctv_capture_context_destroy(ctx);
+    (void)c30e_cctv_capture_context_destroy(&ctx);
     return 0;
 }
 
@@ -323,7 +325,7 @@ static int t04_sink_capacity_and_cost(void) {
     CHECK_EQ(ev->sink_overflow, 0, "exact-fit is not overflow");
     CHECK_EQ(ev->final_stats.lost, 0, "no records discarded");
     c30e_cctv_capture_evidence_release(ev);
-    (void)c30e_cctv_capture_context_destroy(ctx);
+    (void)c30e_cctv_capture_context_destroy(&ctx);
 
     enabled_config(&cfg, 16);
     cfg.sink_capacity = 4;
@@ -344,7 +346,7 @@ static int t04_sink_capacity_and_cost(void) {
     CHECK_EQ(ev->final_stats.drop_epoch, 6, "drop epoch reflects discard");
     CHECK(verify_equations(&ev->final_stats) == 0, "accounting balances");
     c30e_cctv_capture_evidence_release(ev);
-    (void)c30e_cctv_capture_context_destroy(ctx);
+    (void)c30e_cctv_capture_context_destroy(&ctx);
 
     const uint32_t counts[] = {64, 256, 1023};
     for (size_t c = 0; c < sizeof(counts) / sizeof(counts[0]); c++) {
@@ -420,7 +422,7 @@ static void *wrong_thread_calls(void *opaque) {
     wrong_thread_args *args = opaque;
     args->emit_status = c30e_cctv_capture_emit_task_state(
         args->ctx, C30E_TASK_COMPLETED);
-    args->destroy_status = c30e_cctv_capture_context_destroy(args->ctx);
+    args->destroy_status = c30e_cctv_capture_context_destroy(&args->ctx);
     return NULL;
 }
 
@@ -448,6 +450,7 @@ static int t05_abandonment(void) {
              "wrong thread cannot emit");
     CHECK_EQ(wrong.destroy_status, C30E_CCTV_CAPTURE_WRONG_THREAD,
              "wrong thread cannot release owned resources");
+    CHECK(wrong.ctx == ctx, "wrong-thread handle is retained");
     CHECK_EQ(c30e_cctv_capture_get_state(ctx), C30E_CCTV_CAPTURE_STATE_ACTIVE,
              "wrong-thread calls leave state untouched");
     c30e_cctv_get_stats(&after_wrong_thread);
@@ -479,7 +482,7 @@ static int t05_abandonment(void) {
     CHECK_EQ(ev->event_count, 2, "committed evidence retained");
     CHECK(verify_equations(&ev->final_stats) == 0, "accounting balances");
     c30e_cctv_capture_evidence_release(ev);
-    CHECK_EQ(c30e_cctv_capture_context_destroy(ctx),
+    CHECK_EQ(c30e_cctv_capture_context_destroy(&ctx),
              C30E_CCTV_CAPTURE_ABANDONED, "abandonment status persists");
     return 0;
 }
@@ -585,7 +588,7 @@ static int t06_validator_independence_and_missing_control(void) {
     CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev), C30E_CCTV_CAPTURE_OK,
              "finalized evidence");
     CHECK(ev && ev->final_snapshot_available, "self-contained bundle");
-    CHECK_EQ(c30e_cctv_capture_context_destroy(ctx), C30E_CCTV_CAPTURE_OK,
+    CHECK_EQ(c30e_cctv_capture_context_destroy(&ctx), C30E_CCTV_CAPTURE_OK,
              "context can be destroyed before offline validation");
     ctx = NULL;
 
@@ -670,7 +673,7 @@ static int t07_identity_uniqueness(void) {
         if (n == 0) memcpy(first_run, ev->manifest.run_id, 16);
         else CHECK(memcmp(first_run, ev->manifest.run_id, 16) != 0,
                    "separate run IDs scope identical local counters");
-        (void)c30e_cctv_capture_context_destroy(ctx);
+        (void)c30e_cctv_capture_context_destroy(&ctx);
     }
     CHECK_EQ(first.request_sequence, 1, "request sequence starts at one per run");
     CHECK_EQ(first.forward_id, 2, "forward ID allocated by checked counter");
@@ -713,7 +716,7 @@ static int t08_identity_exhaustion(void) {
     CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_INVALID_STATE,
              "failed one-shot cannot restart");
     c30e_cctv_capture_test_reset();
-    CHECK_EQ(c30e_cctv_capture_context_destroy(ctx),
+    CHECK_EQ(c30e_cctv_capture_context_destroy(&ctx),
              C30E_CCTV_CAPTURE_IDENTITY_EXHAUSTED,
              "exhaustion status remains visible");
     return 0;
@@ -739,7 +742,7 @@ static int t09_registration_admission_failure(void) {
     CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_INVALID_STATE,
              "failed attempt consumed");
     c30e_cctv_capture_test_reset();
-    (void)c30e_cctv_capture_context_destroy(ctx);
+    (void)c30e_cctv_capture_context_destroy(&ctx);
     return 0;
 }
 
@@ -769,7 +772,7 @@ static int t10_failure_matrix(void) {
                  "real recorder allocation failure reported");
         CHECK_EQ(c30e_cctv_get_tier(), C30E_CCTV_TIER_OFF,
                  "failed recorder initialization leaves OFF");
-        (void)c30e_cctv_capture_context_destroy(ctx);
+        (void)c30e_cctv_capture_context_destroy(&ctx);
     }
     c30e_cctv_test_inject_alloc_failure(0);
     c30e_cctv_test_reset_hooks();
@@ -783,7 +786,7 @@ static int t10_failure_matrix(void) {
     CHECK_EQ(c30e_cctv_get_tier(), C30E_CCTV_TIER_OFF,
              "simulated init failure did not acquire recorder");
     c30e_cctv_capture_test_reset();
-    (void)c30e_cctv_capture_context_destroy(ctx);
+    (void)c30e_cctv_capture_context_destroy(&ctx);
 
     c30e_cctv_capture_test_fail_operations(C30E_CCTV_CAPTURE_TEST_FAIL_BIND);
     ctx = NULL;
@@ -794,7 +797,7 @@ static int t10_failure_matrix(void) {
     CHECK_EQ(c30e_cctv_get_tier(), C30E_CCTV_TIER_OFF,
              "producer retired and owned run shut down");
     c30e_cctv_capture_test_reset();
-    (void)c30e_cctv_capture_context_destroy(ctx);
+    (void)c30e_cctv_capture_context_destroy(&ctx);
 
     c30e_cctv_capture_test_fail_operations(C30E_CCTV_CAPTURE_TEST_FAIL_COLLECT);
     ctx = NULL;
@@ -813,7 +816,7 @@ static int t10_failure_matrix(void) {
     CHECK(verify_equations(&ev->final_stats) == 0, "accounting balances");
     c30e_cctv_capture_evidence_release(ev);
     c30e_cctv_capture_test_reset();
-    (void)c30e_cctv_capture_context_destroy(ctx);
+    (void)c30e_cctv_capture_context_destroy(&ctx);
 
     const uint32_t cleanup_faults[] = {
         C30E_CCTV_CAPTURE_TEST_FAIL_RETIRE,
@@ -839,7 +842,7 @@ static int t10_failure_matrix(void) {
                  "cleanup failure is terminal for the capture attempt");
         c30e_cctv_capture_test_reset();
         c30e_cctv_capture_status destroy_status =
-            c30e_cctv_capture_context_destroy(ctx);
+            c30e_cctv_capture_context_destroy(&ctx);
         CHECK(destroy_status == C30E_CCTV_CAPTURE_FINALIZE_FAILED ||
               c30e_cctv_get_tier() == C30E_CCTV_TIER_OFF,
               "bounded explicit cleanup attempt retains failure or releases run");
@@ -875,8 +878,11 @@ static int t11_runtime_off_disabled(void) {
              "disabled path did not touch recorder");
     CHECK_EQ(c30e_cctv_capture_test_adapter_allocation_count(), 0,
              "disabled operations remain allocation-free");
-    CHECK_EQ(c30e_cctv_capture_context_destroy(first),
+    CHECK_EQ(c30e_cctv_capture_context_destroy(&first),
              C30E_CCTV_CAPTURE_DISABLED, "shared context is immutable");
+    CHECK(first == NULL, "disabled handle cleared");
+    CHECK_EQ(c30e_cctv_capture_context_destroy(&first),
+             C30E_CCTV_CAPTURE_OK, "disabled handle repeat is a no-op");
     return 0;
 }
 
@@ -929,7 +935,7 @@ static int t12_cleanup_dependency_closure(void) {
     CHECK_EQ(c30e_cctv_capture_get_status(ctx),
              C30E_CCTV_CAPTURE_FINALIZE_FAILED, "A status reports failure");
     c30e_cctv_capture_test_reset();
-    CHECK_EQ(c30e_cctv_capture_context_destroy(ctx),
+    CHECK_EQ(c30e_cctv_capture_context_destroy(&ctx),
              C30E_CCTV_CAPTURE_FINALIZE_FAILED,
              "A historical failure is not silently cleared by retry");
     CHECK_EQ(c30e_cctv_get_tier(), C30E_CCTV_TIER_OFF,
@@ -973,7 +979,7 @@ static int t12_cleanup_dependency_closure(void) {
     CHECK_EQ(c30e_cctv_get_tier(), C30E_CCTV_TIER_DETAILED,
              "B retains owned recorder");
     c30e_cctv_capture_test_reset();
-    CHECK_EQ(c30e_cctv_capture_context_destroy(ctx),
+    CHECK_EQ(c30e_cctv_capture_context_destroy(&ctx),
              C30E_CCTV_CAPTURE_FINALIZE_FAILED, "B failure not silently cleared");
     CHECK_EQ(c30e_cctv_get_tier(), C30E_CCTV_TIER_OFF,
              "B bounded retry releases the recorder");
@@ -1013,7 +1019,7 @@ static int t12_cleanup_dependency_closure(void) {
     CHECK((mask & R2_CLEANUP_SHUTDOWN_BIT) == 0,
           "C does not attempt downstream shutdown teardown");
     c30e_cctv_capture_test_reset();
-    CHECK_EQ(c30e_cctv_capture_context_destroy(ctx),
+    CHECK_EQ(c30e_cctv_capture_context_destroy(&ctx),
              C30E_CCTV_CAPTURE_FINALIZE_FAILED, "C failure not silently cleared");
     CHECK_EQ(c30e_cctv_get_tier(), C30E_CCTV_TIER_OFF,
              "C bounded retry releases the recorder");
@@ -1059,7 +1065,7 @@ static int t12_cleanup_dependency_closure(void) {
     CHECK((mask & R2_CLEANUP_SHUTDOWN_BIT) == 0,
           "D does not attempt downstream shutdown teardown");
     c30e_cctv_capture_test_reset();
-    CHECK_EQ(c30e_cctv_capture_context_destroy(ctx),
+    CHECK_EQ(c30e_cctv_capture_context_destroy(&ctx),
              C30E_CCTV_CAPTURE_FINALIZE_FAILED, "D failure not silently cleared");
     CHECK_EQ(c30e_cctv_get_tier(), C30E_CCTV_TIER_OFF,
              "D bounded retry releases the recorder");
@@ -1131,8 +1137,100 @@ static int t13_failure_path_evidence_consistency(void) {
     CHECK_EQ(ev->manifest.buffer_capacity_bytes, ev->recorder_allocated_bytes,
              "recorder allocation taken from the actual manifest");
     c30e_cctv_capture_evidence_release(ev);
-    CHECK_EQ(c30e_cctv_capture_context_destroy(ctx),
+    CHECK_EQ(c30e_cctv_capture_context_destroy(&ctx),
              C30E_CCTV_CAPTURE_UNSUPPORTED, "degraded status persists");
+    return 0;
+}
+
+static int t14_ownership_transfer(void) {
+    c30e_cctv_capture *ctx = NULL;
+    CHECK_EQ(c30e_cctv_capture_context_destroy(NULL),
+             C30E_CCTV_CAPTURE_INVALID_STATE, "null handle argument");
+    CHECK_EQ(c30e_cctv_capture_context_destroy(&ctx), C30E_CCTV_CAPTURE_OK,
+             "null handle is idempotent");
+    c30e_cctv_capture_config cfg;
+    enabled_config(&cfg, 16);
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK(ctx != NULL, "normal context");
+    CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK, "begin");
+    c30e_cctv_evidence *ev = NULL;
+    CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "finalize");
+    CHECK_EQ(c30e_cctv_capture_context_destroy(&ctx), C30E_CCTV_CAPTURE_OK,
+             "release");
+    CHECK(ctx == NULL && ev && ev->final_snapshot_available,
+          "released handle and retained evidence");
+    CHECK_EQ(c30e_cctv_capture_context_destroy(&ctx), C30E_CCTV_CAPTURE_OK,
+             "repeated release");
+    c30e_cctv_capture_evidence_release(ev);
+
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK(ctx != NULL, "degraded context");
+    CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK, "begin");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_GPU_COMPLETED),
+             C30E_CCTV_CAPTURE_UNSUPPORTED, "degrade quality");
+    ev = NULL;
+    CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "finalize degraded");
+    CHECK_EQ(c30e_cctv_capture_context_destroy(&ctx),
+             C30E_CCTV_CAPTURE_UNSUPPORTED, "release with quality status");
+    CHECK(ctx == NULL && ev && ev->quality_status == C30E_CCTV_CAPTURE_UNSUPPORTED,
+          "quality and handle independent");
+    c30e_cctv_capture_evidence_release(ev);
+
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK(ctx != NULL, "transient context");
+    CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK, "begin");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_COMPLETED),
+             C30E_CCTV_CAPTURE_OK, "emit");
+    c30e_cctv_capture_test_fail_operations(C30E_CCTV_CAPTURE_TEST_FAIL_COLLECT |
+                                           C30E_CCTV_CAPTURE_TEST_FAIL_RETIRE);
+    ev = NULL;
+    CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev),
+             C30E_CCTV_CAPTURE_FINALIZE_FAILED, "failed finalize");
+    CHECK(ev == NULL, "no final evidence");
+    CHECK_EQ(c30e_cctv_capture_context_destroy(&ctx),
+             C30E_CCTV_CAPTURE_FINALIZE_FAILED, "recovered with history");
+    CHECK(ctx == NULL && c30e_cctv_get_tier() == C30E_CCTV_TIER_OFF,
+          "failure status with released handle");
+
+    /* The child intentionally retains its context and recorder after the
+     * real two-attempt limit; process isolation prevents contamination. */
+    pid_t child = fork();
+    CHECK(child >= 0, "fork persistent control");
+    if (child == 0) {
+        c30e_cctv_capture *owned = NULL;
+        c30e_cctv_capture_test_reset();
+        c30e_cctv_capture_context_init(&owned, &cfg);
+        if (!owned || c30e_cctv_capture_begin(owned) != C30E_CCTV_CAPTURE_OK ||
+            c30e_cctv_capture_emit_task_state(owned, C30E_TASK_COMPLETED) !=
+                C30E_CCTV_CAPTURE_OK) _exit(1);
+        c30e_cctv_capture *original = owned;
+        c30e_cctv_capture_test_fail_operations(C30E_CCTV_CAPTURE_TEST_FAIL_COLLECT |
+                                               C30E_CCTV_CAPTURE_TEST_FAIL_RETIRE);
+        c30e_cctv_evidence *out = NULL;
+        if (c30e_cctv_capture_finalize(owned, &out) != C30E_CCTV_CAPTURE_FINALIZE_FAILED || out)
+            _exit(2);
+        c30e_cctv_capture_test_fail_operations(C30E_CCTV_CAPTURE_TEST_FAIL_RETIRE);
+        if (c30e_cctv_capture_context_destroy(&owned) != C30E_CCTV_CAPTURE_FINALIZE_FAILED ||
+            owned != original || !c30e_cctv_collector_is_owner()) _exit(3);
+        c30e_cctv_stats before = {0}, after = {0};
+        c30e_cctv_get_stats(&before);
+        c30e_cctv_capture_test_fail_operations(C30E_CCTV_CAPTURE_TEST_FAIL_RETIRE);
+        if (c30e_cctv_capture_context_destroy(&owned) != C30E_CCTV_CAPTURE_FINALIZE_FAILED ||
+            owned != original || !c30e_cctv_collector_is_owner()) _exit(4);
+        c30e_cctv_get_stats(&after);
+        if (before.pending != 1 || after.pending != before.pending ||
+            after.shutdown_refusals != before.shutdown_refusals ||
+            c30e_cctv_capture_test_pending_fail_operations() !=
+                C30E_CCTV_CAPTURE_TEST_FAIL_RETIRE ||
+            c30e_cctv_get_tier() != C30E_CCTV_TIER_DETAILED) _exit(5);
+        _exit(0);
+    }
+    int status = 0;
+    CHECK_EQ(waitpid(child, &status, 0), child, "wait persistent control");
+    CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0,
+          "persistent failure retained through exhausted retry");
     return 0;
 }
 
@@ -1151,6 +1249,7 @@ int main(void) {
     RUN_FIXTURE(t11_runtime_off_disabled);
     RUN_FIXTURE(t12_cleanup_dependency_closure);
     RUN_FIXTURE(t13_failure_path_evidence_consistency);
+    RUN_FIXTURE(t14_ownership_transfer);
     fprintf(stderr, "\n%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

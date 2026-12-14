@@ -691,9 +691,14 @@ c30e_cctv_capture_status c30e_cctv_capture_abandon(
 }
 
 c30e_cctv_capture_status c30e_cctv_capture_context_destroy(
-    c30e_cctv_capture *ctx) {
-    if (!ctx) return C30E_CCTV_CAPTURE_INVALID_STATE;
-    if (ctx == &g_disabled_context) return C30E_CCTV_CAPTURE_DISABLED;
+    c30e_cctv_capture **handle) {
+    if (!handle) return C30E_CCTV_CAPTURE_INVALID_STATE;
+    c30e_cctv_capture *ctx = *handle;
+    if (!ctx) return C30E_CCTV_CAPTURE_OK;
+    if (ctx == &g_disabled_context) {
+        *handle = NULL;
+        return C30E_CCTV_CAPTURE_DISABLED;
+    }
 #if C30E_CCTV_COMPILE_ENABLED
     if (ctx->owner_set && !is_owner_thread(ctx) && ctx->recorder_owned)
         return C30E_CCTV_CAPTURE_WRONG_THREAD;
@@ -716,6 +721,7 @@ c30e_cctv_capture_status c30e_cctv_capture_context_destroy(
     }
     c30e_cctv_capture_status result = ctx->status;
     free(ctx);
+    *handle = NULL;
     return result;
 #else
     (void)ctx;
@@ -736,6 +742,10 @@ void c30e_cctv_capture_evidence_release(c30e_cctv_evidence *evidence) {
 #ifdef C30E_CCTV_CAPTURE_TEST
 void c30e_cctv_capture_test_fail_operations(uint32_t mask) {
     g_test_fail_operations = mask;
+}
+
+uint32_t c30e_cctv_capture_test_pending_fail_operations(void) {
+    return g_test_fail_operations;
 }
 
 void c30e_cctv_capture_test_fail_allocation(unsigned allocation_index) {

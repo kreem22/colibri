@@ -1,11 +1,11 @@
 # Colibri session handover
 
 **Document ID:** COLIBRI_SESSION_HANDOVER  
-**Revision:** 2.2 (E2.3b2-G1 partial ownership gate continuation)
+**Revision:** 2.3 (E2.3b2-G1B explicit context ownership transfer)
 **Intended repository path:** `docs/sessions/COLIBRI_SESSION_HANDOVER.md`  
 **Project architect / approval owner:** Shilajit  
 **Repository:** [kreem22/colibri](https://github.com/kreem22/colibri) (fork of [JustVugg/colibri](https://github.com/JustVugg/colibri))  
-**Active workstream:** C30e E2.3b2-G1, ownership audit and safe adapter ownership transfer; no production wiring or Makefile changes authorized in G1
+**Active workstream:** C30e E2.3b2-G1B, isolated context ownership transfer; no Gate A investigation, production wiring or Makefile changes authorized
 **Status:** E2.2e is independently accepted within its tested implementation scope at `b9a2d250a3f3afe553c8234be23ed2fa6191007a`; E2.2f is independently accepted within its bounded standalone qualification scope. E2.3b1-R2 at `cf7ee619cd95f538105968c8312da874d52ea0b9` is independently accepted within its isolated standalone adapter qualification scope. E2.3b2 is authorized subject to gates A and B; neither gate has been completed at this partial checkpoint. Production integration is unqualified; model launches, services and live observation remain unauthorized. Historical R1/R2 executor reports are preserved below.
 
 > **Read this first in a fresh session.** This is the authoritative continuity record for engineering intent, decision history, approvals, scope and next action. It is not an override of source truth or a substitute for experiment-specific evidence. Reconcile it against the actual checkout, local continuation ledger and committed evidence before issuing or executing a new assignment. Do not reproduce this entire document into a new prompt. Retrieve the relevant detailed artifact. Do not restart closed experiments or assume pending work is authorized.
@@ -28,7 +28,7 @@
 | Aggregate scratch | Last accepted 62,980,096 bytes = 60.0625 MiB; hard ceiling 67,108,864 bytes = 64 MiB; headroom 4,128,768 bytes = 3.9375 MiB |
 | Completeness | CONSERVATION is implemented and mandatory. E2.2e and E2.2f acceptance remain limited to their tested scopes; production observation is unqualified. |
 | Critical-path eligibility | `C30E_V_ELIG_UNKNOWN` on every result, including `COMPLETE_FOR_PROFILE` |
-| Immediate next action | Resume E2.3b2-G1 at §25: finish the exhaustive ownership audit and harden the reproduced ambiguous destroy ownership interface, then qualify and stop for independent review before any production modification. |
+| Immediate next action | Independent review of G1B ownership-transfer correction and qualification in §26; Gate A remains unestablished and production wiring is not authorized by G1B. |
 | New work authorized by this handover | E2.3b2 narrowly scoped adapter ownership-interface hardening, ownership audit, minimal Qwen lifecycle and Makefile build gate, offline fixtures and evidence, subject to the assignment's gates. No model/service execution; recorder, validator and Metal implementation remain protected. |
 
 ### Revision pointers (this document)
@@ -1296,3 +1296,58 @@ No adapter implementation, production source, build system, recorder or
 validator was changed. Finish the exhaustive Gate A audit and the isolated
 Gate B correction and full evidence campaign, and stop for independent
 review before production wiring.
+
+## 26. E2.3b2-G1B explicit context ownership transfer (proposed pending independent review)
+
+Starting local and verified remote HEAD were
+`862aac734aef5e8c4b92653775361fe44f43ebb3`. The §25 R2-source baseline
+counterexample and its old-interface harness remain unchanged. Gate A was
+outside this assignment and remains unestablished.
+
+The adapter destroy interface now takes `c30e_cctv_capture **handle`. A null
+argument is INVALID_STATE; a pointer to a null handle is an idempotent OK.
+The disabled singleton clears the caller handle and returns DISABLED without
+recorder calls, allocation or free. When destruction frees the context it
+clears the handle, including after a prior cleanup failure; the returned
+status still conveys the historical capture failure or quality. If recorder
+ownership remains unresolved or an owned context is accessed from the wrong
+thread, the handle remains unchanged and valid. No pointer dereference after
+free is needed to determine ownership. R2 cleanup ordering, historical mask
+and bounded attempts are unchanged; there is no forced free or reinit.
+Current standalone callers were migrated; historical R1/R2 baseline harnesses
+still compile against their extracted historical headers and implementations.
+
+Future production callers must distinguish status from handle ownership:
+retain usable finalized evidence through offline validation, including degraded
+evidence; report unavailable or failed capture separately from inference; on
+failure with a cleared handle record the failure without retaining the context;
+on an unchanged handle retain explicit ownership, disable any later capture
+attempt and continue inference without observation. Do not forget, reuse or
+automatically reinitialize an unresolved recorder. No production caller was
+implemented here.
+
+Fresh preflight and qualification used
+`C30E_R2_EVIDENCE_DIR=docs/experiments/evidence/C30E_E2_3B2_G1B/run-20261214-g1b-final sh tests/run_c30e_cctv_capture_fixtures.sh`
+(exit 0). All 19 recorded build/control steps passed, including strict normal
+and fail-fast ASan+UBSan **14/14** groups (13 retained plus t14), compile-off
+link/execution and undefined-symbol exclusion, C/C++ interface linkage and
+resource controls. t14 verifies successful and degraded release, preserved
+evidence, null/repeated destroy, transient recovery with failure status and
+cleared handle, plus a process-isolated persistent failure with an unchanged
+handle after the bounded retry is exhausted. The test-only pending-injection
+check verifies a further destroy cannot invoke another retirement attempt.
+Existing wrong-thread and runtime-OFF fixtures assert handle retention and
+clearing respectively. Simulated adapter faults are not claimed to be real
+recorder failures. Leak detection remains unqualified.
+
+The initial successful `run-20261214-g1b` preceded the extra test-only
+exhaustion assertion; the final run binds the final source and is the
+qualification result. Both evidence directories are preserved. The final
+`evidence-output-hashes.txt` was checked with `shasum -a 256 -c` and all
+listed artifacts matched; commands, statuses, preflight, outputs and source
+and executable hashes are retained there. The pre-existing runner also
+re-executed its historical B0/R1 counterexamples; the G1B-specific ambiguity
+was not redundantly re-investigated. No production executable/model was run.
+
+This is executor-proposed Gate B closure, not independent acceptance. Gate A
+and all production integration obligations remain open; stop for review.

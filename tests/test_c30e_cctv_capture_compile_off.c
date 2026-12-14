@@ -23,8 +23,11 @@ int main(void) {
     if (c30e_cctv_capture_finalize(a, &evidence) !=
             C30E_CCTV_CAPTURE_DISABLED ||
         evidence != NULL) return 3;
-    if (c30e_cctv_capture_context_destroy(a) !=
-        C30E_CCTV_CAPTURE_DISABLED) return 4;
+    if (c30e_cctv_capture_context_destroy(&a) !=
+        C30E_CCTV_CAPTURE_DISABLED || a != NULL ||
+        c30e_cctv_capture_context_destroy(&a) != C30E_CCTV_CAPTURE_OK ||
+        c30e_cctv_capture_context_destroy(NULL) != C30E_CCTV_CAPTURE_INVALID_STATE)
+        return 4;
 
     puts("compile-off: shared disabled handle, zero capture allocations, no recorder linkage");
     return 0;

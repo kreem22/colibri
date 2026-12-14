@@ -123,8 +123,12 @@ void c30e_cctv_capture_config_set_defaults(c30e_cctv_capture_config *cfg);
 void c30e_cctv_capture_context_init(c30e_cctv_capture **out,
                                    const c30e_cctv_capture_config *cfg);
 
-/* A wrong-thread destroy does not touch recorder state or free an owned context. */
-c30e_cctv_capture_status c30e_cctv_capture_context_destroy(c30e_cctv_capture *ctx);
+/* Release clears *handle, including after a historical cleanup failure.
+ * An unresolved owned recorder or wrong-thread call retains the valid handle.
+ * The shared disabled handle is cleared without touching the recorder.
+ * NULL handle is invalid; *handle == NULL is an idempotent successful no-op.
+ * The returned capture status and handle ownership are independent. */
+c30e_cctv_capture_status c30e_cctv_capture_context_destroy(c30e_cctv_capture **handle);
 
 /* Only ELIGIBLE may begin. The selected attempt is consumed on every outcome. */
 c30e_cctv_capture_status c30e_cctv_capture_begin(c30e_cctv_capture *ctx);
@@ -175,6 +179,7 @@ enum {
     C30E_CCTV_CAPTURE_TEST_FAIL_COMMIT     = 1u << 8
 };
 void c30e_cctv_capture_test_fail_operations(uint32_t mask);
+uint32_t c30e_cctv_capture_test_pending_fail_operations(void);
 void c30e_cctv_capture_test_fail_allocation(unsigned allocation_index);
 void c30e_cctv_capture_test_force_identity_cursor(uint64_t value);
 uint64_t c30e_cctv_capture_test_adapter_allocation_count(void);

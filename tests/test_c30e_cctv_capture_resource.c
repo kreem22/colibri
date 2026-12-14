@@ -24,7 +24,7 @@ static int run_profile(uint32_t requested, uint32_t sink_capacity,
         evidence->manifest.buffer_capacity_bytes > cfg.recorder_byte_budget)
         return 2;
     c30e_cctv_capture_evidence_release(evidence);
-    return c30e_cctv_capture_context_destroy(capture) ==
+    return c30e_cctv_capture_context_destroy(&capture) ==
                    C30E_CCTV_CAPTURE_OK ? 0 : 3;
 }
 
@@ -73,7 +73,7 @@ static int run_default_profile(void) {
            ev->aggregate_allocation_bound,
            (uint64_t)C30E_CCTV_CAPTURE_BYTE_BUDGET_MAX);
     c30e_cctv_capture_evidence_release(ev);
-    return c30e_cctv_capture_context_destroy(capture) ==
+    return c30e_cctv_capture_context_destroy(&capture) ==
                    C30E_CCTV_CAPTURE_OK ? 0 : 6;
 }
 

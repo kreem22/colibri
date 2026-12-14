@@ -26,6 +26,6 @@ int main() {
                     evidence->manifest.run_id, 16) != 0) return 2;
 
     c30e_cctv_capture_evidence_release(evidence);
-    return c30e_cctv_capture_context_destroy(capture) ==
+    return c30e_cctv_capture_context_destroy(&capture) ==
                    C30E_CCTV_CAPTURE_OK ? 0 : 3;
 }
