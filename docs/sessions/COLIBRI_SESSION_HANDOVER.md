@@ -16,7 +16,7 @@
 |---|---|
 | Active development branch | `feature-C30E-CCTV` |
 | Last independently accepted source | [`b9a2d250a3f3afe553c8234be23ed2fa6191007a`](https://github.com/kreem22/colibri/commit/b9a2d250a3f3afe553c8234be23ed2fa6191007a), E2.2e within tested implementation scope |
-| Remote active branch | `fork/feature-C30E-CCTV`; R1 source checkpoint `ab9bbd80896c82ab5a14d1a6978e5dcf3c9c9cca` and R2 residual-closure checkpoint (see §23, commit verified after push) pushed normally |
+| Remote active branch | `fork/feature-C30E-CCTV`; R1 source checkpoint `ab9bbd80896c82ab5a14d1a6978e5dcf3c9c9cca` and R2 residual-closure checkpoint `aa1a70f0b9b255d73bd638f48bf87fc148f75f6e` pushed normally and verified |
 | Frozen E1 branch | `feature-IQ2_XXS`, [`ca54aed12a9556d479917631c3cee006e0852ce8`](https://github.com/kreem22/colibri/commit/ca54aed12a9556d479917631c3cee006e0852ce8); remote comparison identical on 2026-12-13 |
 | Accepted standalone recorder | `e817e3c5fde0283fa7d975d6894486ae51fe31cd`, schema v1 `c30e-cctv/v1` |
 | Accepted validator interface | E2.2e contract v7 / profile v6 / provenance v6, accepted within tested implementation scope |
@@ -44,6 +44,7 @@
 | E2.3a architecture proposal | `docs/experiments/C30E_E2_3_PRODUCTION_OBSERVER_INTEGRATION_PLAN.md` | Complete for independent architecture review only; implementation and runtime remain unauthorized. See §20. |
 | E2.3b1 capture adapter foundation | `6ce24d116e4cf86cdb12a9ae211c354c54f556fc` | Generic capture adapter, one-shot lifecycle, identity, explicit capture status, bounded resources; 11 offline fixtures; pending independent review. See §21. |
 | E2.3b1-R1 corrective development | `ab9bbd80896c82ab5a14d1a6978e5dcf3c9c9cca` | B1-F01 through B1-F06 corrections, bounded evidence run `docs/experiments/evidence/C30E_E2_3B1_R1/run-20261213T195800Z`; pushed and verified on `fork/feature-C30E-CCTV`; independent review pending. See §22. |
+| E2.3b1-R2 residual closure | `aa1a70f0b9b255d73bd638f48bf87fc148f75f6e` | Dependency-ordered cleanup, failure-path evidence consistency and default-profile resource scope; bounded evidence run `docs/experiments/evidence/C30E_E2_3B1_R2/run-20261214T000000Z`; pushed and verified on `fork/feature-C30E-CCTV`; executor-proposed dispositions pending independent review. See §23. |
 | Independently accepted HEAD | `4266c15a8053ab32d1079c2f8f764534edd2cd5f` | E2.2d-R3 baseline; last independently accepted engineering baseline |
 
 A commit or successful push does not establish qualification or independent acceptance.
@@ -976,10 +977,10 @@ issued.
 
 ## 23. E2.3b1-R2 residual cleanup dependency closure (in progress)
 
-R2 is a focused executor-reported corrective development checkpoint on the
-unchanged R1 source at `ab9bbd80896c82ab5a14d1a6978e5dcf3c9c9cca`. It does
-not redesign the adapter, modify the accepted recorder/validator or authorize
-E2.3b2. Section 22 and the R1 evidence remain preserved as historical B0/R1
+R2 is a focused executor-reported corrective development checkpoint at
+`aa1a70f0b9b255d73bd638f48bf87fc148f75f6e`, on the unchanged R1 source at
+`ab9bbd80896c82ab5a14d1a6978e5dcf3c9c9cca`. It does not redesign the adapter,
+modify the accepted recorder/validator or authorize E2.3b2. Section 22 and the R1 evidence remain preserved as historical B0/R1
 records.
 
 ### 23.1 Independent architectural disposition (recorded, not self-accepted)
