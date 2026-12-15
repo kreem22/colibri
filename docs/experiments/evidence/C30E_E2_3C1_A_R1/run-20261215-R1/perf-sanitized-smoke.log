@@ -1,0 +1,24 @@
+COMMAND: perl -e alarm shift; exec @ARGV 120 env ASAN_OPTIONS=halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 perl -e alarm 120; exec @ARGV /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3b1_r2.3ELfVx/perf_sanitized --smoke
+perf-campaign: mode=smoke warmup=2 measured=5
+boundary-definitions: B1=constructor+emission(caller-side, post-begin to post-workload); B2=terminal collection+drain (internal COLLECT_START..COLLECT_END); B3=sink verification (caller-side pass over drained evidence); B4=finalize+shutdown (internal CLEANUP_START..FINAL_DONE)
+fixture-only-disclaimer: P2 +76 and P3 +294 records beyond the 726-event computational plan are fixture-only reserved-capacity stand-ins, NOT C30d observations; the adapter emits no C30d event here
+
+profile=max-typed events=729 iterations=5 rss_before=16515072 rss_after=23642112
+B1_constructor_emit    n=5 min=293000 median=345000 p95=417000 max=417000 (ns)
+B2_terminal_drain      n=5 min=4415000 median=4882000 p95=5754000 max=5754000 (ns)
+B3_sink_verify         n=5 min=17000 median=20000 p95=31000 max=31000 (ns)
+B4_finalize_shutdown   n=5 min=2000 median=3000 p95=3000 max=3000 (ns)
+
+profile=budget-805 events=805 iterations=5 rss_before=16515072 rss_after=30900224
+B1_constructor_emit    n=5 min=257000 median=265000 p95=269000 max=269000 (ns) target_p95<=5000000 PASS
+B2_terminal_drain      n=5 min=4477000 median=4538000 p95=4825000 max=4825000 (ns) target_p95<=5000000 PASS
+B3_sink_verify         n=5 min=16000 median=16000 p95=17000 max=17000 (ns)
+B4_finalize_shutdown   n=5 min=1000 median=1000 p95=2000 max=2000 (ns)
+
+profile=capacity-1023 events=1023 iterations=5 rss_before=16515072 rss_after=39747584
+B1_constructor_emit    n=5 min=298000 median=299000 p95=317000 max=317000 (ns)
+B2_terminal_drain      n=5 min=7192000 median=7218000 p95=7247000 max=7247000 (ns)
+B3_sink_verify         n=5 min=19000 median=20000 p95=20000 max=20000 (ns)
+B4_finalize_shutdown   n=5 min=1000 median=2000 p95=2000 max=2000 (ns)
+perf smoke complete (correctness only)
+exit_status=0

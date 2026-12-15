@@ -1,0 +1,6 @@
+COMMAND: perl -e alarm shift; exec @ARGV 120 /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3b1_r2.3ELfVx/baseline_ownership
+BASELINE DEFECT: adapter adopted and shut down an idle foreign recorder
+BASELINE DEFECT: adapter mutated occupied foreign producer registry
+BASELINE DEFECT: adapter touched foreign-bound recorder lifecycle counters
+BASELINE OWNERSHIP COUNTEREXAMPLES: 3/3 reproduced
+exit_status=0

@@ -1934,92 +1934,217 @@ operations, DIRECT/INFERRED/UNAVAILABLE, terminal states, C30d serial copy).
 
 **Stop for independent review.**
 
-## 30. E2.3c1-A — Typed computational camera adapter (partial)
+## 30. E2.3c1-A / E2.3c1-A-R1 — Typed computational camera adapter (R1 closure)
 
-Assignment baseline verified before changes: branch `feature-C30E-CCTV`,
+### 30.1 Continuity and baseline verification (R1)
+
+Assignment baseline verified before changes: branch `feature-C30E-CCTV`;
 HEAD and `fork/feature-C30E-CCTV` both
-`8213af0d9e85b305b2cc0b5fb833e9689a62a132`; accepted lifecycle checkpoint
-remains `0872d004805b0fd730783bfa5a9d8788d81485bd`. The worktree contained
-unrelated untracked artifacts; none were staged or modified intentionally.
-The R1 investigation remains supporting analysis. Its 860-event profile and
-public reserve/commit sketch are superseded by the E2.3c1-A decisions in the
-contract amendment.
+`6da0928f4c7633452e7ed0f1723219fa38141f50`; adapter implementation commit
+`56b9f34ea57efe2ac101ac0602f25490f4dd142e`; accepted lifecycle checkpoint
+`0872d004805b0fd730783bfa5a9d8788d81485bd` remains an ancestor. The worktree
+contained only unrelated pre-existing untracked artifacts; none were staged or
+modified. The amended computational camera contract
+(`C30E_E2_3C1_COMPUTATIONAL_CAMERA_CONTRACT_R1.md`, assignment amendment
+2026-12-15) is the implementation authority; the R1 860-event profile and the
+public reserve/commit sketch remain superseded supporting analysis.
 
-### Executor-reported implementation
+### 30.2 E2.3c1-A implementation checkpoint (historical, preserved)
 
-- Extended the existing opaque capture context with typed Forward, Layer,
-  Attention, DeltaNet and whole-MoE envelope constructors; handles are task
-  identities, not recorder slots. Fixed nesting is request → forward → layer
-  → operation. Parent containment is populated, not converted into dependency
-  edges. Operation labels are adapter-owned allowlisted constants.
-- Forward IDs and task IDs use checked run-local allocation. Detailed CPU scope
-  admits at most two actual prefill/decode invocations; verify is excluded and
-  closes the profile before its event. Batched prefill row count is accepted
-  as an actual-row argument and copied to `work_rows`; ordinary decode requires
-  one row. The one-shot
-  recorder lifecycle and ownership interface remain in use.
-- Typed task sequences emit BEGIN, END and COMPLETED on normal execution;
-  elapsed host-monotonic duration is assigned once at COMPLETED, independently
-  from recorder reservation timestamps. Abort emits cancellation without
-  successful completion. Clock and observation failures are represented in
-  bounded out-of-band scope metadata.
-- Evidence carries profile, exclusions, selected forward IDs, scope
-  disposition, timing/observation failure and unexpected-loss flags. No
-  recorder/validator schema changes or production instrumentation were made.
-- Preserved all 14 prior fixture groups and added typed identity/nesting,
-  cancellation, unsupported-forward and clock-failure controls (16 total).
+The original A checkpoint is preserved unchanged at `56b9f34e…` with evidence
+`docs/experiments/evidence/C30E_E2_3C1_A/run-20261215-A/` (committed manifest
+`SHA256SUMS`, SHA-256
+`9909ed30e1c30768b4d0ed71752294f07981540b94b56a8cda6e54b824283f36`). That
+directory is untouched by R1. The A checkpoint recorded 16 fixture groups, a
+measured aggregate allocation bound of 1,573,688 bytes, and four unresolved
+qualification obligations, reproduced below as closed by R1.
 
-### Evidence and limits
+### 30.3 R1 re-audit findings and adapter-local corrections
 
-Evidence: `docs/experiments/evidence/C30E_E2_3C1_A/run-20261215-A/`.
-Runner: `sh tests/run_c30e_cctv_capture_fixtures.sh` with `TMPDIR` set to the
-approved per-user temporary directory and `C30E_R2_EVIDENCE_DIR` set to the
-evidence path. All 19 runner status rows are 0: baseline reproductions,
-normal and fail-fast ASan+UBSan (16/16 each), compile-OFF, resource and C++
-controls. The source/executable hashes, commands, logs, resource preflight and
-output-hash list are retained there. Source/evidence (`56b9f34e…`) and
-handover (`8f6f19ba…`) commits were pushed and verified against the remote
-branch. Compile/runtime OFF was verified
-noninterfering. Maximum configured ring remains 1,024 physical / 1,023 usable,
-one producer and one terminal collector drain.
-The verified committed-evidence manifest is `SHA256SUMS`
-(SHA-256 `9909ed30e1c30768b4d0ed71752294f07981540b94b56a8cda6e54b824283f36`).
-Initial development attempts exposed compile-OFF unresolved helper references
-and an incorrect unsupported-forward phase check; both were corrected before
-the final normal/sanitizer campaign. The complete runner status file records
-all final steps at exit 0.
+Re-auditing the A implementation against the original assignment and the
+amended contract found six defects/gaps. All corrections are adapter-local
+(`c/c30e_cctv_capture.[ch]`); the recorder, validator, Qwen production source,
+Metal backend, Makefile, inference kernels, frozen E1 and historical evidence
+are byte-identical to the baseline (verified, §30.9).
 
-Exact adapter aggregate allocation bound measured by the existing resource
-fixture: **1,573,688 bytes** (recorder allocation limit 1,048,576; sink 523,776;
-context 840; evidence 496), below 67,108,864 bytes (64 MiB). This is a
-reservation bound, not observed resident memory.
+- D1 per-forward guard: the `> 360` envelope backstop tested the cumulative
+  `compute_events`, so a complete second forward (363 events) was refused after
+  the first. Added a per-forward `forward_events` counter (layer/operation
+  events only); the global `COMPUTE_TASK_LIMIT = 726` remains the hard
+  two-forward bound. The maximum supported two-forward hierarchy now completes.
+- D2 ancestor cancellation: `envelope_abort` on a non-innermost handle was
+  rejected, leaving the contract §5.1 claim "forward abort closes children as
+  cancelled" unimplemented mid-run. Cancellation now closes an abandoned
+  subtree innermost-first with `CANCELLED` terminals and never fabricates a
+  completion; completion remains strictly LIFO.
+- D3 closed-window admission: `forward_begin` was admitted after the detailed
+  window had closed (profile limit, unsupported forward, observation failure or
+  cancellation), producing empty-shell forwards. A closed window now admits no
+  further forward and the first closure disposition remains authoritative.
+- D4 nested identity exhaustion: a genuine identity exhaustion inside a nested
+  constructor now sets `scope.observation_failure`; the refusal emits nothing,
+  fabricates no handle, and strands no open envelope.
+- D5 runtime-OFF / ownership consistency: `envelope_begin/end/abort` returned
+  `INVALID_STATE` on the shared disabled context and folded the owner check into
+  `INVALID_STATE`. Every typed constructor now reports `DISABLED` on the
+  disabled context and `WRONG_THREAD` for a wrong-owner call, consistent with
+  `forward_begin`, `emit_task_state`, `finalize` and `context_destroy`.
+- D6 test-injection symmetry: the `FAIL_COMMIT` injection did not reach the
+  typed emission path. It now does (test-build only), so a commit refusal on a
+  typed record is deterministically exercisable; production behaviour is
+  unchanged.
 
-### Unresolved; assignment remains PARTIAL
+Test-only qualification hooks were added (forced observation clock for invalid
+elapsed arithmetic, context identity cursor for nested exhaustion, isolated
+phase markers for the performance campaign). They are build-gated under
+`C30E_CCTV_CAPTURE_TEST`, add no per-event work to the production path, and
+never influence admission, emission or cleanup.
 
-1. Prove constructor-level admission and closure for the complete 805-event
-   plan, including three lifecycle events, all 726 computational events,
-   reserved 76-event C30d allowance, cancellation, identity/timing failures,
-   ring pressure and legacy lifecycle emission. Verify the C30d reservation
-   cannot be spent by computational tasks; do not add a compound summary.
-2. Complete deterministic controls still required by the assignment:
-   identity exhaustion within nested constructors, repeated/illegal task
-   transitions, unsupported topology, exact terminal-capacity reservation,
-   ring pressure/unexpected loss on typed events, and full recorder-to-validator
-   controls with independent expectations plus removed-event negative control
-   bound to this profile. Review COMPLETE_FOR_PROFILE, footage-scope and
-   independent expectation semantics against the accepted validator; do not
-   infer whole-request completeness from recorder-run conservation.
-3. Repeated model-free measurements must separately report capture-path and
-   terminal-drain distributions at the approved maximum planned event count,
-   with p95 and platform/configuration. Current runner has only a single
-   1,023-event transfer measurement (3.178 ms normal; 7.652 ms sanitized on
-   this run); this is not a p95 qualification and is not the 805-event profile.
-   The provisional 5 ms targets are not qualified.
-4. Re-audit source and fixtures against every assignment clause. Critical-path
-   and recoverable-time eligibility remain UNKNOWN. No independent acceptance
-   is asserted.
+### 30.4 Event-capacity contract closure (obligation 1 / §2)
 
-Next safe action: close these isolated adapter/fixture/evidence obligations,
-update this section incrementally, and stop for independent review before any
-Qwen camera wiring. Protected recorder, validator, Qwen, Metal, Makefile,
-inference kernels, frozen E1 and existing user binaries remain unchanged.
+The approved maximum allocation is proven by fixture `t23`: physical ring
+1,024; usable 1,023; two computational forwards 726 events (121 tasks × 3
+events × 2); request lifecycle 3 events; reserved optional C30d scalar-metric
+capacity 76 events; maximum planned allocation 805; remaining unallocated
+margin 218 (1,023 − 805). Constructor-level guarantees demonstrated:
+
+- Computational constructors are hard-bounded to 726 events and cannot consume
+  the 3 lifecycle or 76 reserved C30d slots: after the full computational plan
+  the lifecycle constructor remains independently emittable, and the 76
+  reserved stand-ins are emitted only after computation is exhausted.
+- Open tasks retain terminal-record capacity: the full two-forward hierarchy
+  (`t17`) completes 729 events with zero overflow, zero loss and one terminal
+  record per task.
+- Cancellation, clock failure and identity exhaustion strand no open envelope
+  and fabricate no completion (`t18`, `t20`, `t25`, `t26`).
+- The detailed window closes before an unsupported or third forward (`t21`,
+  `t22`, D3); inference execution is unaffected by observation failure or scope
+  exhaustion (finalization remains possible and state-consistent, `t24`,
+  `t27`).
+- Intentional scope exclusions remain distinguishable from unexpected event
+  loss (`t24`, `t27`): disposition plus `unexpected_loss`/`observation_failure`
+  separate PROFILE_LIMIT / UNSUPPORTED_FORWARD / OBSERVATION_FAILURE / CLOSED.
+
+The 76-event C30d allowance is reserved capacity only. The adapter emits no
+C30d event and none is claimed; the `t23`/performance stand-ins are explicitly
+fixture-only. Fixed allocation, one producer, one collector and one terminal
+drain are retained.
+
+### 30.5 Deterministic fixture coverage (obligation 2 / §3)
+
+All sixteen original fixture groups are preserved with their assertions
+unweakened. Thirteen focused groups were added (`t17`–`t29`), exercising the
+real adapter and recorder (no mocks on the qualified paths): maximum two-forward
+hierarchy; nested identity exhaustion; illegal nesting and mismatched handles;
+repeated and post-cancellation completion; unsupported topology and execution
+profile; third-forward exclusion; exact lifecycle and terminal-capacity
+reservation; ring pressure and unexpected typed-event loss; clock failure and
+invalid elapsed-duration arithmetic; cancellation at every supported depth; the
+boundary between intentional scope closure and capture failure; runtime-OFF
+typed noninterference plus privacy/ownership/cleanup invariants; and independent
+validator qualification. Compile-OFF noninterference is covered by the extended
+compile-off control (typed constructors report DISABLED with no recorder/malloc/
+clock linkage). The suite is 29 groups, green under normal and fail-fast
+ASan+UBSan builds.
+
+### 30.6 Independent validator qualification (obligation 2 / §4)
+
+Fixture `t29` exercises the accepted, unmodified validator against actual typed
+camera footage. Expectations originate from the fixture scenario plan and the
+API-returned identities/handles, never from emitted footage. The positive
+control — one complete 121-task forward plus the three lifecycle records (366
+events), with independently scoped containment expectations under the strictest
+cross-scope policy — reaches `COMPLETE_FOR_PROFILE` with completeness positively
+established and conservation balanced. Negative controls: a removed event and an
+unexpected-loss run both keep recorder conservation balanced yet fail
+completeness with an explicit `EXPECTED_MISSING` (conservation is not
+computational coverage); an incorrect-parent mutation and a conflicting-lifecycle
+mutation each fail completeness with explicit relationship/lifecycle findings.
+An intentional partial observation (one forward, then an unsupported verify
+closure) qualifies for the captured subset exactly as the clean run did: the
+validator cannot distinguish intentional partial scope from complete capture, so
+that distinction is carried only by the adapter's bounded scope metadata
+(`disposition = UNSUPPORTED_FORWARD`, `unexpected_loss = 0`) outside the
+validator schema. Critical-path and recoverable-time eligibility remain
+`UNKNOWN` for every result. No provenance was manufactured and no mandatory
+obligation was weakened.
+
+Recorded limitation (honest classification, not a weakened claim): extending
+independently scoped containment expectations to the second forward is bounded
+by the validator's strict cross-scope model, which requires a caller-visible
+forward identity per edge; the adapter's second-forward `forward_id` is internal
+and not caller-visible, so it cannot be supplied without reconstructing
+adapter-internal allocation. The two-forward maximum hierarchy is therefore
+qualified for capacity and identity in `t17`/`t23`, while validator containment
+qualification is demonstrated on the complete single-forward detailed scope.
+Resolving this for two forwards would require a caller-visible forward identity
+or a schema/validator change, neither authorized here.
+
+### 30.7 Performance qualification (obligation 3 / §5)
+
+A bounded campaign (10 warm-up + 100 measured iterations per profile) ran the
+actual typed constructor and recorder paths, model-free, on Apple M4 (Darwin
+27.2.0, arm64), Apple clang 21.0.0, `-O0` default qualification build. Costs are
+reported separately for B1 constructor+emission (caller-side, post-begin to
+post-workload), B2 terminal collection+drain (internal COLLECT_START..END), B3
+sink verification (caller-side pass) and B4 finalize+shutdown (internal
+CLEANUP_START..FINAL_DONE). Profiles: max-typed (729), budget-805 (805),
+capacity-1023 (1,023). The 76/294 extra records beyond the computational plan
+are explicitly fixture-only reserved-capacity stand-ins, not C30d observations.
+
+At the approved 805-event qualification profile the provisional targets, fixed
+before measurement and not changed afterwards, are met: B1 p95 = 66 µs and
+B2 p95 = 566 µs, both ≤ 5 ms (PASS). Context (not targeted): B1/B2 p95 for
+max-typed = 60/448 µs and for capacity-1,023 = 73/876 µs; B3 ≤ 3 µs and B4 ≤ 4 µs
+throughout. These qualify isolated adapter costs only, not production inference
+overhead. Sanitized performance runs are correctness smoke only; their numbers
+are never used as targets.
+
+### 30.8 Resource accounting (obligation 3 / §6)
+
+Recalculated from the final implementation by the existing resource fixture:
+aggregate reserved allocation bound **1,573,688 bytes** (recorder sub-budget
+1,048,576 + sink 523,776 + context 840 + evidence 496), unchanged from the A
+checkpoint — the per-forward counter was absorbed by existing struct padding, so
+`sizeof(c30e_cctv_capture)` remains 840 bytes. The 64 MiB (67,108,864 byte)
+aggregate ceiling holds with wide margin. Distinctions: reserved allocation
+(the 1,573,688-byte bound, and the preallocated recorder ring 524,432 + sink
+staging 523,776 bytes for the 1,024/1,023 profile); actual storage occupancy
+(805 × 512 = 412,160 bytes of committed event payload at the qualification
+profile); measured resident memory (campaign peak resident ≈ 2.9 MB
+process-wide via `ru_maxrss`, including the runtime). No per-event allocation,
+adaptive resizing, additional collector, additional synchronization or
+additional drain was introduced.
+
+### 30.9 Final qualification campaign and evidence (obligation 4 / §7)
+
+Bounded final campaign against source revision `7e9e637cb8845c6db850ad7bf2e2817b95329e1d`
+(branch `feature-C30E-CCTV`). Evidence
+`docs/experiments/evidence/C30E_E2_3C1_A_R1/run-20261215-R1/`. All 25 runner
+steps exited 0: baseline reproductions, strict normal build+fixtures (29/29),
+fail-fast ASan+UBSan build+fixtures (29/29), compile-OFF control (typed
+constructors, link-exclusion PASS), runtime-OFF (within fixtures), resource and
+capacity controls, C++ interoperability controls, the performance qualification
+campaign, sanitized performance smoke, and the protected-path check. Complete
+commands, logs, exit statuses, platform preflight, source/executable hashes
+(`bindings.txt`) and benchmark results are retained. The committed evidence
+manifest `SHA256SUMS` (30 entries) was independently rechecked
+(`shasum -a 256 -c` → ALL OK); its SHA-256 is
+`aa48ab30bdd7ca85d33493bc59912d2d754b587e16c2520b4ccbce8f225ba10b`. The earlier
+`C30E_E2_3C1_A` evidence directory is unchanged. Protected-path verification
+confirms baseline `6da0928f…` is unchanged outside the authorized scope.
+
+### 30.10 Status and next safe action
+
+All original E2.3c1-A obligations and all remaining R1 qualification
+obligations are satisfied with committed evidence. The adapter is prepared for
+independent acceptance. **Status: COMPLETE for the assignment's obligations;
+independent review/acceptance is NOT asserted by this executor and remains
+required.** Critical-path and recoverable-time eligibility remain UNKNOWN. The
+two-forward validator containment-scoping limitation (§30.6) is recorded, not
+worked around.
+
+Next safe action: stop for independent review. Do not proceed to E2.3c1-Q or
+E2.3c1-M. Protected recorder, validator, Qwen, Metal, Makefile, inference
+kernels, frozen E1, existing user binaries and historical evidence remain
+unchanged.
