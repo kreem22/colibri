@@ -2356,3 +2356,19 @@ the assignment's obligations; stop for independent review.** Do not proceed
 to E2.3c1-Q or E2.3c1-M. Protected recorder, validator, Qwen, Metal,
 Makefile, inference kernels, frozen E1, existing user binaries and
 historical evidence remain unchanged.
+
+### 31.9 Verified push record (R2)
+
+The R2 closure was pushed to `fork/feature-C30E-CCTV`; after the push,
+local HEAD and `fork/feature-C30E-CCTV` were verified equal at
+`a4fc5678d7d4f77848debc73932be5c9dd986e42` (code closure `af946296…` +
+evidence/handover/contract closure `a4fc5678…`). The post-commit
+protected-path check against the R2 assignment baseline
+`25f4f682807e1bfde63fd99742cef04ef8d1c082` confirms every committed change
+is within the authorized scope (capture adapter, standalone fixtures,
+qualification runner, scoped R2 evidence, contract §1.4 clarification and
+handover); the recorder, validator, Qwen production source, Metal backend,
+Makefile, inference kernels, frozen E1, existing user binaries and all
+historical evidence are unchanged. This record commit itself is pushed and
+re-verified so the remote HEAD equals the final local SHA. Next safe
+action: stop for independent review (see §31.8).
