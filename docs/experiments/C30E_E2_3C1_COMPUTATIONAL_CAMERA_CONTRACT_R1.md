@@ -72,6 +72,13 @@ configurations (different layer counts, attention/DeltaNet splits, MoE
 topologies) are **not covered by this contract**. A separate approved adapter
 and qualification matrix would be required per §2.5 of the integration plan.
 
+**E2.3c1-A-R2 clarification (R1-F01):** the inspected `qwen36.c` configuration
+binds the split as interleaved attention, `is_attn[i] = (i % 4 == 3)`: the
+Attention layers are 3, 7, 11, 15, 19, 23, 27, 31, 35, 39 and every other
+layer (0–39) is DeltaNet. The camera profile binds to exactly this topology;
+an operation kind contradicting the binding is explicitly refused, and no
+contiguous 0–9/10–39 split is assumed or substituted.
+
 **Disposition for other configurations:** UNAVAILABLE. The camera contract
 does not generalize; it binds to the inspected source facts.
 

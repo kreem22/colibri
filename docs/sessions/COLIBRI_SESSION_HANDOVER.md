@@ -2148,3 +2148,211 @@ Next safe action: stop for independent review. Do not proceed to E2.3c1-Q or
 E2.3c1-M. Protected recorder, validator, Qwen, Metal, Makefile, inference
 kernels, frozen E1, existing user binaries and historical evidence remain
 unchanged.
+
+## 31. E2.3c1-A-R2 — Independent review defect closure (R1-F01…R1-F04)
+
+### 31.1 Continuity and baseline verification (R2)
+
+Assignment baseline verified before changes: branch `feature-C30E-CCTV`;
+local HEAD and `fork/feature-C30E-CCTV` both
+`25f4f682807e1bfde63fd99742cef04ef8d1c082` (the R1 closure commit). The R1
+adapter implementation commit `7e9e637c…` and the accepted lifecycle
+checkpoint remain ancestors. The worktree contained only unrelated
+pre-existing untracked artifacts; none were staged or modified. The
+amended computational camera contract
+(`C30E_E2_3C1_COMPUTATIONAL_CAMERA_CONTRACT_R1.md`) remains the
+implementation authority. All corrections are adapter-local
+(`c/c30e_cctv_capture.[ch]`), fixture-local, runner-local and scoped to the
+R2 evidence directory; the recorder, validator, Qwen production source,
+Metal backend, Makefile, inference kernels, frozen E1 and historical
+evidence are untouched (§31.8).
+
+### 31.2 R1-F01 — Correct topology binding (CLOSED)
+
+The adapter treated layers 0–9 as Attention and 10–39 as DeltaNet. The
+supported Qwen36 topology inspected in `qwen36.c` (`is_attn[i] =
+(i % 4 == 3)`, 40 layers) is interleaved: Attention layers are
+3, 7, 11, 15, 19, 23, 27, 31, 35, 39 (10 layers); the other 30 are
+DeltaNet. The adapter now binds the initial camera profile to that
+topology through an explicit supported-binding constant set
+(`C30E_CAPTURE_TOPOLOGY_*`) and refuses any operation kind that
+contradicts the binding at BOTH Attention and DeltaNet layers with
+`UNSUPPORTED`; it never substitutes an assumed topology. Qwen production
+source is unmodified. Every affected fixture and the performance workload
+were corrected to the interleaved binding (`scen_full_forward`, t15, t19,
+t20, t21, t24, t25, t26, t28, t29 control 5, perf `perf_full_forward`);
+event counts and all original regression obligations are preserved
+(10 Attention + 30 DeltaNet per forward). t21 gained dedicated regression
+controls proving the wrong kind is refused at an Attention layer (layer 3
+refuses DeltaNet) and at a DeltaNet layer (layer 0 refuses Attention), and
+that the correct kind is accepted at each.
+
+### 31.3 R1-F02 — Complete two-forward hierarchy qualification (CLOSED)
+
+The adapter exposes its forward identities through the smallest safe typed,
+read-only interface: `c30e_cctv_capture_get_forward_identity(ctx,
+forward_index, &out)` copies one bounded uint32 from the adapter's existing
+bounded scope metadata. It exposes no mutable context and no recorder
+storage; unadmitted indices are refused; the compile-OFF control asserts
+DISABLED with no output write. New fixture t30 qualifies the COMPLETE
+two-forward hierarchy (729 events) against the accepted, unmodified
+validator under its existing `C30E_V_CROSS_SCOPE_PERMITTED` policy:
+request-to-forward containment legitimately crosses forward contexts (the
+request lifecycle task is observed in the first forward's context while it
+contains the second forward's envelope). Expectations originate from the
+scenario plan and the API-returned identities — never from emitted footage —
+with exact per-edge parent, request and forward scope declarations. The
+fixture's semantic audit proves no unintended cross-request or
+cross-forward relationship exists in the footage (every record binds the
+owned request identity and exactly its scenario forward identity), and
+under COMPLETE relationship coverage the validator admits only the declared
+scope-bound edges. Negative controls: removed event (explicit
+`EXPECTED_MISSING`, conservation still balanced), incorrect parent
+(explicit relationship finding), wrong forward context (the scope-bound
+expected edge no longer matches). The strict single-forward positive
+control in t29 is retained unchanged; t17 now cross-checks the
+API-returned second-forward identity against the footage-derived one.
+Validator and its mandatory requirements are unmodified; the §30.6
+recorded limitation is resolved, not worked around.
+
+### 31.4 R1-F03 — Reserved terminal capacity (CLOSED)
+
+Admission and closure guarantees are now enforced and proven, not merely
+the fit of the expected sequence. For the typed computational profile the
+request lifecycle is hard-bounded to the three reserved lifecycle records
+once a forward is admitted (`lifecycle_emissions` counter,
+`LIFECYCLE_RESERVATION`): interleaved lifecycle misuse is refused
+explicitly (`UNSUPPORTED`, no recorder call, no fabricated loss), so no
+permitted constructor sequence can consume the reserved 76-event C30d
+capacity or the 218-event unallocated margin. Computational constructors
+remain hard-bounded to 726 events. Legacy adapter behaviour outside the
+typed profile (no admitted forward: compile-OFF, runtime-OFF, t01–t14,
+t27 profile D) is unchanged. The 76/294 reserved-capacity stand-ins in t23,
+t31 and the performance campaign now use an explicitly test-only mechanism
+(`c30e_cctv_capture_test_emit_reserved_stand_in`, build-gated under
+`C30E_CCTV_CAPTURE_TEST`); no new production raw-event interface exists and
+no C30d instrumentation is implemented. New fixture t31 proves: (A)
+interleaved lifecycle misuse during computation is refused while the full
+726+3+76 = 805-event plan completes with zero loss, zero refusals reaching
+the recorder and clean closure; (B) maximum permitted occupancy with three
+open envelopes (723 events, deepest partial second forward) closes through
+terminal cancellation with exactly one CANCELLED per open envelope, no
+fabricated completion, no ring pressure and the margin untouched. t23 keeps
+its exact reservation obligations (726/3/76/218) with the corrected
+stand-in mechanism and adds the reservation-enforcement assertions.
+
+### 31.5 R1-F04 — Consistent failure semantics (CLOSED)
+
+Audit of clock failure, nested identity exhaustion, second-forward
+identity exhaustion, emission refusal and scope closure, with adapter-local
+corrections and new fixture t32:
+
+- Second-forward identity exhaustion and first-forward forward-envelope
+  identity exhaustion are now failure-driven closures: the refusal emits
+  nothing, fabricates no handle, sets `detailed_closed`, closes the scope
+  with the authoritative `OBSERVATION_FAILURE` disposition (previously the
+  second-forward case left `scope_closed=1` with an OPEN disposition and no
+  detailed-window closure, so a later forward could still be admitted) and
+  admits no further forward. No recorder record is lost, so capture quality
+  is not degraded.
+- Nested identity exhaustion keeps its accepted t18 semantics (window
+  stays open, the expected forward remains operable, nothing stranded or
+  fabricated); a refused forward envelope is distinguished from a nested
+  refusal by the failure-driven closure above.
+- Clock failure keeps its accepted t25/t16 semantics: observation timing
+  degrades explicitly in the bounded metadata (`timing_unavailable`,
+  `observation_failure`), no duration is fabricated, and quality is not
+  degraded because no footage was lost. t32 proves a measured zero elapsed
+  (frozen clock, `timing_unavailable=0`) is explicitly distinguishable from
+  an unavailable elapsed (failed clock, `timing_unavailable=1`); both carry
+  `elapsed_ns=0` in the record because the schema is unchanged — the
+  distinction lives in the bounded adapter metadata, so unavailable timing
+  is never presented as measured or successfully qualified.
+- Emission refusal keeps its accepted t24/t27 semantics (explicit loss,
+  `OBSERVATION_FAILURE` disposition, quality degradation); t32 proves the
+  refusal-driven closure admits no further forward.
+- Genuine computational completion is distinguished from observation
+  completeness: t32 scenario D completes the full 366-event plan under
+  clock failure (all records present, conservation balanced) while the
+  bounded metadata marks the observation incomplete.
+- Expected computation continues unchanged after observation failure
+  (t16, t18, t31-A, t32-D); no additional forward is admitted after
+  failure-driven closure (t24, t26, t32-A/B/E); scope disposition, capture
+  quality and closure state are consistent across all closure paths
+  (t27 boundaries retained, t32 extensions added). No schema changes.
+
+### 31.6 Fixture coverage and qualification campaign (R2)
+
+The 29 original fixture groups are preserved with their original
+regression obligations; invalid topology assumptions were corrected rather
+than retained. Three focused groups were added (t30 two-forward validator
+qualification, t31 reserved terminal capacity, t32 failure semantics
+consistency): 32 groups total. Local normal build: 32/32 PASS; local
+fail-fast ASan+UBSan build: 32/32 PASS. Compile-OFF control (typed
+constructors and the new getter report DISABLED, link-exclusion PASS),
+resource controls and C++ interoperability control pass locally. The final
+bounded campaign (one normal + one fail-fast sanitizer fixture run, OFF and
+resource controls, the same 10-warm-up/100-measured performance campaign
+with the 805-event p95 ≤ 5 ms constructor/emission and terminal-drain
+targets retained) and the committed evidence are recorded in §31.7.
+
+Allocation bounds recalculated from the final implementation by the
+existing resource fixture: the context grew from 840 to 848 bytes (the
+R2 `lifecycle_emissions` field), moving the default-profile aggregate
+reserved allocation bound from 1,573,688 to 1,573,696 bytes (recorder
+sub-budget 1,048,576 + sink 523,776 + context 848 + evidence 496). The
+64 MiB (67,108,864 byte) aggregate ceiling holds with wide margin. Actual
+storage occupancy at the 805-event qualification profile is unchanged
+(805 × 512 = 412,160 bytes). No per-event allocation, adaptive resizing,
+additional collector, additional synchronization or additional drain was
+introduced.
+
+### 31.7 R2 evidence
+
+The bounded final campaign ran against source revision
+`af9462960c84f9f262815308c59f52a3ea2f2444` (branch `feature-C30E-CCTV`,
+parent baseline `25f4f682…`). Evidence
+`docs/experiments/evidence/C30E_E2_3C1_A_R2/run-20261216-R2/` (31 files;
+committed manifest `SHA256SUMS`, 30 entries, independently rechecked
+`shasum -a 256 -c` → ALL OK; manifest SHA-256
+`050b2e48bcfe195eb6a205c3f657507206b1bd8a1271e2d7b4c724422f70bb7a`). All
+25 runner steps exited 0: baseline reproductions (historical revisions
+`6ce24d11…`/`ab9bbd80…` rebuilt unchanged), strict normal build+fixtures
+(32/32), fail-fast ASan+UBSan build+fixtures (32/32), compile-OFF control
+(typed constructors and the new forward-identity getter report DISABLED,
+link-exclusion PASS), runtime-OFF behaviour within fixtures, resource and
+capacity controls, C++ interoperability controls, the performance
+qualification campaign, sanitized performance smoke, and the protected-path
+check against the R2 assignment baseline `25f4f682…` (PASS). Complete
+commands, logs, exit statuses, platform preflight, source/executable hashes
+(`bindings.txt`) and benchmark results are retained.
+
+Performance qualification (10 warm-up + 100 measured iterations per
+profile, model-free, Apple M4/Darwin arm64, Apple clang, `-O0`
+qualification build; targets fixed before measurement and unchanged): at
+the 805-event qualification profile B1 constructor+emission p95 = 63 µs
+and B2 terminal collection+drain p95 = 534 µs, both ≤ 5 ms (PASS).
+Context (not targeted): max-typed (729) B1/B2 p95 = 62/462 µs;
+capacity-1,023 B1/B2 p95 = 73/854 µs; B3 ≤ 3 µs and B4 ≤ 2 µs throughout;
+campaign peak resident ≈ 2.9 MB process-wide. Sanitized performance runs
+remain correctness smoke only; their numbers are never used as targets.
+The 76/294 extra records beyond the computational plan remain explicitly
+fixture-only reserved-capacity stand-ins (test-only mechanism), not C30d
+observations. The earlier `C30E_E2_3C1_A` and `C30E_E2_3C1_A_R1` evidence
+directories are unchanged.
+
+### 31.8 Status and next safe action (R2)
+
+All four independent review findings (R1-F01…R1-F04) are closed
+adapter-locally with corrected fixtures, focused regression controls
+(t21 extensions, t30, t31, t32) and committed evidence. The 29 original
+fixture groups and their obligations are preserved with invalid topology
+assumptions corrected; the suite is 32 groups, green under normal and
+fail-fast ASan+UBSan builds. Allocation bounds were recalculated
+(§31.6); the 64 MiB aggregate ceiling holds. This executor does not
+self-accept; independent review/acceptance remains required. Critical-path
+and recoverable-time eligibility remain UNKNOWN. **Status: COMPLETE for
+the assignment's obligations; stop for independent review.** Do not proceed
+to E2.3c1-Q or E2.3c1-M. Protected recorder, validator, Qwen, Metal,
+Makefile, inference kernels, frozen E1, existing user binaries and
+historical evidence remain unchanged.
