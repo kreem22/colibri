@@ -121,6 +121,32 @@ record_step cpp-caller-build clang++ -std=c++17 -Wall -Wextra -Werror -Ic \
     tests/test_c30e_cctv_capture_cpp.cpp -lpthread
 record_bounded cpp-caller-control "$TMP/cpp_caller"
 
+# E2.3c1-A-R1 performance qualification campaign (repeated, model-free,
+# actual typed constructor + recorder paths). The qualification campaign is
+# the 10-warmup/100-measured run; the sanitized build is a bounded
+# correctness smoke only and its numbers are never used as targets.
+R1_ASSIGNMENT_BASELINE=6da0928f4c7633452e7ed0f1723219fa38141f50
+record_step perf-build clang -std=c11 -Wall -Wextra -Werror -Ic \
+    -DC30E_CCTV_ENABLED=1 -DC30E_CCTV_CAPTURE_TEST \
+    -o "$TMP/perf" \
+    c/c30e_cctv_observer.c c/c30e_cctv_capture.c \
+    tests/test_c30e_cctv_capture_perf.c -lpthread
+record_bounded perf-campaign "$TMP/perf"
+record_step perf-sanitizer-build clang -std=c11 -Wall -Wextra -Werror -Ic \
+    -DC30E_CCTV_ENABLED=1 -DC30E_CCTV_CAPTURE_TEST -DC30E_CCTV_TEST_HOOKS \
+    -fsanitize=address,undefined -fno-sanitize-recover=all \
+    -fno-omit-frame-pointer -g -o "$TMP/perf_sanitized" \
+    c/c30e_cctv_observer.c c/c30e_cctv_capture.c \
+    tests/test_c30e_cctv_capture_perf.c -lpthread
+record_bounded perf-sanitized-smoke env \
+    ASAN_OPTIONS=halt_on_error=1:abort_on_error=1 \
+    UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
+    perl -e 'alarm 120; exec @ARGV' "$TMP/perf_sanitized" --smoke
+
+# Protected-path verification against the R1 assignment baseline.
+record_step protected-paths-check sh tests/check_c30e_protected_paths.sh \
+    "$R1_ASSIGNMENT_BASELINE"
+
 {
     printf 'base_revision=%s\n' "$(git rev-parse HEAD)"
     printf 'baseline_adapter_revision=%s\n' "$BASELINE_REV"
@@ -132,15 +158,18 @@ record_bounded cpp-caller-control "$TMP/cpp_caller"
         c/c30e_cctv_observer.c c/c30e_cctv_observer.h \
         c/c30e_cctv_validator.c c/c30e_cctv_validator.h \
         tests/test_c30e_cctv_capture_fixtures.c \
+        tests/test_c30e_cctv_capture_perf.c \
         tests/test_c30e_cctv_capture_compile_off.c \
         tests/test_c30e_cctv_capture_cpp.cpp \
         tests/test_c30e_cctv_capture_resource.c \
         tests/test_c30e_cctv_capture_r1_baseline_ownership.c \
         tests/test_c30e_cctv_capture_r2_baseline_cleanup.c \
+        tests/check_c30e_protected_paths.sh \
         tests/run_c30e_cctv_capture_fixtures.sh
     shasum -a 256 "$TMP/baseline_ownership" "$TMP/baseline_cleanup" \
         "$TMP/r1_fixtures" "$TMP/r1_fixtures_sanitized" \
-        "$TMP/compile_off" "$TMP/resource" "$TMP/cpp_caller"
+        "$TMP/compile_off" "$TMP/resource" "$TMP/cpp_caller" \
+        "$TMP/perf" "$TMP/perf_sanitized"
 } > "$EVIDENCE/bindings.txt"
 printf 'exit_status=0\n' >> "$EVIDENCE/bindings.txt"
 shasum -a 256 "$STATUS" "$EVIDENCE/resource-preflight.txt" \
@@ -156,16 +185,24 @@ shasum -a 256 "$STATUS" "$EVIDENCE/resource-preflight.txt" \
     "$EVIDENCE/resource-build.log" "$EVIDENCE/resource-controls.log" \
     "$EVIDENCE/cpp-c-build.log" "$EVIDENCE/cpp-adapter-build.log" \
     "$EVIDENCE/cpp-caller-build.log" "$EVIDENCE/cpp-caller-control.log" \
+    "$EVIDENCE/perf-build.log" "$EVIDENCE/perf-campaign.log" \
+    "$EVIDENCE/perf-sanitizer-build.log" \
+    "$EVIDENCE/perf-sanitized-smoke.log" \
+    "$EVIDENCE/protected-paths-check.log" \
     > "$EVIDENCE/evidence-output-hashes.txt"
 
 rm -f "$TMP/c30e_cctv_capture.c" "$TMP/c30e_cctv_capture.h" \
     "$TMP/baseline_ownership" "$TMP/baseline_cleanup" "$TMP/r1_fixtures" \
     "$TMP/r1_fixtures_sanitized" "$TMP/compile_off" "$TMP/resource" \
-    "$TMP/observer.o" "$TMP/capture.o" "$TMP/cpp_caller"
+    "$TMP/observer.o" "$TMP/capture.o" "$TMP/cpp_caller" \
+    "$TMP/perf" "$TMP/perf_sanitized"
 rm -r "$TMP/r1"
 if [ -d "$TMP/r1_fixtures_sanitized.dSYM" ]; then
     rm -r "$TMP/r1_fixtures_sanitized.dSYM"
 fi
+if [ -d "$TMP/perf_sanitized.dSYM" ]; then
+    rm -r "$TMP/perf_sanitized.dSYM"
+fi
 rmdir "$TMP"
 
-printf 'All R2 bounded controls passed. Evidence: %s\n' "$EVIDENCE"
+printf 'All R1 bounded controls passed. Evidence: %s\n' "$EVIDENCE"

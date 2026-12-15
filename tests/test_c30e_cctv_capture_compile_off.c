@@ -23,6 +23,24 @@ int main(void) {
     if (c30e_cctv_capture_finalize(a, &evidence) !=
             C30E_CCTV_CAPTURE_DISABLED ||
         evidence != NULL) return 3;
+
+    /* Typed computational constructors are compile-OFF no-ops too: every
+     * one reports DISABLED on the shared disabled handle without touching
+     * the recorder or allocating. */
+    c30e_cctv_capture_handle h = {0};
+    if (c30e_cctv_capture_forward_begin(a, 1, C30E_PHASE_DECODE, &h) !=
+        C30E_CCTV_CAPTURE_DISABLED)
+        return 5;
+    if (c30e_cctv_capture_envelope_begin(a, h, C30E_CAPTURE_LAYER, 0, &h) !=
+        C30E_CCTV_CAPTURE_DISABLED)
+        return 6;
+    if (c30e_cctv_capture_envelope_end(a, h) !=
+        C30E_CCTV_CAPTURE_DISABLED)
+        return 7;
+    if (c30e_cctv_capture_envelope_abort(a, h) !=
+        C30E_CCTV_CAPTURE_DISABLED)
+        return 8;
+
     if (c30e_cctv_capture_context_destroy(&a) !=
         C30E_CCTV_CAPTURE_DISABLED || a != NULL ||
         c30e_cctv_capture_context_destroy(&a) != C30E_CCTV_CAPTURE_OK ||

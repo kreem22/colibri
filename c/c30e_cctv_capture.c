@@ -72,6 +72,12 @@ struct c30e_cctv_capture {
     uint8_t cleanup_attempts[4];
     uint32_t producer_id;
     uint32_t compute_events, forward_count, current_forward;
+    /* Layer/operation envelope events emitted in the current forward. The
+     * fixed plan admits 360 such events per forward (40 layers x 9) plus the
+     * forward envelope's own 3 events; the global COMPUTE_TASK_LIMIT remains
+     * the hard two-forward bound. This counter is per forward so the second
+     * admitted forward is not rejected by the first forward's emission. */
+    uint32_t forward_events;
     uint8_t seen_layers[2][40], seen_operations[2][40], seen_moe[2][40];
     uint8_t detailed_closed, stack_size;
     capture_frame stack[COMPUTE_STACK_LIMIT];
@@ -90,6 +96,26 @@ static uint64_t g_test_identity_cursor;
 static uint64_t g_test_adapter_allocation_count;
 static uint64_t g_test_fail_allocation_index;
 static int g_test_fail_clock;
+static uint64_t g_test_force_clock_ns;
+static int g_test_force_clock_enabled;
+/* Isolated qualification-phase markers. Last-value semantics: one capture at
+ * a time. These are measurement infrastructure only; they never influence
+ * admission, emission or cleanup decisions. */
+static uint64_t g_test_phase_ns[C30E_CAPTURE_PHASE_COUNT];
+
+/* Marker clock: independent of observation clock failure injection. */
+static uint64_t phase_clock_ns(void) {
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0 ||
+        ts.tv_sec < 0 || ts.tv_nsec < 0 || ts.tv_nsec >= 1000000000L)
+        return 0;
+    return (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
+}
+
+static void mark_phase(int index) {
+    if (index >= 0 && index < C30E_CAPTURE_PHASE_COUNT)
+        g_test_phase_ns[index] = phase_clock_ns();
+}
 #endif
 
 #if C30E_CCTV_COMPILE_ENABLED
@@ -459,6 +485,9 @@ static c30e_cctv_capture_status finish_capture(
     if (ctx->state != C30E_CCTV_CAPTURE_STATE_ACTIVE)
         return C30E_CCTV_CAPTURE_INVALID_STATE;
 
+#ifdef C30E_CCTV_CAPTURE_TEST
+    mark_phase(C30E_CAPTURE_PHASE_FINALIZE_ENTER);
+#endif
     while (ctx->stack_size) {
         c30e_cctv_capture_handle h = {
             ctx->stack[ctx->stack_size - 1].id
@@ -483,7 +512,13 @@ static c30e_cctv_capture_status finish_capture(
             ctx->collection_failure = 1;
             set_quality(ctx, C30E_CCTV_CAPTURE_COLLECTION_FAILURE);
         } else {
+#ifdef C30E_CCTV_CAPTURE_TEST
+            mark_phase(C30E_CAPTURE_PHASE_COLLECT_START);
+#endif
             (void)c30e_cctv_collect(&ctx->sink);
+#ifdef C30E_CCTV_CAPTURE_TEST
+            mark_phase(C30E_CAPTURE_PHASE_COLLECT_END);
+#endif
         }
 
         c30e_cctv_stats live_stats;
@@ -505,6 +540,9 @@ static c30e_cctv_capture_status finish_capture(
 
     /* The evidence manifest is populated by final_snapshot() only after an
      * actually successful shutdown; no pre-teardown copy is authoritative. */
+#ifdef C30E_CCTV_CAPTURE_TEST
+    mark_phase(C30E_CAPTURE_PHASE_CLEANUP_START);
+#endif
     bool cleanup_ok = cleanup_owned(ctx);
     if (!cleanup_ok || !final_snapshot(ctx)) {
         ctx->state = C30E_CCTV_CAPTURE_STATE_FAILED;
@@ -551,6 +589,9 @@ static c30e_cctv_capture_status finish_capture(
     ctx->state = C30E_CCTV_CAPTURE_STATE_FINALIZED;
     if (ctx->quality_status == C30E_CCTV_CAPTURE_OK)
         ctx->status = C30E_CCTV_CAPTURE_OK;
+#ifdef C30E_CCTV_CAPTURE_TEST
+    mark_phase(C30E_CAPTURE_PHASE_FINAL_DONE);
+#endif
     *out_evidence = ev;
     return C30E_CCTV_CAPTURE_OK;
 }
@@ -562,6 +603,9 @@ c30e_cctv_capture_status c30e_cctv_capture_begin(c30e_cctv_capture *ctx) {
     if (ctx->state != C30E_CCTV_CAPTURE_STATE_ELIGIBLE)
         return C30E_CCTV_CAPTURE_INVALID_STATE;
 
+#ifdef C30E_CCTV_CAPTURE_TEST
+    mark_phase(C30E_CAPTURE_PHASE_BEGIN_ENTER);
+#endif
     ctx->state = C30E_CCTV_CAPTURE_STATE_STARTING;
     ctx->status = C30E_CCTV_CAPTURE_OK;
     ctx->quality_status = C30E_CCTV_CAPTURE_OK;
@@ -641,6 +685,9 @@ c30e_cctv_capture_status c30e_cctv_capture_begin(c30e_cctv_capture *ctx) {
     ctx->collector_bound = 1;
     ctx->collector_unbound = 0;
     ctx->state = C30E_CCTV_CAPTURE_STATE_ACTIVE;
+#ifdef C30E_CCTV_CAPTURE_TEST
+    mark_phase(C30E_CAPTURE_PHASE_BEGIN_DONE);
+#endif
     return C30E_CCTV_CAPTURE_OK;
 #else
     ctx->state = C30E_CCTV_CAPTURE_STATE_DISABLED;
@@ -719,6 +766,11 @@ c30e_cctv_capture_status c30e_cctv_capture_emit_task_state(
 #if C30E_CCTV_COMPILE_ENABLED
 static bool capture_now(uint64_t *out) {
 #ifdef C30E_CCTV_CAPTURE_TEST
+    if (g_test_force_clock_enabled) {
+        if (!out) return false;
+        *out = g_test_force_clock_ns;
+        return true;
+    }
     if (g_test_fail_clock) return false;
 #endif
     struct timespec ts;
@@ -767,7 +819,10 @@ static c30e_cctv_capture_status emit_envelope_event(
         memcpy(event->task.source_symbol, operation_names[f->kind],
                strlen(operation_names[f->kind]));
     event->task.hdr.event_size = (uint32_t)sizeof(c30e_cctv_task_event);
-    if (c30e_cctv_commit_event(ctx->producer_id, event) != C30E_CCTV_OK) {
+    int commit_rc = test_should_fail(CAPTURE_FAIL_COMMIT)
+                        ? C30E_CCTV_BUSY
+                        : c30e_cctv_commit_event(ctx->producer_id, event);
+    if (commit_rc != C30E_CCTV_OK) {
         ctx->emission_loss = 1;
         ctx->scope.unexpected_loss = 1;
         ctx->scope.observation_failure = 1;
@@ -779,6 +834,7 @@ static c30e_cctv_capture_status emit_envelope_event(
         return C30E_CCTV_CAPTURE_EMISSION_LOSS;
     }
     ctx->compute_events++;
+    if (f->kind != C30E_CAPTURE_FORWARD) ctx->forward_events++;
     return C30E_CCTV_CAPTURE_OK;
 }
 
@@ -789,8 +845,14 @@ static c30e_cctv_capture_status begin_envelope(
     c30e_cctv_capture_handle *out) {
     uint64_t task_id = 0;
     if (!out || ctx->stack_size >= COMPUTE_STACK_LIMIT ||
-        !next_identity(ctx, UINT64_MAX, &task_id))
+        !next_identity(ctx, UINT64_MAX, &task_id)) {
+        /* Genuine identity exhaustion (valid output, stack capacity present)
+         * is an unexpected observation failure: the expected record was never
+         * emitted and no open envelope is stranded by the refusal. */
+        if (out && ctx->stack_size < COMPUTE_STACK_LIMIT)
+            ctx->scope.observation_failure = 1;
         return C30E_CCTV_CAPTURE_IDENTITY_EXHAUSTED;
+    }
     uint64_t now = 0;
     bool timed = capture_now(&now);
     if (!timed) {
@@ -819,10 +881,17 @@ c30e_cctv_capture_status c30e_cctv_capture_forward_begin(
     c30e_cctv_capture_handle *out) {
     if (!ctx || !out) return C30E_CCTV_CAPTURE_INVALID_STATE;
     if (is_disabled(ctx)) return C30E_CCTV_CAPTURE_DISABLED;
-    if (ctx->state != C30E_CCTV_CAPTURE_STATE_ACTIVE ||
-        !is_owner_thread(ctx) || ctx->stack_size != 0 ||
+    if (ctx->state != C30E_CCTV_CAPTURE_STATE_ACTIVE)
+        return C30E_CCTV_CAPTURE_INVALID_STATE;
+    if (!is_owner_thread(ctx)) return C30E_CCTV_CAPTURE_WRONG_THREAD;
+    if (ctx->stack_size != 0 ||
         phase < C30E_PHASE_PREFILL || phase > C30E_PHASE_MAINTENANCE)
         return C30E_CCTV_CAPTURE_INVALID_STATE;
+    /* A closed detailed window admits no further forward. The first closure
+     * reason (profile limit, unsupported forward, observation failure or
+     * cancellation) remains the authoritative disposition. */
+    if (ctx->detailed_closed)
+        return C30E_CCTV_CAPTURE_UNSUPPORTED;
     if (ctx->forward_count >= 2) {
         ctx->detailed_closed = 1;
         ctx->scope.scope_closed = 1;
@@ -848,6 +917,7 @@ c30e_cctv_capture_status c30e_cctv_capture_forward_begin(
     }
     ctx->scope.scope_opened = 1;
     ctx->scope.disposition = C30E_CAPTURE_SCOPE_OPEN;
+    ctx->forward_events = 0;
     c30e_cctv_capture_status rc = begin_envelope(
         ctx, ctx->identity.task_id, (uint32_t)forward_id, 0,
         (uint8_t)phase, rows, C30E_CAPTURE_FORWARD, out);
@@ -865,10 +935,17 @@ c30e_cctv_capture_status c30e_cctv_capture_envelope_begin(
     c30e_cctv_capture *ctx, c30e_cctv_capture_handle parent,
     c30e_cctv_capture_kind kind, uint32_t layer,
     c30e_cctv_capture_handle *out) {
-    if (!ctx || !out || kind < C30E_CAPTURE_LAYER || kind > C30E_CAPTURE_MOE)
+    if (!ctx || !out) return C30E_CCTV_CAPTURE_INVALID_STATE;
+    /* Runtime-OFF noninterference: every typed constructor reports DISABLED
+     * on the shared disabled context, consistent with forward_begin and
+     * emit_task_state, without touching the recorder. */
+    if (is_disabled(ctx)) return C30E_CCTV_CAPTURE_DISABLED;
+    if (kind < C30E_CAPTURE_LAYER || kind > C30E_CAPTURE_MOE)
         return C30E_CCTV_CAPTURE_INVALID_STATE;
-    if (ctx->state != C30E_CCTV_CAPTURE_STATE_ACTIVE ||
-        !is_owner_thread(ctx) || ctx->detailed_closed ||
+    if (ctx->state != C30E_CCTV_CAPTURE_STATE_ACTIVE)
+        return C30E_CCTV_CAPTURE_INVALID_STATE;
+    if (!is_owner_thread(ctx)) return C30E_CCTV_CAPTURE_WRONG_THREAD;
+    if (ctx->detailed_closed ||
         !ctx->stack_size || ctx->stack[ctx->stack_size - 1].id != parent.token ||
         layer >= 40)
         return C30E_CCTV_CAPTURE_INVALID_STATE;
@@ -885,7 +962,7 @@ c30e_cctv_capture_status c30e_cctv_capture_envelope_begin(
     uint8_t *seen = kind == C30E_CAPTURE_LAYER ? &ctx->seen_layers[fi][layer] :
                     kind == C30E_CAPTURE_MOE ? &ctx->seen_moe[fi][layer] :
                     &ctx->seen_operations[fi][layer];
-    if (*seen || ctx->compute_events > 360u)
+    if (*seen || ctx->forward_events > 360u)
         return C30E_CCTV_CAPTURE_INVALID_STATE;
     if ((kind == C30E_CAPTURE_ATTENTION && layer >= 10) ||
         (kind == C30E_CAPTURE_DELTANET && layer < 10))
@@ -898,11 +975,39 @@ c30e_cctv_capture_status c30e_cctv_capture_envelope_begin(
 
 static c30e_cctv_capture_status finish_envelope(
     c30e_cctv_capture *ctx, c30e_cctv_capture_handle handle, bool aborting) {
-    if (!ctx || !handle.token) return C30E_CCTV_CAPTURE_INVALID_STATE;
-    if (ctx->state != C30E_CCTV_CAPTURE_STATE_ACTIVE ||
-        !is_owner_thread(ctx) || !ctx->stack_size ||
-        ctx->stack[ctx->stack_size - 1].id != handle.token)
+    if (!ctx) return C30E_CCTV_CAPTURE_INVALID_STATE;
+    /* Runtime-OFF noninterference: cancellation/completion on the shared
+     * disabled context reports DISABLED without touching the recorder. */
+    if (is_disabled(ctx)) return C30E_CCTV_CAPTURE_DISABLED;
+    if (ctx->state != C30E_CCTV_CAPTURE_STATE_ACTIVE)
         return C30E_CCTV_CAPTURE_INVALID_STATE;
+    if (!is_owner_thread(ctx)) return C30E_CCTV_CAPTURE_WRONG_THREAD;
+    if (!handle.token) return C30E_CCTV_CAPTURE_INVALID_STATE;
+    if (!ctx->stack_size)
+        return C30E_CCTV_CAPTURE_INVALID_STATE;
+    c30e_cctv_capture_status cascade_rc = C30E_CCTV_CAPTURE_OK;
+    if (aborting && ctx->stack[ctx->stack_size - 1].id != handle.token) {
+        /* Ancestor cancellation: the accepted contract closes an abandoned
+         * subtree with its target. Open descendants are cancelled
+         * innermost-first, each with a terminal CANCELLED record and never a
+         * completion. A refused terminal record is an explicit observation
+         * failure; the target is still closed so no envelope is stranded. */
+        unsigned pos = ctx->stack_size;
+        while (pos > 0 && ctx->stack[pos - 1].id != handle.token) pos--;
+        if (!pos) return C30E_CCTV_CAPTURE_INVALID_STATE;
+        while (ctx->stack_size > pos) {
+            capture_frame descendant = ctx->stack[--ctx->stack_size];
+            c30e_cctv_capture_status rc = emit_envelope_event(
+                ctx, &descendant, C30E_TASK_CANCELLED, 0);
+            if (rc != C30E_CCTV_CAPTURE_OK &&
+                cascade_rc == C30E_CCTV_CAPTURE_OK)
+                cascade_rc = rc;
+        }
+    } else if (ctx->stack[ctx->stack_size - 1].id != handle.token) {
+        /* Completion is strictly last-in-first-out; a parent cannot be
+         * completed while a child remains open. */
+        return C30E_CCTV_CAPTURE_INVALID_STATE;
+    }
     capture_frame f = ctx->stack[--ctx->stack_size];
     uint64_t now = 0, elapsed = 0;
     bool timed = f.started != UINT64_MAX && capture_now(&now) && now >= f.started;
@@ -915,6 +1020,7 @@ static c30e_cctv_capture_status finish_envelope(
     if (rc == C30E_CCTV_CAPTURE_OK && !aborting)
         rc = emit_envelope_event(ctx, &f, C30E_TASK_COMPLETED,
                                  timed ? elapsed : 0);
+    if (cascade_rc != C30E_CCTV_CAPTURE_OK) rc = cascade_rc;
     if (!ctx->stack_size && f.kind == C30E_CAPTURE_FORWARD)
         ctx->current_forward = 0;
     if (aborting) {
@@ -1048,8 +1154,23 @@ void c30e_cctv_capture_test_force_identity_cursor(uint64_t value) {
     g_test_identity_cursor = value;
 }
 
+void c30e_cctv_capture_test_force_context_identity_cursor(
+    c30e_cctv_capture *ctx, uint64_t value) {
+    if (ctx && ctx != &g_disabled_context) ctx->identity_cursor = value;
+}
+
 void c30e_cctv_capture_test_fail_clock(int enabled) {
     g_test_fail_clock = enabled != 0;
+}
+
+void c30e_cctv_capture_test_force_clock_ns(uint64_t forced_ns, int enabled) {
+    g_test_force_clock_ns = forced_ns;
+    g_test_force_clock_enabled = enabled != 0;
+}
+
+uint64_t c30e_cctv_capture_test_phase_ns(int phase_index) {
+    if (phase_index < 0 || phase_index >= C30E_CAPTURE_PHASE_COUNT) return 0;
+    return g_test_phase_ns[phase_index];
 }
 
 uint64_t c30e_cctv_capture_test_adapter_allocation_count(void) {
@@ -1062,5 +1183,8 @@ void c30e_cctv_capture_test_reset(void) {
     g_test_adapter_allocation_count = 0;
     g_test_fail_allocation_index = 0;
     g_test_fail_clock = 0;
+    g_test_force_clock_ns = 0;
+    g_test_force_clock_enabled = 0;
+    memset(g_test_phase_ns, 0, sizeof(g_test_phase_ns));
 }
 #endif

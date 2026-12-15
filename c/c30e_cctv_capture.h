@@ -189,7 +189,10 @@ c30e_cctv_capture_status c30e_cctv_capture_emit_task_state(
     c30e_cctv_capture *ctx, c30e_task_state task_state);
 
 /* `rows` is the actual row count at a forward boundary. Only two eligible
- * forwards are admitted; an unsupported forward closes the window first. */
+ * forwards are admitted; an unsupported forward closes the window first.
+ * Once the detailed window is closed (profile limit, unsupported forward,
+ * observation failure or cancellation), no further forward is admitted; the
+ * recorded closure disposition remains authoritative. */
 c30e_cctv_capture_status c30e_cctv_capture_forward_begin(
     c30e_cctv_capture *ctx, uint32_t rows, c30e_phase phase,
     c30e_cctv_capture_handle *out);
@@ -197,6 +200,10 @@ c30e_cctv_capture_status c30e_cctv_capture_envelope_begin(
     c30e_cctv_capture *ctx, c30e_cctv_capture_handle parent,
     c30e_cctv_capture_kind kind, uint32_t layer,
     c30e_cctv_capture_handle *out);
+/* Completion is strictly last-in-first-out: the handle must be the innermost
+ * open envelope. Cancellation may target any open envelope; its open
+ * descendants are closed as cancelled together with it, so an abandoned
+ * subtree never strands an open record or fabricates a completion. */
 c30e_cctv_capture_status c30e_cctv_capture_envelope_end(
     c30e_cctv_capture *ctx, c30e_cctv_capture_handle handle);
 c30e_cctv_capture_status c30e_cctv_capture_envelope_abort(
@@ -239,11 +246,45 @@ enum {
     C30E_CCTV_CAPTURE_TEST_FAIL_SHUTDOWN   = 1u << 7,
     C30E_CCTV_CAPTURE_TEST_FAIL_COMMIT     = 1u << 8
 };
+/* Isolated qualification measurement boundaries (last-value markers, written
+ * only in test builds; they never influence adapter behavior):
+ *  - BEGIN_ENTER / BEGIN_DONE: capture begin entry and successful return
+ *    (recorder initialization included). Reported for context; the
+ *    constructor/emission boundary is measured caller-side so that no
+ *    per-event marker inflates it.
+ *  - COLLECT_START / COLLECT_END: the single terminal recorder collection
+ *    and drain into the evidence sink (terminal-drain boundary).
+ *  - CLEANUP_START: after terminal collection; bounded retire/discard/
+ *    unbind/shutdown, final snapshot and evidence assembly follow.
+ *  - FINALIZE_ENTER / FINAL_DONE: whole finalize call boundaries.
+ * LAST_EMIT is reserved and intentionally not written per event. */
+enum {
+    C30E_CAPTURE_PHASE_BEGIN_ENTER = 0,
+    C30E_CAPTURE_PHASE_BEGIN_DONE,
+    C30E_CAPTURE_PHASE_LAST_EMIT,
+    C30E_CAPTURE_PHASE_COLLECT_START,
+    C30E_CAPTURE_PHASE_COLLECT_END,
+    C30E_CAPTURE_PHASE_CLEANUP_START,
+    C30E_CAPTURE_PHASE_FINALIZE_ENTER,
+    C30E_CAPTURE_PHASE_FINAL_DONE,
+    C30E_CAPTURE_PHASE_COUNT
+};
 void c30e_cctv_capture_test_fail_operations(uint32_t mask);
 uint32_t c30e_cctv_capture_test_pending_fail_operations(void);
 void c30e_cctv_capture_test_fail_allocation(unsigned allocation_index);
 void c30e_cctv_capture_test_force_identity_cursor(uint64_t value);
+/* Test-only: force the run-local identity cursor of an existing context.
+ * Used to exercise identity exhaustion during nested constructor execution;
+ * it never influences admission or emission logic. */
+void c30e_cctv_capture_test_force_context_identity_cursor(
+    c30e_cctv_capture *ctx, uint64_t value);
 void c30e_cctv_capture_test_fail_clock(int enabled);
+/* When enabled, observation clock reads return the supplied nanosecond value
+ * instead of CLOCK_MONOTONIC. Used only to exercise invalid elapsed-duration
+ * arithmetic (for example a value earlier than an envelope's start). */
+void c30e_cctv_capture_test_force_clock_ns(uint64_t forced_ns, int enabled);
+/* Most recent marker value for one qualification phase index. */
+uint64_t c30e_cctv_capture_test_phase_ns(int phase_index);
 uint64_t c30e_cctv_capture_test_adapter_allocation_count(void);
 void c30e_cctv_capture_test_reset(void);
 #endif
