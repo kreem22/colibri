@@ -76,7 +76,8 @@ static int perf_full_forward(c30e_cctv_capture *ctx, uint32_t rows,
             C30E_CCTV_CAPTURE_OK)
             return -2;
         c30e_cctv_capture_kind op =
-            layer < 10 ? C30E_CAPTURE_ATTENTION : C30E_CAPTURE_DELTANET;
+            (layer % 4u) == 3u ? C30E_CAPTURE_ATTENTION
+                               : C30E_CAPTURE_DELTANET;
         c30e_cctv_capture_handle o = {0};
         if (c30e_cctv_capture_envelope_begin(ctx, l, op, layer, &o) !=
             C30E_CCTV_CAPTURE_OK)
@@ -121,7 +122,11 @@ static int perf_workload(int profile, c30e_cctv_capture *ctx,
     if (profile == PROFILE_BUDGET_805) extra = 76;
     else if (profile == PROFILE_CAPACITY_1023) extra = 294;
     for (size_t i = 0; i < extra; i++) {
-        if (c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_COMPLETED) !=
+        /* E2.3c1-A-R2 R1-F03: the typed lifecycle reservation is enforced
+         * on the production interface, so the reserved-capacity stand-ins
+         * use the test-only reserved-capacity mechanism. They are still
+         * real recorder records over the same reserve/commit path. */
+        if (c30e_cctv_capture_test_emit_reserved_stand_in(ctx) !=
             C30E_CCTV_CAPTURE_OK)
             return -5;
     }

@@ -14,6 +14,22 @@
 #define COMPUTE_TASK_LIMIT 726u
 #define COMPUTE_STACK_LIMIT 4u
 
+/*
+ * E2.3c1-A-R2 R1-F01 supported topology binding (contract §1.4): the typed
+ * computational profile binds to the currently supported Qwen3.6-35B-A3B
+ * configuration in qwen36.c, whose layer default is interleaved attention,
+ * is_attn[i] = (i % 4 == 3), over 40 layers (10 Attention layers 3,7,...,39
+ * and 30 DeltaNet layers). Configurations outside this binding (different
+ * layer count, attention/DeltaNet split or phase) are not covered by the
+ * profile: such observations are explicitly refused rather than silently
+ * substituted with an assumed topology.
+ */
+enum {
+    C30E_CAPTURE_TOPOLOGY_LAYERS = 40u,
+    C30E_CAPTURE_TOPOLOGY_ATTENTION_PERIOD = 4u,
+    C30E_CAPTURE_TOPOLOGY_ATTENTION_PHASE = 3u
+};
+
 typedef struct {
     uint64_t id, parent, started;
     uint64_t rows;
@@ -73,11 +89,19 @@ struct c30e_cctv_capture {
     uint32_t producer_id;
     uint32_t compute_events, forward_count, current_forward;
     /* Layer/operation envelope events emitted in the current forward. The
-     * fixed plan admits 360 such events per forward (40 layers x 9) plus the
-     * forward envelope's own 3 events; the global COMPUTE_TASK_LIMIT remains
-     * the hard two-forward bound. This counter is per forward so the second
-     * admitted forward is not rejected by the first forward's emission. */
+     * per-layer seen arrays hard-cap this at 120 per forward (40 layers +
+     * 40 operations + 40 MoE begins); the >360 backstop below is a
+     * deliberately loose secondary bound. The global COMPUTE_TASK_LIMIT
+     * remains the hard two-forward bound. This counter is per forward so
+     * the second admitted forward is not rejected by the first forward's
+     * emission. */
     uint32_t forward_events;
+    /* E2.3c1-A-R2 R1-F03: request lifecycle records emitted in this
+     * context. Once the typed computational profile is engaged the
+     * lifecycle is hard-bounded to the three reserved request lifecycle
+     * records, so no permitted constructor sequence can consume the
+     * reserved C30d capacity or the unallocated terminal margin. */
+    uint32_t lifecycle_emissions;
     uint8_t seen_layers[2][40], seen_operations[2][40], seen_moe[2][40];
     uint8_t detailed_closed, stack_size;
     capture_frame stack[COMPUTE_STACK_LIMIT];
@@ -157,6 +181,18 @@ static uint32_t normalized_ring_capacity(uint32_t requested) {
     }
     return value;
 }
+
+/* True only for the Attention layers of the supported interleaved
+ * topology binding (contract §1.4 / R1-F01). */
+static bool capture_topology_is_attention(uint32_t layer) {
+    return layer < C30E_CAPTURE_TOPOLOGY_LAYERS &&
+           (layer % C30E_CAPTURE_TOPOLOGY_ATTENTION_PERIOD) ==
+               C30E_CAPTURE_TOPOLOGY_ATTENTION_PHASE;
+}
+
+/* E2.3c1-A-R2 R1-F03: the typed computational profile reserves exactly
+ * three request lifecycle records (CREATED, BEGIN, COMPLETED). */
+#define LIFECYCLE_RESERVATION 3u
 
 static bool next_identity(c30e_cctv_capture *ctx, uint64_t max_value,
                           uint64_t *out) {
@@ -291,6 +327,21 @@ c30e_cctv_capture_state c30e_cctv_capture_get_state(
 const c30e_cctv_capture_identity *c30e_cctv_capture_get_identity(
     const c30e_cctv_capture *ctx) {
     return ctx && !is_disabled(ctx) ? &ctx->identity : NULL;
+}
+
+c30e_cctv_capture_status c30e_cctv_capture_get_forward_identity(
+    const c30e_cctv_capture *ctx, uint32_t forward_index,
+    uint32_t *out_forward_id) {
+    if (!ctx || !out_forward_id)
+        return C30E_CCTV_CAPTURE_INVALID_STATE;
+    if (is_disabled(ctx)) return C30E_CCTV_CAPTURE_DISABLED;
+    /* Only admitted forwards are readable; the identity is copied from the
+     * adapter's bounded scope metadata, never from mutable context or
+     * recorder storage. */
+    if (forward_index >= ctx->scope.selected_forward_count)
+        return C30E_CCTV_CAPTURE_INVALID_STATE;
+    *out_forward_id = ctx->scope.selected_forward_ids[forward_index];
+    return C30E_CCTV_CAPTURE_OK;
 }
 
 int c30e_cctv_capture_is_compile_enabled(void) {
@@ -697,29 +748,18 @@ c30e_cctv_capture_status c30e_cctv_capture_begin(c30e_cctv_capture *ctx) {
 #endif
 }
 
-c30e_cctv_capture_status c30e_cctv_capture_emit_task_state(
-    c30e_cctv_capture *ctx, c30e_task_state task_state) {
-    if (!ctx) return C30E_CCTV_CAPTURE_INVALID_STATE;
-    if (is_disabled(ctx)) return C30E_CCTV_CAPTURE_DISABLED;
-    if (ctx->state != C30E_CCTV_CAPTURE_STATE_ACTIVE)
-        return C30E_CCTV_CAPTURE_INVALID_STATE;
 #if C30E_CCTV_COMPILE_ENABLED
-    if (!is_owner_thread(ctx)) return C30E_CCTV_CAPTURE_WRONG_THREAD;
-    /* Rejected caller misuse: an out-of-enum value is outside the capture
-     * contract, was never an expected observation and made no recorder call.
-     * It must not be mislabelled as recorder-side emission loss. */
-    if (task_state < C30E_TASK_CREATED ||
-        task_state > C30E_TASK_GPU_DISCARDED)
-        return C30E_CCTV_CAPTURE_UNSUPPORTED;
-    /* A defined recorder TASK state outside this adapter's allowlisted emit
-     * set is an omitted expected observation. Public status and quality are
-     * degraded, but no recorder attempt/loss/refusal counter is invented for
-     * an event that was never submitted. */
-    if (task_state > C30E_TASK_CPU_RECOMPUTED) {
-        set_quality(ctx, C30E_CCTV_CAPTURE_UNSUPPORTED);
-        return C30E_CCTV_CAPTURE_UNSUPPORTED;
-    }
-
+/*
+ * Shared request-identity TASK emission (E2.3c1-A-R2 R1-F03 refactor).
+ * `count_lifecycle` accounts the record against the typed-profile lifecycle
+ * reservation. The test-only reserved-capacity stand-in emits the same
+ * record without consuming the reservation: it is a capacity proof for the
+ * fixture/performance plans, never a lifecycle record and never a C30d
+ * observation.
+ */
+static c30e_cctv_capture_status emit_lifecycle_record(
+    c30e_cctv_capture *ctx, c30e_task_state task_state,
+    bool count_lifecycle) {
     if (ctx->emission_attempts != UINT64_MAX) ctx->emission_attempts++;
     c30e_cctv_event *event = c30e_cctv_reserve_event(
         ctx->producer_id, C30E_EV_TASK);
@@ -756,7 +796,47 @@ c30e_cctv_capture_status c30e_cctv_capture_emit_task_state(
         set_quality(ctx, C30E_CCTV_CAPTURE_EMISSION_LOSS);
         return C30E_CCTV_CAPTURE_EMISSION_LOSS;
     }
+    if (count_lifecycle && ctx->lifecycle_emissions != UINT32_MAX)
+        ctx->lifecycle_emissions++;
     return C30E_CCTV_CAPTURE_OK;
+}
+#endif
+
+c30e_cctv_capture_status c30e_cctv_capture_emit_task_state(
+    c30e_cctv_capture *ctx, c30e_task_state task_state) {
+    if (!ctx) return C30E_CCTV_CAPTURE_INVALID_STATE;
+    if (is_disabled(ctx)) return C30E_CCTV_CAPTURE_DISABLED;
+    if (ctx->state != C30E_CCTV_CAPTURE_STATE_ACTIVE)
+        return C30E_CCTV_CAPTURE_INVALID_STATE;
+#if C30E_CCTV_COMPILE_ENABLED
+    if (!is_owner_thread(ctx)) return C30E_CCTV_CAPTURE_WRONG_THREAD;
+    /* Rejected caller misuse: an out-of-enum value is outside the capture
+     * contract, was never an expected observation and made no recorder call.
+     * It must not be mislabelled as recorder-side emission loss. */
+    if (task_state < C30E_TASK_CREATED ||
+        task_state > C30E_TASK_GPU_DISCARDED)
+        return C30E_CCTV_CAPTURE_UNSUPPORTED;
+    /* A defined recorder TASK state outside this adapter's allowlisted emit
+     * set is an omitted expected observation. Public status and quality are
+     * degraded, but no recorder attempt/loss/refusal counter is invented for
+     * an event that was never submitted. */
+    if (task_state > C30E_TASK_CPU_RECOMPUTED) {
+        set_quality(ctx, C30E_CCTV_CAPTURE_UNSUPPORTED);
+        return C30E_CCTV_CAPTURE_UNSUPPORTED;
+    }
+    /* E2.3c1-A-R2 R1-F03: once the typed computational profile is engaged
+     * (a forward has been admitted), the request lifecycle is hard-bounded
+     * to the three reserved lifecycle records. No permitted constructor
+     * sequence — including interleaved lifecycle misuse — can then consume
+     * the reserved C30d capacity or the unallocated terminal margin, so
+     * terminal records for open envelopes always retain capacity. The
+     * refusal makes no recorder call, fabricates no loss and is not
+     * mislabelled as emission loss. Legacy contexts outside the typed
+     * profile (no admitted forward) keep the previous unbounded behaviour. */
+    if (ctx->forward_count != 0 &&
+        ctx->lifecycle_emissions >= LIFECYCLE_RESERVATION)
+        return C30E_CCTV_CAPTURE_UNSUPPORTED;
+    return emit_lifecycle_record(ctx, task_state, true);
 #else
     (void)task_state;
     return C30E_CCTV_CAPTURE_DISABLED;
@@ -911,8 +991,15 @@ c30e_cctv_capture_status c30e_cctv_capture_forward_begin(
     uint64_t forward_id = ctx->identity.forward_id;
     if (ctx->forward_count &&
         !next_identity(ctx, UINT32_MAX, &forward_id)) {
+        /* R1-F04: second-forward identity exhaustion is a failure-driven
+         * closure. The refusal emits nothing and fabricates no handle; the
+         * window closes with the authoritative observation-failure
+         * disposition and admits no further forward. No recorder record is
+         * lost, so capture quality is not degraded. */
         ctx->scope.observation_failure = 1;
         ctx->scope.scope_closed = 1;
+        ctx->scope.disposition = C30E_CAPTURE_SCOPE_OBSERVATION_FAILURE;
+        ctx->detailed_closed = 1;
         return C30E_CCTV_CAPTURE_IDENTITY_EXHAUSTED;
     }
     ctx->scope.scope_opened = 1;
@@ -927,6 +1014,17 @@ c30e_cctv_capture_status c30e_cctv_capture_forward_begin(
         ctx->scope.selected_forward_count = ctx->forward_count;
         ctx->scope.selected_forward_ids[ctx->forward_count - 1] =
             ctx->current_forward;
+    } else if (rc == C30E_CCTV_CAPTURE_IDENTITY_EXHAUSTED) {
+        /* R1-F04: a refused forward envelope is a failure-driven closure.
+         * begin_envelope emitted nothing, pushed no frame and already
+         * flagged the observation failure; the window closes so no further
+         * forward is admitted. (Emission-loss refusals close the window
+         * inside the loss path itself.) */
+        ctx->detailed_closed = 1;
+        ctx->scope.scope_closed = 1;
+        if (ctx->scope.disposition == C30E_CAPTURE_SCOPE_OPEN)
+            ctx->scope.disposition =
+                C30E_CAPTURE_SCOPE_OBSERVATION_FAILURE;
     }
     return rc;
 }
@@ -964,8 +1062,14 @@ c30e_cctv_capture_status c30e_cctv_capture_envelope_begin(
                     &ctx->seen_operations[fi][layer];
     if (*seen || ctx->forward_events > 360u)
         return C30E_CCTV_CAPTURE_INVALID_STATE;
-    if ((kind == C30E_CAPTURE_ATTENTION && layer >= 10) ||
-        (kind == C30E_CAPTURE_DELTANET && layer < 10))
+    /* R1-F01: refuse an operation kind that contradicts the supported
+     * interleaved topology binding at BOTH Attention and DeltaNet layers.
+     * The refusal is explicit and per envelope; it never substitutes an
+     * assumed topology and does not close the window. */
+    if ((kind == C30E_CAPTURE_ATTENTION &&
+         !capture_topology_is_attention(layer)) ||
+        (kind == C30E_CAPTURE_DELTANET &&
+         capture_topology_is_attention(layer)))
         return C30E_CCTV_CAPTURE_UNSUPPORTED;
     c30e_cctv_capture_status rc = begin_envelope(
         ctx, p->id, ctx->current_forward, layer, p->phase, p->rows, kind, out);
@@ -1140,6 +1244,26 @@ void c30e_cctv_capture_evidence_release(c30e_cctv_evidence *evidence) {
 void c30e_cctv_capture_test_fail_operations(uint32_t mask) {
     g_test_fail_operations = mask;
 }
+
+#if C30E_CCTV_COMPILE_ENABLED
+/*
+ * Test-only reserved-capacity stand-in (E2.3c1-A-R2 R1-F03). Emits one
+ * fixture-only unlabelled TASK record under the request identity so the
+ * qualification plans can prove the reserved terminal capacity fits the
+ * planned allocation. Build-gated; never a production raw-event interface;
+ * it does not consume the typed lifecycle reservation and is not a C30d
+ * observation.
+ */
+c30e_cctv_capture_status c30e_cctv_capture_test_emit_reserved_stand_in(
+    c30e_cctv_capture *ctx) {
+    if (!ctx) return C30E_CCTV_CAPTURE_INVALID_STATE;
+    if (is_disabled(ctx)) return C30E_CCTV_CAPTURE_DISABLED;
+    if (ctx->state != C30E_CCTV_CAPTURE_STATE_ACTIVE)
+        return C30E_CCTV_CAPTURE_INVALID_STATE;
+    if (!is_owner_thread(ctx)) return C30E_CCTV_CAPTURE_WRONG_THREAD;
+    return emit_lifecycle_record(ctx, C30E_TASK_COMPLETED, false);
+}
+#endif
 
 uint32_t c30e_cctv_capture_test_pending_fail_operations(void) {
     return g_test_fail_operations;

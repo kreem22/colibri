@@ -5,7 +5,7 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)
-EVIDENCE=${C30E_R2_EVIDENCE_DIR:-"docs/experiments/evidence/C30E_E2_3B1_R2/run-$STAMP"}
+EVIDENCE=${C30E_R2_EVIDENCE_DIR:-"docs/experiments/evidence/C30E_E2_3C1_A_R2/run-$STAMP"}
 mkdir -p "$EVIDENCE"
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/c30e_e2_3b1_r2.XXXXXX")
 STATUS="$EVIDENCE/status.tsv"
@@ -121,11 +121,11 @@ record_step cpp-caller-build clang++ -std=c++17 -Wall -Wextra -Werror -Ic \
     tests/test_c30e_cctv_capture_cpp.cpp -lpthread
 record_bounded cpp-caller-control "$TMP/cpp_caller"
 
-# E2.3c1-A-R1 performance qualification campaign (repeated, model-free,
+# E2.3c1-A-R2 performance qualification campaign (repeated, model-free,
 # actual typed constructor + recorder paths). The qualification campaign is
 # the 10-warmup/100-measured run; the sanitized build is a bounded
 # correctness smoke only and its numbers are never used as targets.
-R1_ASSIGNMENT_BASELINE=6da0928f4c7633452e7ed0f1723219fa38141f50
+R2_ASSIGNMENT_BASELINE=25f4f682807e1bfde63fd99742cef04ef8d1c082
 record_step perf-build clang -std=c11 -Wall -Wextra -Werror -Ic \
     -DC30E_CCTV_ENABLED=1 -DC30E_CCTV_CAPTURE_TEST \
     -o "$TMP/perf" \
@@ -143,9 +143,9 @@ record_bounded perf-sanitized-smoke env \
     UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
     perl -e 'alarm 120; exec @ARGV' "$TMP/perf_sanitized" --smoke
 
-# Protected-path verification against the R1 assignment baseline.
+# Protected-path verification against the R2 assignment baseline.
 record_step protected-paths-check sh tests/check_c30e_protected_paths.sh \
-    "$R1_ASSIGNMENT_BASELINE"
+    "$R2_ASSIGNMENT_BASELINE"
 
 {
     printf 'base_revision=%s\n' "$(git rev-parse HEAD)"
@@ -205,4 +205,4 @@ if [ -d "$TMP/perf_sanitized.dSYM" ]; then
 fi
 rmdir "$TMP"
 
-printf 'All R1 bounded controls passed. Evidence: %s\n' "$EVIDENCE"
+printf 'All R2 bounded controls passed. Evidence: %s\n' "$EVIDENCE"

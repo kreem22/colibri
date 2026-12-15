@@ -230,6 +230,17 @@ c30e_cctv_capture_state c30e_cctv_capture_get_state(
     const c30e_cctv_capture *ctx);
 const c30e_cctv_capture_identity *c30e_cctv_capture_get_identity(
     const c30e_cctv_capture *ctx);
+/*
+ * E2.3c1-A-R2 R1-F02: read-only, typed access to an admitted forward's
+ * adapter-owned identity. `forward_index` counts admitted forwards from
+ * zero; only an already admitted forward's identity is readable. The getter
+ * copies one bounded uint32 value from the adapter's bounded scope metadata;
+ * it never exposes mutable context or recorder storage, and it never
+ * exposes an identity before the corresponding forward is admitted.
+ */
+c30e_cctv_capture_status c30e_cctv_capture_get_forward_identity(
+    const c30e_cctv_capture *ctx, uint32_t forward_index,
+    uint32_t *out_forward_id);
 int c30e_cctv_capture_is_compile_enabled(void);
 int c30e_cctv_capture_is_runtime_enabled(void);
 uint64_t c30e_cctv_capture_usable_ring_capacity(uint32_t ring_capacity);
@@ -283,6 +294,18 @@ void c30e_cctv_capture_test_fail_clock(int enabled);
  * instead of CLOCK_MONOTONIC. Used only to exercise invalid elapsed-duration
  * arithmetic (for example a value earlier than an envelope's start). */
 void c30e_cctv_capture_test_force_clock_ns(uint64_t forced_ns, int enabled);
+/*
+ * E2.3c1-A-R2 R1-F03 test-only reserved-capacity stand-in: emits one
+ * fixture-only unlabelled TASK record under the request identity so the
+ * qualification plans can prove the reserved terminal capacity fits the
+ * planned allocation. Build-gated; never a production raw-event interface;
+ * it does not consume the typed lifecycle reservation and is not a C30d
+ * observation. Available only when the capture adapter is compile-enabled.
+ */
+#if C30E_CCTV_COMPILE_ENABLED
+c30e_cctv_capture_status c30e_cctv_capture_test_emit_reserved_stand_in(
+    c30e_cctv_capture *ctx);
+#endif
 /* Most recent marker value for one qualification phase index. */
 uint64_t c30e_cctv_capture_test_phase_ns(int phase_index);
 uint64_t c30e_cctv_capture_test_adapter_allocation_count(void);

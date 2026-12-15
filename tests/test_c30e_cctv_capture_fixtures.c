@@ -1262,10 +1262,10 @@ static int t15_typed_computational_envelopes(void) {
                                             &f1), C30E_CCTV_CAPTURE_OK,
              "batched prefill represented by one forward");
     CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, f1, C30E_CAPTURE_LAYER,
-                                             0, &l1), C30E_CCTV_CAPTURE_OK,
+                                             3, &l1), C30E_CCTV_CAPTURE_OK,
              "layer nested under forward");
     CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, l1, C30E_CAPTURE_ATTENTION,
-                                             0, &a1), C30E_CCTV_CAPTURE_OK,
+                                             3, &a1), C30E_CCTV_CAPTURE_OK,
              "operation nested under its layer");
     CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, a1), C30E_CCTV_CAPTURE_OK,
              "nested attention timed completion");
@@ -1379,7 +1379,8 @@ static void scen_record(scen_plan *p, uint64_t task_id, uint8_t state) {
 }
 
 /* Drive one full supported forward: 1 forward + 40 layers + 80 operation
- * envelopes (10 attention, 30 DeltaNet, 40 whole-MoE) = 121 tasks, 363
+ * envelopes (10 attention at the bound topology's interleaved Attention
+ * layers 3,7,...,39, 30 DeltaNet elsewhere, 40 whole-MoE) = 121 tasks, 363
  * events. Records the independently planned emission order. */
 static int scen_full_forward(c30e_cctv_capture *ctx, scen_plan *p,
                              uint32_t rows, c30e_phase phase,
@@ -1406,7 +1407,8 @@ static int scen_full_forward(c30e_cctv_capture *ctx, scen_plan *p,
             .forward_index = fi, .layer = layer, .kind = C30E_CAPTURE_LAYER};
         scen_record(p, l.token, C30E_TASK_BEGIN);
         c30e_cctv_capture_kind op =
-            layer < 10 ? C30E_CAPTURE_ATTENTION : C30E_CAPTURE_DELTANET;
+            (layer % 4u) == 3u ? C30E_CAPTURE_ATTENTION
+                               : C30E_CAPTURE_DELTANET;
         c30e_cctv_capture_handle o = {0};
         if (c30e_cctv_capture_envelope_begin(ctx, l, op, layer, &o) !=
             C30E_CCTV_CAPTURE_OK)
@@ -1518,6 +1520,20 @@ static int t17_max_two_forward_hierarchy(void) {
           "first full forward");
     CHECK(scen_full_forward(ctx, &plan, 1, C30E_PHASE_DECODE, &f2) == 0,
           "second full forward");
+    /* E2.3c1-A-R2 R1-F02: the adapter-owned forward identities are
+     * readable through the read-only typed API getter, never only from
+     * emitted footage. */
+    uint32_t fwd1_api = 0, fwd2_api = 0;
+    CHECK_EQ(c30e_cctv_capture_get_forward_identity(ctx, 0, &fwd1_api),
+             C30E_CCTV_CAPTURE_OK, "first forward identity readable");
+    CHECK_EQ(c30e_cctv_capture_get_forward_identity(ctx, 1, &fwd2_api),
+             C30E_CCTV_CAPTURE_OK, "second forward identity readable");
+    CHECK_EQ(fwd1_api, id->forward_id,
+             "API identity matches the request forward identity");
+    CHECK(fwd2_api != fwd1_api, "admitted forward identities differ");
+    CHECK_EQ(c30e_cctv_capture_get_forward_identity(ctx, 2, &fwd2_api),
+             C30E_CCTV_CAPTURE_INVALID_STATE,
+             "unadmitted forward identity is unreadable");
     CHECK(scen_lifecycle_terminal(ctx, &plan) == 0, "lifecycle terminal");
     CHECK_EQ(plan.emission_count, 729, "planned emission count");
     CHECK_EQ(plan.task_count, 242, "planned task count");
@@ -1606,6 +1622,11 @@ static int t17_max_two_forward_hierarchy(void) {
             }
         }
     }
+    /* E2.3c1-A-R2 R1-F02: the footage-derived second-forward identity
+     * equals the API-returned adapter-owned identity. */
+    CHECK(forward2_seen, "second-forward identity observed in footage");
+    CHECK_EQ(forward2_id, fwd2_api,
+             "footage identity equals the API-returned identity");
     /* Lifecycle records: request identity, no computational label. */
     int lifecycle_begins = 0, lifecycle_completes = 0, lifecycle_created = 0;
     for (size_t i = 0; i < ev->event_count; i++) {
@@ -1781,47 +1802,47 @@ static int t19_illegal_nesting_and_handles(void) {
              C30E_CCTV_CAPTURE_INVALID_STATE,
              "forward rejected while an envelope is open");
     CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, f, C30E_CAPTURE_LAYER,
-                                              0, &l0),
-             C30E_CCTV_CAPTURE_OK, "layer 0 begin");
+                                              3, &l0),
+             C30E_CCTV_CAPTURE_OK, "layer 3 begin");
     /* Layers cannot nest under layers. */
     CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, l0, C30E_CAPTURE_LAYER,
                                               1, &none),
              C30E_CCTV_CAPTURE_INVALID_STATE, "layer under layer rejected");
     CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, l0, C30E_CAPTURE_ATTENTION,
-                                              0, &a0),
+                                              3, &a0),
              C30E_CCTV_CAPTURE_OK, "attention begin");
     /* Mismatched parent handle: the open operation is the innermost frame. */
     CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, l0, C30E_CAPTURE_MOE,
-                                              0, &none),
+                                              3, &none),
              C30E_CCTV_CAPTURE_INVALID_STATE,
              "non-innermost parent rejected");
     /* Operations cannot parent envelopes. */
     CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, a0, C30E_CAPTURE_MOE,
-                                              0, &none),
+                                              3, &none),
              C30E_CCTV_CAPTURE_INVALID_STATE, "operation parent rejected");
     CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, a0), C30E_CCTV_CAPTURE_OK,
              "attention completes");
     /* Duplicate operation on the same layer is rejected. */
     CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, l0, C30E_CAPTURE_ATTENTION,
-                                              0, &none),
+                                              3, &none),
              C30E_CCTV_CAPTURE_INVALID_STATE, "duplicate attention rejected");
     CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, l0, C30E_CAPTURE_DELTANET,
-                                              0, &none),
+                                              3, &none),
              C30E_CCTV_CAPTURE_INVALID_STATE,
              "duplicate operation slot rejected");
     CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, l0, C30E_CAPTURE_MOE,
-                                              0, &m0),
+                                              3, &m0),
              C30E_CCTV_CAPTURE_OK, "moe begin");
     CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, m0), C30E_CCTV_CAPTURE_OK,
              "moe completes");
     CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, l0, C30E_CAPTURE_MOE,
-                                              0, &none),
+                                              3, &none),
              C30E_CCTV_CAPTURE_INVALID_STATE, "duplicate moe rejected");
     CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, l0), C30E_CCTV_CAPTURE_OK,
-             "layer 0 completes");
+             "layer 3 completes");
     /* A duplicate layer is rejected. */
     CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, f, C30E_CAPTURE_LAYER,
-                                              0, &none),
+                                              3, &none),
              C30E_CCTV_CAPTURE_INVALID_STATE, "duplicate layer rejected");
     CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, f, C30E_CAPTURE_LAYER,
                                               1, &l1),
@@ -1940,10 +1961,10 @@ static int t20_repeated_and_post_cancel_completion(void) {
     CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 1, C30E_PHASE_DECODE, &f),
              C30E_CCTV_CAPTURE_OK, "forward");
     CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, f, C30E_CAPTURE_LAYER,
-                                              4, &l),
+                                              7, &l),
              C30E_CCTV_CAPTURE_OK, "layer");
     CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, l, C30E_CAPTURE_ATTENTION,
-                                              4, &a),
+                                              7, &a),
              C30E_CCTV_CAPTURE_OK, "attention");
     CHECK_EQ(c30e_cctv_capture_envelope_abort(ctx, a),
              C30E_CCTV_CAPTURE_OK, "cancel the operation");
@@ -2036,32 +2057,32 @@ static int t21_unsupported_topology_and_profile(void) {
              C30E_CCTV_CAPTURE_OK, "forward begin");
     CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, f, C30E_CAPTURE_LAYER,
                                               10, &l),
-             C30E_CCTV_CAPTURE_OK, "layer 10 begin");
+             C30E_CCTV_CAPTURE_OK, "layer 10 (DeltaNet) begin");
     CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, l, C30E_CAPTURE_ATTENTION,
                                               10, &bad_op),
              C30E_CCTV_CAPTURE_UNSUPPORTED,
-             "attention refused outside attention layers");
+             "attention refused at a DeltaNet layer");
     CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, l), C30E_CCTV_CAPTURE_OK,
              "layer 10 completes without its refused operation");
     CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, f, C30E_CAPTURE_LAYER,
-                                              5, &l),
-             C30E_CCTV_CAPTURE_OK, "layer 5 begin");
+                                              3, &l),
+             C30E_CCTV_CAPTURE_OK, "layer 3 (Attention) begin");
     CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, l, C30E_CAPTURE_DELTANET,
-                                              5, &bad_op),
+                                              3, &bad_op),
              C30E_CCTV_CAPTURE_UNSUPPORTED,
-             "DeltaNet refused below DeltaNet layers");
+             "DeltaNet refused at an Attention layer");
     CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, l, C30E_CAPTURE_MOE,
-                                              5, &m),
+                                              3, &m),
              C30E_CCTV_CAPTURE_OK,
              "window remains open after topology refusals");
     CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, m), C30E_CCTV_CAPTURE_OK,
              "moe completes");
     CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, l, C30E_CAPTURE_MOE,
-                                              5, &bad_op),
+                                              3, &bad_op),
              C30E_CCTV_CAPTURE_INVALID_STATE,
              "duplicate moe refused");
     CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, l), C30E_CCTV_CAPTURE_OK,
-             "layer 5 completes");
+             "layer 3 completes");
     CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, f), C30E_CCTV_CAPTURE_OK,
              "forward completes");
     c30e_cctv_evidence *ev = NULL;
@@ -2076,6 +2097,69 @@ static int t21_unsupported_topology_and_profile(void) {
              "topology refusals are not observation failures");
     CHECK_EQ(ev->quality_status, C30E_CCTV_CAPTURE_OK, "clean quality");
     c30e_cctv_capture_evidence_release(ev);
+    c30e_cctv_capture_test_reset();
+    (void)c30e_cctv_capture_context_destroy(&ctx);
+
+    /* E2.3c1-A-R2 R1-F01 regression controls: against the bound
+     * interleaved topology (is_attn[i] = i % 4 == 3), the wrong operation
+     * kind is explicitly refused at BOTH Attention and DeltaNet layers and
+     * the correct kind is accepted at each. */
+    c30e_cctv_capture_test_reset();
+    ctx = NULL;
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK(ctx != NULL, "topology regression context allocated");
+    CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK, "begin");
+    c30e_cctv_capture_handle rf = {0}, ra = {0}, rd = {0}, ro = {0};
+    CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 1, C30E_PHASE_DECODE, &rf),
+             C30E_CCTV_CAPTURE_OK, "regression forward begin");
+    /* Attention layer 3: DeltaNet refused, Attention accepted. */
+    CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, rf, C30E_CAPTURE_LAYER,
+                                              3, &ra),
+             C30E_CCTV_CAPTURE_OK, "attention layer begin");
+    CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, ra, C30E_CAPTURE_DELTANET,
+                                              3, &ro),
+             C30E_CCTV_CAPTURE_UNSUPPORTED,
+             "DeltaNet refused at Attention layer 3");
+    CHECK_EQ(ro.token, 0, "no handle fabricated by the refusal");
+    CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, ra, C30E_CAPTURE_ATTENTION,
+                                              3, &ro),
+             C30E_CCTV_CAPTURE_OK,
+             "Attention accepted at Attention layer 3");
+    CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, ro),
+             C30E_CCTV_CAPTURE_OK, "attention completes");
+    CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, ra),
+             C30E_CCTV_CAPTURE_OK, "attention layer completes");
+    /* DeltaNet layer 0: Attention refused, DeltaNet accepted. */
+    ro = (c30e_cctv_capture_handle){0};
+    CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, rf, C30E_CAPTURE_LAYER,
+                                              0, &rd),
+             C30E_CCTV_CAPTURE_OK, "DeltaNet layer begin");
+    CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, rd, C30E_CAPTURE_ATTENTION,
+                                              0, &ro),
+             C30E_CCTV_CAPTURE_UNSUPPORTED,
+             "Attention refused at DeltaNet layer 0");
+    CHECK_EQ(ro.token, 0, "no handle fabricated by the refusal");
+    CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, rd, C30E_CAPTURE_DELTANET,
+                                              0, &ro),
+             C30E_CCTV_CAPTURE_OK,
+             "DeltaNet accepted at DeltaNet layer 0");
+    CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, ro),
+             C30E_CCTV_CAPTURE_OK, "deltanet completes");
+    CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, rd),
+             C30E_CCTV_CAPTURE_OK, "DeltaNet layer completes");
+    CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, rf),
+             C30E_CCTV_CAPTURE_OK, "regression forward completes");
+    c30e_cctv_evidence *rev = NULL;
+    CHECK_EQ(c30e_cctv_capture_finalize(ctx, &rev), C30E_CCTV_CAPTURE_OK,
+             "regression finalize");
+    CHECK_EQ(rev->event_count, 15,
+             "only the accepted envelopes emitted records");
+    CHECK_EQ(rev->scope.disposition, C30E_CAPTURE_SCOPE_CLOSED,
+             "regression closure clean");
+    CHECK_EQ(rev->scope.observation_failure, 0,
+             "topology refusals are not observation failures");
+    CHECK_EQ(rev->quality_status, C30E_CCTV_CAPTURE_OK, "clean quality");
+    c30e_cctv_capture_evidence_release(rev);
     c30e_cctv_capture_test_reset();
     (void)c30e_cctv_capture_context_destroy(&ctx);
     return 0;
@@ -2178,10 +2262,23 @@ static int t23_capacity_reservation_plan(void) {
      * bound: the reserved slots were never spendable by computation. */
     CHECK(scen_lifecycle_terminal(ctx, &plan) == 0, "lifecycle terminal");
     CHECK_EQ(plan.emission_count, 729, "726 computational + 3 lifecycle");
+    /* E2.3c1-A-R2 R1-F03: the typed lifecycle reservation is enforced.
+     * With the three reserved request lifecycle records spent, any further
+     * lifecycle emission is refused explicitly. Interleaved lifecycle
+     * misuse can no longer consume the reserved C30d capacity or the
+     * unallocated terminal margin, and the refusal fabricates no loss and
+     * never reaches the recorder. */
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_COMPLETED),
+             C30E_CCTV_CAPTURE_UNSUPPORTED,
+             "lifecycle reservation enforced after the reserved records");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_BEGIN),
+             C30E_CCTV_CAPTURE_UNSUPPORTED,
+             "interleaved lifecycle misuse stays refused");
     /* 76 fixture-only stand-ins for the reserved C30d scalar-metric
-     * capacity. These are NOT C30d observations. */
+     * capacity, emitted through the test-only reserved-capacity mechanism.
+     * These are NOT C30d observations. */
     for (unsigned i = 0; i < 76; i++) {
-        CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_COMPLETED),
+        CHECK_EQ(c30e_cctv_capture_test_emit_reserved_stand_in(ctx),
                  C30E_CCTV_CAPTURE_OK, "reserved-capacity stand-in emitted");
         scen_record(&plan, plan.identity_task_id, C30E_TASK_COMPLETED);
     }
@@ -2224,6 +2321,10 @@ static int t23_capacity_reservation_plan(void) {
     CHECK_EQ(ev->final_stats.lost, 0, "no records lost");
     CHECK(verify_equations(&ev->final_stats) == 0, "equations balance");
     CHECK_EQ(ev->scope.unexpected_loss, 0, "no unexpected loss");
+    CHECK_EQ(ev->scope.observation_failure, 0,
+             "refused lifecycle misuse is not an observation failure");
+    CHECK_EQ(ev->scope.disposition, C30E_CAPTURE_SCOPE_PROFILE_LIMIT,
+             "the third-forward exclusion closes the window exactly once");
     c30e_cctv_capture_evidence_release(ev);
     c30e_cctv_capture_test_reset();
     (void)c30e_cctv_capture_context_destroy(&ctx);
@@ -2246,10 +2347,10 @@ static int t24_ring_pressure_and_unexpected_loss(void) {
     CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 1, C30E_PHASE_DECODE, &f),
              C30E_CCTV_CAPTURE_OK, "forward");
     CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, f, C30E_CAPTURE_LAYER,
-                                              2, &l),
+                                              3, &l),
              C30E_CCTV_CAPTURE_OK, "layer");
     CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, l, C30E_CAPTURE_ATTENTION,
-                                              2, &a),
+                                              3, &a),
              C30E_CCTV_CAPTURE_OK, "attention");
     CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, a), C30E_CCTV_CAPTURE_OK,
              "attention END+COMPLETED");
@@ -2257,13 +2358,13 @@ static int t24_ring_pressure_and_unexpected_loss(void) {
              "layer END+COMPLETED fills the usable ring");
     /* The next computational constructor meets a full ring. */
     CHECK_EQ(c30e_cctv_capture_envelope_begin(
-                 ctx, f, C30E_CAPTURE_LAYER, 3,
+                 ctx, f, C30E_CAPTURE_LAYER, 4,
                  &(c30e_cctv_capture_handle){0}),
              C30E_CCTV_CAPTURE_EMISSION_LOSS,
              "ring-full refusal is explicit emission loss");
     /* The closed window admits no further observation. */
     CHECK_EQ(c30e_cctv_capture_envelope_begin(
-                 ctx, f, C30E_CAPTURE_LAYER, 4,
+                 ctx, f, C30E_CAPTURE_LAYER, 5,
                  &(c30e_cctv_capture_handle){0}),
              C30E_CCTV_CAPTURE_INVALID_STATE,
              "closed window rejects further envelopes");
@@ -2311,10 +2412,10 @@ static int t24_ring_pressure_and_unexpected_loss(void) {
     CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 1, C30E_PHASE_DECODE, &f),
              C30E_CCTV_CAPTURE_OK, "forward");
     CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, f, C30E_CAPTURE_LAYER,
-                                              1, &l),
+                                              3, &l),
              C30E_CCTV_CAPTURE_OK, "layer");
     CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, l, C30E_CAPTURE_ATTENTION,
-                                              1, &a),
+                                              3, &a),
              C30E_CCTV_CAPTURE_OK, "attention");
     CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, a), C30E_CCTV_CAPTURE_OK,
              "attention completes before the refusal");
@@ -2369,10 +2470,10 @@ static int t25_clock_failure_and_elapsed_arithmetic(void) {
     CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 1, C30E_PHASE_DECODE, &f),
              C30E_CCTV_CAPTURE_OK, "forward observable without timing");
     CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, f, C30E_CAPTURE_LAYER,
-                                              1, &l),
+                                              3, &l),
              C30E_CCTV_CAPTURE_OK, "layer observable without timing");
     CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, l, C30E_CAPTURE_ATTENTION,
-                                              1, &a),
+                                              3, &a),
              C30E_CCTV_CAPTURE_OK, "operation observable without timing");
     CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, a), C30E_CCTV_CAPTURE_OK,
              "operation completes without fabricated duration");
@@ -2526,10 +2627,10 @@ static int t26_cancellation_every_depth(void) {
     CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 1, C30E_PHASE_DECODE, &f),
              C30E_CCTV_CAPTURE_OK, "forward");
     CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, f, C30E_CAPTURE_LAYER,
-                                              9, &l),
+                                              11, &l),
              C30E_CCTV_CAPTURE_OK, "layer");
     CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, l, C30E_CAPTURE_ATTENTION,
-                                              9, &a),
+                                              11, &a),
              C30E_CCTV_CAPTURE_OK, "attention");
     CHECK_EQ(c30e_cctv_capture_envelope_abort(ctx, f),
              C30E_CCTV_CAPTURE_OK, "depth-1 cancellation cascades");
@@ -2812,15 +2913,15 @@ static int t28_runtime_off_typed_and_invariants(void) {
     CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 3, C30E_PHASE_PREFILL, &f),
              C30E_CCTV_CAPTURE_OK, "forward");
     CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, f, C30E_CAPTURE_LAYER,
-                                              11, &l),
+                                              12, &l),
              C30E_CCTV_CAPTURE_OK, "layer");
     CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, l, C30E_CAPTURE_DELTANET,
-                                              11, &a),
+                                              12, &a),
              C30E_CCTV_CAPTURE_OK, "deltanet");
     CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, a), C30E_CCTV_CAPTURE_OK,
              "deltanet completes");
     CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, l, C30E_CAPTURE_MOE,
-                                              11, &m),
+                                              12, &m),
              C30E_CCTV_CAPTURE_OK, "moe");
     CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, m), C30E_CCTV_CAPTURE_OK,
              "moe completes");
@@ -3016,11 +3117,12 @@ static int t29_validator_typed_footage_qualification(void) {
      * records is actual typed camera footage with complete parent
      * containment. Every containment edge shares one request context, so
      * the strictest cross-scope policy applies and the independently
-     * scoped expectations are exact. The two-forward maximum hierarchy is
-     * proven for capacity and identity in t17/t23; the validator's strict
-     * containment scoping needs a caller-visible forward identity, and the
-     * second forward's adapter-internal forward id is not caller-visible.
-     * That limitation is recorded honestly rather than papered over. */
+     * scoped expectations are exact. This strict single-forward positive
+     * control is retained unchanged. E2.3c1-A-R2 R1-F02: the recorded
+     * two-forward containment limitation is resolved — the adapter-owned
+     * forward identities are now caller-visible through the read-only
+     * typed getter, and the complete two-forward hierarchy is qualified
+     * against the accepted validator's cross-scope policy in t30. */
     static scen_plan plan;
     scen_reset(&plan);
     c30e_cctv_capture *ctx = NULL;
@@ -3400,10 +3502,10 @@ static int t29_validator_typed_footage_qualification(void) {
                                                  C30E_PHASE_DECODE, &lf),
                  C30E_CCTV_CAPTURE_OK, "forward");
         CHECK_EQ(c30e_cctv_capture_envelope_begin(small_ctx, lf,
-                                                  C30E_CAPTURE_LAYER, 1, &ll),
+                                                  C30E_CAPTURE_LAYER, 3, &ll),
                  C30E_CCTV_CAPTURE_OK, "layer");
         CHECK_EQ(c30e_cctv_capture_envelope_begin(small_ctx, ll,
-                                                  C30E_CAPTURE_ATTENTION, 1,
+                                                  C30E_CAPTURE_ATTENTION, 3,
                                                   &la),
                  C30E_CCTV_CAPTURE_OK, "attention");
         CHECK_EQ(c30e_cctv_capture_envelope_end(small_ctx, la),
@@ -3482,6 +3584,773 @@ static int t29_validator_typed_footage_qualification(void) {
     return 0;
 }
 
+/* ---- E2.3c1-A-R2 t30: independent validator qualification of the COMPLETE
+ * two-forward hierarchy (R1-F02) ----------------------------------
+ * Expectations originate from the fixture scenario plan and the identities
+ * returned by the read-only adapter API, never from emitted footage. The
+ * accepted validator is exercised unmodified under its existing
+ * C30E_V_CROSS_SCOPE_PERMITTED policy: request-to-forward containment
+ * legitimately crosses forward contexts (the request lifecycle task is
+ * observed in the first forward's context while it contains the second
+ * forward's envelope), and PERMITTED accepts cross-context relationships
+ * while every independently declared exact (request, forward) scope still
+ * binds its expected-edge match. The strict single-forward positive control
+ * remains in t29. */
+static int t30_two_forward_validator_qualification(void) {
+    c30e_cctv_capture_config cfg;
+    enabled_config(&cfg, 1024);
+    c30e_cctv_capture_test_reset();
+
+    static scen_plan plan;
+    scen_reset(&plan);
+    c30e_cctv_capture *ctx = NULL;
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK(ctx != NULL, "context allocated");
+    CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK, "begin");
+    const c30e_cctv_capture_identity *id =
+        c30e_cctv_capture_get_identity(ctx);
+    CHECK(id != NULL, "identity available");
+    uint8_t request_id[C30E_CCTV_REQUEST_ID_BYTES];
+    memcpy(request_id, id->request_id, sizeof(request_id));
+    plan.identity_task_id = id->task_id;
+    CHECK(scen_lifecycle_open(ctx, &plan) == 0, "lifecycle open");
+    c30e_cctv_capture_handle f1 = {0}, f2 = {0};
+    CHECK(scen_full_forward(ctx, &plan, 17, C30E_PHASE_PREFILL, &f1) == 0,
+          "complete first forward");
+    /* The read-only getter exposes exactly the admitted forwards. */
+    uint32_t fwd1 = 0, fwd2 = 0;
+    CHECK_EQ(c30e_cctv_capture_get_forward_identity(ctx, 0, &fwd1),
+             C30E_CCTV_CAPTURE_OK, "first forward identity readable");
+    CHECK_EQ(fwd1, id->forward_id, "first identity matches the request");
+    CHECK_EQ(c30e_cctv_capture_get_forward_identity(ctx, 1, &fwd2),
+             C30E_CCTV_CAPTURE_INVALID_STATE,
+             "unadmitted second forward is unreadable");
+    CHECK(scen_full_forward(ctx, &plan, 1, C30E_PHASE_DECODE, &f2) == 0,
+          "complete second forward");
+    CHECK_EQ(c30e_cctv_capture_get_forward_identity(ctx, 1, &fwd2),
+             C30E_CCTV_CAPTURE_OK, "second forward identity readable");
+    CHECK(fwd2 != fwd1, "forward identities differ");
+    CHECK_EQ(c30e_cctv_capture_get_forward_identity(ctx, 2, &fwd2),
+             C30E_CCTV_CAPTURE_INVALID_STATE,
+             "third forward was never admitted");
+    CHECK(scen_lifecycle_terminal(ctx, &plan) == 0, "lifecycle terminal");
+    c30e_cctv_evidence *ev = NULL;
+    CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "finalize");
+    (void)c30e_cctv_capture_context_destroy(&ctx);
+    ctx = NULL;
+    CHECK_EQ(ev->event_count, 729, "two-forward footage size");
+    CHECK_EQ(plan.emission_count, 729, "planned emissions");
+    CHECK_EQ(plan.task_count, 242, "planned containment tasks");
+
+    /* Independent expectations from the scenario plan and the API-returned
+     * identities. Every containment edge declares the exact (request,
+     * forward) scope of the forward that admitted it. */
+    static c30e_v_expected_event expected[SCEN_MAX_EMISSIONS];
+    static c30e_v_expected_parent expected_parents[SCEN_MAX_TASKS];
+    for (size_t i = 0; i < plan.emission_count; i++) {
+        expected[i].producer_id = 0;
+        expected[i].producer_sequence = (uint32_t)i;
+        expected[i].task_id = plan.emission_task[i];
+        expected[i].check_task_id = 1;
+    }
+    for (size_t t = 0; t < plan.task_count; t++) {
+        expected_parents[t].task_id = plan.tasks[t].task_id;
+        expected_parents[t].parent_task_id = plan.tasks[t].parent;
+        expected_parents[t].evidence = C30E_V_EDGE_EVIDENCE_OBSERVED;
+        expected_parents[t].scope_set = 1;
+        memcpy(expected_parents[t].request_id, request_id,
+               sizeof(request_id));
+        expected_parents[t].forward_id = plan.tasks[t].forward_index == 1
+                                             ? fwd1
+                                             : fwd2;
+    }
+    const size_t expected_count = plan.emission_count;
+    const size_t parent_count = plan.task_count;
+
+    static c30e_v_finding findings[2048];
+    c30e_v_report report;
+    c30e_v_profile profile;
+    c30e_v_provenance prov;
+    typed_qualification_profile(ev, &profile, &prov);
+    /* Exercise the accepted validator's existing cross-scope policy: the
+     * complete two-forward hierarchy legitimately crosses forward
+     * contexts; the validator and its mandatory requirements are not
+     * modified or weakened. */
+    profile.cross_scope_policy = C30E_V_CROSS_SCOPE_PERMITTED;
+
+    /* Fixture semantic audit: no unintended cross-request or cross-forward
+     * relationship exists in the footage. Every record binds the owned
+     * request identity; every computational record binds exactly the
+     * API-returned identity of the forward its scenario task belongs to;
+     * every parent matches the scenario tree. Under COMPLETE coverage the
+     * validator additionally admits only the declared, scope-bound edges. */
+    for (size_t i = 0; i < ev->event_count; i++) {
+        CHECK(memcmp(ev->events[i].hdr.request_id, request_id,
+                     sizeof(request_id)) == 0,
+              "every record binds the owned request identity");
+    }
+    for (size_t t = 0; t < plan.task_count; t++) {
+        const scen_task *task = &plan.tasks[t];
+        uint32_t expected_forward = task->forward_index == 1 ? fwd1 : fwd2;
+        for (size_t i = 0; i < ev->event_count; i++) {
+            if (ev->events[i].hdr.task_id != task->task_id) continue;
+            CHECK_EQ(ev->events[i].hdr.forward_id, expected_forward,
+                     "record binds its scenario forward identity");
+            CHECK_EQ(ev->events[i].hdr.parent_task_id, task->parent,
+                     "record containment matches the scenario tree");
+        }
+    }
+
+    /* Positive control: the complete two-forward hierarchy qualifies. */
+    {
+        static c30e_v_event_view views[SCEN_MAX_EMISSIONS];
+        for (size_t i = 0; i < ev->event_count; i++) {
+            views[i].bytes = ev->events[i].raw;
+            views[i].length = sizeof(ev->events[i]);
+        }
+        c30e_v_input input;
+        memset(&input, 0, sizeof(input));
+        input.contract_version = C30E_V_CONTRACT_VERSION;
+        input.manifest = &ev->manifest;
+        input.manifest_length = sizeof(ev->manifest);
+        input.events = views;
+        input.event_count = ev->event_count;
+        input.stats = &ev->final_stats;
+        input.stats_length = sizeof(ev->final_stats);
+        input.stats_run_id = ev->manifest.run_id;
+        input.stats_run_id_length = sizeof(ev->manifest.run_id);
+        input.expected = expected;
+        input.expected_count = expected_count;
+        input.expected_parents = expected_parents;
+        input.expected_parent_count = parent_count;
+        input.profile = &profile;
+        input.profile_length = sizeof(profile);
+        input.provenance = &prov;
+        input.provenance_length = sizeof(prov);
+        memset(&report, 0, sizeof(report));
+        report.findings = findings;
+        report.findings_capacity = 2048;
+        CHECK_EQ(c30e_v_validate(&input, &report), C30E_V_OK,
+                 "two-forward positive validation call");
+        if (report.classification != C30E_V_COMPLETE_FOR_PROFILE)
+            typed_findings_dump(&report, findings);
+        CHECK_EQ(report.classification, C30E_V_COMPLETE_FOR_PROFILE,
+                 "the complete two-forward hierarchy qualifies");
+        CHECK_EQ(report.completeness_established, 1,
+                 "completeness positively established");
+        CHECK_EQ(report.analysis_eligibility, C30E_V_ELIG_UNKNOWN,
+                 "critical-path eligibility remains UNKNOWN");
+        for (unsigned i = 0; i < 4; i++)
+            CHECK_EQ(report.accounting[i].result,
+                     C30E_V_ACCOUNT_RESULT_BALANCED,
+                     "conservation equations balanced");
+    }
+
+    /* Negative control 1: one removed event from the second forward.
+     * Conservation still balances; coverage fails. */
+    {
+        static c30e_v_event_view views[SCEN_MAX_EMISSIONS];
+        size_t removed = SCEN_MAX_EMISSIONS;
+        for (size_t i = 0; i < plan.emission_count; i++) {
+            if (plan.emission_task[i] == plan.tasks[240].task_id &&
+                plan.emission_state[i] == C30E_TASK_COMPLETED) {
+                removed = i;
+                break;
+            }
+        }
+        CHECK(removed < SCEN_MAX_EMISSIONS, "removal target located");
+        size_t n = 0;
+        for (size_t i = 0; i < ev->event_count; i++) {
+            if (i == removed) continue;
+            views[n].bytes = ev->events[i].raw;
+            views[n].length = sizeof(ev->events[i]);
+            n++;
+        }
+        c30e_v_input input;
+        memset(&input, 0, sizeof(input));
+        input.contract_version = C30E_V_CONTRACT_VERSION;
+        input.manifest = &ev->manifest;
+        input.manifest_length = sizeof(ev->manifest);
+        input.events = views;
+        input.event_count = n;
+        input.stats = &ev->final_stats;
+        input.stats_length = sizeof(ev->final_stats);
+        input.stats_run_id = ev->manifest.run_id;
+        input.stats_run_id_length = sizeof(ev->manifest.run_id);
+        input.expected = expected;
+        input.expected_count = expected_count;
+        input.expected_parents = expected_parents;
+        input.expected_parent_count = parent_count;
+        input.profile = &profile;
+        input.profile_length = sizeof(profile);
+        input.provenance = &prov;
+        input.provenance_length = sizeof(prov);
+        memset(&report, 0, sizeof(report));
+        report.findings = findings;
+        report.findings_capacity = 2048;
+        CHECK_EQ(c30e_v_validate(&input, &report), C30E_V_OK,
+                 "removed-event validation call");
+        CHECK(report.classification != C30E_V_COMPLETE_FOR_PROFILE,
+              "removed event invalidates completeness");
+        CHECK(typed_findings_have(&report, findings,
+                                  C30E_V_FK_EXPECTED_MISSING),
+              "removed event produces an explicit missing expectation");
+        for (unsigned i = 0; i < 4; i++)
+            CHECK_EQ(report.accounting[i].result,
+                     C30E_V_ACCOUNT_RESULT_BALANCED,
+                     "conservation balances despite the coverage failure");
+    }
+
+    /* Negative control 2: incorrect parent on every record of one second-
+     * forward task. */
+    {
+        static c30e_cctv_event mutated;
+        static c30e_v_event_view views[SCEN_MAX_EMISSIONS];
+        uint64_t victim = plan.tasks[240].task_id;
+        /* tasks[240] is the second forward's layer-39 operation; its true
+         * parent is the layer-39 envelope (tasks[239]) and tasks[241] is a
+         * sibling under that same layer. */
+        uint64_t wrong_parent = plan.tasks[241].task_id;
+        CHECK(wrong_parent != plan.tasks[240].parent,
+              "wrong parent differs from the true parent");
+        for (size_t i = 0; i < ev->event_count; i++) {
+            views[i].length = sizeof(ev->events[i]);
+            if (ev->events[i].hdr.task_id == victim) {
+                mutated = ev->events[i];
+                mutated.hdr.parent_task_id = wrong_parent;
+                views[i].bytes = mutated.raw;
+            } else {
+                views[i].bytes = ev->events[i].raw;
+            }
+        }
+        c30e_v_input input;
+        memset(&input, 0, sizeof(input));
+        input.contract_version = C30E_V_CONTRACT_VERSION;
+        input.manifest = &ev->manifest;
+        input.manifest_length = sizeof(ev->manifest);
+        input.events = views;
+        input.event_count = ev->event_count;
+        input.stats = &ev->final_stats;
+        input.stats_length = sizeof(ev->final_stats);
+        input.stats_run_id = ev->manifest.run_id;
+        input.stats_run_id_length = sizeof(ev->manifest.run_id);
+        input.expected = expected;
+        input.expected_count = expected_count;
+        input.expected_parents = expected_parents;
+        input.expected_parent_count = parent_count;
+        input.profile = &profile;
+        input.profile_length = sizeof(profile);
+        input.provenance = &prov;
+        input.provenance_length = sizeof(prov);
+        memset(&report, 0, sizeof(report));
+        report.findings = findings;
+        report.findings_capacity = 2048;
+        CHECK_EQ(c30e_v_validate(&input, &report), C30E_V_OK,
+                 "wrong-parent validation call");
+        CHECK(report.classification != C30E_V_COMPLETE_FOR_PROFILE,
+              "incorrect parent invalidates completeness");
+        int relationship_finding = 0;
+        for (size_t i = 0; i < report.findings_written; i++) {
+            uint32_t k = findings[i].kind;
+            if (k == C30E_V_FK_PARENT_CONFLICT ||
+                k == C30E_V_FK_PARENT_MISSING ||
+                k == C30E_V_FK_PARENT_AMBIGUOUS ||
+                k == C30E_V_FK_EXPECTED_RELATIONSHIP_MISSING ||
+                k == C30E_V_FK_EXPECTED_RELATIONSHIP_UNEXPECTED)
+                relationship_finding = 1;
+        }
+        CHECK(relationship_finding,
+              "incorrect parent produces an explicit relationship finding");
+    }
+
+    /* Negative control 3: wrong forward context on every record of one
+     * second-forward task. The scope-bound expected edge no longer matches
+     * the observation, so completeness fails even though the footage
+     * structure is otherwise intact. */
+    {
+        static c30e_cctv_event mutated;
+        static c30e_v_event_view views[SCEN_MAX_EMISSIONS];
+        uint64_t victim = plan.tasks[240].task_id;
+        for (size_t i = 0; i < ev->event_count; i++) {
+            views[i].length = sizeof(ev->events[i]);
+            if (ev->events[i].hdr.task_id == victim) {
+                mutated = ev->events[i];
+                mutated.hdr.forward_id = fwd1;
+                views[i].bytes = mutated.raw;
+            } else {
+                views[i].bytes = ev->events[i].raw;
+            }
+        }
+        c30e_v_input input;
+        memset(&input, 0, sizeof(input));
+        input.contract_version = C30E_V_CONTRACT_VERSION;
+        input.manifest = &ev->manifest;
+        input.manifest_length = sizeof(ev->manifest);
+        input.events = views;
+        input.event_count = ev->event_count;
+        input.stats = &ev->final_stats;
+        input.stats_length = sizeof(ev->final_stats);
+        input.stats_run_id = ev->manifest.run_id;
+        input.stats_run_id_length = sizeof(ev->manifest.run_id);
+        input.expected = expected;
+        input.expected_count = expected_count;
+        input.expected_parents = expected_parents;
+        input.expected_parent_count = parent_count;
+        input.profile = &profile;
+        input.profile_length = sizeof(profile);
+        input.provenance = &prov;
+        input.provenance_length = sizeof(prov);
+        memset(&report, 0, sizeof(report));
+        report.findings = findings;
+        report.findings_capacity = 2048;
+        CHECK_EQ(c30e_v_validate(&input, &report), C30E_V_OK,
+                 "wrong-forward validation call");
+        CHECK(report.classification != C30E_V_COMPLETE_FOR_PROFILE,
+              "wrong forward context invalidates completeness");
+        CHECK(typed_findings_have(&report, findings,
+                                  C30E_V_FK_EXPECTED_RELATIONSHIP_MISSING),
+              "the scope-bound edge no longer matches the footage");
+    }
+    c30e_cctv_capture_evidence_release(ev);
+    c30e_cctv_capture_test_reset();
+    return 0;
+}
+
+/* ---- E2.3c1-A-R2 t31: reserved terminal capacity under the typed
+ * computational profile (R1-F03) ----------------------------------
+ * Proves the admission and closure guarantees, not merely that the expected
+ * event sequence fits: once the typed profile is engaged, permitted
+ * constructor sequences cannot consume the reserved C30d capacity or the
+ * unallocated terminal margin; interleaved lifecycle misuse is explicitly
+ * refused without fabricating loss; and terminal closure retains capacity
+ * even at maximum permitted occupancy with envelopes open. The 76 reserved
+ * stand-ins use the test-only reserved-capacity mechanism; they are not C30d
+ * observations. Legacy behaviour outside the typed profile is unchanged
+ * (t01-t14 and t27 profile D). */
+static int t31_reserved_terminal_capacity(void) {
+    /* Scenario A: interleaved lifecycle misuse during computation. The
+     * three reserved request lifecycle records are spent across the first
+     * forward; every further lifecycle emission is refused explicitly —
+     * interleaved with the computational plan — while the full
+     * computational plan still completes unchanged. */
+    c30e_cctv_capture_config cfg;
+    enabled_config(&cfg, 1024);
+    c30e_cctv_capture_test_reset();
+    c30e_cctv_capture *ctx = NULL;
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK(ctx != NULL, "misuse context allocated");
+    CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK, "begin");
+    static scen_plan plan;
+    scen_reset(&plan);
+    plan.identity_task_id = c30e_cctv_capture_get_identity(ctx)->task_id;
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_CREATED),
+             C30E_CCTV_CAPTURE_OK, "reserved lifecycle 1");
+    scen_record(&plan, plan.identity_task_id, C30E_TASK_CREATED);
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_BEGIN),
+             C30E_CCTV_CAPTURE_OK, "reserved lifecycle 2");
+    scen_record(&plan, plan.identity_task_id, C30E_TASK_BEGIN);
+    c30e_cctv_capture_handle f1 = {0}, f2 = {0};
+    CHECK(scen_full_forward(ctx, &plan, 32, C30E_PHASE_PREFILL, &f1) == 0,
+          "first full forward engages the typed profile");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_COMPLETED),
+             C30E_CCTV_CAPTURE_OK, "reserved lifecycle 3");
+    scen_record(&plan, plan.identity_task_id, C30E_TASK_COMPLETED);
+    /* The typed profile is engaged and the reservation is exhausted:
+     * lifecycle misuse interleaved with the computational plan is refused
+     * explicitly and never reaches the recorder. */
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_CREATED),
+             C30E_CCTV_CAPTURE_UNSUPPORTED,
+             "lifecycle misuse refused interleaved with computation");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_BEGIN),
+             C30E_CCTV_CAPTURE_UNSUPPORTED,
+             "lifecycle misuse stays refused (2)");
+    /* Expected computation continues unchanged after the refusals. */
+    CHECK(scen_full_forward(ctx, &plan, 1, C30E_PHASE_DECODE, &f2) == 0,
+          "second full forward after refusals");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_COMPLETED),
+             C30E_CCTV_CAPTURE_UNSUPPORTED,
+             "lifecycle misuse interleaved with computation refused (2)");
+    /* The reserved 76 remain emittable only through the test-only
+     * reserved-capacity mechanism; the production lifecycle interface
+     * stays refused and the reservation is never consumed by computation. */
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_COMPLETED),
+             C30E_CCTV_CAPTURE_UNSUPPORTED,
+             "lifecycle reservation survives the reserved stand-ins");
+    for (unsigned i = 0; i < 76; i++) {
+        CHECK_EQ(c30e_cctv_capture_test_emit_reserved_stand_in(ctx),
+                 C30E_CCTV_CAPTURE_OK, "reserved-capacity stand-in emitted");
+        scen_record(&plan, plan.identity_task_id, C30E_TASK_COMPLETED);
+    }
+    CHECK_EQ(plan.emission_count, 805, "726 computational + 3 lifecycle "
+                                      "+ 76 reserved stand-ins");
+    c30e_cctv_evidence *ev = NULL;
+    CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "finalize misuse run");
+    CHECK_EQ(ev->event_count, 805, "805 events drained");
+    CHECK_EQ(ev->emission_loss, 0, "refusals fabricated no loss");
+    CHECK_EQ(ev->emission_attempts, 805,
+             "refused calls never reached the recorder");
+    CHECK_EQ(ev->quality_status, C30E_CCTV_CAPTURE_OK, "clean quality");
+    CHECK_EQ(ev->final_stats.attempted, 805, "attempted accounting");
+    CHECK_EQ(ev->final_stats.lost, 0, "no records lost");
+    CHECK(verify_equations(&ev->final_stats) == 0, "equations balance");
+    CHECK_EQ(ev->scope.unexpected_loss, 0, "misuse is not unexpected loss");
+    CHECK_EQ(ev->scope.observation_failure, 0,
+             "misuse is not an observation failure");
+    CHECK_EQ(ev->scope.disposition, C30E_CAPTURE_SCOPE_CLOSED,
+             "clean structural closure");
+    c30e_cctv_capture_evidence_release(ev);
+    (void)c30e_cctv_capture_context_destroy(&ctx);
+
+    /* Scenario B: maximum permitted occupancy with open envelopes. The
+     * first forward completes fully; the second forward is driven to the
+     * deepest permitted partial state with three envelopes open, then
+     * finalized. Terminal closure consumes the remaining computational
+     * budget: every open envelope is cancelled exactly once, no completion
+     * is fabricated, and the ring never approached pressure (723 of 1,023
+     * usable slots; the 218-event unallocated margin is untouched). */
+    c30e_cctv_capture_test_reset();
+    ctx = NULL;
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK(ctx != NULL, "occupancy context allocated");
+    CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK, "begin");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_CREATED),
+             C30E_CCTV_CAPTURE_OK, "occupancy lifecycle 1");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_BEGIN),
+             C30E_CCTV_CAPTURE_OK, "occupancy lifecycle 2");
+    c30e_cctv_capture_handle g1 = {0}, g2 = {0}, l39 = {0}, a39 = {0};
+    CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 32, C30E_PHASE_PREFILL,
+                                             &g1),
+             C30E_CCTV_CAPTURE_OK, "first forward");
+    for (uint32_t layer = 0; layer < 40; layer++) {
+        c30e_cctv_capture_handle ll = {0}, oo = {0}, mm = {0};
+        c30e_cctv_capture_kind op =
+            (layer % 4u) == 3u ? C30E_CAPTURE_ATTENTION
+                               : C30E_CAPTURE_DELTANET;
+        CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, g1,
+                                                  C30E_CAPTURE_LAYER, layer,
+                                                  &ll),
+                 C30E_CCTV_CAPTURE_OK, "occupancy layer");
+        CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, ll, op, layer, &oo),
+                 C30E_CCTV_CAPTURE_OK, "occupancy operation");
+        CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, oo),
+                 C30E_CCTV_CAPTURE_OK, "occupancy operation completes");
+        CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, ll,
+                                                  C30E_CAPTURE_MOE, layer,
+                                                  &mm),
+                 C30E_CCTV_CAPTURE_OK, "occupancy moe");
+        CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, mm),
+                 C30E_CCTV_CAPTURE_OK, "occupancy moe completes");
+        CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, ll),
+                 C30E_CCTV_CAPTURE_OK, "occupancy layer completes");
+    }
+    CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, g1),
+             C30E_CCTV_CAPTURE_OK, "first forward completes (363)");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_COMPLETED),
+             C30E_CCTV_CAPTURE_OK, "occupancy lifecycle 3");
+    CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 1, C30E_PHASE_DECODE,
+                                             &g2),
+             C30E_CCTV_CAPTURE_OK, "second forward");
+    for (uint32_t layer = 0; layer < 39; layer++) {
+        c30e_cctv_capture_handle ll = {0}, oo = {0}, mm = {0};
+        c30e_cctv_capture_kind op =
+            (layer % 4u) == 3u ? C30E_CAPTURE_ATTENTION
+                               : C30E_CAPTURE_DELTANET;
+        CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, g2,
+                                                  C30E_CAPTURE_LAYER, layer,
+                                                  &ll),
+                 C30E_CCTV_CAPTURE_OK, "occupancy layer 2");
+        CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, ll, op, layer, &oo),
+                 C30E_CCTV_CAPTURE_OK, "occupancy operation 2");
+        CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, oo),
+                 C30E_CCTV_CAPTURE_OK, "occupancy operation 2 completes");
+        CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, ll,
+                                                  C30E_CAPTURE_MOE, layer,
+                                                  &mm),
+                 C30E_CCTV_CAPTURE_OK, "occupancy moe 2");
+        CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, mm),
+                 C30E_CCTV_CAPTURE_OK, "occupancy moe 2 completes");
+        CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, ll),
+                 C30E_CCTV_CAPTURE_OK, "occupancy layer 2 completes");
+    }
+    /* Deepest permitted partial state: three envelopes open. */
+    CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, g2, C30E_CAPTURE_LAYER,
+                                              39, &l39),
+             C30E_CCTV_CAPTURE_OK, "layer 39 open");
+    CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, l39,
+                                              C30E_CAPTURE_ATTENTION, 39,
+                                              &a39),
+             C30E_CCTV_CAPTURE_OK, "operation 39 open");
+    CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "finalize occupancy run");
+    /* 3 lifecycle + 363 first-forward + (1 + 351 + 2) second-forward +
+     * 3 cancellation terminals = 723. */
+    CHECK_EQ(ev->event_count, 723, "maximum permitted occupancy drained");
+    CHECK_EQ(ev->emission_loss, 0, "terminal closure met no ring pressure");
+    CHECK_EQ(ev->sink_overflow, 0, "no sink overflow");
+    CHECK_EQ(ev->quality_status, C30E_CCTV_CAPTURE_OK,
+             "no recorder-side quality degradation");
+    CHECK_EQ(1023u - (uint32_t)ev->event_count, 300u,
+             "unallocated margin untouched (>= 218 reserved)");
+    int b = 0, e = 0, c = 0, k = 0;
+    task_state_census(ev, a39.token, &b, &e, &c, &k);
+    CHECK_EQ(b, 1, "open operation began once");
+    CHECK_EQ(e, 0, "cancelled operation has no END");
+    CHECK_EQ(c, 0, "cancelled operation has no COMPLETED");
+    CHECK_EQ(k, 1, "open operation cancelled exactly once");
+    task_state_census(ev, l39.token, &b, &e, &c, &k);
+    CHECK_EQ(k, 1, "open layer cancelled exactly once");
+    CHECK_EQ(c, 0, "open layer never completed");
+    task_state_census(ev, g2.token, &b, &e, &c, &k);
+    CHECK_EQ(k, 1, "open forward cancelled exactly once");
+    CHECK_EQ(c, 0, "open forward never completed");
+    task_state_census(ev, g1.token, &b, &e, &c, &k);
+    CHECK_EQ(b, 1, "completed forward began once");
+    CHECK_EQ(e, 1, "completed forward ended once");
+    CHECK_EQ(c, 1, "completed forward completed once");
+    CHECK_EQ(ev->scope.selected_forward_count, 2, "both forwards selected");
+    CHECK_EQ(ev->scope.scope_closed, 1, "window closed");
+    CHECK_EQ(ev->scope.disposition,
+             C30E_CAPTURE_SCOPE_OBSERVATION_FAILURE,
+             "cancellation closure explicit");
+    CHECK_EQ(ev->scope.observation_failure, 1, "cancellation failure flag");
+    CHECK_EQ(ev->scope.unexpected_loss, 0,
+             "cancellation is not recorder-side loss");
+    CHECK_EQ(ev->final_stats.collected, 723, "collected accounting");
+    CHECK_EQ(ev->final_stats.lost, 0, "no records lost");
+    CHECK(verify_equations(&ev->final_stats) == 0, "equations balance");
+    c30e_cctv_capture_evidence_release(ev);
+    c30e_cctv_capture_test_reset();
+    (void)c30e_cctv_capture_context_destroy(&ctx);
+    return 0;
+}
+
+/* ---- E2.3c1-A-R2 t32: consistent failure semantics (R1-F04) -------
+ * Audits clock failure, nested/first/second-forward identity exhaustion,
+ * emission refusal and scope closure: observation failure is never
+ * presented as successfully qualified timing; unavailable elapsed is
+ * explicitly distinguishable from measured zero in the bounded metadata
+ * (no schema change); scope disposition, capture quality and closure state
+ * are consistent; failure-driven closures admit no further forward; and
+ * genuine computational completion is distinguished from observation
+ * completeness. */
+static int t32_failure_semantics_consistency(void) {
+    c30e_cctv_capture_config cfg;
+    enabled_config(&cfg, 64);
+
+    /* Scenario A: second-forward identity exhaustion is a failure-driven
+     * closure: the refusal emits nothing, fabricates no handle, closes the
+     * window with the authoritative observation-failure disposition and
+     * admits no further forward. No recorder record was lost, so capture
+     * quality is not degraded. */
+    c30e_cctv_capture_test_reset();
+    c30e_cctv_capture *ctx = NULL;
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK(ctx != NULL, "second-forward exhaustion context");
+    CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK, "begin");
+    c30e_cctv_capture_handle f1 = {0}, f2 = {0};
+    CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 1, C30E_PHASE_DECODE,
+                                             &f1),
+             C30E_CCTV_CAPTURE_OK, "first forward");
+    CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, f1),
+             C30E_CCTV_CAPTURE_OK, "first forward completes");
+    c30e_cctv_capture_test_force_context_identity_cursor(ctx, 0);
+    CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 1, C30E_PHASE_DECODE,
+                                             &f2),
+             C30E_CCTV_CAPTURE_IDENTITY_EXHAUSTED,
+             "second-forward exhaustion refused");
+    CHECK_EQ(f2.token, 0, "no handle fabricated");
+    /* No additional forward is admitted after the failure-driven closure. */
+    CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 1, C30E_PHASE_DECODE,
+                                             &f2),
+             C30E_CCTV_CAPTURE_UNSUPPORTED,
+             "closed window admits no further forward");
+    c30e_cctv_evidence *ev = NULL;
+    CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "finalize exhaustion run");
+    CHECK_EQ(ev->event_count, 3, "only the completed forward emitted");
+    CHECK_EQ(ev->scope.scope_closed, 1, "window closed");
+    CHECK_EQ(ev->scope.disposition,
+             C30E_CAPTURE_SCOPE_OBSERVATION_FAILURE,
+             "failure-driven closure disposition authoritative");
+    CHECK_EQ(ev->scope.observation_failure, 1, "failure explicit");
+    CHECK_EQ(ev->scope.unexpected_loss, 0, "refusal is not recorder loss");
+    CHECK_EQ(ev->emission_loss, 0, "no recorder emission loss");
+    CHECK_EQ(ev->quality_status, C30E_CCTV_CAPTURE_OK,
+             "no recorder-side quality degradation");
+    CHECK_EQ(ev->scope.selected_forward_count, 1, "one forward observed");
+    CHECK(verify_equations(&ev->final_stats) == 0, "equations balance");
+    c30e_cctv_capture_evidence_release(ev);
+    (void)c30e_cctv_capture_context_destroy(&ctx);
+
+    /* Scenario B: identity exhaustion inside the first forward's own
+     * envelope is a failure-driven closure too: nothing emitted, no handle,
+     * window closed, no further forward admitted. */
+    c30e_cctv_capture_test_reset();
+    ctx = NULL;
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK(ctx != NULL, "first-forward exhaustion context");
+    CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK, "begin");
+    c30e_cctv_capture_test_force_context_identity_cursor(ctx, 0);
+    CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 1, C30E_PHASE_DECODE,
+                                             &f2),
+             C30E_CCTV_CAPTURE_IDENTITY_EXHAUSTED,
+             "forward envelope exhaustion refused");
+    CHECK_EQ(f2.token, 0, "no handle fabricated");
+    CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 1, C30E_PHASE_DECODE,
+                                             &f2),
+             C30E_CCTV_CAPTURE_UNSUPPORTED,
+             "closed window admits no further forward");
+    CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "finalize first-forward exhaustion");
+    CHECK_EQ(ev->event_count, 0, "the refusal emitted nothing");
+    CHECK_EQ(ev->scope.scope_closed, 1, "window closed");
+    CHECK_EQ(ev->scope.disposition,
+             C30E_CAPTURE_SCOPE_OBSERVATION_FAILURE,
+             "failure-driven closure disposition");
+    CHECK_EQ(ev->scope.observation_failure, 1, "failure explicit");
+    CHECK_EQ(ev->scope.selected_forward_count, 0, "no forward selected");
+    CHECK_EQ(ev->quality_status, C30E_CCTV_CAPTURE_OK,
+             "no recorder-side quality degradation");
+    c30e_cctv_capture_evidence_release(ev);
+    (void)c30e_cctv_capture_context_destroy(&ctx);
+
+    /* Scenario C: a measured zero elapsed is distinguishable from an
+     * unavailable elapsed. Both produce elapsed_ns == 0 in the record
+     * (schema unchanged); only the bounded adapter metadata separates
+     * them, so unavailable timing is never presented as measured. */
+    c30e_cctv_capture_test_reset();
+    ctx = NULL;
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK(ctx != NULL, "measured-zero context");
+    CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK, "begin");
+    c30e_cctv_capture_test_force_clock_ns(123456789ULL, 1);
+    CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 1, C30E_PHASE_DECODE,
+                                             &f1),
+             C30E_CCTV_CAPTURE_OK, "forward on the frozen clock");
+    CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, f1),
+             C30E_CCTV_CAPTURE_OK, "completion on the frozen clock");
+    c30e_cctv_capture_test_force_clock_ns(0, 0);
+    CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "finalize measured-zero run");
+    CHECK_EQ(ev->events[2].task.task_state, C30E_TASK_COMPLETED,
+             "completion record present");
+    CHECK_EQ(ev->events[2].task.elapsed_ns, 0,
+             "measured zero elapsed is a valid measurement");
+    CHECK_EQ(ev->scope.timing_unavailable, 0,
+             "measured zero is not an unavailable measurement");
+    CHECK_EQ(ev->scope.observation_failure, 0,
+             "measured zero is not an observation failure");
+    c30e_cctv_capture_evidence_release(ev);
+    (void)c30e_cctv_capture_context_destroy(&ctx);
+
+    c30e_cctv_capture_test_reset();
+    ctx = NULL;
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK(ctx != NULL, "unavailable context");
+    CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK, "begin");
+    c30e_cctv_capture_test_fail_clock(1);
+    CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 1, C30E_PHASE_DECODE,
+                                             &f1),
+             C30E_CCTV_CAPTURE_OK, "forward without an observation clock");
+    CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, f1),
+             C30E_CCTV_CAPTURE_OK, "completion without an observation clock");
+    c30e_cctv_capture_test_fail_clock(0);
+    CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "finalize unavailable run");
+    CHECK_EQ(ev->events[2].task.task_state, C30E_TASK_COMPLETED,
+             "completion record present");
+    CHECK_EQ(ev->events[2].task.elapsed_ns, 0,
+             "no fabricated duration under clock failure");
+    CHECK_EQ(ev->scope.timing_unavailable, 1,
+             "unavailable elapsed is explicit in bounded metadata");
+    CHECK_EQ(ev->scope.observation_failure, 1,
+             "observation failure explicit");
+    c30e_cctv_capture_evidence_release(ev);
+    (void)c30e_cctv_capture_context_destroy(&ctx);
+
+    /* Scenario D: genuine computational completion is distinguished from
+     * observation completeness. The full 121-task plan completes under
+     * clock failure — every planned record is present and conservation
+     * balances — while the bounded metadata marks the observation
+     * incomplete. The footage alone cannot make that distinction. */
+    c30e_cctv_capture_test_reset();
+    {
+        c30e_cctv_capture_config full_cfg;
+        enabled_config(&full_cfg, 1024);
+        ctx = NULL;
+        c30e_cctv_capture_context_init(&ctx, &full_cfg);
+        CHECK(ctx != NULL, "full-plan clock-failure context");
+        CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK,
+                 "begin");
+        c30e_cctv_capture_test_fail_clock(1);
+        static scen_plan plan;
+        scen_reset(&plan);
+        plan.identity_task_id =
+            c30e_cctv_capture_get_identity(ctx)->task_id;
+        CHECK(scen_lifecycle_open(ctx, &plan) == 0, "lifecycle open");
+        c30e_cctv_capture_handle df = {0};
+        CHECK(scen_full_forward(ctx, &plan, 17, C30E_PHASE_PREFILL, &df) ==
+                  0,
+              "complete forward under clock failure");
+        CHECK(scen_lifecycle_terminal(ctx, &plan) == 0,
+              "lifecycle terminal");
+        c30e_cctv_capture_test_fail_clock(0);
+        CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev),
+                 C30E_CCTV_CAPTURE_OK,
+                 "finalize full-plan clock-failure run");
+        CHECK_EQ(ev->event_count, 366,
+                 "computational completion is genuine");
+        CHECK_EQ(ev->final_stats.collected, 366,
+                 "all planned records collected");
+        CHECK_EQ(ev->final_stats.lost, 0, "no records lost");
+        CHECK(verify_equations(&ev->final_stats) == 0,
+              "equations balance");
+        CHECK_EQ(ev->scope.timing_unavailable, 1,
+                 "observation incomplete despite computational completion");
+        CHECK_EQ(ev->scope.observation_failure, 1,
+                 "observation failure flag");
+        CHECK_EQ(ev->scope.disposition, C30E_CAPTURE_SCOPE_CLOSED,
+                 "structural closure preserved");
+        CHECK_EQ(ev->quality_status, C30E_CCTV_CAPTURE_OK,
+                 "no recorder-side quality degradation");
+        c30e_cctv_capture_evidence_release(ev);
+        (void)c30e_cctv_capture_context_destroy(&ctx);
+    }
+
+    /* Scenario E: emission refusal closes the window as a failure-driven
+     * closure: no further forward is admitted, the loss is unexpected and
+     * capture quality records the degradation. */
+    c30e_cctv_capture_test_reset();
+    ctx = NULL;
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK(ctx != NULL, "refusal context");
+    CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK, "begin");
+    c30e_cctv_capture_test_fail_operations(
+        C30E_CCTV_CAPTURE_TEST_FAIL_COMMIT);
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_COMPLETED),
+             C30E_CCTV_CAPTURE_EMISSION_LOSS, "refusal injected");
+    CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 1, C30E_PHASE_DECODE,
+                                             &f1),
+             C30E_CCTV_CAPTURE_UNSUPPORTED,
+             "failure-driven closure admits no further forward");
+    CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "finalize refusal run");
+    CHECK_EQ(ev->event_count, 0, "the refused record emitted nothing");
+    CHECK_EQ(ev->scope.disposition,
+             C30E_CAPTURE_SCOPE_OBSERVATION_FAILURE,
+             "refusal closure disposition");
+    CHECK_EQ(ev->scope.unexpected_loss, 1, "loss is unexpected");
+    CHECK_EQ(ev->scope.observation_failure, 1, "failure explicit");
+    CHECK_EQ(ev->quality_status, C30E_CCTV_CAPTURE_EMISSION_LOSS,
+             "capture quality records the degradation");
+    c30e_cctv_capture_evidence_release(ev);
+    c30e_cctv_capture_test_reset();
+    (void)c30e_cctv_capture_context_destroy(&ctx);
+    return 0;
+}
+
 int main(void) {
     fprintf(stderr, "E2.3b1-R1 capture adapter fixtures (real recorder)\n");
     RUN_FIXTURE(t01_successful_lifecycle);
@@ -3513,6 +4382,9 @@ int main(void) {
     RUN_FIXTURE(t27_scope_closure_boundary);
     RUN_FIXTURE(t28_runtime_off_typed_and_invariants);
     RUN_FIXTURE(t29_validator_typed_footage_qualification);
+    RUN_FIXTURE(t30_two_forward_validator_qualification);
+    RUN_FIXTURE(t31_reserved_terminal_capacity);
+    RUN_FIXTURE(t32_failure_semantics_consistency);
     fprintf(stderr, "\n%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

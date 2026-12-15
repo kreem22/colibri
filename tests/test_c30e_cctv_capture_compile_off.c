@@ -40,6 +40,12 @@ int main(void) {
     if (c30e_cctv_capture_envelope_abort(a, h) !=
         C30E_CCTV_CAPTURE_DISABLED)
         return 8;
+    /* The read-only forward-identity getter is a compile-OFF no-op too:
+     * it reports DISABLED and never writes the output value. */
+    uint32_t fwd = 1;
+    if (c30e_cctv_capture_get_forward_identity(a, 0, &fwd) !=
+        C30E_CCTV_CAPTURE_DISABLED || fwd != 1)
+        return 9;
 
     if (c30e_cctv_capture_context_destroy(&a) !=
         C30E_CCTV_CAPTURE_DISABLED || a != NULL ||
