@@ -81,11 +81,16 @@ E2.3c1-M3R1 push").
       protected-paths-m3r2 PASS (pre-commit).
 - [x] Contract §0M3R2 amendment (binding) + handover §48 (incl. the
       independent M3 review disposition).
-- [ ] Post-commit protected-path check (committed range + worktree)
-- [ ] Isolated committed-tree manifest verification
-- [ ] Commit 1 + push + remote HEAD verification
-- [ ] Handover §48.7 push record + commit 2 + push + re-verification
+- [x] Post-commit protected-path check (committed range + worktree): PASS
+- [x] Isolated committed-tree manifest verification: 400/400 OK, 0 failed,
+      0 unreadable; extracted SHA256SUMS = 0c2f8c62...978c1
+- [x] Commit 1: 9ebb07a2864fc5f1ca6721391250f57cecfb5e6e (409 files)
+- [x] Push: fork/feature-C30E-CCTV f72b3a14..9ebb07a2; remote HEAD
+      (git ls-remote) == local HEAD == 9ebb07a2...
+- [x] Handover §48.7 push record + commit 2 + push + re-verification
+      (this commit)
 
-## Next action
-Final pre-commit protected-path check; stage (force-add manifest-listed
-.log files); commit; post-commit checks; push; push-record commit.
+## Final state
+Assignment complete pending independent review. Stop for review.
+M4/M5: NOT STARTED. Critical-path eligibility: UNKNOWN.
+Recoverable-time eligibility: UNKNOWN.
