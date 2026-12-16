@@ -4723,3 +4723,173 @@ were verified equal at
 pushed and re-verified so the remote HEAD equals the final local SHA.
 Next safe action: stop for independent review (§43.5). Do not begin M3,
 M4 or M5.
+
+## 44. E2.3c1-M2R1 — Caller Observation Integrity Closure (M2 residual obligations M2-F01/M2-F02/M2-F03)
+
+### 44.1 Continuity and baseline verification
+
+Assignment E2.3c1-M2R1 baseline verified before changes: branch
+`feature-C30E-CCTV`; local HEAD, the `fork/feature-C30E-CCTV` tracking
+reference and the actual remote branch HEAD (`git ls-remote fork
+refs/heads/feature-C30E-CCTV`) were ALL equal to the expected baseline
+`41c7b22b7b60ed52f19cd3def82e82b6beb3210f` ("E2.3c1-M2: working
+checkpoint final state"). Handover §§37–43, the amended Metal camera
+installation contract (including all binding superseding decisions §0–§0M2)
+and the M2R1 assignment were read. The M2 committed evidence manifest had
+been independently verified (185/185 entries match) and the recorded
+181-step qualification campaign was intact; independent acceptance of M2
+was withheld SOLELY for the three residual obligations below. The
+architecture was not reopened and the accepted adapter/backend observation
+ABI was not redesigned. The worktree held only unrelated pre-existing
+untracked artifacts at start.
+
+### 44.2 M2R1 implementation (c/qwen36.c — the only authorized production file)
+
+- M2-F01 (exact execution-profile eligibility): `q36_cctv_backend_ok()` is
+  reconciled with the actual execution-path selection predicates through
+  the pure production helper `q36_cctv_accel_profile_active` (any active
+  fact excludes): the Vulkan dense chain (`g_vk_chain`) and dense device
+  copy (`g_vk_dense`) under COLI_VULKAN, the CUDA dense chain
+  (`g_cuda_chain`) under COLI_CUDA, the INDEPENDENTLY ENGAGED Vulkan
+  routed-expert tier (`vkt_ready()`) and CUDA expert tier (`qt_ready()`),
+  an active qpack container (`qq_active()`) and MTP (`g_q36_mtp.on`). The
+  tier/qpack predicates exist in every build and are compile-time zero
+  stubs where the feature is not compiled (documented source proof); full
+  chain enablement and the COLI_METAL_IQ2_XXS env are never treated as
+  proof that unsupported acceleration is absent. Documented source proofs
+  replace unnecessary logic: HIP/XDNA have no code path in c/qwen36.c;
+  asynchronous MoE exists only inside the CUDA expert tier (excluded by the
+  cuda_tier fact); speculative verification stays excluded via
+  `g_q36_rowwise` + the verify boundary. Profile admission records the new
+  explicit `Q36_CCTV_GPU_EXCL_ACCELERATED_PROFILE` exclusion (bit 11) and
+  performs no GPU admission for an unsupported accelerated profile: honest
+  lifecycle-only evidence, never a CPU-only or qualified Metal coverage
+  claim. Inference behavior, backend selection, initialization and fallback
+  decisions are unchanged.
+- M2-F02 (early backend refusal translation): the fold recognizes the
+  EXACT authentic pre-workload M1 refusal fact pattern (fresh trace
+  dispatch_count=0, refusal ADMISSION/ARGUMENT, NOT_SUBMITTED, UNKNOWN
+  terminals/publication, no checked geometry/timestamps) and uses the
+  caller-established attempted multiplicity (single-output: 1; MULTI:
+  output_count within the backend's admitted 1..512 domain). No checked or
+  executed workload geometry is fabricated; zero executed units, absent
+  stage timestamps and the actual refusal classification are preserved;
+  trace/result consistency and fixture-only isolation still run first; the
+  strict obligations for SUBMITTED/SUBMISSION-UNKNOWN traces are unchanged;
+  any other zero-dispatch trace remains a translation failure. M1 is
+  unchanged (no dispatch_count prepopulation).
+- M2-F03 (exact caller output disposition): the caller-side ownership and
+  interval matching was corrected while M0R3's exact settlement rules are
+  preserved. DISCARDED is settled only at the authoritative CPU-overwrite
+  boundary with FULL overwrite coverage (exact union coverage of the slice
+  interval by the validated region set, through the unchanged M0R3
+  aggregate/slice interfaces). Partial overlap is not proof of complete
+  abandonment (no production call site proves it from partial overlap —
+  documented); the affected slice is invalidated: honest unresolved
+  obligation to closure with explicit failure metadata (dedicated
+  `g_q36_cctv_gpu_reclaims` counter + EXCL_MATCHING). The begin hook reclaims
+  (invalidates) overlapping live slices and NEVER settles — starting an
+  operation, requesting fallback or a backend refusal never establishes
+  complete discard. Invalidated slices can never settle as consumed on an
+  address+quantity match (the exact consumer match skips them). Validation
+  (destination array, count, quantity multiplication, byte-size conversion,
+  interval-end arithmetic) precedes any dereference or settlement-state
+  modification. The silent region-count truncation to the pending-slice
+  bound is REMOVED: the bounded representation is `Q36_CCTV_GPU_REGION_MAX`
+  (512 — the largest production region count, the MULTI command domain);
+  an over-bound count is refused with explicit failure metadata, never
+  silently truncated. All matching state stays bounded and private (one
+  `uint16_t` per pending command + one counter; stack-local sorted region
+  array); no address information appears in footage or evidence. Preserved:
+  legitimate scratch reuse, actual CPU overwrite, ordinary consumption,
+  noncontiguous MULTI destinations, mixed settlement and multiple commands
+  per logical operation.
+
+### 44.3 M2R1 model-free qualification (corrected campaign)
+
+The corrected campaign is `sh c/tests/run_c30e_cctv_m2r1.sh` (the accepted
+M2 runner/verifier/fixtures/stub are preserved byte-identical; the M2R1
+campaign adds new scoped equivalents). Final campaign evidence:
+`docs/experiments/evidence/C30E_E2_3C1_M2R1/run-20261216T131941Z/` (248
+files): committed manifest `SHA256SUMS` (246 entries, SHA-256
+`e0a99a590d8cac5f748dec5b81344e18d838f34b9b79cea5477650a9dda3230c`),
+verified `shasum -a 256 -c` → all entries OK (246/246, 0 failed); its
+protected-path step passes against the M2R1 assignment baseline with the
+working-tree implementation; `bindings.txt` records base revision
+`41c7b22b…` (the M2R1 assignment baseline), the SHA-256 of every
+changed/authorized source (qwen36.c, fixtures, probe, both verifiers, both
+runners, the scoped checker, the amended contract) and every preserved
+source (adapter/recorder/validator, M1 backend/ABI, Makefile, preserved
+fixtures) — identical to the accepted baseline — plus every campaign
+object/executable. Manifest-listed `.log` files are force-staged against
+the repository-wide `*.log` rule at commit (the general ignore policy is
+unchanged).
+
+Campaign coverage (all steps exit 0; 242 recorded steps):
+- the 36 accepted M2 integration scenarios PLUS the 18 M2R1 correction
+  fixtures (3 eligibility: supported-profile positive, MTP negative,
+  exhaustive seven-fact profile matrix; 4 early-refusal translation: GEMV
+  ADMISSION+ARGUMENT, MULTI caller multiplicity, synthetic GEMM, eight
+  contradictions; 11 disposition regressions: one-unit overlap of a
+  100-unit GEMV publication, partial MULTI slice overlap, complete
+  overwrite, selected MULTI slices, begin-then-refuse, proven abandonment
+  via union coverage, partial-then-consume, identical-address reuse,
+  invalid/null arrays, quantity/address overflow, over-bound region counts
+  incl. the 18-region case beyond the old truncation bound) — normal AND
+  fail-fast ASan/UBSan;
+- THE QUALIFICATION CORRECTION: all six invalid opt-in variants
+  (`0`, `2`, `true`, `1 `, ` 1`, `01`) under BOTH the normal and the
+  sanitizer configurations (the M2 campaign exercised only three under
+  sanitizers);
+- strict normal builds; compile-OFF/runtime-OFF and profile-gate controls;
+  compile-only accelerated-configuration controls (COLI_CUDA and
+  QWEN36_QPACK compile; the COLI_VULKAN configuration has a PRE-EXISTING
+  baseline compile failure — the `wpl` Vulkan tier warm-start defect,
+  identical single error on baseline and corrected, documented and out of
+  the authorized scope);
+- preservation: the 55 accepted adapter fixture groups (normal +
+  fail-fast ASan/UBSan), the 19 typed CPU scenarios (normal + sanitizer),
+  the 17 lifecycle regressions (normal + sanitizer), the M1 ABI controls
+  and the M1 placement verification;
+- baseline detection: the isolated baseline extraction (git archive of
+  `41c7b22b…`) reproduces all three residual defects EXACTLY through the
+  probe (`baseline-probe-f02/f03a/f03b` — authentic early GEMV/MULTI
+  refusals become translation failures; 1-unit overlap discards all 100
+  units; a bare begin settles complete discard), and the probe is a
+  negative control on the corrected tree (no defect reproduces);
+- production source-placement verification: the accepted M2 verifier
+  (17/17 on the corrected source; fails on the pre-M2 baseline) with its
+  seven negative mutation controls, and the new M2R1 verifier (9/9 on the
+  corrected source; 0/9 on the baseline) with its eight negative mutation
+  controls — each mutation on a DISPOSABLE copy fails with the exact
+  expected CHECK id + reason token (the exact failed obligation); a
+  compilation failure, crash or generic nonzero exit is never detection;
+- protected-path verification against the M2R1 assignment baseline.
+
+Qualification classification (honest): standalone adapter (preserved 55
+groups); synthetic caller/backend integration (the M2/M2R1 fixtures —
+helper-level integration with synthetic backend traces, NOT actual
+inference execution); production-source placement (the verifiers + negative
+controls); compile-only (the production gate and accelerated-configuration
+controls); actual inference/device execution: DEFERRED (M4/M5, separately
+assigned). Caller-side observation failure metadata and adapter scope
+closure are inspected together; complete observation is NOT claimed while
+either channel records unresolved or failed obligations.
+
+### 44.4 Status, limitations and next safe action
+
+Production changes are confined to c/qwen36.c. No adapter, recorder,
+validator, schema, E1 result header, E1 headers/accounting, M1 backend
+observation ABI, backend_metal.mm, Makefile, kernel, other-engine or
+historical-evidence change. No model launch, no actual Metal execution, no
+optimization; M3 is not begun (the production Makefile gate remains
+protected). The 805 CPU + 160 GPU = 965-event allocation, the 64 MiB
+ceiling, the 16-command cap, single-producer ownership and the exact
+context-bound settlement identity are preserved; no new synchronization,
+waits, callbacks or per-event allocations. Actual inference/device
+execution qualification remains DEFERRED; trunk IQ2 projection coverage
+remains excluded (T=0 declared). GPU device execution intervals, the
+SCHEDULED state and unqualified clock correlations remain UNAVAILABLE.
+Critical-path and recoverable-time eligibility remain UNKNOWN. This
+executor does not self-accept. Next safe action: stop for independent
+review. Do not begin M3, M4 or M5.

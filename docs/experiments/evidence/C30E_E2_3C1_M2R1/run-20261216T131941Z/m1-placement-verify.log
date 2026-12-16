@@ -1,0 +1,3 @@
+COMMAND: python3 c/tools/verify_c30e_m1_trace_placement.py c/backend_metal.mm
+PLACEMENT OK: trace markers at the §1.2 boundaries; clock discipline and adapter isolation hold
+exit_status=0

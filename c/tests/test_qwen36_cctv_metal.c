@@ -1512,12 +1512,750 @@ static int case_privacy_identities(void) {
     return g_failures;
 }
 
+/* =====================================================================
+ * E2.3c1-M2R1 — residual independent-review obligation closures.
+ *
+ * M2-F01: exact execution-profile eligibility (the reconciled production
+ * predicate). M2-F02: early backend refusal translation (authentic
+ * pre-workload M1 refusals). M2-F03: exact caller output disposition
+ * (complete-abandonment proof, reclaim honesty, bounded region handling).
+ * Same evidence classification as above: SYNTHETIC CALLER/BACKEND
+ * INTEGRATION — the actual production caller helpers and the accepted M0
+ * adapter; no Metal dispatch, no device, no model launch, no inference.
+ * ===================================================================== */
+
+/* ---- M2-F01: execution-profile eligibility ---- */
+
+/* E1: the supported profile is eligible: the reconciled predicate reads the
+ * actual source state (all accelerated paths inactive in this build), the
+ * forward is admitted and the GPU window arms. Positive control: the new
+ * checks never break the supported profile. */
+static int case_eligibility_supported(void) {
+    const char *cn = "eligibility-supported";
+    setup_common(1, 1);
+    fx_buffers_init();
+    check(q36_cctv_backend_ok() == 1, cn, "supported profile backend_ok");
+    if (!begin_request(cn)) return 1;
+    check(q36_cctv_metal_test_admitted(), cn, "GPU profile admitted");
+    if (!open_forward(64, Q36_CCTV_PHASE_PREFILL, cn)) return 1;
+    check(q36_cctv_metal_test_window(), cn, "GPU window armed");
+    q36_cctv_test_layer_leave();
+    q36_cctv_test_forward_leave();
+    q36_cctv_test_finish(Q36_CCTV_NORMAL);
+    return g_failures;
+}
+
+/* E2: MTP draft work is an unsupported accelerated execution profile: the
+ * admission records the explicit exclusion, no GPU admission, and the
+ * forward never opens the computational window — lifecycle-only evidence,
+ * never a CPU-only or qualified Metal computational coverage claim. */
+static int case_eligibility_mtp(void) {
+    const char *cn = "eligibility-mtp";
+    setup_common(1, 1);
+    fx_buffers_init();
+    g_q36_mtp.on = 1;   /* the actual production MTP state fact */
+    check(q36_cctv_backend_ok() == 0, cn, "MTP excludes backend_ok");
+    if (!begin_request(cn)) return 1;
+    check(!q36_cctv_metal_test_admitted(), cn, "no GPU admission");
+    check(q36_cctv_metal_test_exclusions() &
+              Q36_CCTV_GPU_EXCL_ACCELERATED_PROFILE, cn,
+          "ACCELERATED_PROFILE recorded");
+    /* the request must NOT open the computational window */
+    q36_cctv_test_phase_set(Q36_CCTV_PHASE_PREFILL);
+    q36_cctv_test_forward_enter(&g_topo.cfg, 64);
+    check(!q36_cctv_test_observing(), cn,
+          "accelerated profile did not qualify for computation");
+    q36_cctv_test_finish(Q36_CCTV_NORMAL);
+    const c30e_cctv_evidence *ev = footage();
+    check_eq_u64(gpu_events(ev, 0, 0), 0, cn, "no GPU events fabricated");
+    return g_failures;
+}
+
+/* E3: the reconciled eligibility predicate matrix. The pure production
+ * reconciliation helper is exercised exhaustively over every combination of
+ * the actual execution-profile facts (Vulkan chain, CUDA chain, Vulkan dense
+ * copy, Vulkan expert tier, CUDA expert tier, active qpack, MTP); the
+ * backend_ok wiring is exercised through the actual state reachable in this
+ * build. In this build configuration the device-tier and qpack predicates
+ * are compile-time zero stubs (vk_tier.h / qwen36_tier.h / qwen36_qpack.h)
+ * and the dense-chain globals are not compiled (COLI_VULKAN/COLI_CUDA
+ * unset) — documented source proof, not a fabricated fact; the wiring from
+ * the actual facts is qualified by the production source-placement verifier
+ * and the compile-only accelerated-configuration controls. */
+static int case_eligibility_profile_matrix(void) {
+    const char *cn = "eligibility-profile-matrix";
+    setup_common(1, 1);
+    fx_buffers_init();
+    /* Exhaustive matrix over the seven production facts. */
+    for (int m = 0; m < 128; m++) {
+        int vc = m & 1, cc = (m >> 1) & 1, vd = (m >> 2) & 1;
+        int vt = (m >> 3) & 1, ct = (m >> 4) & 1, qp = (m >> 5) & 1;
+        int mt = (m >> 6) & 1;
+        int want = vc || cc || vd || vt || ct || qp || mt;
+        int got = q36_cctv_accel_profile_active(vc, cc, vd, vt, ct, qp, mt);
+        if (got != want) {
+            fail(cn, "profile matrix mismatch");
+            return 1;
+        }
+    }
+    /* The actual wiring: supported profile (all facts inactive) eligible. */
+    check(q36_cctv_backend_ok() == 1, cn, "supported profile eligible");
+    /* The actual state fact: MTP active excludes. */
+    g_q36_mtp.on = 1;
+    check(q36_cctv_backend_ok() == 0, cn, "MTP excludes");
+    g_q36_mtp.on = 0;
+    check(q36_cctv_backend_ok() == 1, cn, "MTP inactive restores eligibility");
+    return g_failures;
+}
+
+/* ---- M2-F02: early backend refusal translation ---- */
+
+/* Build the EXACT trace fact combination the accepted M1 backend produces
+ * for an authentic pre-workload refusal: iq2_trace_init() fresh state
+ * (dispatch_count=0, refusal ADMISSION, NOT_SUBMITTED, UNKNOWN
+ * terminals/publication) with the early-return guard leaving everything
+ * else zero. The argument-guard variant flips refusal to ARGUMENT exactly
+ * as the backend does before its guards. dispatch_count is NEVER
+ * prepopulated. */
+static void early_refusal_trace(ColiIq2GpuTrace *t, uint32_t kind,
+                                uint32_t refusal) {
+    memset(t, 0, sizeof *t);
+    t->version = C30E_E1_IQ2_GPU_TRACE_VERSION;
+    t->kind = kind;
+    t->submission = (uint32_t)COLI_IQ2_NOT_SUBMITTED;
+    t->observed_terminal = (uint32_t)COLI_IQ2_TERMINAL_UNKNOWN;
+    t->effective_terminal = (uint32_t)COLI_IQ2_TERMINAL_UNKNOWN;
+    t->publication = (uint32_t)COLI_IQ2_PUBLICATION_UNKNOWN;
+    t->refusal = refusal;
+    t->injected = 0;
+    t->dispatch_count = 0;
+    t->grid_x = t->grid_y = t->grid_z = 0;
+    t->threadgroup_x = t->threadgroup_y = t->threadgroup_z = 0;
+    t->covered_units = 0;
+    t->host_encode_ns = t->host_commit_ns = t->host_completed_ns = 0;
+}
+
+/* F1: authentic early GEMV refusals (ADMISSION via the BackendCallGuard and
+ * ARGUMENT via the argument guards — both return before iq2_trace_workload)
+ * fold as truthful refused-command footage: zero executed units, absent
+ * stage timestamps, the actual refusal classification, no fabricated
+ * workload geometry, no pending obligation. */
+static int case_early_refusal_gemv(void) {
+    const char *cn = "early-refusal-gemv";
+    setup_common(1, 1);
+    fx_buffers_init();
+    if (!begin_request(cn)) return 1;
+    if (!drive_forward_open_moe(1, Q36_CCTV_PHASE_DECODE, 3)) return 1;
+    static const uint32_t cats[] = { (uint32_t)COLI_IQ2_REFUSAL_ADMISSION,
+                                     (uint32_t)COLI_IQ2_REFUSAL_ARGUMENT };
+    for (size_t i = 0; i < sizeof cats / sizeof cats[0]; i++) {
+        ColiIq2GpuTrace t;
+        ColiIq2Result r;
+        early_refusal_trace(&t, C30E_E1_TRACE_KIND_GEMV, cats[i]);
+        manual_result(&r, COLI_IQ2_NOT_SUBMITTED, COLI_IQ2_TERMINAL_UNKNOWN,
+                      COLI_IQ2_TERMINAL_UNKNOWN, COLI_IQ2_PUBLICATION_UNKNOWN,
+                      cats[i]);
+        float *outs[1] = { g_fx_y[0] };
+        q36_cctv_metal_test_fold(&t, &r, C30E_E1_TRACE_KIND_GEMV, outs, 1,
+                                 (uint64_t)FX_O);
+    }
+    check_eq_u64(q36_cctv_metal_test_folded(), 2, cn, "early refusals folded");
+    check_eq_u64(q36_cctv_metal_test_translation_failures(), 0, cn,
+                 "no translation failure");
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 0, cn, "no obligations");
+    drive_forward_close_moe();
+    q36_cctv_test_finish(Q36_CCTV_NORMAL);
+    const c30e_cctv_evidence *ev = footage();
+    check_eq_u64(gpu_events(ev, 0, C30E_GPU_REFUSED), 2, cn, "REFUSED events");
+    check_eq_u64(gpu_events(ev, 0, C30E_GPU_COMMIT), 0, cn, "no COMMIT");
+    check_eq_u64(gpu_events(ev, 0, C30E_GPU_COMPLETED), 0, cn, "no COMPLETED");
+    for (size_t i = 0; i < ev->event_count; i++) {
+        const c30e_cctv_event *e = &ev->events[i];
+        if (e->hdr.event_family != C30E_EV_GPU) continue;
+        check(e->gpu.covered_units == 0, cn, "zero executed units");
+        check(e->gpu.host_encode_ns == 0 && e->gpu.host_commit_ns == 0 &&
+                  e->gpu.host_completed_ns == 0, cn, "timestamps unavailable");
+        check(e->gpu.grid_x == 0 && e->gpu.threadgroup_x == 0, cn,
+              "no fabricated geometry");
+    }
+    /* the actual refusal classification is preserved */
+    {
+        int adm = 0, arg = 0;
+        for (size_t i = 0; i < ev->event_count; i++) {
+            const c30e_cctv_event *e = &ev->events[i];
+            if (e->hdr.event_family != C30E_EV_GPU) continue;
+            if (e->gpu.refusal_reason == C30E_GPU_REFUSAL_ADMISSION) adm++;
+            if (e->gpu.refusal_reason == C30E_GPU_REFUSAL_ARGUMENT) arg++;
+        }
+        check(adm == 1 && arg == 1, cn, "refusal classifications preserved");
+    }
+    return g_failures;
+}
+
+/* F2: authentic early MULTI refusal: the attempted multiplicity is the
+ * caller's actual output count (the same argument handed to the backend),
+ * never invented from the trace; zero executed units and the actual refusal
+ * classification are preserved. */
+static int case_early_refusal_multi(void) {
+    const char *cn = "early-refusal-multi";
+    setup_common(1, 1);
+    fx_buffers_init();
+    if (!begin_request(cn)) return 1;
+    if (!drive_forward_open_moe(64, Q36_CCTV_PHASE_PREFILL, 3)) return 1;
+    ColiIq2GpuTrace t;
+    ColiIq2Result r;
+    early_refusal_trace(&t, C30E_E1_TRACE_KIND_MULTI,
+                        (uint32_t)COLI_IQ2_REFUSAL_ARGUMENT);
+    manual_result(&r, COLI_IQ2_NOT_SUBMITTED, COLI_IQ2_TERMINAL_UNKNOWN,
+                  COLI_IQ2_TERMINAL_UNKNOWN, COLI_IQ2_PUBLICATION_UNKNOWN,
+                  (uint32_t)COLI_IQ2_REFUSAL_ARGUMENT);
+    float *outs[2] = { g_fx_y[0], g_fx_y[2] };
+    q36_cctv_metal_test_fold(&t, &r, C30E_E1_TRACE_KIND_MULTI, outs, 2,
+                             (uint64_t)FX_O);
+    check_eq_u64(q36_cctv_metal_test_folded(), 1, cn, "early refusal folded");
+    check_eq_u64(q36_cctv_metal_test_translation_failures(), 0, cn,
+                 "no translation failure");
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 0, cn, "no obligations");
+    drive_forward_close_moe();
+    q36_cctv_test_finish(Q36_CCTV_NORMAL);
+    const c30e_cctv_evidence *ev = footage();
+    check_eq_u64(gpu_events(ev, 0, C30E_GPU_REFUSED), 1, cn, "REFUSED event");
+    for (size_t i = 0; i < ev->event_count; i++) {
+        const c30e_cctv_event *e = &ev->events[i];
+        if (e->hdr.event_family != C30E_EV_GPU) continue;
+        check(e->gpu.covered_units == 0, cn, "zero executed units");
+        check(e->gpu.refusal_reason == C30E_GPU_REFUSAL_ARGUMENT, cn,
+              "refusal classification preserved");
+    }
+    return g_failures;
+}
+
+/* F3: synthetic GEMM early refusal (GEMM remains caller-absent in
+ * production — no artificial production caller is created; this is
+ * translation coverage only, exactly like the accepted gemm-synthetic
+ * scenario). */
+static int case_early_refusal_gemm(void) {
+    const char *cn = "early-refusal-gemm";
+    setup_common(1, 1);
+    fx_buffers_init();
+    if (!begin_request(cn)) return 1;
+    if (!drive_forward_open_moe(1, Q36_CCTV_PHASE_DECODE, 3)) return 1;
+    ColiIq2GpuTrace t;
+    ColiIq2Result r;
+    early_refusal_trace(&t, C30E_E1_TRACE_KIND_GEMM,
+                        (uint32_t)COLI_IQ2_REFUSAL_ADMISSION);
+    manual_result(&r, COLI_IQ2_NOT_SUBMITTED, COLI_IQ2_TERMINAL_UNKNOWN,
+                  COLI_IQ2_TERMINAL_UNKNOWN, COLI_IQ2_PUBLICATION_UNKNOWN,
+                  (uint32_t)COLI_IQ2_REFUSAL_ADMISSION);
+    float *outs[1] = { g_fx_y[0] };
+    q36_cctv_metal_test_fold(&t, &r, C30E_E1_TRACE_KIND_GEMM, outs, 1,
+                             (uint64_t)FX_O * 2);
+    check_eq_u64(q36_cctv_metal_test_folded(), 1, cn, "GEMM refusal folded");
+    check_eq_u64(q36_cctv_metal_test_translation_failures(), 0, cn,
+                 "no translation failure");
+    drive_forward_close_moe();
+    q36_cctv_test_finish(Q36_CCTV_NORMAL);
+    const c30e_cctv_evidence *ev = footage();
+    check_eq_u64(gpu_events(ev, 0, C30E_GPU_REFUSED), 1, cn, "REFUSED event");
+    return g_failures;
+}
+
+/* F4: contradictory dispatch_count=0 traces remain translation failures:
+ * the early-refusal recognition is exact, never a general relaxation. The
+ * strict obligations for SUBMITTED / SUBMISSION-UNKNOWN traces are
+ * unchanged, and the trace/result consistency check still runs first. */
+static int case_early_refusal_contradictions(void) {
+    const char *cn = "early-refusal-contradictions";
+    setup_common(1, 1);
+    fx_buffers_init();
+    if (!begin_request(cn)) return 1;
+    if (!drive_forward_open_moe(1, Q36_CCTV_PHASE_DECODE, 3)) return 1;
+    float *outs1[1] = { g_fx_y[0] };
+    float *outs2[2] = { g_fx_y[0], g_fx_y[1] };
+    ColiIq2Result r;
+    ColiIq2GpuTrace t;
+    /* (a) dispatch=0 with SUBMITTED: strict submission obligations intact */
+    manual_trace(&t, C30E_E1_TRACE_KIND_GEMV, COLI_IQ2_SUBMITTED,
+                 COLI_IQ2_TERMINAL_COMPLETED, COLI_IQ2_TERMINAL_COMPLETED,
+                 COLI_IQ2_PUBLISHED, COLI_IQ2_REFUSAL_UNKNOWN, 0, FX_O);
+    manual_result(&r, COLI_IQ2_SUBMITTED, COLI_IQ2_TERMINAL_COMPLETED,
+                  COLI_IQ2_TERMINAL_COMPLETED, COLI_IQ2_PUBLISHED,
+                  COLI_IQ2_REFUSAL_UNKNOWN);
+    q36_cctv_metal_test_fold(&t, &r, C30E_E1_TRACE_KIND_GEMV, outs1, 1, FX_O);
+    /* (b) dispatch=0 with checked covered units: contradictory */
+    early_refusal_trace(&t, C30E_E1_TRACE_KIND_GEMV,
+                        (uint32_t)COLI_IQ2_REFUSAL_ADMISSION);
+    t.covered_units = FX_O;
+    manual_result(&r, COLI_IQ2_NOT_SUBMITTED, COLI_IQ2_TERMINAL_UNKNOWN,
+                  COLI_IQ2_TERMINAL_UNKNOWN, COLI_IQ2_PUBLICATION_UNKNOWN,
+                  (uint32_t)COLI_IQ2_REFUSAL_ADMISSION);
+    q36_cctv_metal_test_fold(&t, &r, C30E_E1_TRACE_KIND_GEMV, outs1, 1, FX_O);
+    /* (c) dispatch=0 with a stage timestamp: contradictory */
+    early_refusal_trace(&t, C30E_E1_TRACE_KIND_GEMV,
+                        (uint32_t)COLI_IQ2_REFUSAL_ADMISSION);
+    t.host_commit_ns = 5;
+    q36_cctv_metal_test_fold(&t, &r, C30E_E1_TRACE_KIND_GEMV, outs1, 1, FX_O);
+    /* (d) dispatch=0 with a post-workload refusal category (RESOLVE):
+     * the backend only reaches RESOLVE after the workload check */
+    early_refusal_trace(&t, C30E_E1_TRACE_KIND_GEMV,
+                        (uint32_t)COLI_IQ2_REFUSAL_RESOLVE);
+    manual_result(&r, COLI_IQ2_NOT_SUBMITTED, COLI_IQ2_TERMINAL_UNKNOWN,
+                  COLI_IQ2_TERMINAL_UNKNOWN, COLI_IQ2_PUBLICATION_UNKNOWN,
+                  (uint32_t)COLI_IQ2_REFUSAL_RESOLVE);
+    q36_cctv_metal_test_fold(&t, &r, C30E_E1_TRACE_KIND_GEMV, outs1, 1, FX_O);
+    /* (e) dispatch=0 GEMV with output_count != 1: indeterminate command */
+    early_refusal_trace(&t, C30E_E1_TRACE_KIND_GEMV,
+                        (uint32_t)COLI_IQ2_REFUSAL_ARGUMENT);
+    manual_result(&r, COLI_IQ2_NOT_SUBMITTED, COLI_IQ2_TERMINAL_UNKNOWN,
+                  COLI_IQ2_TERMINAL_UNKNOWN, COLI_IQ2_PUBLICATION_UNKNOWN,
+                  (uint32_t)COLI_IQ2_REFUSAL_ARGUMENT);
+    q36_cctv_metal_test_fold(&t, &r, C30E_E1_TRACE_KIND_GEMV, outs2, 2, FX_O);
+    /* (f) dispatch=0 MULTI with output_count 0: invalid command, no
+     * invented multiplicity */
+    early_refusal_trace(&t, C30E_E1_TRACE_KIND_MULTI,
+                        (uint32_t)COLI_IQ2_REFUSAL_ARGUMENT);
+    q36_cctv_metal_test_fold(&t, &r, C30E_E1_TRACE_KIND_MULTI, outs1, 0, FX_O);
+    /* (g) dispatch=0 MULTI with output_count beyond the backend domain */
+    early_refusal_trace(&t, C30E_E1_TRACE_KIND_MULTI,
+                        (uint32_t)COLI_IQ2_REFUSAL_ARGUMENT);
+    q36_cctv_metal_test_fold(&t, &r, C30E_E1_TRACE_KIND_MULTI, outs2, 513,
+                             FX_O);
+    /* (h) dispatch=0 with checked geometry: contradictory */
+    early_refusal_trace(&t, C30E_E1_TRACE_KIND_GEMV,
+                        (uint32_t)COLI_IQ2_REFUSAL_ADMISSION);
+    t.grid_x = 16;
+    q36_cctv_metal_test_fold(&t, &r, C30E_E1_TRACE_KIND_GEMV, outs1, 1, FX_O);
+    check_eq_u64(q36_cctv_metal_test_folded(), 0, cn, "nothing folded");
+    check_eq_u64(q36_cctv_metal_test_translation_failures(), 8, cn,
+                 "eight contradictions failed");
+    drive_forward_close_moe();
+    q36_cctv_test_finish(Q36_CCTV_NORMAL);
+    return g_failures;
+}
+
+/* ---- M2-F03: exact caller output disposition ---- */
+
+#define FX_U 100u   /* the assignment's 100-unit publication geometry */
+static float g_fx_b18[18][4];   /* 18 distinct region destinations */
+
+/* Publish one GEMV command with a `units`-unit output at `out` through the
+ * actual fold helper (SUBMITTED/COMPLETED/PUBLISHED). */
+static void publish_gemv_units(float *out, uint64_t units) {
+    ColiIq2GpuTrace t;
+    ColiIq2Result r;
+    manual_trace(&t, C30E_E1_TRACE_KIND_GEMV, COLI_IQ2_SUBMITTED,
+                 COLI_IQ2_TERMINAL_COMPLETED, COLI_IQ2_TERMINAL_COMPLETED,
+                 COLI_IQ2_PUBLISHED, COLI_IQ2_REFUSAL_UNKNOWN, 1, units);
+    manual_result(&r, COLI_IQ2_SUBMITTED, COLI_IQ2_TERMINAL_COMPLETED,
+                  COLI_IQ2_TERMINAL_COMPLETED, COLI_IQ2_PUBLISHED,
+                  COLI_IQ2_REFUSAL_UNKNOWN);
+    float *outs[1] = { out };
+    q36_cctv_metal_test_fold(&t, &r, C30E_E1_TRACE_KIND_GEMV, outs, 1, units);
+}
+
+/* D1 (defect A regression): ONE unit of a 100-unit GEMV publication
+ * overlapping an impending overwrite is NOT complete logical abandonment:
+ * the obligation is not settled as DISCARDED; it becomes an honest
+ * unresolved reclaim with explicit failure metadata; a later consumption
+ * attempt at the identical address and original quantity must NOT settle
+ * it (obligation 6). */
+static int case_disposition_one_unit_overlap(void) {
+    const char *cn = "disposition-one-unit-overlap";
+    setup_common(1, 1);
+    fx_buffers_init();
+    if (!begin_request(cn)) return 1;
+    if (!drive_forward_open_moe(1, Q36_CCTV_PHASE_DECODE, 3)) return 1;
+    publish_gemv_units(g_fx_y[0], FX_U);
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 1, cn, "published");
+    /* a 1-unit region overlapping the 100-unit publication: partial */
+    float *one[1] = { g_fx_y[0] };
+    q36_e1_v2_cpu_scratch_write(one, 1, 1);
+    check_eq_u64(q36_cctv_metal_test_reclaims(), 1, cn, "reclaim recorded");
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 1, cn,
+                 "obligation retained unresolved");
+    check(q36_cctv_metal_test_exclusions() & Q36_CCTV_GPU_EXCL_MATCHING, cn,
+          "matching failure metadata");
+    /* obligation 6: the invalidated output must not settle as consumed on
+     * an address+quantity match */
+    q36_e1_v2_accept(g_fx_y[0], FX_U);
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 1, cn,
+                 "consumption attempt did not settle");
+    drive_forward_close_moe();
+    q36_cctv_test_finish(Q36_CCTV_NORMAL);
+    check_eq_u64(q36_cctv_metal_test_unresolved(), 1, cn, "unresolved");
+    const c30e_cctv_evidence *ev = footage();
+    check_eq_u64(gpu_events(ev, 0, C30E_GPU_DISCARDED), 0, cn,
+                 "no DISCARDED without complete abandonment proof");
+    check_eq_u64(gpu_events(ev, 0, C30E_GPU_CONSUMED), 0, cn,
+                 "no CONSUMED for the invalidated output");
+    const c30e_cctv_gpu_scope *sc = q36_cctv_metal_test_final_scope();
+    check_eq_u64(sc ? sc->commands_settled : 0, 0, cn, "nothing settled");
+    return g_failures;
+}
+
+/* D2: partial overlap of an IDENTIFIED MULTI slice invalidates that slice
+ * only; the other slices stay exactly settleable (noncontiguous MULTI
+ * destinations and mixed settlement preserved). */
+static int case_disposition_multi_partial_slice(void) {
+    const char *cn = "disposition-multi-partial-slice";
+    setup_common(1, 1);
+    fx_buffers_init();
+    if (!begin_request(cn)) return 1;
+    if (!drive_forward_open_moe(64, Q36_CCTV_PHASE_PREFILL, 3)) return 1;
+    {
+        ColiIq2GpuTrace t;
+        ColiIq2Result r;
+        manual_trace(&t, C30E_E1_TRACE_KIND_MULTI, COLI_IQ2_SUBMITTED,
+                     COLI_IQ2_TERMINAL_COMPLETED, COLI_IQ2_TERMINAL_COMPLETED,
+                     COLI_IQ2_PUBLISHED, COLI_IQ2_REFUSAL_UNKNOWN, 2,
+                     (uint64_t)2 * FX_O);
+        manual_result(&r, COLI_IQ2_SUBMITTED, COLI_IQ2_TERMINAL_COMPLETED,
+                      COLI_IQ2_TERMINAL_COMPLETED, COLI_IQ2_PUBLISHED,
+                      COLI_IQ2_REFUSAL_UNKNOWN);
+        float *outs[2] = { g_fx_y[0], g_fx_y[2] };
+        q36_cctv_metal_test_fold(&t, &r, C30E_E1_TRACE_KIND_MULTI, outs, 2,
+                                 (uint64_t)FX_O);
+    }
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 1, cn, "published");
+    /* half of slice 1 only: partial overlap of the identified slice */
+    float *half[1] = { g_fx_y[0] };
+    q36_e1_v2_cpu_scratch_write(half, 1, (uint64_t)FX_O / 2);
+    check_eq_u64(q36_cctv_metal_test_reclaims(), 1, cn, "slice reclaim");
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 1, cn,
+                 "command retained (one slice unresolved)");
+    /* the untouched slice 2 still settles exactly */
+    q36_e1_v2_accept(g_fx_y[2], (uint64_t)FX_O);
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 1, cn,
+                 "command not complete (invalid slice)");
+    /* the invalidated slice must not settle as consumed on address+quantity */
+    q36_e1_v2_accept(g_fx_y[0], (uint64_t)FX_O);
+    drive_forward_close_moe();
+    q36_cctv_test_finish(Q36_CCTV_NORMAL);
+    check_eq_u64(q36_cctv_metal_test_unresolved(), 1, cn, "unresolved");
+    const c30e_cctv_gpu_scope *sc = q36_cctv_metal_test_final_scope();
+    check_eq_u64(sc ? sc->commands_settled : 0, 0, cn,
+                 "no command-level settlement");
+    return g_failures;
+}
+
+/* D3: complete overwrite of a published output at the authoritative
+ * CPU-overwrite boundary IS complete abandonment: the aggregate settles
+ * DISCARDED through the unchanged M0R3 rules. */
+static int case_disposition_full_overwrite(void) {
+    const char *cn = "disposition-full-overwrite";
+    setup_common(1, 1);
+    fx_buffers_init();
+    if (!begin_request(cn)) return 1;
+    if (!drive_forward_open_moe(1, Q36_CCTV_PHASE_DECODE, 3)) return 1;
+    publish_gemv_units(g_fx_y[0], FX_U);
+    float *full[1] = { g_fx_y[0] };
+    q36_e1_v2_cpu_scratch_write(full, 1, FX_U);
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 0, cn, "discarded");
+    check_eq_u64(q36_cctv_metal_test_reclaims(), 0, cn, "no reclaim");
+    drive_forward_close_moe();
+    q36_cctv_test_finish(Q36_CCTV_NORMAL);
+    const c30e_cctv_evidence *ev = footage();
+    check(gpu_events(ev, 0, C30E_GPU_DISCARDED) >= 1, cn,
+          "complete abandonment settled DISCARDED");
+    check_eq_u64(q36_cctv_metal_test_unresolved(), 0, cn, "resolved");
+    return g_failures;
+}
+
+/* D4: complete overwrite of SELECTED MULTI slices settles exactly those
+ * identified slices (M0R3 slice identities); the remaining slices are
+ * untouched and settle normally at their actual consumption (mixed
+ * settlement preserved). */
+static int case_disposition_multi_selected_slices(void) {
+    const char *cn = "disposition-multi-selected-slices";
+    setup_common(1, 1);
+    fx_buffers_init();
+    if (!begin_request(cn)) return 1;
+    if (!drive_forward_open_moe(64, Q36_CCTV_PHASE_PREFILL, 3)) return 1;
+    {
+        ColiIq2GpuTrace t;
+        ColiIq2Result r;
+        manual_trace(&t, C30E_E1_TRACE_KIND_MULTI, COLI_IQ2_SUBMITTED,
+                     COLI_IQ2_TERMINAL_COMPLETED, COLI_IQ2_TERMINAL_COMPLETED,
+                     COLI_IQ2_PUBLISHED, COLI_IQ2_REFUSAL_UNKNOWN, 2,
+                     (uint64_t)2 * FX_O);
+        manual_result(&r, COLI_IQ2_SUBMITTED, COLI_IQ2_TERMINAL_COMPLETED,
+                      COLI_IQ2_TERMINAL_COMPLETED, COLI_IQ2_PUBLISHED,
+                      COLI_IQ2_REFUSAL_UNKNOWN);
+        float *outs[2] = { g_fx_y[0], g_fx_y[2] };
+        q36_cctv_metal_test_fold(&t, &r, C30E_E1_TRACE_KIND_MULTI, outs, 2,
+                                 (uint64_t)FX_O);
+    }
+    /* overwrite slice 1 completely; slice 2 untouched */
+    float *sel[1] = { g_fx_y[0] };
+    q36_e1_v2_cpu_scratch_write(sel, 1, (uint64_t)FX_O);
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 1, cn,
+                 "command live until every slice settles");
+    q36_e1_v2_accept(g_fx_y[2], (uint64_t)FX_O);
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 0, cn,
+                 "all slices settled");
+    drive_forward_close_moe();
+    q36_cctv_test_finish(Q36_CCTV_NORMAL);
+    check_eq_u64(q36_cctv_metal_test_unresolved(), 0, cn, "resolved");
+    const c30e_cctv_gpu_scope *sc = q36_cctv_metal_test_final_scope();
+    check_eq_u64(sc ? sc->commands_mixed : 0, 1, cn, "mixed command");
+    check_eq_u64(sc ? sc->commands_settled : 0, 0, cn,
+                 "mixed disposition has no command-level fact");
+    return g_failures;
+}
+
+/* D5 (defect B regression): a new logical operation BEGINNING and then
+ * REFUSING must not establish complete discard. The begin reclaims (honest
+ * unresolved + failure metadata); the refusal folds as truthful
+ * refused-command footage; no DISCARDED is claimed anywhere. */
+static int case_disposition_begin_then_refuse(void) {
+    const char *cn = "disposition-begin-then-refuse";
+    setup_common(1, 1);
+    fx_buffers_init();
+    if (!begin_request(cn)) return 1;
+    if (!drive_forward_open_moe(1, Q36_CCTV_PHASE_DECODE, 3)) return 1;
+    publish_gemv_units(g_fx_y[0], FX_U);
+    /* a new logical operation begins reusing the same destination */
+    float *claim[1] = { g_fx_y[0] };
+    q36_e1_v2_begin_slices(1, 1, FX_U, claim, 1, FX_U);
+    check_eq_u64(q36_cctv_metal_test_reclaims(), 1, cn, "begin reclaimed");
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 1, cn,
+                 "obligation retained unresolved");
+    /* the new operation is refused before any workload: truthful footage */
+    {
+        ColiIq2GpuTrace t;
+        ColiIq2Result r;
+        early_refusal_trace(&t, C30E_E1_TRACE_KIND_GEMV,
+                            (uint32_t)COLI_IQ2_REFUSAL_ARGUMENT);
+        manual_result(&r, COLI_IQ2_NOT_SUBMITTED, COLI_IQ2_TERMINAL_UNKNOWN,
+                      COLI_IQ2_TERMINAL_UNKNOWN, COLI_IQ2_PUBLICATION_UNKNOWN,
+                      (uint32_t)COLI_IQ2_REFUSAL_ARGUMENT);
+        float *outs[1] = { g_fx_y[0] };
+        q36_cctv_metal_test_fold(&t, &r, C30E_E1_TRACE_KIND_GEMV, outs, 1,
+                                 FX_U);
+    }
+    drive_forward_close_moe();
+    q36_cctv_test_finish(Q36_CCTV_NORMAL);
+    const c30e_cctv_evidence *ev = footage();
+    check_eq_u64(gpu_events(ev, 0, C30E_GPU_DISCARDED), 0, cn,
+                 "begin alone never establishes discard");
+    check_eq_u64(gpu_events(ev, 0, C30E_GPU_REFUSED), 1, cn,
+                 "refusal recorded honestly");
+    check_eq_u64(q36_cctv_metal_test_unresolved(), 1, cn,
+                 "reclaimed obligation unresolved");
+    return g_failures;
+}
+
+/* D6: proven logical abandonment at the authoritative boundary via the
+ * UNION of two regions completely covering one slice: exact union coverage
+ * arithmetic (overlapping/disjoint regions counted once). */
+static int case_disposition_proven_abandonment(void) {
+    const char *cn = "disposition-proven-abandonment";
+    setup_common(1, 1);
+    fx_buffers_init();
+    if (!begin_request(cn)) return 1;
+    if (!drive_forward_open_moe(1, Q36_CCTV_PHASE_DECODE, 3)) return 1;
+    publish_gemv_units(g_fx_y[0], 8);
+    float * halves[2] = { g_fx_y[0], g_fx_y[0] + 4 };
+    q36_e1_v2_cpu_scratch_write(halves, 2, 4);
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 0, cn,
+                 "union coverage discarded the output");
+    check_eq_u64(q36_cctv_metal_test_reclaims(), 0, cn, "no reclaim");
+    drive_forward_close_moe();
+    q36_cctv_test_finish(Q36_CCTV_NORMAL);
+    const c30e_cctv_evidence *ev = footage();
+    check(gpu_events(ev, 0, C30E_GPU_DISCARDED) >= 1, cn, "DISCARDED");
+    return g_failures;
+}
+
+/* D7: partial overwrite followed by attempted consumption — the explicit
+ * obligation-6 sequence: the invalidated output can never settle as
+ * consumed merely because its address and original quantity match. */
+static int case_disposition_partial_then_consume(void) {
+    const char *cn = "disposition-partial-then-consume";
+    setup_common(1, 1);
+    fx_buffers_init();
+    if (!begin_request(cn)) return 1;
+    if (!drive_forward_open_moe(1, Q36_CCTV_PHASE_DECODE, 3)) return 1;
+    publish_gemv_units(g_fx_y[0], FX_U);
+    float *half[1] = { g_fx_y[0] };
+    q36_e1_v2_cpu_scratch_write(half, 1, 50);   /* half the output */
+    check_eq_u64(q36_cctv_metal_test_reclaims(), 1, cn, "partial reclaim");
+    q36_e1_v2_accept(g_fx_y[0], FX_U);          /* identical address+quantity */
+    q36_e1_v2_accept(g_fx_y[0], 50);            /* a different quantity */
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 1, cn,
+                 "never settled after partial overwrite");
+    drive_forward_close_moe();
+    q36_cctv_test_finish(Q36_CCTV_NORMAL);
+    check_eq_u64(q36_cctv_metal_test_unresolved(), 1, cn, "unresolved");
+    const c30e_cctv_evidence *ev = footage();
+    check_eq_u64(gpu_events(ev, 0, C30E_GPU_CONSUMED), 0, cn, "no CONSUMED");
+    return g_failures;
+}
+
+/* D8: identical destination addresses reused by new operations: the first
+ * obligation is reclaimed at the new operation's begin (never settleable as
+ * consumed afterwards); the second operation's obligation settles normally
+ * at its actual consumption — no stale match, no ambiguity failure. */
+static int case_disposition_address_reuse(void) {
+    const char *cn = "disposition-address-reuse";
+    setup_common(1, 1);
+    fx_buffers_init();
+    if (!begin_request(cn)) return 1;
+    if (!drive_forward_open_moe(1, Q36_CCTV_PHASE_DECODE, 3)) return 1;
+    publish_gemv_units(g_fx_y[0], FX_U);
+    float *claim[1] = { g_fx_y[0] };
+    q36_e1_v2_begin_slices(1, 1, FX_U, claim, 1, FX_U);  /* new op claims B */
+    check_eq_u64(q36_cctv_metal_test_reclaims(), 1, cn, "first reclaimed");
+    publish_gemv_units(g_fx_y[0], FX_U);   /* the new operation publishes */
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 2, cn, "two obligations");
+    q36_e1_v2_accept(g_fx_y[0], FX_U);     /* consumes the SECOND output */
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 1, cn,
+                 "only the reclaimed obligation remains");
+    check_eq_u64(q36_cctv_metal_test_matching_failures(), 0, cn,
+                 "no ambiguity failure (invalid slice skipped)");
+    drive_forward_close_moe();
+    q36_cctv_test_finish(Q36_CCTV_NORMAL);
+    check_eq_u64(q36_cctv_metal_test_unresolved(), 1, cn,
+                 "reclaimed obligation unresolved");
+    const c30e_cctv_gpu_scope *sc = q36_cctv_metal_test_final_scope();
+    check_eq_u64(sc ? sc->commands_settled : 0, 1, cn, "one settled");
+    return g_failures;
+}
+
+/* D9: invalid/null destination arrays and malformed counts: honest failure
+ * metadata, no settlement-state modification, no crash. */
+static int case_disposition_invalid_arrays(void) {
+    const char *cn = "disposition-invalid-arrays";
+    setup_common(1, 1);
+    fx_buffers_init();
+    if (!begin_request(cn)) return 1;
+    if (!drive_forward_open_moe(1, Q36_CCTV_PHASE_DECODE, 3)) return 1;
+    publish_gemv_units(g_fx_y[0], FX_U);
+    uint32_t before = q36_cctv_metal_test_reclaims();
+    const float *nulls[2] = { g_fx_y[0], NULL };
+    q36_cctv_metal_test_scratch((const float *const *)nulls, 2, FX_U);
+    q36_cctv_metal_test_scratch(NULL, 2, FX_U);         /* null array */
+    q36_cctv_metal_test_scratch((const float *const *)&g_fx_y[0][0], -1,
+                                FX_U);                  /* negative count */
+    check_eq_u64(q36_cctv_metal_test_matching_failures(), 3, cn,
+                 "three honest failures");
+    check_eq_u64(q36_cctv_metal_test_reclaims(), before, cn,
+                 "no state modification");
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 1, cn,
+                 "obligation untouched");
+    /* count 0 with a null array: the legitimate no-output begin */
+    q36_cctv_metal_test_begin(NULL, 0, 0);
+    check_eq_u64(q36_cctv_metal_test_matching_failures(), 3, cn,
+                 "no-output begin is not a failure");
+    drive_forward_close_moe();
+    q36_cctv_test_finish(Q36_CCTV_NORMAL);
+    return g_failures;
+}
+
+/* D10: quantity and address arithmetic overflow: validation precedes any
+ * dereference or settlement-state modification; no wrap, no crash. */
+static int case_disposition_overflow_arithmetic(void) {
+    const char *cn = "disposition-overflow-arithmetic";
+    setup_common(1, 1);
+    fx_buffers_init();
+    if (!begin_request(cn)) return 1;
+    if (!drive_forward_open_moe(1, Q36_CCTV_PHASE_DECODE, 3)) return 1;
+    publish_gemv_units(g_fx_y[0], FX_U);
+    uint32_t before = q36_cctv_metal_test_reclaims();
+    const float *ok[1] = { g_fx_y[0] };
+    /* byte-size conversion overflow: slice_units beyond the float domain */
+    q36_cctv_metal_test_scratch((const float *const *)ok, 1,
+                                UINT64_MAX / sizeof(float) + 1);
+    /* quantity multiplication overflow */
+    q36_cctv_metal_test_scratch((const float *const *)ok, 4, UINT64_MAX / 2);
+    /* interval-end arithmetic overflow: an address near UINTPTR_MAX */
+    const float *edge[1] = { (float *)(uintptr_t)(UINTPTR_MAX - 4u) };
+    q36_cctv_metal_test_scratch((const float *const *)edge, 1, 64);
+    check_eq_u64(q36_cctv_metal_test_matching_failures(), 3, cn,
+                 "three honest overflow failures");
+    check_eq_u64(q36_cctv_metal_test_reclaims(), before, cn,
+                 "no state modification");
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 1, cn,
+                 "obligation untouched");
+    drive_forward_close_moe();
+    q36_cctv_test_finish(Q36_CCTV_NORMAL);
+    return g_failures;
+}
+
+/* D11: region counts beyond the bounded matching-state representation are
+ * refused with explicit failure metadata — NEVER silently truncated
+ * (obligation 10). And a region count beyond the OLD 16-region truncation
+ * bound but within the bound is processed exactly (the discarded obligation
+ * is the 18th region — the old silent truncation missed it). */
+static int case_disposition_region_bound(void) {
+    const char *cn = "disposition-region-bound";
+    setup_common(1, 1);
+    fx_buffers_init();
+    if (!begin_request(cn)) return 1;
+    if (!drive_forward_open_moe(1, Q36_CCTV_PHASE_DECODE, 3)) return 1;
+    for (int i = 0; i < 18; i++)
+        for (int j = 0; j < 4; j++) g_fx_b18[i][j] = 0.0f;
+    /* publish into the 18th region: beyond the old truncation bound */
+    publish_gemv_units(&g_fx_b18[17][0], 4);
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 1, cn, "published");
+    const float *all18[18];
+    for (int i = 0; i < 18; i++) all18[i] = &g_fx_b18[i][0];
+    q36_cctv_metal_test_scratch((const float *const *)all18, 18, 4);
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 0, cn,
+                 "18th-region obligation discarded (no truncation)");
+    check_eq_u64(q36_cctv_metal_test_reclaims(), 0, cn, "no reclaim");
+    /* beyond the bound: explicit refusal, no silent truncation */
+    publish_gemv_units(&g_fx_b18[17][0], 4);
+    uint32_t fails_before = q36_cctv_metal_test_matching_failures();
+    q36_cctv_metal_test_scratch((const float *const *)all18,
+                                (int)Q36_CCTV_GPU_REGION_MAX + 1, 4);
+    check_eq_u64(q36_cctv_metal_test_matching_failures(),
+                 fails_before + 1, cn, "over-bound count refused honestly");
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 1, cn,
+                 "obligation untouched by the refused call");
+    drive_forward_close_moe();
+    q36_cctv_test_finish(Q36_CCTV_NORMAL);
+    return g_failures;
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) {
         fprintf(stderr, "usage: %s <scenario>\n", argv[0]);
         return 2;
     }
     const char *sc = argv[1];
+    /* E2.3c1-M2R1 correction fixtures */
+    if (!strcmp(sc, "eligibility-supported")) return case_eligibility_supported();
+    if (!strcmp(sc, "eligibility-mtp")) return case_eligibility_mtp();
+    if (!strcmp(sc, "eligibility-profile-matrix"))
+        return case_eligibility_profile_matrix();
+    if (!strcmp(sc, "early-refusal-gemv")) return case_early_refusal_gemv();
+    if (!strcmp(sc, "early-refusal-multi")) return case_early_refusal_multi();
+    if (!strcmp(sc, "early-refusal-gemm")) return case_early_refusal_gemm();
+    if (!strcmp(sc, "early-refusal-contradictions"))
+        return case_early_refusal_contradictions();
+    if (!strcmp(sc, "disposition-one-unit-overlap"))
+        return case_disposition_one_unit_overlap();
+    if (!strcmp(sc, "disposition-multi-partial-slice"))
+        return case_disposition_multi_partial_slice();
+    if (!strcmp(sc, "disposition-full-overwrite"))
+        return case_disposition_full_overwrite();
+    if (!strcmp(sc, "disposition-multi-selected-slices"))
+        return case_disposition_multi_selected_slices();
+    if (!strcmp(sc, "disposition-begin-then-refuse"))
+        return case_disposition_begin_then_refuse();
+    if (!strcmp(sc, "disposition-proven-abandonment"))
+        return case_disposition_proven_abandonment();
+    if (!strcmp(sc, "disposition-partial-then-consume"))
+        return case_disposition_partial_then_consume();
+    if (!strcmp(sc, "disposition-address-reuse"))
+        return case_disposition_address_reuse();
+    if (!strcmp(sc, "disposition-invalid-arrays"))
+        return case_disposition_invalid_arrays();
+    if (!strcmp(sc, "disposition-overflow-arithmetic"))
+        return case_disposition_overflow_arithmetic();
+    if (!strcmp(sc, "disposition-region-bound"))
+        return case_disposition_region_bound();
     if (!strcmp(sc, "gemv-lifecycle")) return case_gemv_lifecycle();
     if (!strcmp(sc, "gemm-synthetic")) return case_gemm_synthetic();
     if (!strcmp(sc, "multi-one-slice")) return case_multi_one_slice();

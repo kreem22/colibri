@@ -1,0 +1,17 @@
+COMMAND: sh -c out=$(clang -c -std=gnu11 -Xclang -fopenmp -I"$1" -Ic -O1 -DCOLI_METAL \
+      -DCOLI_VULKAN -DC30E_CCTV_ENABLED=1 -DC30E_CCTV_METAL_ENABLED=1 \
+      -Wno-deprecated-declarations -Wno-deprecated-pragma \
+      c/qwen36.c -o /dev/null 2>&1); rc=$?; printf "%s\n" "$out"; \
+     [ "$rc" -ne 0 ] || { echo "unexpected: corrected tree compiled"; exit 1; }; \
+     n=$(printf "%s\n" "$out" | grep -c "error:"); \
+     w=$(printf "%s\n" "$out" | grep -c "undeclared identifier .wpl."); \
+     [ "$n" -eq 1 ] && [ "$w" -eq 1 ] _ /opt/homebrew/opt/libomp/include
+c/qwen36.c:14883:38: error: use of undeclared identifier 'wpl'; did you mean 'pl'?
+ 14883 |             slot_ensure_allocated(m, wpl[i], &tmp);
+       |                                      ^~~
+       |                                      pl
+c/qwen36.c:14875:10: note: 'pl' declared here
+ 14875 |     int *pl = malloc((size_t)all * sizeof(int)), *pe = malloc((size_t)all * sizeof(int));
+       |          ^
+1 error generated.
+exit_status=0

@@ -9249,6 +9249,13 @@ typedef struct {
     uintptr_t slice_begin[Q36_CCTV_GPU_PENDING_SLICES];
     uintptr_t slice_end[Q36_CCTV_GPU_PENDING_SLICES];
     uint16_t slice_settled;      /* per-slice settled bitmap (at most once) */
+    /* M2-F03: per-slice reclaimed/partially-overwritten bitmap. An invalid
+     * slice was reclaimed by a new operation's destination claim or partially
+     * overwritten without established complete abandonment: it can NEVER
+     * settle as consumed merely because its address and original quantity
+     * match (obligation 6), and it is never settled as discarded either —
+     * the obligation stays honestly unresolved at closure (obligation 5). */
+    uint16_t slice_invalid;
     int live;
 } q36_cctv_gpu_pending;
 
@@ -9270,6 +9277,12 @@ static uint32_t g_q36_cctv_gpu_matching_failures;
 static uint32_t g_q36_cctv_gpu_settlement_refusals;
 static uint32_t g_q36_cctv_gpu_unresolved;       /* live at forward close */
 static uint32_t g_q36_cctv_gpu_pending_overflow; /* untrackable obligation */
+/* M2-F03: obligations (or identified slices) reclaimed by a new operation's
+ * destination claim or partially overwritten without established complete
+ * abandonment: explicit caller-side observation-failure metadata; the
+ * affected obligations remain honestly unresolved at closure. Bounded
+ * counter; no address information is retained or exposed. */
+static uint32_t g_q36_cctv_gpu_reclaims;
 static uint32_t g_q36_cctv_layer_current;        /* current bound layer */
 static int g_q36_cctv_layer_current_valid;
 static unsigned g_q36_cctv_gpu_pending_live;
@@ -9292,7 +9305,12 @@ enum {
     Q36_CCTV_GPU_EXCL_MATCHING = 1u << 7,            /* consumer matching */
     Q36_CCTV_GPU_EXCL_NO_ENVELOPE = 1u << 8,         /* no layer envelope */
     Q36_CCTV_GPU_EXCL_PENDING_CAPACITY = 1u << 9,    /* obligation untracked */
-    Q36_CCTV_GPU_EXCL_OBSERVATION_FAILURE = 1u << 10 /* loss/identity */
+    Q36_CCTV_GPU_EXCL_OBSERVATION_FAILURE = 1u << 10, /* loss/identity */
+    /* M2-F01: an unsupported accelerated execution profile is active (active
+     * qpack, an independently engaged Vulkan/CUDA tier, a dense chain/device
+     * copy or MTP): the typed camera is excluded — lifecycle-only evidence,
+     * never a CPU-only or qualified Metal computational coverage claim. */
+    Q36_CCTV_GPU_EXCL_ACCELERATED_PROFILE = 1u << 11
 };
 
 /* Runtime opt-in: the exact accepted value is "1". Unset, "0", or any other
@@ -9315,12 +9333,29 @@ static int q36_cctv_metal_iq2_requested(void) {
     return e && *e && *e != '0';
 }
 
+/* M2-F01: the typed-camera execution-profile eligibility predicate, defined
+ * below together with the forward-boundary eligibility predicates (it reads
+ * the actual chain/MTP source state after their includes). Forward-declared
+ * here because profile admission must record the unsupported-accelerated-
+ * profile exclusion before any GPU admission. */
+static int q36_cctv_backend_ok(void);
+
 /* GPU profile admission: once per eligible context, after begin() and before
  * the first GPU command. Admission failure changes only observation
  * eligibility; inference continues unchanged. */
 static void q36_cctv_gpu_profile_admit(void) {
     if (!q36_cctv_metal_runtime_requested()) {
         g_q36_cctv_gpu_exclusions |= Q36_CCTV_GPU_EXCL_NO_OPTIN;
+    } else if (!q36_cctv_backend_ok()) {
+        /* M2-F01: an unsupported accelerated execution profile is active
+         * (active qpack, an independently engaged Vulkan/CUDA tier, a dense
+         * chain/device copy or MTP). The typed camera is excluded: no GPU
+         * admission, lifecycle-only evidence, never a CPU-only or qualified
+         * Metal computational coverage claim. Inference is unchanged. The
+         * profile facts are fixed at engine initialization (the accepted
+         * eligibility-transition invariant), so this is stable per request. */
+        g_q36_cctv_gpu_optin = 1;
+        g_q36_cctv_gpu_exclusions |= Q36_CCTV_GPU_EXCL_ACCELERATED_PROFILE;
     } else if (!q36_cctv_metal_iq2_requested()) {
         /* The execution profile does not engage Metal IQ2: no GPU observation
          * is possible and none is fabricated. */
@@ -9512,14 +9547,65 @@ static void q36_cctv_gpu_fold(const ColiIq2GpuTrace *trace,
     }
     /* Dispatch multiplicity and output-geometry cross-check. Known attempted
      * multiplicity is never invented for malformed commands. */
-    if (!trace->dispatch_count || trace->dispatch_count > 512u) {
+    uint32_t dispatch = trace->dispatch_count;
+    if (!dispatch) {
+        /* M2-F02: an authentic pre-workload M1 refusal. The accepted M1
+         * backend initializes every fresh trace with dispatch_count=0 (and
+         * refusal ADMISSION, NOT_SUBMITTED, UNKNOWN terminals/publication);
+         * the admission guard (BackendCallGuard) and the argument/width/
+         * size/destination guards can all return BEFORE iq2_trace_workload()
+         * populates the checked geometry. Recognize exactly that fact
+         * pattern; ANY other dispatch_count=0 trace — submitted,
+         * submission-unknown, carrying checked geometry, covered units or
+         * stage timestamps, or a refusal category the backend only reaches
+         * after the workload check (RESOLVE/RESOURCE/ENCODE) — remains a
+         * malformed or contradictory trace and a translation failure. The
+         * strict validation obligations for SUBMITTED and SUBMISSION-UNKNOWN
+         * traces are unchanged. */
+        if (submission_v != C30E_GPU_SUBMISSION_NOT_SUBMITTED ||
+            (refusal_v != C30E_GPU_REFUSAL_ADMISSION &&
+             refusal_v != C30E_GPU_REFUSAL_ARGUMENT) ||
+            observed_v != C30E_GPU_TERMINAL_UNKNOWN ||
+            effective_v != C30E_GPU_TERMINAL_UNKNOWN ||
+            publication_v != C30E_GPU_PUBLICATION_UNKNOWN ||
+            trace->covered_units || trace->grid_x || trace->grid_y ||
+            trace->grid_z || trace->threadgroup_x || trace->threadgroup_y ||
+            trace->threadgroup_z || trace->host_encode_ns ||
+            trace->host_commit_ns || trace->host_completed_ns) {
+            q36_cctv_gpu_translation_failure(); return;
+        }
+        /* Attempted command identity and multiplicity: established
+         * independently by the ACTUAL caller (the backend-path kind and the
+         * output geometry it passed to this boundary — the same arguments
+         * the caller handed the backend), valid and unambiguous here; never
+         * from the trace, never invented. A single-output command attempted
+         * one dispatch; a MULTI command attempted output_count dispatches
+         * (the backend's own admitted 1..512 domain). An invalid or
+         * indeterminate command never receives an invented multiplicity. */
+        if (kind_v == C30E_GPU_COMMAND_MULTI) {
+            if (output_count < 1 || (uint32_t)output_count > 512u) {
+                q36_cctv_gpu_translation_failure(); return;
+            }
+            dispatch = (uint32_t)output_count;
+        } else {
+            if (output_count != 1) {
+                q36_cctv_gpu_translation_failure(); return;
+            }
+            dispatch = 1u;
+        }
+        /* No checked or executed workload geometry is fabricated: the
+         * refused command keeps zero executed units, absent stage
+         * timestamps and the actual refusal classification (the
+         * not-submitted normalization below applies exactly as for any
+         * other refused command). */
+    } else if (dispatch > 512u) {
         q36_cctv_gpu_translation_failure(); return;
     }
     if (kind_v == C30E_GPU_COMMAND_MULTI) {
-        if (output_count < 1 || (uint32_t)output_count != trace->dispatch_count) {
+        if (output_count < 1 || (uint32_t)output_count != dispatch) {
             q36_cctv_gpu_translation_failure(); return;
         }
-    } else if (trace->dispatch_count != 1u || output_count != 1) {
+    } else if (dispatch != 1u || output_count != 1) {
         q36_cctv_gpu_translation_failure(); return;
     }
     memset(&facts, 0, sizeof facts);
@@ -9535,7 +9621,7 @@ static void q36_cctv_gpu_fold(const ColiIq2GpuTrace *trace,
      * which follows successful encoding; a refused command never encoded. */
     facts.encoded = (submission_v == C30E_GPU_SUBMISSION_SUBMITTED) ? 1 : 0;
     facts.layer = g_q36_cctv_layer_current;
-    facts.dispatch_count = trace->dispatch_count;
+    facts.dispatch_count = dispatch;   /* established multiplicity (M2-F02) */
     facts.grid_x = trace->grid_x;
     facts.grid_y = trace->grid_y;
     facts.grid_z = trace->grid_z;
@@ -9573,7 +9659,7 @@ static void q36_cctv_gpu_fold(const ColiIq2GpuTrace *trace,
         if (!trace->covered_units ||
             (slice_units &&
              trace->covered_units != (uint64_t)output_count * slice_units) ||
-            trace->covered_units % trace->dispatch_count) {
+            trace->covered_units % dispatch) {
             q36_cctv_gpu_translation_failure(); return;
         }
         /* Stage timestamps: transfer only what each reserved field permits.
@@ -9637,7 +9723,7 @@ static void q36_cctv_gpu_fold(const ColiIq2GpuTrace *trace,
             unsigned i;
             for (i = 0; i < Q36_CCTV_GPU_PENDING_COMMANDS; i++)
                 if (!g_q36_cctv_gpu_pending[i].live) { slot = (int)i; break; }
-            if (slot < 0 || trace->dispatch_count > Q36_CCTV_GPU_PENDING_SLICES) {
+            if (slot < 0 || dispatch > Q36_CCTV_GPU_PENDING_SLICES) {
                 /* Caller-side capacity exhausted: honest exclusion; the
                  * obligation becomes unresolved at closure, never a
                  * fabricated settlement. */
@@ -9648,15 +9734,15 @@ static void q36_cctv_gpu_fold(const ColiIq2GpuTrace *trace,
             }
             {
                 q36_cctv_gpu_pending *p = &g_q36_cctv_gpu_pending[slot];
-                uint64_t slice_u = facts.covered_units / trace->dispatch_count;
+                uint64_t slice_u = facts.covered_units / dispatch;
                 memset(p, 0, sizeof *p);
                 p->token = token;
                 p->forward = (uint32_t)g_q36_cctv_forwards;
                 p->kind = kind_v;
-                p->dispatch_count = trace->dispatch_count;
+                p->dispatch_count = dispatch;
                 p->published_units = facts.covered_units;
                 p->slice_units = slice_u;
-                for (uint32_t s = 0; s < trace->dispatch_count; s++) {
+                for (uint32_t s = 0; s < dispatch; s++) {
                     uintptr_t begin = (uintptr_t)outputs[s];
                     uintptr_t bytes = (uintptr_t)(slice_u * sizeof(float));
                     if (!outputs[s] || bytes > UINTPTR_MAX - begin) {
@@ -9700,6 +9786,10 @@ q36_cctv_gpu_match_exact(const float *output, uint64_t units,
         if (!p->live || p->forward != (uint32_t)g_q36_cctv_forwards) continue;
         for (s = 0; s < p->dispatch_count; s++) {
             if (p->slice_settled & (1u << s)) continue;
+            /* M2-F03 obligation 6: a reclaimed or partially overwritten
+             * slice can NEVER settle as consumed merely because its address
+             * and original quantity match. */
+            if (p->slice_invalid & (1u << s)) continue;
             if (p->slice_begin[s] != begin || p->slice_end[s] != begin + bytes)
                 continue;
             if (match) {
@@ -9761,70 +9851,175 @@ static void q36_cctv_gpu_accept_hook(const float *output, uint64_t units) {
     if (p) q36_cctv_gpu_settle_matched(p, slice, C30E_GPU_DISPOSITION_CONSUMED);
 }
 
-/* Caller-observed discard boundary: a region about to be overwritten/reused
- * abandons every live published GPU output within it (CPU scratch overwrite,
- * abandoned-output reuse). Overlap (not exact) matching: the overwrite region
- * may cover whole commands, individual slices or partial batch chunks. */
-static void q36_cctv_gpu_abandon_region(const float *const *outputs,
-                                        int count, uint64_t slice_units) {
-    uintptr_t r_begin[Q36_CCTV_GPU_PENDING_SLICES];
-    uintptr_t r_end[Q36_CCTV_GPU_PENDING_SLICES];
-    unsigned i, ri;
-    if (count < 0) return;
-    if (!count) return;
+/* -----------------------------------------------------------------------
+ * M2-F03 — exact caller output disposition at overwrite/reclaim boundaries.
+ *
+ * A command or identified MULTI slice may be settled as discarded ONLY when
+ * the actual production boundary establishes complete abandonment of that
+ * logical output (obligation 1). Full overwrite coverage is sufficient
+ * evidence AT AN AUTHORITATIVE OVERWRITE BOUNDARY — the caller-observed CPU
+ * scratch overwrite / abandoned-output reuse sites (contract §1.8) (obligation
+ * 2). Partial byte-range overlap is NOT independently sufficient proof of
+ * complete logical abandonment (obligation 3); no production call site
+ * currently proves complete abandonment from partial physical overlap, so no
+ * call-site qualification is claimed (obligation 4). Otherwise the affected
+ * obligation/slice is invalidated: an honest unresolved obligation retained
+ * to closure with explicit matching/observation failure metadata (obligation
+ * 5), never settleable as consumed merely because its address and original
+ * quantity match (obligation 6). Starting an operation, requesting fallback
+ * or receiving a backend refusal must not by itself establish complete
+ * discard (obligation 7): the begin hook only reclaims (invalidates); it
+ * never settles. M0R3's exact settlement rules are unchanged: the full-
+ * coverage path settles through the same accepted aggregate/slice interfaces.
+ *
+ * All matching state stays bounded and private (obligation 11): the region
+ * representation is a stack-local sorted array; no address information is
+ * ever exposed in footage, reports or evidence.
+ * ---------------------------------------------------------------------- */
+
+/* Bounded region representation. The largest production region count is the
+ * MULTI command domain (512 destinations, q36_iq2_xxs_metal_multi_w's own
+ * guard); every other hook call site passes 1..128 regions. A count beyond
+ * the bound is refused with explicit failure metadata — NEVER silently
+ * truncated (obligation 10). */
+#define Q36_CCTV_GPU_REGION_MAX 512
+
+typedef struct { uintptr_t lo, hi; } q36_cctv_gpu_region;
+
+static int q36_cctv_gpu_region_cmp(const void *a, const void *b) {
+    const q36_cctv_gpu_region *x = a, *y = b;
+    return (x->lo < y->lo) ? -1 : (x->lo > y->lo) ? 1 : 0;
+}
+
+/* Exact union coverage of the slice interval [sb,se) by the sorted regions
+ * (overlapping regions counted once). Pure arithmetic on already-validated
+ * intervals; no state, no side effects. */
+static uint64_t q36_cctv_gpu_covered_bytes(const q36_cctv_gpu_region *regions,
+                                           unsigned n, uintptr_t sb,
+                                           uintptr_t se) {
+    uint64_t covered = 0;
+    uintptr_t cur = sb;
+    unsigned i;
+    for (i = 0; i < n; i++) {
+        uintptr_t lo = regions[i].lo, hi = regions[i].hi;
+        uintptr_t start, end;
+        if (hi <= cur) continue;            /* fully behind the sweep */
+        if (lo >= se) break;                /* sorted: all remaining beyond */
+        start = lo > cur ? lo : cur;
+        end = hi < se ? hi : se;
+        covered += (uint64_t)(end - start);
+        cur = end;
+        if (cur >= se) break;
+    }
+    return covered;
+}
+
+/* The shared ownership-interval matching core.
+ * authoritative != 0: an actual CPU overwrite / abandoned-output-reuse
+ * boundary — full overwrite coverage settles the identified output unit as
+ * DISCARDED through the unchanged M0R3 interfaces; partial overlap invalidates.
+ * authoritative == 0: a new logical operation's destination claim (begin) —
+ * ANY overlap reclaims (invalidates) the overlapping live slices; it never
+ * establishes complete discard (obligation 7).
+ * Validation of the destination array, count, quantity multiplication,
+ * byte-size conversion and interval-end arithmetic happens BEFORE any
+ * dereference beyond validation or any settlement-state modification
+ * (obligation 9). */
+static void q36_cctv_gpu_interval_settlement(const float *const *outputs,
+                                             int count, uint64_t slice_units,
+                                             int authoritative) {
+    q36_cctv_gpu_region regions[Q36_CCTV_GPU_REGION_MAX];
+    unsigned i;
+    if (count <= 0) {
+        /* count == 0: no regions — a legitimate no-output operation begin;
+         * nothing to reclaim or overwrite. count < 0: malformed — honest
+         * failure metadata, no settlement-state modification. */
+        if (count < 0) {
+            g_q36_cctv_gpu_matching_failures++;
+            g_q36_cctv_gpu_exclusions |= Q36_CCTV_GPU_EXCL_MATCHING;
+        }
+        return;
+    }
     if (!outputs || !slice_units || slice_units > UINT64_MAX / sizeof(float) ||
+        (uint64_t)count > Q36_CCTV_GPU_REGION_MAX ||
         (uint64_t)count > UINT64_MAX / slice_units) {
         g_q36_cctv_gpu_matching_failures++;
         g_q36_cctv_gpu_exclusions |= Q36_CCTV_GPU_EXCL_MATCHING;
         return;
     }
-    if (count > (int)Q36_CCTV_GPU_PENDING_SLICES) count = (int)Q36_CCTV_GPU_PENDING_SLICES;
-    for (ri = 0; ri < (unsigned)count; ri++) {
-        uintptr_t begin = (uintptr_t)outputs[ri];
+    {
         uintptr_t bytes = (uintptr_t)(slice_units * sizeof(float));
-        if (!outputs[ri] || bytes > UINTPTR_MAX - begin) {
-            g_q36_cctv_gpu_matching_failures++;
-            g_q36_cctv_gpu_exclusions |= Q36_CCTV_GPU_EXCL_MATCHING;
-            return;
+        for (i = 0; i < (unsigned)count; i++) {
+            uintptr_t begin = (uintptr_t)outputs[i];
+            if (!outputs[i] || bytes > UINTPTR_MAX - begin) {
+                g_q36_cctv_gpu_matching_failures++;
+                g_q36_cctv_gpu_exclusions |= Q36_CCTV_GPU_EXCL_MATCHING;
+                return;
+            }
+            regions[i].lo = begin;
+            regions[i].hi = begin + bytes;
         }
-        r_begin[ri] = begin;
-        r_end[ri] = begin + bytes;
     }
+    if (!g_q36_cctv_gpu_pending_live) return;
+    qsort(regions, (size_t)count, sizeof regions[0], q36_cctv_gpu_region_cmp);
     for (i = 0; i < Q36_CCTV_GPU_PENDING_COMMANDS; i++) {
         q36_cctv_gpu_pending *p = &g_q36_cctv_gpu_pending[i];
         uint32_t s;
         if (!p->live || p->forward != (uint32_t)g_q36_cctv_forwards) continue;
-        if (p->kind != C30E_GPU_COMMAND_MULTI) {
-            /* Single-output command: any overlap discards the whole
-             * published output exactly once (atomic aggregate). */
-            int overlap = 0;
-            for (ri = 0; ri < (unsigned)count && !overlap; ri++)
-                if (r_begin[ri] < p->slice_end[0] && p->slice_begin[0] < r_end[ri])
-                    overlap = 1;
-            if (overlap && !(p->slice_settled & 1u))
-                q36_cctv_gpu_settle_matched(p, 0, C30E_GPU_DISPOSITION_DISCARDED);
-            continue;
-        }
         for (s = 0; s < p->dispatch_count; s++) {
-            int overlap = 0;
+            uintptr_t sb = p->slice_begin[s], se = p->slice_end[s];
+            uint64_t covered;
             if (p->slice_settled & (1u << s)) continue;
-            for (ri = 0; ri < (unsigned)count && !overlap; ri++)
-                if (r_begin[ri] < p->slice_end[s] && p->slice_begin[s] < r_end[ri])
-                    overlap = 1;
-            if (overlap)
+            if (p->slice_invalid & (1u << s)) continue;  /* already unresolved */
+            covered = q36_cctv_gpu_covered_bytes(regions, (unsigned)count,
+                                                 sb, se);
+            if (covered == se - sb) {
+                if (!authoritative) {
+                    /* Obligation 7: a bare operation begin is a reclaim
+                     * claim, not an abandonment proof — even at full
+                     * coverage. Honest unresolved reclaim. */
+                    p->slice_invalid |= (uint16_t)(1u << s);
+                    g_q36_cctv_gpu_reclaims++;
+                    g_q36_cctv_gpu_exclusions |= Q36_CCTV_GPU_EXCL_MATCHING;
+                    continue;
+                }
+                /* Obligation 2: full overwrite coverage at the authoritative
+                 * boundary establishes complete abandonment of this logical
+                 * output unit; settle through the unchanged M0R3 rules
+                 * (identified slice for MULTI, atomic complete aggregate for
+                 * single-output commands). */
                 q36_cctv_gpu_settle_matched(p, s, C30E_GPU_DISPOSITION_DISCARDED);
-            if (!p->live) break;
+                continue;
+            }
+            if (covered) {
+                /* Obligations 3/4/5: partial overlap — not proof of complete
+                 * abandonment; retain an honest unresolved obligation with
+                 * explicit failure metadata. Obligation 6: match_exact will
+                 * never settle this slice as consumed on an address/quantity
+                 * match again. */
+                p->slice_invalid |= (uint16_t)(1u << s);
+                g_q36_cctv_gpu_reclaims++;
+                g_q36_cctv_gpu_exclusions |= Q36_CCTV_GPU_EXCL_MATCHING;
+            }
+            /* covered == 0: no overlap — the obligation is untouched. */
         }
     }
 }
 
+/* Caller-observed discard boundary (contract §1.8): the actual CPU scratch
+ * overwrite / abandoned-output reuse site. Authoritative for complete
+ * abandonment at full overwrite coverage only. */
 static void q36_cctv_gpu_scratch_hook(const float *const *outputs, int count,
                                       uint64_t slice_units) {
-    q36_cctv_gpu_abandon_region(outputs, count, slice_units);
+    q36_cctv_gpu_interval_settlement(outputs, count, slice_units, 1);
 }
+/* M2-F03: a new logical operation beginning reclaims its destination
+ * intervals; it must NOT by itself establish complete discard (obligation
+ * 7). Overlapping live obligations become honest unresolved reclaims with
+ * explicit failure metadata. */
 static void q36_cctv_gpu_begin_hook(const float *const *outputs, int count,
                                     uint64_t slice_units) {
-    q36_cctv_gpu_abandon_region(outputs, count, slice_units);
+    q36_cctv_gpu_interval_settlement(outputs, count, slice_units, 0);
 }
 
 /* Per-forward GPU observation lifecycle. Opened when the forward envelope
@@ -9931,8 +10126,15 @@ void q36_cctv_metal_test_accept(const float *output, uint64_t units) {
 }
 void q36_cctv_metal_test_scratch(const float *const *outputs, int count,
                                  uint64_t slice_units) {
-    q36_cctv_gpu_abandon_region(outputs, count, slice_units);
+    q36_cctv_gpu_interval_settlement(outputs, count, slice_units, 1);
 }
+/* M2-F03: the begin-hook path (a new logical operation's destination claim:
+ * reclaim, never settlement). */
+void q36_cctv_metal_test_begin(const float *const *outputs, int count,
+                               uint64_t slice_units) {
+    q36_cctv_gpu_interval_settlement(outputs, count, slice_units, 0);
+}
+uint32_t q36_cctv_metal_test_reclaims(void) { return g_q36_cctv_gpu_reclaims; }
 void q36_cctv_metal_test_forward_open(void) { q36_cctv_gpu_forward_open(); }
 void q36_cctv_metal_test_forward_close(void) { q36_cctv_gpu_forward_close(); }
 #endif /* C30E_CCTV_INTEGRATION_TEST */
@@ -10354,15 +10556,69 @@ static int q36_cuda_tier_drafts(Model *m) {
  * expresses the speculative-verify boundary through its documented
  * unsupported-phase closure, recording nothing.
  */
+/* M2-F01: the conservative reconciliation of the typed-camera eligibility
+ * with the ACTUAL execution-path selection predicates (contract §0M2.1:
+ * "asynchronous MoE, Vulkan/CUDA/HIP/XDNA, active qpack, MTP and speculative
+ * verification remain excluded"; moe() routing consults exactly these facts:
+ * use_gq/use_qq/use_qt/use_vk/use_xf). Every argument is an actual production
+ * selection-predicate result read at the forward boundary; 0 = the
+ * accelerated path is inactive in this build/profile. Any active accelerated
+ * profile excludes the typed camera: unsupported execution produces honest
+ * lifecycle-only evidence, never a CPU-only or qualified Metal computational
+ * coverage claim. The function is pure (no state, no side effects) so the
+ * model-free fixtures can exercise every combination; the wiring — the
+ * actual facts passed at the call — is qualified by the production
+ * source-placement verifier.
+ *
+ * Source proofs for paths that need NO additional logic here (M2-F01
+ * obligation 4):
+ *  - HIP/XDNA: no HIP or XDNA code path exists anywhere in c/qwen36.c (the
+ *    production engine source); those backends are separate engine builds,
+ *    unreachable within this engine's supported profile.
+ *  - Asynchronous MoE: the engine's only asynchronous expert execution is
+ *    the CUDA expert tier (moe()'s use_qt branch: "run the resident experts
+ *    as async groups"), which the cuda_tier fact above already excludes;
+ *    every other routed-expert dispatch is synchronous on the
+ *    engine-serving thread (contract §1.5 single-producer determination;
+ *    the qpack split-forward contract states "today's dispatch is
+ *    synchronous"). No further asynchronous path exists to exclude.
+ *  - Speculative verification: excluded per call through g_q36_rowwise and
+ *    the documented q36_cctv_verify_boundary closure (frozen API), not here.
+ *  - The dense-chain globals (g_vk_chain, g_vk_dense, g_cuda_chain) exist
+ *    only in COLI_VULKAN/COLI_CUDA builds; the device-tier predicates
+ *    (vkt_ready, qt_ready, qt_experts_on) and qq_active() exist in EVERY
+ *    build and are compile-time zero stubs where the feature is not compiled
+ *    (vk_tier.h, qwen36_tier.h, qwen36_qpack.h stubs) — consulting them is
+ *    never a fabricated fact, and full-chain enablement alone is never
+ *    treated as proof that the independently engaged tiers are absent. */
+static int q36_cctv_accel_profile_active(int vk_chain, int cuda_chain,
+                                         int vk_dense, int vk_tier,
+                                         int cuda_tier, int qpack, int mtp) {
+    return vk_chain || cuda_chain || vk_dense || vk_tier || cuda_tier ||
+           qpack || mtp;
+}
+
 static int q36_cctv_backend_ok(void) {
 #ifdef COLI_VULKAN
-    if (g_vk_chain) return 0;     /* accelerated backend: excluded */
+    int vk_chain = g_vk_chain;   /* the Vulkan dense chain on the device */
+    int vk_dense = g_vk_dense;   /* the Vulkan dense trunk device copy */
+#else
+    int vk_chain = 0, vk_dense = 0;   /* not compiled: paths unreachable */
 #endif
 #ifdef COLI_CUDA
-    if (g_cuda_chain) return 0;   /* accelerated backend: excluded */
+    int cuda_chain = g_cuda_chain;   /* the CUDA dense chain on the device */
+#else
+    int cuda_chain = 0;               /* not compiled: path unreachable */
 #endif
-    if (g_q36_mtp.on) return 0;   /* MTP draft work: excluded */
-    return 1;
+    /* Independently engaged device tiers and the qpack container: the same
+     * selection facts moe() routing consults. A tier can be engaged without
+     * its dense chain (g_vk_ready/vkt tier init and qt_init are decided
+     * independently of the chain decisions), so the chain facts alone are
+     * never sufficient. The tier/qpack predicates are zero stubs in builds
+     * without the feature (source proof above). */
+    return !q36_cctv_accel_profile_active(vk_chain, cuda_chain, vk_dense,
+                                          vkt_ready(), qt_ready(),
+                                          qq_active(), g_q36_mtp.on);
 }
 
 static int q36_cctv_forward_eligible(const Cfg *c) {

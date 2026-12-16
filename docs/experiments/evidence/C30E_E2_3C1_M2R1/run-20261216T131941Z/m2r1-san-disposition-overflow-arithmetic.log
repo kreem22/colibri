@@ -1,0 +1,2 @@
+COMMAND: bounded 60 env DYLD_LIBRARY_PATH=/opt/homebrew/opt/libomp/lib ASAN_OPTIONS=halt_on_error=1:abort_on_error=1:detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m2r1.JK0kEm/m2r1_fixtures_san disposition-overflow-arithmetic
+exit_status=0

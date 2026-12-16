@@ -1,0 +1,3 @@
+COMMAND: sh tests/check_c30e_protected_paths_m2r1.sh 41c7b22b7b60ed52f19cd3def82e82b6beb3210f
+protected-paths: baseline 41c7b22b7b60ed52f19cd3def82e82b6beb3210f unchanged outside the authorized scope
+exit_status=0
