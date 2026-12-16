@@ -1,0 +1,8 @@
+COMMAND: dump_objects /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r4.G6BZY1/objects-after-extracflags.txt
+e4c77e3e2421d9736ead5a329d488bed7e8ffc19674361eb16482a9ccb9a65d1  /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r4.G6BZY1/fix_tree/c/backend_metal.o
+5d97da141094d3d2a6b311553f800e7ce27ab06e575d2161dff50790aa1d1ad0  /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r4.G6BZY1/fix_tree/c/qwen36_qpack.o
+b12b1a56d28a79e837134779f7ba1ff1c4193af7907cd6998e42b0de0efed8b1  /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r4.G6BZY1/fix_tree/c/qpack.o
+60fde3e5268929a7dd950b9a57a55289c5124c0915a90c948cd79593a26bda41  /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r4.G6BZY1/fix_tree/c/qwen36_c30e_cctv_observer.o
+d488b55a8259bbad572fb92ea8f8e04e66ef048fb4f845407a7971ff42357ce6  /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r4.G6BZY1/fix_tree/c/qwen36_c30e_cctv_capture.o
+e745c426084dd531f9ec0f20fda0f2b9dd039f5fac47209017ef06ced463afa8  /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r4.G6BZY1/fix_tree/c/qwen36
+exit_status=0

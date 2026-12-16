@@ -1,0 +1,7 @@
+COMMAND: python3 c/tools/verify_c30e_m2r2_caller_placement.py c/qwen36.c
+CHECK submitted-geometry-validated: PASS
+CHECK registration-destination-validated: PASS
+CHECK registration-conversion-validated: PASS
+CHECK unvalidated-conversion-absent: PASS
+M2R2 SOURCE PLACEMENT: PASS (4/4 checks passed)
+exit_status=0

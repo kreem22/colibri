@@ -1683,6 +1683,134 @@ stops for independent review. M4/M5: NOT STARTED.
 
 ---
 
+## 0M3R4. E2.3c1-M3R4 — Indirect Flag Carrier Authority Closure (superseding)
+
+Independent review ACCEPTS E2.3c1-M3R3 within the external definition authority
+closure scope: all three previous residuals are closed, the M3R3 placement
+verifier passed 23/23 independently, the evidence manifest SHA-256 matched, the
+selected evidence hashes (28/28) and selected protected source blobs (22/22)
+matched, and the M3-F02 object-integrity acceptance is retained. ONE narrow
+residual remains in the M3-F01 compiler flag validation: indirect
+Make-controlled flag carriers. This assignment closes that residual only. The
+accepted camera architecture, the backend compiler fingerprint (M3-F02) and the
+accepted M3R3 exact-name validator are NOT reopened/redesigned. `c/Makefile`
+remains the only authorized production file; `c/qwen36.c`, the capture adapter,
+recorder, validator, schema, frozen E1 interfaces, the M1 backend ABI
+(`backend_metal.mm`, `c30e_e1_iq2_gpu_trace.h`), the qpack sources, the
+computational kernels, the other engines, the accepted M3/M3R1/M3R2/M3R3
+runners, verifiers, checkers and working documents, and all historical evidence
+stay byte-identical. No new runtime behavior, no new synchronization, no model
+launch, no service launch, no actual Metal execution, no optimization. Built
+inference executables are compiled and inspected but NEVER launched. No
+general-purpose security framework is introduced; the correction extends only
+the carrier-channel list of the accepted M3R3 GNU-Make filter/subst/patsubst/
+word exact-name validator. The accepted backend compiler fingerprint mechanism
+is unchanged.
+
+**0M3R4.1 The residual finding (independently reproduced).** Against the exact
+committed Makefile (baseline f1447dcc), in an isolated dry-run environment
+(recipe-level findings, NOT claims of observed unauthorized executable creation
+or inference):
+- In the supported (non-CUDA) camera profiles the production Qwen recipe takes
+  its compile/link flags from QWEN36_CFLAGS / QWEN36_LDFLAGS, which DERIVE from
+  the internal carrier variables NOCUDA_CFLAGS / NOCUDA_LDFLAGS (finite chain:
+  QWEN36_CFLAGS -> NOCUDA_CFLAGS -> CFLAGS; QWEN36_LDFLAGS -> NOCUDA_LDFLAGS ->
+  LDFLAGS). NOCUDA_CFLAGS remains externally overridable (a command-line
+  assignment suppresses the makefile filter-out derivation) but was NOT included
+  in the normalized external definition-authority checks. The downstream QWEN36_*
+  variables have file origin, so an externally supplied contribution was wrongly
+  treated as internal merely because the downstream variable has file origin.
+- `make -n qwen36 METAL=0 C30E_CCTV_ENABLED=1 NOCUDA_CFLAGS='-D"COLI_METAL"'`
+  exited 0 and placed the quoted unauthorized `-D"COLI_METAL"` in the CPU-camera
+  production compiler recipe; the equivalent separated
+  `NOCUDA_CFLAGS='-D C30E_CCTV_INTEGRATION_TEST'` also exited 0 and placed the
+  unauthorized fixture definition in the recipe.
+
+**0M3R4.2 Correction (binding; c/Makefile only).** The smallest sufficient
+intervention, reusing the accepted M3R3 exact-name validator UNCHANGED:
+- Indirect flag-carrier authority (origin-aware): each indirect carrier
+  NOCUDA_CFLAGS / NOCUDA_LDFLAGS contributes its value to the definition-
+  authority channels ONLY when it is itself externally assigned (command line /
+  environment origin); a file-built carrier keeps deriving from CFLAGS /
+  LDFLAGS, whose external content already arrives through the separately
+  validated EXTRA_CFLAGS / EXTRA_LDFLAGS channels and whose internal profile
+  definitions are authorized. An externally supplied contribution is therefore
+  NEVER treated as internal merely because the downstream QWEN36_CFLAGS /
+  QWEN36_LDFLAGS variable has file origin.
+- The accepted M3R3 exact-name validator (quote/whitespace normalization,
+  separated-form collapse, operand macro-name extraction, exact protected-set
+  membership) is reused UNCHANGED — only the carrier-channel list is extended.
+  No general-purpose security framework; no investigation of arbitrary malicious
+  Makefile replacement, compiler substitution or unsupported shell syntax.
+- Profile consistency preserved: the internally generated authorized COLI_METAL
+  and QWEN36_QPACK definitions, all four authorized profiles, the private camera
+  definition carrier, the active-qpack runtime exclusion, isolated fixture
+  compilation and ordinary engine build capability are preserved. The accepted
+  carrier-origin checks, the METAL=1 COLI_METAL profile-consistency check and
+  the two accepted M3 final-expansion checks are preserved. No inference
+  behavior change.
+
+**0M3R4.3 Historical verifier supersession (documented).** The historical M3,
+M3R1 and M3R2 placement verifiers are preserved byte-identical with the SAME
+supersession as M3R3 (against the M3R4-corrected Makefile the confined failures
+are EXACTLY: M3 verifier injection-metal-camera-def, injection-lifetime-test,
+final-expansion-channels (3); M3R1 verifier equivalent-forms-check,
+equivalent-forms-patterns, equivalent-forms-quote-normalization (3); M3R2
+verifier equivalent-forms-operand-patterns,
+accelerator-qpack-external-channels (2)). The M3R3 verifier is preserved
+byte-identical and PASSES UNCHANGED (23/23) against the M3R4 Makefile — the M3R4
+correction only extends the carrier-channel list, so every M3R3 needle is still
+present. The equivalent obligation is carried by the new scoped M3R4 verifier
+(`c/tools/verify_c30e_m3r4_build_gate.py`, 19 checks: the indirect-carrier
+origin-aware helpers, the extended authority channels, the reused M3R3
+validator, the preserved origin/consistency/internal-definition checks and error
+messages, and the absence of the prefix-pattern root cause), with negative
+mutation controls on disposable copies. No historical qualification obligation
+is weakened.
+
+**0M3R4.4 Qualification (binding).** `sh c/tests/run_c30e_cctv_m3r4.sh`,
+evidence `docs/experiments/evidence/C30E_E2_3C1_M3R4/run-<stamp>/` (new
+independent directory; historical evidence untouched). Both residual findings
+were REPRODUCED against the committed baseline Makefile. Corrected behavior
+verified: both indirect-carrier injections rejected before compilation/linking;
+a legitimate distinct NOCUDA_CFLAGS definition permitted with the correct
+effective compiler flag. The bounded table-driven control matrix (the M3R3
+protected-definition matrix re-run PLUS an 18-case M3R4 indirect flag-carrier
+chain: NOCUDA_CFLAGS / NOCUDA_LDFLAGS injection in joined/separated/quoted
+definition and undefinition forms rejected; legitimate indirect-carrier flags
+permitted; file-built indirect carriers preserve the internal profile
+definitions) establishes the root-cause obligation. All original M3 (20), M3R1
+(12), M3R2 (2) and M3R3 negative-control obligations re-run against the
+corrected Makefile with their intended rejection reasons. All four authorized
+production profiles compiled and symbol-inspected (never launched). M3-F02
+regression qualification (object hashes before/after), the configuration
+transition matrix, incremental no-op, M1 header dependency control and
+failed-link preservation re-run. The accepted M2R2 offline qualification
+campaign re-run UNMODIFIED (evidence redirected into this bundle): 272/272
+qualification steps pass; its M2R2-scoped protected-path checker predates the
+M3/M3R1/M3R2/M3R3/M3R4 authorizations and reports exactly the authorized scope
+changes; the M3R4 protected-path checker covers the M3R4 scope. Classification
+is honest and bounded: dry-run recipe qualification; actual compile/link
+qualification (compiled, never launched); model-free synthetic integration
+qualification (the re-run M2R2 fixtures); actual device execution: DEFERRED
+(M4/M5, separately assigned). The runtime camera opt-in remains separate
+(`C30E_CCTV_METAL=1`).
+
+**0M3R4.5 Limitations.** The reproduced findings are recipe-level
+build-validation negative controls, not observed production inference failures
+or unauthorized executable creation. GPU device execution intervals, the
+SCHEDULED state and unqualified clock correlations remain UNAVAILABLE (§2.6
+unchanged); the T=0 trunk declaration is unchanged; the 805 CPU + 160 GPU =
+965-event allocation, the 16-command per-forward GPU cap, the 64 MiB ceiling,
+the exact context-bound settlement identity and the single-producer invariant
+are unchanged. The documented Vulkan baseline compile limitation is preserved.
+This correction does NOT investigate arbitrary malicious Makefile replacement,
+compiler substitution or unsupported shell syntax (out of scope). Critical-path
+and recoverable-time eligibility remain UNKNOWN. This executor does not
+self-accept; the record stops for independent review. M4/M5: NOT STARTED.
+
+---
+
 ## 1. Actual execution-boundary inventory
 
 ### 1.1 The three synchronous IQ2_XXS backend paths

@@ -1,0 +1,22 @@
+COMMAND: python3 c/tools/verify_c30e_m3r4_build_gate.py c/Makefile
+CHECK indirect-carrier-cflags-helper: PASS
+CHECK indirect-carrier-ldflags-helper: PASS
+CHECK authority-channels-indirect-carriers: PASS
+CHECK m3r3-def-names-reused: PASS
+CHECK m3r3-undef-names-reused: PASS
+CHECK m3r3-norm-authority-reused: PASS
+CHECK m3r3-origin-cflags-reused: PASS
+CHECK m3r3-origin-qw6-reused: PASS
+CHECK check5-exact-reused: PASS
+CHECK check6-origin-reused: PASS
+CHECK check5-message-preserved: PASS
+CHECK check6-message-preserved: PASS
+CHECK origin-carrier-cctv-cflags: PASS
+CHECK origin-carrier-qw6-cflags: PASS
+CHECK coli-metal-consistency: PASS
+CHECK internal-qpack-def-preserved: PASS
+CHECK internal-coli-metal-def-preserved: PASS
+CHECK no-bare-operand-prefix-list: PASS
+CHECK no-accel-prefix-channel-exclusion: PASS
+M3R4 BUILD-GATE PLACEMENT: PASS (all 19 checks)
+exit_status=0

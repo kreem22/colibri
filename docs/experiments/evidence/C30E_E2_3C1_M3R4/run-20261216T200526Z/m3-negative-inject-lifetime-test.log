@@ -1,0 +1,5 @@
+COMMAND: make -n -C /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r4.G6BZY1/neg_tree/c qwen36 EXTRA_CFLAGS=-DCOLI_METAL_LIFETIME_TEST
+EXPECTED REJECTION TOKEN: production builds may not supply CCTV test-hook compile definitions
+Makefile:126: *** production builds may not supply CCTV test-hook compile definitions.  Stop.
+exit_status=2
+rejection-token-present

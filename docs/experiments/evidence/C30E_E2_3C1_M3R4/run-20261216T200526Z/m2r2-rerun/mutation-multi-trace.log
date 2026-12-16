@@ -1,0 +1,36 @@
+COMMAND: callsite_mutation_control c/tools/verify_c30e_m2_caller_placement.py multi-boundary trace-request-missing 
+import sys
+p = sys.argv[1]; s = open(p).read()
+old = """    ColiIq2GpuTrace *cctv_tp = q36_cctv_gpu_trace_request(&cctv_trace);
+    int ok = cctv_tp
+        ? coli_iq2_multi_outcome_traced(a->q, a->d, a->S, w, y, count, a->I,
+                                        O, &observation, cctv_tp)
+        : coli_iq2_multi_outcome(a->q, a->d, a->S, w, y, count, a->I, O,
+                                 &observation);"""
+new = """    ColiIq2GpuTrace *cctv_tp = NULL;
+    int ok = coli_iq2_multi_outcome(a->q, a->d, a->S, w, y, count, a->I, O,
+                                    &observation);
+    (void)cctv_tp;"""
+assert old in s
+open(p, "w").write(s.replace(old, new, 1))
+mutation callsite-mutation-multi-boundary: applying to disposable copy
+CHECK gate: PASS
+CHECK translation: PASS
+CHECK trace-request: PASS
+CHECK gemv-boundary: PASS
+CHECK try-act-boundary: PASS
+CHECK try2-act-boundary: PASS
+CHECK multi-boundary: FAIL [trace-request-missing] q36_cctv_gpu_trace_request absent at the backend boundary
+CHECK accept-hook: PASS
+CHECK scratch-hook: PASS
+CHECK begin-hook: PASS
+CHECK forward-enter: PASS
+CHECK forward-leave: PASS
+CHECK forward-cancel: PASS
+CHECK eligibility: PASS
+CHECK admission: PASS
+CHECK request-finish: PASS
+CHECK layer-binding: PASS
+SOURCE PLACEMENT: FAIL (16/17 checks passed)
+mutation callsite-mutation-multi-boundary: detected (multi-boundary [trace-request-missing])
+exit_status=0

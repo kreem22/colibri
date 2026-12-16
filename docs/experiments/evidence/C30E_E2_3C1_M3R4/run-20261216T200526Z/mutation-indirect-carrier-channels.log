@@ -1,0 +1,28 @@
+COMMAND: gate_mutation_control authority-channels-indirect-carriers check-missing 
+import sys
+p = sys.argv[1]; s = open(p).read()
+old = " $(call c30e_ext_nocuda_cflags) $(call c30e_ext_nocuda_ldflags)"
+assert old in s
+open(p, "w").write(s.replace(old, "", 1))
+CHECK indirect-carrier-cflags-helper: PASS
+CHECK indirect-carrier-ldflags-helper: PASS
+CHECK authority-channels-indirect-carriers: FAIL [check-missing] the definition-authority channels do not include the indirect-carrier contributions
+CHECK m3r3-def-names-reused: PASS
+CHECK m3r3-undef-names-reused: PASS
+CHECK m3r3-norm-authority-reused: PASS
+CHECK m3r3-origin-cflags-reused: PASS
+CHECK m3r3-origin-qw6-reused: PASS
+CHECK check5-exact-reused: PASS
+CHECK check6-origin-reused: PASS
+CHECK check5-message-preserved: PASS
+CHECK check6-message-preserved: PASS
+CHECK origin-carrier-cctv-cflags: PASS
+CHECK origin-carrier-qw6-cflags: PASS
+CHECK coli-metal-consistency: PASS
+CHECK internal-qpack-def-preserved: PASS
+CHECK internal-coli-metal-def-preserved: PASS
+CHECK no-bare-operand-prefix-list: PASS
+CHECK no-accel-prefix-channel-exclusion: PASS
+M3R4 BUILD-GATE PLACEMENT: FAIL (1 checks failed)
+mutation mutation-authority-channels-indirect-carriers: detected (authority-channels-indirect-carriers [check-missing])
+exit_status=0

@@ -1,0 +1,6 @@
+COMMAND: bounded 120 sh -c cd "$1" && make -n qwen36 METAL=0 C30E_CCTV_ENABLED=1 NOCUDA_CFLAGS="-D\"COLI_METAL\"" > "$2/repro-1.txt" 2>&1; \
+     line=$(grep -m1 " qwen36.c " "$2/repro-1.txt"); \
+     printf "%s\n" "$line" | grep -q "COLI_METAL" && echo "quoted -DCOLI_METAL present in the CPU-camera recipe via indirect carrier NOCUDA_CFLAGS (defect reproduced)"; \
+     [ -n "$line" ] _ /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r4.G6BZY1/base_tree/c /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r4.G6BZY1
+quoted -DCOLI_METAL present in the CPU-camera recipe via indirect carrier NOCUDA_CFLAGS (defect reproduced)
+exit_status=0

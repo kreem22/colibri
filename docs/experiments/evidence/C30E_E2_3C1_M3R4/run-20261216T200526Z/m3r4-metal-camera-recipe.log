@@ -1,0 +1,8 @@
+COMMAND: bounded 120 sh -c cd "$1" && make -n -B qwen36 METAL=1 C30E_CCTV_ENABLED=1 C30E_CCTV_METAL_ENABLED=1 2>&1 | \
+     grep -m1 " qwen36.c " > "$2/metal-camera-recipe.txt"; \
+     for d in -DCOLI_METAL -DQWEN36_QPACK -DC30E_CCTV_ENABLED=1 -DC30E_CCTV_METAL_ENABLED=1; do \
+       grep -q -- "$d" "$2/metal-camera-recipe.txt" || { echo "missing $d"; exit 1; }; \
+     done; \
+     echo "all four profile definitions present (internal COLI_METAL/QWEN36_QPACK preserved)" _ /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r4.G6BZY1/fix_tree/c /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r4.G6BZY1
+all four profile definitions present (internal COLI_METAL/QWEN36_QPACK preserved)
+exit_status=0

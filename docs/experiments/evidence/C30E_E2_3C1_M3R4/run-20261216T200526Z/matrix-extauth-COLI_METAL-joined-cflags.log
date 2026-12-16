@@ -1,0 +1,5 @@
+COMMAND: make -n -C /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r4.G6BZY1/neg_tree/c qwen36 METAL=0 C30E_CCTV_ENABLED=1 CFLAGS=-DCOLI_METAL
+EXPECTED REJECTION TOKEN: does not support externally supplied accelerated backend or qpack compile flags
+Makefile:162: *** C30E_CCTV_ENABLED=1 does not support externally supplied accelerated backend or qpack compile flags; METAL=1 supplies COLI_METAL internally.  Stop.
+exit_status=2
+rejection-token-present

@@ -1,0 +1,31 @@
+COMMAND: bounded 120 sh -c out=$(python3 c/tools/verify_c30e_m3_build_gate.py c/Makefile 2>&1); \
+     printf "%s\n" "$out"; \
+     failed=$(printf "%s\n" "$out" | grep "^CHECK .*: FAIL" | sed "s/:.*//" | sort); \
+     expected=$(printf "CHECK final-expansion-channels\nCHECK injection-lifetime-test\nCHECK injection-metal-camera-def"); \
+     [ "$failed" = "$expected" ] || { echo "SUPERSESSION-UNEXPECTED: $failed"; exit 1; }; \
+     echo "M3 verifier supersession confined to the three prefix-pattern checks (documented)" _
+CHECK gate-declared: PASS
+CHECK gate-exact-value: PASS
+CHECK requires-cctv: PASS
+CHECK requires-metal: PASS
+CHECK explicit-optin: PASS
+CHECK accel-exclusion: PASS
+CHECK cctv-cpu-gate-preserved: PASS
+CHECK macos-restriction-preserved: PASS
+CHECK metal-camera-def-private: PASS
+CHECK injection-metal-camera-def: FAIL [def-missing] external injection of the Metal camera definition is not rejected on the CFLAGS/EXTRA_CFLAGS channel
+CHECK injection-lifetime-test: FAIL [def-missing] external injection of the fixture-only COLI_METAL_LIFETIME_TEST definition is not rejected
+CHECK final-expansion-fixture-authority: PASS
+CHECK final-expansion-controlled-authority: PASS
+CHECK final-expansion-channels: FAIL [def-missing] the final-expansion check does not cover every externally suppliable recipe flag channel
+CHECK fingerprint-binds-profile: PASS
+CHECK fingerprint-binds-objects: PASS
+CHECK backend-m1-header-deps: PASS
+CHECK qwen36-link-header-deps: PASS
+CHECK atomic-link-preserved: PASS
+CHECK cctv-obj-wiring-preserved: PASS
+CHECK no-shared-cflags-camera-def: PASS
+CHECK no-shared-cflags-cctv-def: PASS
+BUILD-GATE PLACEMENT: FAIL (3 checks failed)
+M3 verifier supersession confined to the three prefix-pattern checks (documented)
+exit_status=0

@@ -87,12 +87,32 @@ c30e_undef_names = $(filter $(2),$(foreach T,$(1),$(if $(filter -U%,$(T)),$(call
 # before the internal `CFLAGS += -DCOLI_METAL`, so they never see it.)
 c30e_ext_cflags = $(if $(filter command line environment%,$(origin CFLAGS)),$(CFLAGS),)
 c30e_ext_qw6_cflags = $(if $(filter command line environment%,$(origin QWEN36_CFLAGS)),$(QWEN36_CFLAGS),)
+# E2.3c1-M3R4 (indirect flag-carrier authority). In the supported (non-CUDA)
+# camera profiles the production Qwen recipe takes its compile/link flags from
+# QWEN36_CFLAGS / QWEN36_LDFLAGS, which DERIVE from the internal carrier
+# variables NOCUDA_CFLAGS / NOCUDA_LDFLAGS. The finite dependency chain is:
+#   QWEN36_CFLAGS  -> NOCUDA_CFLAGS  -> CFLAGS  (-> base + EXTRA_CFLAGS + internal)
+#   QWEN36_LDFLAGS -> NOCUDA_LDFLAGS -> LDFLAGS (-> base + EXTRA_LDFLAGS + internal)
+# The downstream QWEN36_* variables have file origin, but NOCUDA_CFLAGS /
+# NOCUDA_LDFLAGS remain externally overridable: a command-line/environment
+# assignment suppresses the makefile filter-out derivation, so the WHOLE value
+# is external. An externally supplied contribution is therefore NOT internal
+# merely because the downstream QWEN36_* variable has file origin. Each
+# indirect carrier contributes its value to the authority channels ONLY when it
+# is itself externally assigned; a file-built carrier derives from CFLAGS /
+# LDFLAGS, whose external content already arrives through the separately
+# validated EXTRA_CFLAGS / EXTRA_LDFLAGS channels (and whose internal profile
+# definitions are authorized). The accepted M3R3 exact-name validator is reused
+# unchanged — only the carrier-channel list is extended.
+c30e_ext_nocuda_cflags = $(if $(filter command line environment%,$(origin NOCUDA_CFLAGS)),$(NOCUDA_CFLAGS),)
+c30e_ext_nocuda_ldflags = $(if $(filter command line environment%,$(origin NOCUDA_LDFLAGS)),$(NOCUDA_LDFLAGS),)
 # The externally suppliable channels of the production qwen36 recipe for the
 # definition-authority checks: the purely external channels plus the external
-# contribution of the dual-carrier channels. The internal camera carrier
-# QWEN36_CCTV_CFLAGS is excluded (it is Make-controlled; its origin is checked
-# separately and it carries only the authorized camera definitions).
-c30e_authority_channels = $(CC) $(EXTRA_CFLAGS) $(LDFLAGS) $(EXTRA_LDFLAGS) $(METALXX) $(QWEN36_LDFLAGS) $(QWEN36_CCTV_LDFLAGS) $(call c30e_ext_cflags) $(call c30e_ext_qw6_cflags)
+# contribution of the dual-carrier channels and of the indirect derived carriers
+# NOCUDA_CFLAGS / NOCUDA_LDFLAGS. The internal camera carrier QWEN36_CCTV_CFLAGS
+# is excluded (it is Make-controlled; its origin is checked separately and it
+# carries only the authorized camera definitions).
+c30e_authority_channels = $(CC) $(EXTRA_CFLAGS) $(LDFLAGS) $(EXTRA_LDFLAGS) $(METALXX) $(QWEN36_LDFLAGS) $(QWEN36_CCTV_LDFLAGS) $(call c30e_ext_cflags) $(call c30e_ext_qw6_cflags) $(call c30e_ext_nocuda_cflags) $(call c30e_ext_nocuda_ldflags)
 # The normalized authority-channel value (quote/whitespace/separated-form
 # collapsed) used by the definition-authority checks (5) and (6).
 c30e_norm_authority = $(call c30e_norm,$(c30e_authority_channels))

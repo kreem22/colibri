@@ -1,0 +1,5 @@
+COMMAND: make -n -C /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r4.G6BZY1/neg_tree/c qwen36 METAL=0 C30E_CCTV_ENABLED=1 NOCUDA_LDFLAGS=-UQWEN36_QPACK
+EXPECTED REJECTION TOKEN: unauthorized compiler definition forms
+Makefile:1729: *** production qwen36 build: unauthorized compiler definition forms (separated -D/-U operands, quoted, or undefinition of protected camera/fixture/accelerator/qpack definitions) may not be supplied through any flag channel.  Stop.
+exit_status=2
+rejection-token-present

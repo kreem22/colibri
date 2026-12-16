@@ -1,0 +1,3 @@
+tree=/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r4.G6BZY1/base_tree (git archive of the M3R4 assignment baseline)
+f314e0f2312fe4eb2799cf8effad54b0c540ae23851d5e2b0eef95ab84ee3baa  /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r4.G6BZY1/base_tree/c/Makefile
+exit_status=0

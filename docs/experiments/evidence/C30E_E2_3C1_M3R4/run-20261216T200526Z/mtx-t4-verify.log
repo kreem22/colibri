@@ -1,0 +1,2 @@
+COMMAND: mtx_compare t4-10 t4-11 same
+exit_status=0
