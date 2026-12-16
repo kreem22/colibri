@@ -46,6 +46,18 @@
 #ifdef COLI_METAL
 #include "c30e_e1_iq2_result.h"
 #endif
+/* E2.3c1-M2: the Metal-camera caller profile gate. C30E_CCTV_METAL_ENABLED
+ * is the compile-time Metal-camera profile definition; M3 wires it into the
+ * production Makefile, and M2 supplies it only through scoped direct compile
+ * commands (the production Makefile is protected in M2). The gate also
+ * requires the accepted CCTV compile gate and an actual COLI_METAL build:
+ * Metal being compiled in never makes the camera eligible by itself. */
+#if defined(C30E_CCTV_ENABLED) && C30E_CCTV_ENABLED && \
+    defined(C30E_CCTV_METAL_ENABLED) && C30E_CCTV_METAL_ENABLED && \
+    defined(COLI_METAL)
+#define Q36_CCTV_METAL_CAMERA 1
+#include "c30e_e1_iq2_gpu_trace.h"
+#endif
 
 #ifdef C30E_FIRST_DIVERGENCE
 #include <unistd.h>
@@ -163,6 +175,19 @@ static int q36_e1_v2_on(void) {
     }
     return on;
 }
+#if defined(Q36_CCTV_METAL_CAMERA)
+/* E2.3c1-M2: additive CCTV boundary hooks at the E1 v2 observation sites.
+ * Each hook runs BEFORE every E1 opt-in guard: CCTV GPU observation is
+ * independent of Q36_E1_ACCOUNTING, of the active-entry state and of the E1
+ * early-return guards. The hooks never modify E1 accounting or its
+ * authoritative data; when the Metal camera profile is not engaged they are
+ * not compiled at all. Definitions: the Metal-camera caller block. */
+static void q36_cctv_gpu_begin_hook(const float *const *outputs, int count,
+                                    uint64_t slice_units);
+static void q36_cctv_gpu_accept_hook(const float *output, uint64_t units);
+static void q36_cctv_gpu_scratch_hook(const float *const *outputs, int count,
+                                      uint64_t slice_units);
+#endif
 static pthread_mutex_t g_q36_e1_v2_totals_lock=PTHREAD_MUTEX_INITIALIZER;
 static unsigned long long g_q36_e1_v2_consumed[Q36_PERF_PHASES];
 static unsigned long long g_q36_e1_v2_discarded[Q36_PERF_PHASES];
@@ -238,6 +263,13 @@ next_old:
 }
 static void q36_e1_v2_cpu_scratch_write(float *const *outputs, int count,
                                         uint64_t slice_units) {
+#if defined(Q36_CCTV_METAL_CAMERA)
+    /* E2.3c1-M2: CPU scratch overwrite / abandoned-output reuse is a
+     * caller-observed discard boundary (contract §1.8). Independent of the
+     * E1 opt-in guard below. */
+    q36_cctv_gpu_scratch_hook((const float *const *)outputs, count,
+                              slice_units);
+#endif
     if (!q36_e1_v2_on()) return;
     if (!q36_e1_v2_invalidate_reused_slices(outputs,count,slice_units,1)) {
         q36_e1_v2_fail("CPU scratch interval");
@@ -252,6 +284,13 @@ static void q36_e1_v2_cpu_scratch_write(float *const *outputs, int count,
 static void q36_e1_v2_begin_slices(uint64_t matrices, uint64_t S, uint64_t O,
                                    float *const *outputs, int count,
                                    uint64_t slice_units) {
+#if defined(Q36_CCTV_METAL_CAMERA)
+    /* E2.3c1-M2: a new logical operation reusing an output interval
+     * abandons any live published GPU output within it (contract §1.8
+     * abandoned-output reuse). Independent of the E1 opt-in guard below. */
+    q36_cctv_gpu_begin_hook((const float *const *)outputs, count,
+                            slice_units);
+#endif
     if (!q36_e1_v2_on()) return;
     if (!g_q36_e1_v2_entries) {
         g_q36_e1_v2_entries=calloc(128,sizeof *g_q36_e1_v2_entries);
@@ -386,6 +425,12 @@ static void q36_e1_v2_cpu_done(void) {
     q36_e1_v2_finish(p);
 }
 static void q36_e1_v2_accept(const float *output, uint64_t units) {
+#if defined(Q36_CCTV_METAL_CAMERA)
+    /* E2.3c1-M2: the actual caller output read is the caller-observed
+     * consumption boundary (contract §1.8). Independent of the E1 opt-in
+     * guard and the active-entry state below. */
+    q36_cctv_gpu_accept_hook(output, units);
+#endif
     if (!q36_e1_v2_on() || !g_q36_e1_v2_entries) return;
     for (int i=0;i<128;i++) {
         Q36E1V2Entry *p=&g_q36_e1_v2_entries[i];
@@ -3169,6 +3214,22 @@ static void matmul_h(float *y, const float *x, const uint16_t *W, int S, int I, 
 }
 
 #ifdef COLI_METAL
+#if defined(Q36_CCTV_METAL_CAMERA)
+/* E2.3c1-M2: caller-side GPU trace acquisition and folding (definitions in
+ * the Metal-camera caller block). q36_cctv_gpu_trace_request returns a fresh
+ * per-call trace pointer only while the GPU observation window is open, the
+ * admitted profile is engaged and the per-forward cap permits another
+ * command; otherwise NULL and the accepted untraced path runs unchanged.
+ * q36_cctv_gpu_fold performs the explicit E1→CCTV translation at the actual
+ * backend invocation boundary and records the accepted observation under the
+ * innermost open computational envelope. Neither helper ever alters
+ * inference behaviour, numerical operations or return values. */
+static ColiIq2GpuTrace *q36_cctv_gpu_trace_request(ColiIq2GpuTrace *trace);
+static void q36_cctv_gpu_fold(const ColiIq2GpuTrace *trace,
+                              const ColiIq2Result *result, uint32_t kind,
+                              float *const *outputs, int output_count,
+                              uint64_t slice_units);
+#endif
 static void q36_perf_iq2_fallback(int type) {
     if (type == GQ_IQ2_XXS) q36_perf_iq2(0);
 }
@@ -3193,7 +3254,24 @@ static int q36_iq2_xxs_metal_try(float *y, const float *x, const uint8_t *W,
     }
     q36_e1_v2_begin(1,S,O,y);
     ColiIq2Result observation;
+#if defined(Q36_CCTV_METAL_CAMERA)
+    /* E2.3c1-M2: trace acquisition at the actual backend invocation
+     * boundary. Fresh per-call trace; the untraced symbol is the accepted
+     * path when no trace is requested. */
+    ColiIq2GpuTrace cctv_trace;
+    ColiIq2GpuTrace *cctv_tp = q36_cctv_gpu_trace_request(&cctv_trace);
+    int done = cctv_tp
+        ? coli_iq2_gemv_outcome_traced(tensor,y,a.q,a.d,W,I,O,NULL,
+                                       &observation,cctv_tp)
+        : coli_iq2_gemv_outcome(tensor,y,a.q,a.d,W,I,O,NULL,&observation);
+    if (cctv_tp) {
+        float *cctv_outputs[1]={y};
+        q36_cctv_gpu_fold(cctv_tp,&observation,C30E_E1_TRACE_KIND_GEMV,
+                          cctv_outputs,1,(uint64_t)S*(uint64_t)O);
+    }
+#else
     int done=coli_iq2_gemv_outcome(tensor,y,a.q,a.d,W,I,O,NULL,&observation);
+#endif
     float *outputs[1]={y};
     q36_e1_v2_observe(&observation,(uint64_t)S*(uint64_t)O,outputs,1,
                       (uint64_t)S*(uint64_t)O);
@@ -3221,7 +3299,23 @@ static int q36_iq2_xxs_metal_try_act(float *y, const uint8_t *W, int t,
     }
     q36_e1_v2_begin(1,a->S,O,y);
     ColiIq2Result observation;
+#if defined(Q36_CCTV_METAL_CAMERA)
+    /* E2.3c1-M2: trace acquisition at the actual backend invocation
+     * boundary (act-quantized GEMV path). */
+    ColiIq2GpuTrace cctv_trace;
+    ColiIq2GpuTrace *cctv_tp = q36_cctv_gpu_trace_request(&cctv_trace);
+    int done = cctv_tp
+        ? coli_iq2_gemv_outcome_traced(NULL,y,a->q,a->d,W,a->I,O,NULL,
+                                       &observation,cctv_tp)
+        : coli_iq2_gemv_outcome(NULL,y,a->q,a->d,W,a->I,O,NULL,&observation);
+    if (cctv_tp) {
+        float *cctv_outputs[1]={y};
+        q36_cctv_gpu_fold(cctv_tp,&observation,C30E_E1_TRACE_KIND_GEMV,
+                          cctv_outputs,1,(uint64_t)a->S*(uint64_t)O);
+    }
+#else
     int done = coli_iq2_gemv_outcome(NULL,y,a->q,a->d,W,a->I,O,NULL,&observation);
+#endif
     float *outputs[1]={y};
     q36_e1_v2_observe(&observation,(uint64_t)a->S*(uint64_t)O,outputs,1,
                       (uint64_t)a->S*(uint64_t)O);
@@ -3250,7 +3344,25 @@ static int q36_iq2_xxs_metal_try2_act(float *y1, const uint8_t *W1, int t1,
     float *pair_outputs[2]={y1,y2};
     q36_e1_v2_begin_slices(2,a->S,O,pair_outputs,2,(uint64_t)a->S*O);
     ColiIq2Result first, second;
+#if defined(Q36_CCTV_METAL_CAMERA)
+    /* E2.3c1-M2: two sequential GEMV commands in one logical operation;
+     * each is traced and folded independently at its own backend boundary
+     * (the first-succeeds/second-fails partial case is a real caller
+     * boundary, not a fabricated one). */
+    ColiIq2GpuTrace cctv_trace1, cctv_trace2;
+    ColiIq2GpuTrace *cctv_tp1 = q36_cctv_gpu_trace_request(&cctv_trace1);
+    int first_done = cctv_tp1
+        ? coli_iq2_gemv_outcome_traced(NULL,y1,a->q,a->d,W1,a->I,O,NULL,
+                                       &first,cctv_tp1)
+        : coli_iq2_gemv_outcome(NULL,y1,a->q,a->d,W1,a->I,O,NULL,&first);
+    if (cctv_tp1) {
+        float *cctv_outputs[1]={y1};
+        q36_cctv_gpu_fold(cctv_tp1,&first,C30E_E1_TRACE_KIND_GEMV,
+                          cctv_outputs,1,(uint64_t)a->S*(uint64_t)O);
+    }
+#else
     int first_done=coli_iq2_gemv_outcome(NULL,y1,a->q,a->d,W1,a->I,O,NULL,&first);
+#endif
     float *first_out[1]={y1};
     q36_e1_v2_observe(&first,(uint64_t)a->S*(uint64_t)O,first_out,1,
                       (uint64_t)a->S*(uint64_t)O);
@@ -3259,7 +3371,21 @@ static int q36_iq2_xxs_metal_try2_act(float *y1, const uint8_t *W1, int t1,
         return 0;
     }
     q36_perf_iq2(1);
+#if defined(Q36_CCTV_METAL_CAMERA)
+    /* E2.3c1-M2: second GEMV command of the gate+up pair. */
+    ColiIq2GpuTrace *cctv_tp2 = q36_cctv_gpu_trace_request(&cctv_trace2);
+    int done = cctv_tp2
+        ? coli_iq2_gemv_outcome_traced(NULL,y2,a->q,a->d,W2,a->I,O,NULL,
+                                       &second,cctv_tp2)
+        : coli_iq2_gemv_outcome(NULL,y2,a->q,a->d,W2,a->I,O,NULL,&second);
+    if (cctv_tp2) {
+        float *cctv_outputs[1]={y2};
+        q36_cctv_gpu_fold(cctv_tp2,&second,C30E_E1_TRACE_KIND_GEMV,
+                          cctv_outputs,1,(uint64_t)a->S*(uint64_t)O);
+    }
+#else
     int done = coli_iq2_gemv_outcome(NULL,y2,a->q,a->d,W2,a->I,O,NULL,&second);
+#endif
     float *second_out[1]={y2};
     q36_e1_v2_observe(&second,(uint64_t)a->S*(uint64_t)O,second_out,1,
                       (uint64_t)a->S*(uint64_t)O);
@@ -3307,8 +3433,24 @@ static int q36_iq2_xxs_metal_multi_w_raw(const void *const *w, float *const *y,
         !gq_int_ok(GQ_IQ2_XXS, a->I))
         return 0;
     ColiIq2Result observation;
+#if defined(Q36_CCTV_METAL_CAMERA)
+    /* E2.3c1-M2: trace acquisition at the actual MULTI backend invocation
+     * boundary. One command covers `count` dispatches sharing activation;
+     * the caller-side output array binds the actual slice destinations. */
+    ColiIq2GpuTrace cctv_trace;
+    ColiIq2GpuTrace *cctv_tp = q36_cctv_gpu_trace_request(&cctv_trace);
+    int ok = cctv_tp
+        ? coli_iq2_multi_outcome_traced(a->q, a->d, a->S, w, y, count, a->I,
+                                        O, &observation, cctv_tp)
+        : coli_iq2_multi_outcome(a->q, a->d, a->S, w, y, count, a->I, O,
+                                 &observation);
+    if (cctv_tp)
+        q36_cctv_gpu_fold(cctv_tp,&observation,C30E_E1_TRACE_KIND_MULTI,
+                          y,count,(uint64_t)a->S*(uint64_t)O);
+#else
     int ok = coli_iq2_multi_outcome(a->q, a->d, a->S, w, y, count, a->I, O,
                                     &observation);
+#endif
     q36_e1_v2_observe(&observation,(uint64_t)count*(uint64_t)a->S*(uint64_t)O,
                       y,count,(uint64_t)a->S*(uint64_t)O);
 #if defined(C30E_FIRST_DIVERGENCE) && defined(COLI_METAL)
@@ -9062,6 +9204,740 @@ static int g_q36_cctv_forwards;         /* admitted computational forwards */
 static int g_q36_cctv_topo_checked;
 static int g_q36_cctv_topo_ok;
 
+#if defined(Q36_CCTV_METAL_CAMERA)
+/*
+ * E2.3c1-M2 — Metal camera caller installation (contract §0M2, §5 M2).
+ *
+ * Connects the accepted M0 GPU capture adapter to the accepted M1 Metal
+ * backend trace ABI through the actual synchronous Qwen computational
+ * execution paths. The camera observes inference; it never controls,
+ * redirects or alters it. All state below is engine-serving-thread, bounded
+ * and fixed-size; no per-event allocation, no new synchronization, no new
+ * producer, no additional GPU command, device wait, callback or file write.
+ * Observation success or failure never rewrites inference results or return
+ * values. CCTV observation is independent of Q36_E1_ACCOUNTING, of the E1
+ * active-entry state and of the E1 early-return guards.
+ */
+
+/* Run-local logical GPU identities bound by the installation profile: the
+ * supported backend has exactly one device and one command queue. These are
+ * compile-time constants, never hardware identifiers or raw handles. */
+#define Q36_CCTV_GPU_DEVICE_ID 1u
+#define Q36_CCTV_GPU_QUEUE_ID   1u
+
+/* The approved per-forward command cap: the mathematical admission bound
+ * (contract §0.1). The cap counts admitted commands (trace requests), not
+ * output slices, projections or successful outcomes. Each admitted forward
+ * has its own independent cap. */
+#define Q36_CCTV_GPU_CAP 16u   /* == C30E_GPU_CAP_MAX */
+
+/* Bounded caller-side pending-settlement state, derived from the approved
+ * command cap and the supported-profile maximum dispatch multiplicity
+ * (fused gate+up decode: 2*topk = 16 slices; batched prefill: 2; trunk and
+ * decode GEMV: 1). Fixed size; private address intervals exist solely in
+ * this matching state and are NEVER exposed in footage, reports or evidence. */
+#define Q36_CCTV_GPU_PENDING_COMMANDS ((unsigned)Q36_CCTV_GPU_CAP)
+#define Q36_CCTV_GPU_PENDING_SLICES 16u
+
+typedef struct {
+    c30e_cctv_gpu_token token;
+    uint32_t forward;            /* owning admitted-forward index (1-based) */
+    uint32_t kind;               /* C30E_GPU_COMMAND_* */
+    uint32_t dispatch_count;
+    uint64_t published_units;    /* exact published total */
+    uint64_t slice_units;        /* uniform per-slice units */
+    uintptr_t slice_begin[Q36_CCTV_GPU_PENDING_SLICES];
+    uintptr_t slice_end[Q36_CCTV_GPU_PENDING_SLICES];
+    uint16_t slice_settled;      /* per-slice settled bitmap (at most once) */
+    int live;
+} q36_cctv_gpu_pending;
+
+/* Caller-side observation state (serving thread; bounded; retained until
+ * process exit for final qualification). */
+static int g_q36_cctv_gpu_optin;      /* C30E_CCTV_METAL=1 accepted */
+static int g_q36_cctv_gpu_admitted;   /* profile admission performed OK */
+static int g_q36_cctv_gpu_admit_status;   /* adapter status at admission */
+static int g_q36_cctv_gpu_window;     /* per-forward GPU window armed */
+static int g_q36_cctv_gpu_trace_stopped;  /* sticky observation-failure stop */
+static uint32_t g_q36_cctv_gpu_exclusions;   /* explicit reason bitmask */
+static uint32_t g_q36_cctv_gpu_forward_commands; /* trace requests this forward */
+static uint32_t g_q36_cctv_gpu_cap_closures;     /* forwards closed at cap */
+static int g_q36_cctv_gpu_cap_closed;            /* cap closed this forward */
+static uint32_t g_q36_cctv_gpu_folded;           /* adapter-accepted folds */
+static uint32_t g_q36_cctv_gpu_fold_refusals;    /* adapter-refused folds */
+static uint32_t g_q36_cctv_gpu_translation_failures;
+static uint32_t g_q36_cctv_gpu_matching_failures;
+static uint32_t g_q36_cctv_gpu_settlement_refusals;
+static uint32_t g_q36_cctv_gpu_unresolved;       /* live at forward close */
+static uint32_t g_q36_cctv_gpu_pending_overflow; /* untrackable obligation */
+static uint32_t g_q36_cctv_layer_current;        /* current bound layer */
+static int g_q36_cctv_layer_current_valid;
+static unsigned g_q36_cctv_gpu_pending_live;
+static q36_cctv_gpu_pending
+    g_q36_cctv_gpu_pending[Q36_CCTV_GPU_PENDING_COMMANDS];
+static c30e_cctv_gpu_scope g_q36_cctv_gpu_final_scope;
+static int g_q36_cctv_gpu_final_scope_valid;
+static c30e_cctv_capture_status g_q36_cctv_gpu_finish_status;
+
+/* Explicit exclusion / non-admission / profile-limitation / observation
+ * failure reasons (contract M2.2). Bitmask; idempotent. */
+enum {
+    Q36_CCTV_GPU_EXCL_NO_OPTIN = 1u << 0,        /* C30E_CCTV_METAL!=1 */
+    Q36_CCTV_GPU_EXCL_METAL_NOT_REQUESTED = 1u << 1, /* IQ2 env not engaged */
+    Q36_CCTV_GPU_EXCL_ADMISSION_FAILED = 1u << 2,    /* adapter refused */
+    Q36_CCTV_GPU_EXCL_ACCELERATED_UNOBSERVED = 1u << 3, /* accel, no GPU obs */
+    Q36_CCTV_GPU_EXCL_METAL_NOT_ENGAGED = 1u << 4,     /* init not ready */
+    Q36_CCTV_GPU_EXCL_CAP = 1u << 5,                 /* per-forward cap */
+    Q36_CCTV_GPU_EXCL_TRANSLATION = 1u << 6,         /* trace malformed */
+    Q36_CCTV_GPU_EXCL_MATCHING = 1u << 7,            /* consumer matching */
+    Q36_CCTV_GPU_EXCL_NO_ENVELOPE = 1u << 8,         /* no layer envelope */
+    Q36_CCTV_GPU_EXCL_PENDING_CAPACITY = 1u << 9,    /* obligation untracked */
+    Q36_CCTV_GPU_EXCL_OBSERVATION_FAILURE = 1u << 10 /* loss/identity */
+};
+
+/* Runtime opt-in: the exact accepted value is "1". Unset, "0", or any other
+ * value is excluded. The opt-in never independently activates recording: it
+ * requires the accepted C30E_CCTV request selection, admission and the open
+ * computational observation window. */
+static int q36_cctv_metal_runtime_requested(void) {
+    static int requested = -1;
+    if (requested < 0) {
+        const char *value = getenv("C30E_CCTV_METAL");
+        requested = value && value[0] == '1' && value[1] == '\0';
+    }
+    return requested;
+}
+
+/* Source-backed Metal IQ2 execution-profile fact: the engagement env is set.
+ * Read-only; this never initializes the backend or changes configuration. */
+static int q36_cctv_metal_iq2_requested(void) {
+    const char *e = getenv("COLI_METAL_IQ2_XXS");
+    return e && *e && *e != '0';
+}
+
+/* GPU profile admission: once per eligible context, after begin() and before
+ * the first GPU command. Admission failure changes only observation
+ * eligibility; inference continues unchanged. */
+static void q36_cctv_gpu_profile_admit(void) {
+    if (!q36_cctv_metal_runtime_requested()) {
+        g_q36_cctv_gpu_exclusions |= Q36_CCTV_GPU_EXCL_NO_OPTIN;
+    } else if (!q36_cctv_metal_iq2_requested()) {
+        /* The execution profile does not engage Metal IQ2: no GPU observation
+         * is possible and none is fabricated. */
+        g_q36_cctv_gpu_optin = 1;
+        g_q36_cctv_gpu_exclusions |= Q36_CCTV_GPU_EXCL_METAL_NOT_REQUESTED;
+    } else {
+        g_q36_cctv_gpu_optin = 1;
+        g_q36_cctv_gpu_admit_status =
+            c30e_cctv_capture_gpu_profile_admit(g_q36_cctv_context,
+                                                Q36_CCTV_GPU_CAP,
+                                                Q36_CCTV_GPU_DEVICE_ID,
+                                                Q36_CCTV_GPU_QUEUE_ID);
+        if (g_q36_cctv_gpu_admit_status == C30E_CCTV_CAPTURE_OK) {
+            g_q36_cctv_gpu_admitted = 1;
+        } else {
+            g_q36_cctv_gpu_exclusions |= Q36_CCTV_GPU_EXCL_ADMISSION_FAILED;
+        }
+    }
+    /* An accelerated request must not silently qualify under the accepted
+     * CPU-only profile merely because GPU observation is disabled or its
+     * admission failed: record the explicit exclusion reason whenever the
+     * execution profile engages Metal IQ2 but GPU observation is not
+     * admitted (opt-in absent or admission refused). */
+    if (q36_cctv_metal_iq2_requested() && !g_q36_cctv_gpu_admitted)
+        g_q36_cctv_gpu_exclusions |= Q36_CCTV_GPU_EXCL_ACCELERATED_UNOBSERVED;
+}
+
+/* Trace acquisition: a fresh per-call trace pointer only while the GPU
+ * observation window is open, the admitted profile is engaged, Metal is
+ * actually ready and the per-forward cap permits another command. Otherwise
+ * NULL: the accepted untraced path runs unchanged. Never alters inference. */
+static ColiIq2GpuTrace *q36_cctv_gpu_trace_request(ColiIq2GpuTrace *trace) {
+    memset(trace, 0, sizeof *trace);   /* fresh state on every request */
+    if (!g_q36_cctv_gpu_admitted) return NULL;
+    if (g_q36_cctv_gpu_trace_stopped) return NULL;
+    if (!g_q36_cctv_gpu_window || !g_q36_cctv_observing) return NULL;
+    if (!g_iq2_metal_ready) {
+        g_q36_cctv_gpu_exclusions |= Q36_CCTV_GPU_EXCL_METAL_NOT_ENGAGED;
+        return NULL;
+    }
+    if (g_q36_cctv_gpu_forward_commands >= Q36_CCTV_GPU_CAP) {
+        /* Cap closure: this forward's GPU observation is closed (an explicit
+         * scope fact, never silent truncation). Further computation proceeds
+         * normally on the untraced path; legitimate pending settlements
+         * remain permitted. The next eligible forward has its own cap. */
+        return NULL;
+    }
+    /* Count the trace request against the per-forward cap: the cap counts
+     * admitted commands; a request the adapter refuses (malformed facts)
+     * still spent this forward's observation candidate (conservative bound).
+     * The cap closure is recorded when the cap is REACHED (not on a later
+     * refused request), so a forward that ends exactly at the cap records
+     * the closure honestly. */
+    g_q36_cctv_gpu_forward_commands++;
+    if (g_q36_cctv_gpu_forward_commands >= Q36_CCTV_GPU_CAP &&
+        !g_q36_cctv_gpu_cap_closed) {
+        g_q36_cctv_gpu_cap_closed = 1;
+        g_q36_cctv_gpu_cap_closures++;
+        g_q36_cctv_gpu_exclusions |= Q36_CCTV_GPU_EXCL_CAP;
+    }
+    return trace;
+}
+
+/* Explicit E1→CCTV translation tables (contract §0.2): numeric equality
+ * between the two ABI domains is NEVER assumed. */
+static int q36_cctv_gpu_translate_kind(uint32_t e1_kind, uint8_t *out) {
+    switch (e1_kind) {
+    case C30E_E1_TRACE_KIND_GEMV:  *out = C30E_GPU_COMMAND_GEMV;  return 1;
+    case C30E_E1_TRACE_KIND_GEMM:  *out = C30E_GPU_COMMAND_GEMM;  return 1;
+    case C30E_E1_TRACE_KIND_MULTI: *out = C30E_GPU_COMMAND_MULTI; return 1;
+    default: return 0;
+    }
+}
+static int q36_cctv_gpu_translate_submission(uint32_t v, uint8_t *out) {
+    switch (v) {
+    case (uint32_t)COLI_IQ2_SUBMISSION_UNKNOWN:
+        *out = C30E_GPU_SUBMISSION_UNKNOWN; return 1;
+    case (uint32_t)COLI_IQ2_NOT_SUBMITTED:
+        *out = C30E_GPU_SUBMISSION_NOT_SUBMITTED; return 1;
+    case (uint32_t)COLI_IQ2_SUBMITTED:
+        *out = C30E_GPU_SUBMISSION_SUBMITTED; return 1;
+    default: return 0;
+    }
+}
+static int q36_cctv_gpu_translate_terminal(uint32_t v, uint8_t *out) {
+    switch (v) {
+    case (uint32_t)COLI_IQ2_TERMINAL_UNKNOWN:
+        *out = C30E_GPU_TERMINAL_UNKNOWN; return 1;
+    case (uint32_t)COLI_IQ2_TERMINAL_COMPLETED:
+        *out = C30E_GPU_TERMINAL_COMPLETED; return 1;
+    case (uint32_t)COLI_IQ2_TERMINAL_ERROR:
+        *out = C30E_GPU_TERMINAL_ERROR; return 1;
+    case (uint32_t)COLI_IQ2_TERMINAL_OTHER:
+        *out = C30E_GPU_TERMINAL_OTHER; return 1;
+    default: return 0;
+    }
+}
+static int q36_cctv_gpu_translate_publication(uint32_t v, uint8_t *out) {
+    switch (v) {
+    case (uint32_t)COLI_IQ2_PUBLICATION_UNKNOWN:
+        *out = C30E_GPU_PUBLICATION_UNKNOWN; return 1;
+    case (uint32_t)COLI_IQ2_PUBLISHED:
+        *out = C30E_GPU_PUBLICATION_PUBLISHED; return 1;
+    case (uint32_t)COLI_IQ2_NOT_PUBLISHED:
+        *out = C30E_GPU_PUBLICATION_NOT_PUBLISHED; return 1;
+    default: return 0;
+    }
+}
+/* E1 refusal → CCTV refusal. E1 REFUSAL_UNKNOWN is not an established
+ * refusal: it translates to schema NONE only where the outcome facts
+ * support that interpretation — a submitted command (no refusal applies) or
+ * a submission-unknown command (no refusal is established; the accepted
+ * adapter domain requires NONE there). For a not-submitted command the
+ * translation fails (a refusal category is required and must not be
+ * fabricated). The fixture-only TEST_INJECTED marker is rejected in
+ * production (M0R2 obligation 3). */
+static int q36_cctv_gpu_translate_refusal(uint32_t e1_refusal,
+                                          uint32_t submission, uint8_t *out) {
+    switch (e1_refusal) {
+    case (uint32_t)COLI_IQ2_REFUSAL_UNKNOWN:
+        if (submission != (uint32_t)COLI_IQ2_SUBMITTED &&
+            submission != (uint32_t)COLI_IQ2_SUBMISSION_UNKNOWN) return 0;
+        *out = C30E_GPU_REFUSAL_NONE; return 1;
+    case (uint32_t)COLI_IQ2_REFUSAL_ADMISSION:
+        *out = C30E_GPU_REFUSAL_ADMISSION; return 1;
+    case (uint32_t)COLI_IQ2_REFUSAL_ARGUMENT:
+        *out = C30E_GPU_REFUSAL_ARGUMENT; return 1;
+    case (uint32_t)COLI_IQ2_REFUSAL_RESOLVE:
+        *out = C30E_GPU_REFUSAL_RESOLVE; return 1;
+    case (uint32_t)COLI_IQ2_REFUSAL_RESOURCE:
+        *out = C30E_GPU_REFUSAL_RESOURCE; return 1;
+    case (uint32_t)COLI_IQ2_REFUSAL_ENCODE:
+        *out = C30E_GPU_REFUSAL_ENCODE; return 1;
+    default: return 0;   /* TEST_INJECTED and anything else: fixture-only */
+    }
+}
+
+static void q36_cctv_gpu_translation_failure(void) {
+    g_q36_cctv_gpu_translation_failures++;
+    g_q36_cctv_gpu_exclusions |= Q36_CCTV_GPU_EXCL_TRANSLATION;
+}
+
+/* Fold one traced backend observation into the accepted adapter under the
+ * innermost open computational envelope. The trace is the fresh per-call
+ * value from the actual backend boundary; the result channel is preserved.
+ * Never alters inference. */
+static void q36_cctv_gpu_fold(const ColiIq2GpuTrace *trace,
+                              const ColiIq2Result *result, uint32_t kind,
+                              float *const *outputs, int output_count,
+                              uint64_t slice_units) {
+    c30e_cctv_gpu_command_facts facts;
+    c30e_cctv_gpu_token token;
+    uint8_t kind_v, submission_v, observed_v, effective_v, publication_v,
+        refusal_v;
+
+    if (!trace || !result) { q36_cctv_gpu_translation_failure(); return; }
+    /* Trace ABI version. */
+    if (trace->version != C30E_E1_IQ2_GPU_TRACE_VERSION) {
+        q36_cctv_gpu_translation_failure(); return;
+    }
+    /* The caller's backend-path kind must match the trace kind. */
+    if (kind != trace->kind) { q36_cctv_gpu_translation_failure(); return; }
+    if (!q36_cctv_gpu_translate_kind(trace->kind, &kind_v) ||
+        !q36_cctv_gpu_translate_submission(trace->submission, &submission_v) ||
+        !q36_cctv_gpu_translate_terminal(trace->observed_terminal, &observed_v) ||
+        !q36_cctv_gpu_translate_terminal(trace->effective_terminal, &effective_v) ||
+        !q36_cctv_gpu_translate_publication(trace->publication, &publication_v)) {
+        q36_cctv_gpu_translation_failure(); return;
+    }
+    /* Trace/result consistency: both channels are filled from the same
+     * backend facts at the same boundary; any disagreement is a malformed
+     * observation and is never folded. */
+    if (trace->submission != (uint32_t)result->submission ||
+        trace->observed_terminal != (uint32_t)result->observed_terminal ||
+        trace->effective_terminal != (uint32_t)result->effective_terminal ||
+        trace->publication != (uint32_t)result->publication ||
+        trace->refusal != (uint32_t)result->refusal ||
+        trace->injected != (result->injected ? 1u : 0u)) {
+        q36_cctv_gpu_translation_failure(); return;
+    }
+    /* Reject production fixture-only injection/refusal markers. */
+    if (trace->injected ||
+        trace->refusal == (uint32_t)COLI_IQ2_REFUSAL_TEST_INJECTED) {
+        q36_cctv_gpu_translation_failure(); return;
+    }
+    if (!q36_cctv_gpu_translate_refusal(trace->refusal, trace->submission,
+                                        &refusal_v)) {
+        q36_cctv_gpu_translation_failure(); return;
+    }
+    /* Dispatch multiplicity and output-geometry cross-check. Known attempted
+     * multiplicity is never invented for malformed commands. */
+    if (!trace->dispatch_count || trace->dispatch_count > 512u) {
+        q36_cctv_gpu_translation_failure(); return;
+    }
+    if (kind_v == C30E_GPU_COMMAND_MULTI) {
+        if (output_count < 1 || (uint32_t)output_count != trace->dispatch_count) {
+            q36_cctv_gpu_translation_failure(); return;
+        }
+    } else if (trace->dispatch_count != 1u || output_count != 1) {
+        q36_cctv_gpu_translation_failure(); return;
+    }
+    memset(&facts, 0, sizeof facts);
+    facts.kind = kind_v;
+    facts.submission = submission_v;
+    facts.observed_terminal = observed_v;
+    facts.effective_terminal = effective_v;
+    facts.publication = publication_v;
+    facts.refusal = refusal_v;
+    facts.injected = 0;   /* production: injection rejected above */
+    /* encoded is established from the audited backend path, not solely from
+     * timestamp availability: SUBMITTED is set only after the actual commit,
+     * which follows successful encoding; a refused command never encoded. */
+    facts.encoded = (submission_v == C30E_GPU_SUBMISSION_SUBMITTED) ? 1 : 0;
+    facts.layer = g_q36_cctv_layer_current;
+    facts.dispatch_count = trace->dispatch_count;
+    facts.grid_x = trace->grid_x;
+    facts.grid_y = trace->grid_y;
+    facts.grid_z = trace->grid_z;
+    facts.threadgroup_x = trace->threadgroup_x;
+    facts.threadgroup_y = trace->threadgroup_y;
+    facts.threadgroup_z = trace->threadgroup_z;
+    facts.covered_units = trace->covered_units;
+    if (submission_v == C30E_GPU_SUBMISSION_NOT_SUBMITTED) {
+        /* Refused-command normalization: a refused command carries no
+         * executed work units and no encode/commit/completion timestamps.
+         * M1 may retain the checked requested workload geometry; normalize
+         * it to the accepted adapter domain without fabricating executed
+         * work. */
+        facts.covered_units = 0;
+        facts.grid_x = facts.grid_y = facts.grid_z = 0;
+        facts.threadgroup_x = facts.threadgroup_y = facts.threadgroup_z = 0;
+        facts.host_encode_ns = facts.host_commit_ns = facts.host_completed_ns = 0;
+    } else if (submission_v == C30E_GPU_SUBMISSION_UNKNOWN) {
+        /* Submission-unknown asserts only the known covered units; nothing
+         * else may be asserted. */
+        if (!trace->covered_units ||
+            observed_v != C30E_GPU_TERMINAL_UNKNOWN ||
+            effective_v != C30E_GPU_TERMINAL_UNKNOWN ||
+            publication_v != C30E_GPU_PUBLICATION_UNKNOWN ||
+            trace->host_encode_ns || trace->host_commit_ns ||
+            trace->host_completed_ns) {
+            q36_cctv_gpu_translation_failure(); return;
+        }
+        facts.host_encode_ns = facts.host_commit_ns = facts.host_completed_ns = 0;
+    } else {
+        /* SUBMITTED: cross-check the checked workload against the caller's
+         * actual output geometry; covered units must equal the caller's
+         * output_count * slice_units and divide exactly by the dispatch
+         * multiplicity (the supported uniform output geometry). */
+        if (!trace->covered_units ||
+            (slice_units &&
+             trace->covered_units != (uint64_t)output_count * slice_units) ||
+            trace->covered_units % trace->dispatch_count) {
+            q36_cctv_gpu_translation_failure(); return;
+        }
+        /* Stage timestamps: transfer only what each reserved field permits.
+         * host_completed_ns is reserved for an observed COMPLETED/ERROR
+         * terminal; an OTHER/UNKNOWN observation timestamp is NEVER
+         * transferred into it. Zero stays explicitly unavailable. */
+        facts.host_encode_ns = facts.encoded ? trace->host_encode_ns : 0;
+        facts.host_commit_ns = trace->host_commit_ns;
+        facts.host_completed_ns =
+            (observed_v == C30E_GPU_TERMINAL_COMPLETED ||
+             observed_v == C30E_GPU_TERMINAL_ERROR)
+                ? trace->host_completed_ns : 0u;
+        if (facts.host_encode_ns && facts.host_commit_ns &&
+            facts.host_encode_ns > facts.host_commit_ns) {
+            q36_cctv_gpu_translation_failure(); return;
+        }
+        if (facts.host_commit_ns && facts.host_completed_ns &&
+            facts.host_commit_ns > facts.host_completed_ns) {
+            q36_cctv_gpu_translation_failure(); return;
+        }
+        if (facts.host_encode_ns && facts.host_completed_ns &&
+            facts.host_encode_ns > facts.host_completed_ns) {
+            q36_cctv_gpu_translation_failure(); return;
+        }
+    }
+    /* Innermost open computational envelope (MoE > op > layer). A
+     * forward-level-only parent carries no bound layer; skip honestly. */
+    {
+        c30e_cctv_capture_handle parent = {0};
+        c30e_cctv_capture_status rc;
+        if (g_q36_cctv_moe.token) parent = g_q36_cctv_moe;
+        else if (g_q36_cctv_op.token) parent = g_q36_cctv_op;
+        else if (g_q36_cctv_layer.token) parent = g_q36_cctv_layer;
+        if (!parent.token || !g_q36_cctv_layer_current_valid) {
+            g_q36_cctv_gpu_exclusions |= Q36_CCTV_GPU_EXCL_NO_ENVELOPE;
+            return;
+        }
+        rc = c30e_cctv_capture_gpu_command_result(g_q36_cctv_context, parent,
+                                                  &facts, &token);
+        if (rc != C30E_CCTV_CAPTURE_OK) {
+            /* Explicit caller-side record of the adapter refusal reason
+             * category (non-admission / profile limitation); the adapter
+             * keeps its own authoritative counters. */
+            g_q36_cctv_gpu_fold_refusals++;
+            if (rc == C30E_CCTV_CAPTURE_IDENTITY_EXHAUSTED ||
+                rc == C30E_CCTV_CAPTURE_EMISSION_LOSS) {
+                /* Observation failure: the adapter recorded it; stop further
+                 * GPU observation for the window (honest permanent
+                 * exclusion). Legitimate pending settlements remain
+                 * permitted; inference is unaffected. */
+                g_q36_cctv_gpu_trace_stopped = 1;
+                g_q36_cctv_gpu_exclusions |=
+                    Q36_CCTV_GPU_EXCL_OBSERVATION_FAILURE;
+            }
+            return;
+        }
+        g_q36_cctv_gpu_folded++;
+        if (facts.publication == C30E_GPU_PUBLICATION_PUBLISHED) {
+            /* Register the bounded pending settlement obligation. */
+            int slot = -1;
+            unsigned i;
+            for (i = 0; i < Q36_CCTV_GPU_PENDING_COMMANDS; i++)
+                if (!g_q36_cctv_gpu_pending[i].live) { slot = (int)i; break; }
+            if (slot < 0 || trace->dispatch_count > Q36_CCTV_GPU_PENDING_SLICES) {
+                /* Caller-side capacity exhausted: honest exclusion; the
+                 * obligation becomes unresolved at closure, never a
+                 * fabricated settlement. */
+                g_q36_cctv_gpu_pending_overflow++;
+                g_q36_cctv_gpu_exclusions |=
+                    Q36_CCTV_GPU_EXCL_PENDING_CAPACITY;
+                return;
+            }
+            {
+                q36_cctv_gpu_pending *p = &g_q36_cctv_gpu_pending[slot];
+                uint64_t slice_u = facts.covered_units / trace->dispatch_count;
+                memset(p, 0, sizeof *p);
+                p->token = token;
+                p->forward = (uint32_t)g_q36_cctv_forwards;
+                p->kind = kind_v;
+                p->dispatch_count = trace->dispatch_count;
+                p->published_units = facts.covered_units;
+                p->slice_units = slice_u;
+                for (uint32_t s = 0; s < trace->dispatch_count; s++) {
+                    uintptr_t begin = (uintptr_t)outputs[s];
+                    uintptr_t bytes = (uintptr_t)(slice_u * sizeof(float));
+                    if (!outputs[s] || bytes > UINTPTR_MAX - begin) {
+                        /* Invalid interval: honest exclusion, never a
+                         * fabricated address association. */
+                        g_q36_cctv_gpu_matching_failures++;
+                        g_q36_cctv_gpu_exclusions |=
+                            Q36_CCTV_GPU_EXCL_MATCHING;
+                        memset(p, 0, sizeof *p);
+                        g_q36_cctv_gpu_pending_overflow++;
+                        return;
+                    }
+                    p->slice_begin[s] = begin;
+                    p->slice_end[s] = begin + bytes;
+                }
+                p->live = 1;
+                g_q36_cctv_gpu_pending_live++;
+            }
+        }
+    }
+}
+
+/* Exact consumer match: one caller output read settles a pending published
+ * obligation exactly (interval + quantity), at most once. Ambiguous and
+ * stale matches never settle. No match is not a failure (CPU-computed outputs
+ * carry no GPU obligation). */
+static q36_cctv_gpu_pending *
+q36_cctv_gpu_match_exact(const float *output, uint64_t units,
+                         uint32_t *out_slice) {
+    uintptr_t begin = (uintptr_t)output;
+    uintptr_t bytes;
+    unsigned i;
+    uint32_t s;
+    q36_cctv_gpu_pending *match = NULL;
+    *out_slice = 0;
+    if (!output || !units || units > UINT64_MAX / sizeof(float)) return NULL;
+    bytes = (uintptr_t)(units * sizeof(float));
+    if (bytes > UINTPTR_MAX - begin) return NULL;
+    for (i = 0; i < Q36_CCTV_GPU_PENDING_COMMANDS; i++) {
+        q36_cctv_gpu_pending *p = &g_q36_cctv_gpu_pending[i];
+        if (!p->live || p->forward != (uint32_t)g_q36_cctv_forwards) continue;
+        for (s = 0; s < p->dispatch_count; s++) {
+            if (p->slice_settled & (1u << s)) continue;
+            if (p->slice_begin[s] != begin || p->slice_end[s] != begin + bytes)
+                continue;
+            if (match) {
+                /* Ambiguous consumer match: never settle. */
+                g_q36_cctv_gpu_matching_failures++;
+                g_q36_cctv_gpu_exclusions |= Q36_CCTV_GPU_EXCL_MATCHING;
+                return NULL;
+            }
+            match = p;
+            *out_slice = s;
+        }
+    }
+    return match;
+}
+
+/* Settle one matched obligation with the accepted M0R3 rules: single-output
+ * commands (GEMV/GEMM) use the atomic complete aggregate disposition; MULTI
+ * commands (including multiplicity one) use exact slice identities. */
+static void q36_cctv_gpu_settle_matched(q36_cctv_gpu_pending *p,
+                                        uint32_t slice, uint8_t disposition) {
+    c30e_cctv_capture_status rc;
+    if (p->kind == C30E_GPU_COMMAND_MULTI) {
+        rc = c30e_cctv_capture_gpu_command_settle_slice(
+            g_q36_cctv_context, &p->token, slice + 1u, p->slice_units,
+            disposition);
+        if (rc != C30E_CCTV_CAPTURE_OK) {
+            g_q36_cctv_gpu_settlement_refusals++;
+            return;
+        }
+        p->slice_settled |= (uint16_t)(1u << slice);
+        {
+            uint16_t all = (uint16_t)((1u << p->dispatch_count) - 1u);
+            if (p->dispatch_count == 16u) all = 0xFFFFu;
+            if ((p->slice_settled & all) == all) {
+                p->live = 0;   /* obligation complete */
+                memset(&p->token, 0, sizeof p->token);
+                g_q36_cctv_gpu_pending_live--;
+            }
+        }
+    } else {
+        rc = c30e_cctv_capture_gpu_command_disposition(
+            g_q36_cctv_context, &p->token, p->published_units, disposition);
+        if (rc != C30E_CCTV_CAPTURE_OK) {
+            g_q36_cctv_gpu_settlement_refusals++;
+            return;
+        }
+        p->live = 0;   /* atomic complete settlement */
+        memset(&p->token, 0, sizeof p->token);
+        g_q36_cctv_gpu_pending_live--;
+    }
+}
+
+/* Caller-observed consumption boundary (the actual output read). */
+static void q36_cctv_gpu_accept_hook(const float *output, uint64_t units) {
+    uint32_t slice;
+    q36_cctv_gpu_pending *p;
+    if (!g_q36_cctv_gpu_pending_live) return;
+    p = q36_cctv_gpu_match_exact(output, units, &slice);
+    if (p) q36_cctv_gpu_settle_matched(p, slice, C30E_GPU_DISPOSITION_CONSUMED);
+}
+
+/* Caller-observed discard boundary: a region about to be overwritten/reused
+ * abandons every live published GPU output within it (CPU scratch overwrite,
+ * abandoned-output reuse). Overlap (not exact) matching: the overwrite region
+ * may cover whole commands, individual slices or partial batch chunks. */
+static void q36_cctv_gpu_abandon_region(const float *const *outputs,
+                                        int count, uint64_t slice_units) {
+    uintptr_t r_begin[Q36_CCTV_GPU_PENDING_SLICES];
+    uintptr_t r_end[Q36_CCTV_GPU_PENDING_SLICES];
+    unsigned i, ri;
+    if (count < 0) return;
+    if (!count) return;
+    if (!outputs || !slice_units || slice_units > UINT64_MAX / sizeof(float) ||
+        (uint64_t)count > UINT64_MAX / slice_units) {
+        g_q36_cctv_gpu_matching_failures++;
+        g_q36_cctv_gpu_exclusions |= Q36_CCTV_GPU_EXCL_MATCHING;
+        return;
+    }
+    if (count > (int)Q36_CCTV_GPU_PENDING_SLICES) count = (int)Q36_CCTV_GPU_PENDING_SLICES;
+    for (ri = 0; ri < (unsigned)count; ri++) {
+        uintptr_t begin = (uintptr_t)outputs[ri];
+        uintptr_t bytes = (uintptr_t)(slice_units * sizeof(float));
+        if (!outputs[ri] || bytes > UINTPTR_MAX - begin) {
+            g_q36_cctv_gpu_matching_failures++;
+            g_q36_cctv_gpu_exclusions |= Q36_CCTV_GPU_EXCL_MATCHING;
+            return;
+        }
+        r_begin[ri] = begin;
+        r_end[ri] = begin + bytes;
+    }
+    for (i = 0; i < Q36_CCTV_GPU_PENDING_COMMANDS; i++) {
+        q36_cctv_gpu_pending *p = &g_q36_cctv_gpu_pending[i];
+        uint32_t s;
+        if (!p->live || p->forward != (uint32_t)g_q36_cctv_forwards) continue;
+        if (p->kind != C30E_GPU_COMMAND_MULTI) {
+            /* Single-output command: any overlap discards the whole
+             * published output exactly once (atomic aggregate). */
+            int overlap = 0;
+            for (ri = 0; ri < (unsigned)count && !overlap; ri++)
+                if (r_begin[ri] < p->slice_end[0] && p->slice_begin[0] < r_end[ri])
+                    overlap = 1;
+            if (overlap && !(p->slice_settled & 1u))
+                q36_cctv_gpu_settle_matched(p, 0, C30E_GPU_DISPOSITION_DISCARDED);
+            continue;
+        }
+        for (s = 0; s < p->dispatch_count; s++) {
+            int overlap = 0;
+            if (p->slice_settled & (1u << s)) continue;
+            for (ri = 0; ri < (unsigned)count && !overlap; ri++)
+                if (r_begin[ri] < p->slice_end[s] && p->slice_begin[s] < r_end[ri])
+                    overlap = 1;
+            if (overlap)
+                q36_cctv_gpu_settle_matched(p, s, C30E_GPU_DISPOSITION_DISCARDED);
+            if (!p->live) break;
+        }
+    }
+}
+
+static void q36_cctv_gpu_scratch_hook(const float *const *outputs, int count,
+                                      uint64_t slice_units) {
+    q36_cctv_gpu_abandon_region(outputs, count, slice_units);
+}
+static void q36_cctv_gpu_begin_hook(const float *const *outputs, int count,
+                                    uint64_t slice_units) {
+    q36_cctv_gpu_abandon_region(outputs, count, slice_units);
+}
+
+/* Per-forward GPU observation lifecycle. Opened when the forward envelope
+ * opens (the valid computational observation window); closed at forward
+ * end/cancellation/abandonment. The adapter closes GPU admission on the
+ * forward frame pop; the caller clears its matching state at the correct
+ * lifetime and retains honest unresolved metadata (never a fabricated
+ * disposition, no stale token crossing scope boundaries). */
+static void q36_cctv_gpu_forward_open(void) {
+    g_q36_cctv_gpu_window = 1;
+    g_q36_cctv_gpu_forward_commands = 0;
+    g_q36_cctv_gpu_cap_closed = 0;
+    memset(g_q36_cctv_gpu_pending, 0, sizeof g_q36_cctv_gpu_pending);
+    g_q36_cctv_gpu_pending_live = 0;
+}
+static void q36_cctv_gpu_forward_close(void) {
+    unsigned i;
+    for (i = 0; i < Q36_CCTV_GPU_PENDING_COMMANDS; i++) {
+        if (g_q36_cctv_gpu_pending[i].live) {
+            /* Honest pending-unresolved obligation: retained as metadata,
+             * never settled, never fabricated away. */
+            g_q36_cctv_gpu_unresolved++;
+            memset(&g_q36_cctv_gpu_pending[i], 0,
+                   sizeof g_q36_cctv_gpu_pending[i]);
+        }
+    }
+    g_q36_cctv_gpu_pending_live = 0;
+    g_q36_cctv_gpu_window = 0;
+    g_q36_cctv_gpu_forward_commands = 0;
+    g_q36_cctv_gpu_cap_closed = 0;
+}
+
+/* Request closure: capture the bounded final GPU scope metadata before
+ * context destruction and settle caller-side observation lifetime. Caller-side
+ * admission, translation and matching failure metadata and the captured scope
+ * are retained until process exit: final qualification considers BOTH the
+ * adapter scope metadata and the caller-side observation metadata. */
+static void q36_cctv_gpu_request_finish(void) {
+    if (g_q36_cctv_context && g_q36_cctv_gpu_admitted) {
+        g_q36_cctv_gpu_finish_status =
+            c30e_cctv_capture_get_gpu_scope(g_q36_cctv_context,
+                                            &g_q36_cctv_gpu_final_scope);
+        g_q36_cctv_gpu_final_scope_valid =
+            g_q36_cctv_gpu_finish_status == C30E_CCTV_CAPTURE_OK;
+    }
+    q36_cctv_gpu_forward_close();
+}
+
+#ifdef C30E_CCTV_INTEGRATION_TEST
+/* Test-only entry points (build-gated): bounded read-only views of the
+ * caller-side GPU observation state for the model-free M2 fixtures. */
+int q36_cctv_metal_test_runtime_requested(void) {
+    return q36_cctv_metal_runtime_requested();
+}
+int q36_cctv_metal_test_metal_requested(void) {
+    return q36_cctv_metal_iq2_requested();
+}
+int q36_cctv_metal_test_admitted(void) { return g_q36_cctv_gpu_admitted; }
+c30e_cctv_capture_status q36_cctv_metal_test_admit_status(void) {
+    return (c30e_cctv_capture_status)g_q36_cctv_gpu_admit_status;
+}
+uint32_t q36_cctv_metal_test_exclusions(void) { return g_q36_cctv_gpu_exclusions; }
+uint32_t q36_cctv_metal_test_translation_failures(void) {
+    return g_q36_cctv_gpu_translation_failures;
+}
+uint32_t q36_cctv_metal_test_matching_failures(void) {
+    return g_q36_cctv_gpu_matching_failures;
+}
+uint32_t q36_cctv_metal_test_settlement_refusals(void) {
+    return g_q36_cctv_gpu_settlement_refusals;
+}
+uint32_t q36_cctv_metal_test_cap_closures(void) { return g_q36_cctv_gpu_cap_closures; }
+uint32_t q36_cctv_metal_test_folded(void) { return g_q36_cctv_gpu_folded; }
+uint32_t q36_cctv_metal_test_fold_refusals(void) {
+    return g_q36_cctv_gpu_fold_refusals;
+}
+uint32_t q36_cctv_metal_test_unresolved(void) { return g_q36_cctv_gpu_unresolved; }
+uint32_t q36_cctv_metal_test_pending_overflow(void) {
+    return g_q36_cctv_gpu_pending_overflow;
+}
+int q36_cctv_metal_test_window(void) { return g_q36_cctv_gpu_window; }
+uint32_t q36_cctv_metal_test_forward_commands(void) {
+    return g_q36_cctv_gpu_forward_commands;
+}
+unsigned q36_cctv_metal_test_pending_live(void) { return g_q36_cctv_gpu_pending_live; }
+int q36_cctv_metal_test_trace_stopped(void) { return g_q36_cctv_gpu_trace_stopped; }
+const c30e_cctv_gpu_scope *q36_cctv_metal_test_final_scope(void) {
+    return g_q36_cctv_gpu_final_scope_valid ? &g_q36_cctv_gpu_final_scope : NULL;
+}
+c30e_cctv_capture_status q36_cctv_metal_test_finish_status(void) {
+    return g_q36_cctv_gpu_finish_status;
+}
+ColiIq2GpuTrace *q36_cctv_metal_test_trace_request(ColiIq2GpuTrace *trace) {
+    return q36_cctv_gpu_trace_request(trace);
+}
+void q36_cctv_metal_test_fold(const ColiIq2GpuTrace *trace,
+                              const ColiIq2Result *result, uint32_t kind,
+                              float *const *outputs, int output_count,
+                              uint64_t slice_units) {
+    q36_cctv_gpu_fold(trace, result, kind, outputs, output_count, slice_units);
+}
+void q36_cctv_metal_test_accept(const float *output, uint64_t units) {
+    q36_cctv_gpu_accept_hook(output, units);
+}
+void q36_cctv_metal_test_scratch(const float *const *outputs, int count,
+                                 uint64_t slice_units) {
+    q36_cctv_gpu_abandon_region(outputs, count, slice_units);
+}
+void q36_cctv_metal_test_forward_open(void) { q36_cctv_gpu_forward_open(); }
+void q36_cctv_metal_test_forward_close(void) { q36_cctv_gpu_forward_close(); }
+#endif /* C30E_CCTV_INTEGRATION_TEST */
+#endif /* Q36_CCTV_METAL_CAMERA */
+
 /* The supported topology binding: the documented Qwen3.6-35B-A3B computational
  * profile (docs/qwen36.md) and nothing broader — exactly 40 layers with the
  * interleaved attention distribution is_attn[i] = (i % 4 == 3) (Attention on
@@ -9101,6 +9977,14 @@ static void q36_cctv_layer_enter(int layer) {
         g_q36_cctv_layer = (c30e_cctv_capture_handle){0};
         g_q36_cctv_observing = 0;
     }
+#if defined(Q36_CCTV_METAL_CAMERA)
+    /* E2.3c1-M2: bind the actual layer index for GPU command facts only
+     * while the layer envelope is open. */
+    else {
+        g_q36_cctv_layer_current = (uint32_t)layer;
+        g_q36_cctv_layer_current_valid = 1;
+    }
+#endif
 }
 
 /* Operation envelope: exactly one per layer, Attention on the bound topology's
@@ -9154,6 +10038,9 @@ static void q36_cctv_layer_leave(void) {
         g_q36_cctv_context, g_q36_cctv_layer);
     g_q36_cctv_layer = (c30e_cctv_capture_handle){0};
     if (rc != C30E_CCTV_CAPTURE_OK) g_q36_cctv_observing = 0;
+#if defined(Q36_CCTV_METAL_CAMERA)
+    g_q36_cctv_layer_current_valid = 0;
+#endif
 }
 
 /* Forward terminal semantics: a completed forward completes (END+COMPLETED,
@@ -9166,6 +10053,13 @@ static void q36_cctv_forward_leave(void) {
     g_q36_cctv_fwd = (c30e_cctv_capture_handle){0};
     g_q36_cctv_fwd_open = 0;
     g_q36_cctv_observing = 0;
+#if defined(Q36_CCTV_METAL_CAMERA)
+    /* E2.3c1-M2: the forward frame pop closes the per-forward GPU window;
+     * the adapter closes GPU admission on the same pop. Completed legitimate
+     * settlements are preserved; pending-unresolved obligations are retained
+     * honestly; caller-side matching state is cleared at this lifetime. */
+    q36_cctv_gpu_forward_close();
+#endif
 }
 
 static void q36_cctv_forward_cancel(void) {
@@ -9175,6 +10069,9 @@ static void q36_cctv_forward_cancel(void) {
     g_q36_cctv_fwd = (c30e_cctv_capture_handle){0};
     g_q36_cctv_fwd_open = 0;
     g_q36_cctv_observing = 0;
+#if defined(Q36_CCTV_METAL_CAMERA)
+    q36_cctv_gpu_forward_close();
+#endif
 }
 #endif /* C30E_CCTV_ENABLED */
 
@@ -9475,6 +10372,15 @@ static int q36_cctv_forward_eligible(const Cfg *c) {
     if (g_q36_mux_slots != 1) return 0;     /* multiplexed execution */
     if (!q36_cctv_backend_ok()) return 0;   /* accelerated backend / MTP */
     if (!q36_cctv_topology_ok(c)) return 0; /* unsupported model topology */
+#if defined(Q36_CCTV_METAL_CAMERA)
+    /* E2.3c1-M2: an accelerated (Metal IQ2) request must not silently
+     * qualify under the accepted CPU-only typed profile when GPU observation
+     * is not admitted (opt-in absent, profile unsupported or admission
+     * failed). The request is excluded — lifecycle-only evidence, never a
+     * CPU-only claim and never fabricated GPU observation. Eligibility is
+     * stable for the request (the admission state is fixed at ACCEPT). */
+    if (q36_cctv_metal_iq2_requested() && !g_q36_cctv_gpu_admitted) return 0;
+#endif
     return 1;
 }
 
@@ -9518,6 +10424,11 @@ static void q36_cctv_forward_enter(const Cfg *c, int rows) {
     g_q36_cctv_observing = 1;
     g_q36_cctv_typed_active = 1;
     g_q36_cctv_forwards++;
+#if defined(Q36_CCTV_METAL_CAMERA)
+    /* E2.3c1-M2: arm the per-forward GPU observation window (independent
+     * cap; the adapter enforces its own per-forward admission bound). */
+    q36_cctv_gpu_forward_open();
+#endif
 }
 
 /* An actual speculative-verify forward occurred while the typed camera was
@@ -11876,6 +12787,12 @@ static void q36_cctv_begin_at_accept(void) {
                                              C30E_TASK_CREATED);
     (void)c30e_cctv_capture_emit_task_state(g_q36_cctv_context,
                                              C30E_TASK_BEGIN);
+#if defined(Q36_CCTV_METAL_CAMERA)
+    /* E2.3c1-M2: GPU profile admission, once per eligible context, after
+     * begin() and before the first GPU command. Admission failure changes
+     * only observation eligibility; inference continues unchanged. */
+    q36_cctv_gpu_profile_admit();
+#endif
 }
 
 static void q36_cctv_set_control_outcome(int cancelled) {
@@ -11932,6 +12849,13 @@ static void q36_cctv_finish_selected(void) {
         if (g_q36_cctv_test_persistent_cleanup)
             c30e_cctv_capture_test_fail_operations(
                 C30E_CCTV_CAPTURE_TEST_FAIL_RETIRE);
+#endif
+#if defined(Q36_CCTV_METAL_CAMERA)
+        /* E2.3c1-M2: capture the bounded final GPU scope metadata before
+         * context destruction and settle caller-side observation lifetime.
+         * Final qualification considers BOTH the adapter scope metadata and
+         * the caller-side observation metadata. */
+        q36_cctv_gpu_request_finish();
 #endif
         g_q36_cctv_destroy_status =
             c30e_cctv_capture_context_destroy(&g_q36_cctv_context);

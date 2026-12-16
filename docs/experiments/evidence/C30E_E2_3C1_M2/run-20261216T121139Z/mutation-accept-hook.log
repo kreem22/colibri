@@ -1,0 +1,28 @@
+COMMAND: callsite_mutation_control accept-hook hook-missing 
+import sys
+p = sys.argv[1]; s = open(p).read()
+old = """    q36_cctv_gpu_accept_hook(output, units);
+"""
+assert old in s
+open(p, "w").write(s.replace(old, "", 1))
+mutation m2-callsite-mutation-accept-hook: applying to disposable copy
+CHECK gate: PASS
+CHECK translation: PASS
+CHECK trace-request: PASS
+CHECK gemv-boundary: PASS
+CHECK try-act-boundary: PASS
+CHECK try2-act-boundary: PASS
+CHECK multi-boundary: PASS
+CHECK accept-hook: FAIL [hook-missing] q36_cctv_gpu_accept_hook( absent at the E1 v2 boundary
+CHECK scratch-hook: PASS
+CHECK begin-hook: PASS
+CHECK forward-enter: PASS
+CHECK forward-leave: PASS
+CHECK forward-cancel: PASS
+CHECK eligibility: PASS
+CHECK admission: PASS
+CHECK request-finish: PASS
+CHECK layer-binding: PASS
+SOURCE PLACEMENT: FAIL (16/17 checks passed)
+mutation m2-callsite-mutation-accept-hook: detected (accept-hook [hook-missing])
+exit_status=0

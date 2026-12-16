@@ -537,6 +537,244 @@ stops for independent review. M2/M3 are not begun.
 
 ---
 
+## 0M2. E2.3c1-M2 — Qwen caller installation record (superseding)
+
+Independent acceptance of M0 through M0R3 and of M1 (within its bounded
+compile-only and source-placement qualification scope) is granted
+(handover §§38–42). The E2.3c1-M2 Qwen caller installation was implemented
+exactly within the §5 M2 boundary; this section records the implementation
+decisions and supersedes any conflicting detail below (explicitly flagged in
+§1.4, §2.4, §3.1 and §3.4). The production Makefile is protected in M2: the
+new compile-time profile is wired into it only in the separately authorized
+M3 stage. No adapter, recorder, validator, schema, E1 result header, E1
+headers/accounting, M1 backend, kernel, other-engine or historical-evidence
+change; no model launch, inference execution, service execution or actual
+Metal dispatch; M3/M4/M5 not begun.
+
+**0M2.1 Source inventory revalidation (M2.1).** The §1.4 inventory was
+revalidated against baseline `9c331671643dec732bce421d4d92955abbc9c73e`.
+Direct backend invocation sites (all synchronous on the engine-serving
+thread): `q36_iq2_xxs_metal_try` (GEMV, trunk), `q36_iq2_xxs_metal_try_act`
+(GEMV, act-quantized/down path — structurally ineligible in this checkpoint,
+`FB_DOWN` recorded), `q36_iq2_xxs_metal_try2_act` (two sequential GEMV
+commands, gate+up), `q36_iq2_xxs_metal_multi_w_raw` (MULTI). Indirect
+wrappers: `q36_iq2_xxs_metal_multi_w`, `q36_iq2_xxs_metal_try2_batch`,
+`matmul_d`, `moe_gq_decode`, `moe_gq_run`; the `moe_vk_gq_cpu` rows are on
+the excluded Vulkan tier. **GEMM remains caller-absent**: no
+`coli_iq2_gemm*` reference exists in `c/qwen36.c` or `c/colibri.c` at this
+revision; the GEMM kind is covered synthetically only and no artificial
+production caller was created. The single-producer/serial-execution
+determination (§1.5) is reconfirmed unchanged. The accepted topology binding
+(Qwen3.6-35B-A3B, 40 layers, interleaved Attention/DeltaNet, 256 experts,
+top-8, no dense/LFM3 variant, single-slot ordinary serving, accepted
+prefill/ordinary-decode boundaries, maximum two admitted forwards) is
+unchanged; asynchronous MoE, Vulkan/CUDA/HIP/XDNA, active qpack, MTP and
+speculative verification remain excluded.
+
+**0M2.2 Corrected workload assumptions (M2.1).** The obsolete workload
+assumptions in earlier sections are corrected as follows. The 64-row figure
+is the backend MULTI per-call batch chunk limit (`coli_iq2_multi_outcome`
+batch ≤ 64; the Qwen caller chunks S>1 forwards at ⌈S/64⌉), NOT an
+admitted-forward size limit: the accepted CPU profile imposes no 64-row
+prefill limit (§0.1). Actual workload multiplicity is bound for the supported
+profile: default decode 2·L·K = 640 GEMV commands; fuse-on decode L = 40
+MULTI commands (count = 2K = 16 dispatches); batched prefill
+Σ_e ⌈n_e/64⌉ MULTI commands (count = 2, ≤ K·P/64 + 256). The approved
+16-command per-forward cap is the mathematical admission bound and limits
+observation independently of these multiplicities; footage is explicitly
+partial with a declared cap (§3.4).
+
+**0M2.3 Trunk projection format binding (M2.1).** The trunk IQ2 projection
+format could NOT be established from source-verified facts in this
+environment (no checkpoint available; the documented dense trunk formats are
+the int8/int4 group-scale family, not IQ2_XXS). Per the stop condition, the
+capacity plan declares **T = 0 with explicit refusal**: no trunk IQ2
+projection coverage is claimed. Runtime trunk GEMV commands, should a
+different checkpoint engage them through `matmul_d`, are observed through
+the same call sites and count against the same per-forward cap; this is a
+coverage limitation, documented, never fabricated.
+
+**0M2.4 Compile-time profile and runtime opt-in (M2.2).** The Metal camera
+compile-time profile is `C30E_CCTV_METAL_ENABLED` (compile definition). It
+is formally wired into the production Makefile only in M3; in M2 it is
+supplied exclusively by scoped direct compile commands (the production
+Makefile gate is protected and unchanged). The M2 production code gate is
+`C30E_CCTV_ENABLED && C30E_CCTV_METAL_ENABLED && COLI_METAL` (macro
+`Q36_CCTV_METAL_CAMERA`): Metal being compiled in never makes the camera
+eligible by itself, and no backend initialization or configuration change is
+performed to force eligibility. The runtime opt-in is `C30E_CCTV_METAL`
+with the exact accepted value `1`; unset, `0` and every other value are
+excluded (recorded `NO_OPTIN`). The opt-in never independently activates
+recording: it requires the accepted C30E_CCTV request selection, admission
+and the open computational observation window. GPU profile admission
+(`c30e_cctv_capture_gpu_profile_admit`) is performed once per eligible
+context at request ACCEPT (after begin, before the first GPU command) with
+cap 16 and the run-local logical identities device=1, queue=1 (compile-time
+constants; never hardware identifiers or raw handles). Admission is bound to
+the actual execution profile: when the Metal IQ2 engagement env is absent,
+no admission is performed and `METAL_NOT_REQUESTED` is recorded. **An
+accelerated request never silently qualifies under the accepted CPU-only
+profile**: whenever Metal IQ2 is requested but GPU observation is not
+admitted (opt-in absent, profile unsupported or admission failed), the
+request is excluded from the typed profile (`ACCELERATED_UNOBSERVED`;
+lifecycle-only evidence) and no GPU observation is fabricated. Admission
+failure changes only observation eligibility; inference continues unchanged.
+
+**0M2.5 Trace acquisition and translation (M2.3).** Traced variants are
+requested only at the actual backend invocation boundaries while the
+observation window is open, the profile is admitted and the cap permits;
+otherwise the accepted untraced symbols run unchanged (NULL-trace
+equivalence preserved). Every traced call uses fresh per-call
+`ColiIq2GpuTrace` storage; the existing `ColiIq2Result` channel and all E1
+accounting calls/values are preserved. CCTV observation is independent of
+`Q36_E1_ACCOUNTING`, of the E1 active-entry state and of the E1
+early-return guards (the boundary hooks run before every E1 guard). The
+explicit E1→CCTV translation never assumes numeric equality: kind,
+submission, terminal, publication and refusal domains are translated through
+explicit tables. Binding translation decisions: (a) `encoded` is established
+from the audited backend path (`submission == SUBMITTED` ⟹ encoding
+completed before the actual commit; a refused command never encoded), not
+solely from timestamp availability; (b) a refused command's checked requested
+workload geometry is normalized to the accepted adapter domain (no executed
+work units, no stage timestamps) without fabrication; (c) an OTHER/UNKNOWN
+observed terminal's post-wait timestamp is NEVER transferred into the
+field reserved for COMPLETED/ERROR; zero stays unavailable; (d) E1
+`REFUSAL_UNKNOWN` is not an established refusal: it translates to schema
+NONE only where the outcome facts support that interpretation — a submitted
+command or a submission-unknown command (the accepted adapter domain requires
+NONE for both); for a not-submitted command the translation fails (no
+fabricated category); (e) trace/result inconsistency, malformed versions,
+domains, geometry and timestamp orders are caller-side translation failures
+with explicit metadata, never folded; (f) production fixture-only injection
+and TEST_INJECTED refusal markers are rejected. Observations are recorded
+through `c30e_cctv_capture_gpu_command_result` under the innermost open
+computational envelope (MoE > op > layer; a forward-level-only parent carries
+no bound layer and is skipped honestly); publication is never automatic
+consumption.
+
+**0M2.6 Caller-side output settlement (M2.4).** Bounded fixed-size pending
+state (16 commands × ≤16 slices, derived from the approved cap and the
+supported-profile maximum dispatch multiplicity 2·topk) holds the published
+GPU output obligations: the full context-bound `c30e_cctv_gpu_token`, the
+owning forward, kind, dispatch multiplicity, exact published quantity and
+the per-slice uniform units. Private address intervals exist solely in this
+caller-side matching state and are never exposed in footage, reports or
+committed evidence. Settlement follows the accepted M0R3 rules: GEMV/GEMM
+settle through the atomic complete aggregate disposition with the exact
+published quantity; MULTI (including multiplicity one) settles through exact
+1-based slice identities, every slice at most once; mixed disposition remains
+explicitly unavailable; exact conservation is required. The consumption
+boundary is the actual caller output read (the E1 v2 accept sites); the
+discard boundaries are the CPU scratch overwrite / abandoned-output-reuse
+sites (overlap matching: the overwrite region abandons every live published
+output within it, including whole commands, individual slices and partial
+batch chunks). Disposition is recorded only when an actual caller boundary
+establishes it; a failed GPU command never establishes that an earlier
+published output was discarded; requested fallback is never treated as proof
+of discard. Intervals, quantities, overflow and ownership are validated
+before any settlement state is modified; ambiguous, duplicate, stale and
+cross-scope matches never settle and are recorded as caller-side matching
+failures. The boundaries covered include ordinary consumption, adjacent and
+disjoint destination intervals, noncontiguous MULTI destinations, batched
+gate/up chunks, multiple commands within one E1 logical operation,
+first-GEMV-succeeds/second-fails, successful publication followed by CPU
+overwrite, partial batch success followed by fallback, scratch-buffer reuse,
+identical addresses reused across operations, and duplicate/stale/ambiguous
+consumer matches.
+
+**0M2.7 Cap, ownership and final closure (M2.5).** The 16-command limit is
+enforced independently for each admitted forward and counts admitted commands
+(trace requests), not output slices, projections or successful outcomes; the
+caller-side cap closure is recorded when the cap is REACHED (a forward ending
+exactly at the cap records it honestly) and is distinguishable from
+observation failure. After the cap, computation proceeds normally on the
+untraced path, no new traced observation is requested, and existing
+legitimate pending settlements remain permitted. The adapter closes GPU
+admission on the forward frame pop (CAP / FORWARD_CLOSED /
+OBSERVATION_FAILURE, first authoritative reason wins — M0R2); the caller
+closes its per-forward GPU window at the same lifecycle (forward
+end/cancellation/abandonment), preserves completed legitimate settlements,
+retains pending-unresolved obligations honestly, clears caller-side matching
+state at its correct lifetime and prevents stale tokens crossing scope
+boundaries. Cancellation and abandonment semantics and the request lifecycle
+terminal reservation are preserved. At request closure the bounded final GPU
+scope metadata is captured (`c30e_cctv_capture_get_gpu_scope`) BEFORE context
+destruction; caller-side admission, translation and matching failure metadata
+are retained separately until process exit. Final qualification must
+consider BOTH the adapter scope metadata and the caller-side observation
+metadata; a reconciled adapter subset cannot conceal an incomplete caller
+observation. No finalized GPU scope remains OPEN; no closure event is
+invented and no existing field overloaded.
+
+**0M2.8 Resource and noninterference (M2.6).** The approved allocation is
+preserved: 805 CPU + 160 GPU = 965 planned events, 1,024 physical / 1,023
+usable ring, 58 unallocated slots, 64 MiB aggregate ceiling. The M2 addition
+is bounded fixed-size static storage only (the pending table ≈ 4.6 KB; the
+observation counters, exclusion bitmask and the captured final scope are
+bounded); the trace structs are caller-stack fixed-size; no per-event
+allocation, no new synchronization, no new producer, no additional GPU
+command, device wait, callback or hot-path file write. Existing numerical
+operations, output destinations, lease lifetimes, fallback decisions,
+computational execution ordering, E1 totals/semantics and the accepted CPU
+camera behavior are preserved. Observation success or failure never rewrites
+inference results or return values.
+
+**0M2.9 Model-free qualification (M2.7).** Qualification is model-free:
+representative synthetic backend traces drive the actual caller observation
+helpers and the accepted adapter through a build-gated TEST-ONLY synthetic
+backend stub (`c/tests/test_qwen36_cctv_metal_backend_stub.c/.h`) that never
+touches a Metal device. No Metal dispatch, inference execution, model launch
+or service execution is performed; the production Makefile is unchanged.
+The fixture suite (`c/tests/test_qwen36_cctv_metal.c`, one process per
+scenario) covers: valid GEMV lifecycle and consumption; synthetic GEMM
+translation (no production caller); MULTI with one and multiple slices;
+every production backend refusal category; caller-side gates that never
+invoke the backend; observed ERROR, OTHER and UNKNOWN terminals; unknown
+effective terminal and publication; missing/inconsistent timestamps;
+malformed trace versions, domains and geometry; trace/result inconsistency;
+fixture-only outcome isolation; exact aggregate and slice settlement;
+legitimate incremental MULTI reconciliation; mixed disposition; incorrect
+quantities and duplicate settlements; aggregate/identified mixing refusal;
+first-GEMV-succeeds-second-fails; partial batch success followed by CPU
+fallback; scratch reuse; invalid/overflowing/ambiguous intervals; cross-
+forward and stale-token rejection; parent cancellation and
+pending-unresolved closure; explicit opt-in and invalid-value exclusion;
+unsupported-profile and accelerated-request exclusion; independent
+two-forward caps; the 16-command admission maximum with computation
+continuation and post-cap settlement; caller failure metadata; final scope
+cleanup; compile-OFF/runtime-OFF and E1-accounting-OFF independence;
+synthetic inference result and fallback preservation; and privacy
+(logical identities and allowlisted labels only). The production
+source-placement verifier (`c/tools/verify_c30e_m2_caller_placement.py`)
+checks the actual hook placement (trace acquisition, translation/folding,
+consumer/discard hooks, eligibility, cap, admission, terminal cleanup) with
+negative mutation controls on disposable copies (each mutation must fail
+with the exact expected CHECK id + token; the committed tree is never
+mutated; a compilation failure or generic nonzero exit is never detection).
+Preservation: all 55 accepted adapter fixture groups, the 19 accepted typed
+CPU integration scenarios, the accepted lifecycle regressions and the
+relevant M1 ABI/source-placement controls are rerun (normal and fail-fast
+ASan/UBSan where applicable). Qualification classification: standalone
+adapter (preserved groups); synthetic caller/backend integration (the M2
+fixtures — helper-level integration, NOT actual inference execution);
+production-source placement (the verifier + negative controls); compile-only
+(the production gate controls); actual inference/device execution: DEFERRED
+(M4/M5, separately assigned). Frozen-validator compatibility for the GPU
+command chains is inherited from the accepted adapter fixture groups
+(independent expectations, t44); the M2 caller footage passes the identical
+accepted constructors and is structurally chain-verified at the caller
+level; the validator is not modified.
+
+**0M2.10 Limitations.** Actual inference/device execution qualification is
+DEFERRED (weights required; M4/M5 separately assigned). Trunk IQ2 projection
+coverage is excluded (T=0 declared, 0M2.3). Per-dispatch MULTI chains, GPU
+device intervals/clock error, the SCHEDULED state and parented per-command
+CPU-fallback TASK records remain the declared §2.6 unavailable items.
+Critical-path and recoverable-time eligibility remain UNKNOWN. This executor
+does not self-accept; the record stops for independent review before M3.
+
+---
+
 ## 1. Actual execution-boundary inventory
 
 ### 1.1 The three synchronous IQ2_XXS backend paths

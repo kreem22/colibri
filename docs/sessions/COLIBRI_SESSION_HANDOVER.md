@@ -4482,3 +4482,194 @@ were verified equal at
 pushed and re-verified so the remote HEAD equals the final local SHA.
 Next safe action: stop for independent review (§42.7). Do not begin M2
 or M3.
+
+## 43. E2.3c1-M2 — Qwen caller installation (M2 implementation + model-free qualification)
+
+### 43.1 Continuity and baseline verification
+
+Assignment baseline verified before changes: branch `feature-C30E-CCTV`;
+local HEAD and `fork/feature-C30E-CCTV` both
+`9c331671643dec732bce421d4d92955abbc9c73e` (the verified E2.3c1-M1 push
+record). Handover §§37–42, the amended Metal camera installation contract
+(including all binding superseding decisions §0–§0M1) and the M2 assignment
+were read. Independent acceptance of M0–M0R3 and M1 is granted within their
+respective bounded qualification scopes. The worktree held only unrelated
+pre-existing untracked artifacts at start.
+
+### 43.2 M2.1 source inventory revalidation
+
+The contract §1.4 inventory was revalidated against the baseline. Direct
+synchronous backend invocation sites (all engine-serving-thread):
+`q36_iq2_xxs_metal_try` (GEMV/trunk), `q36_iq2_xxs_metal_try_act` (GEMV,
+down — structurally ineligible, `FB_DOWN` recorded),
+`q36_iq2_xxs_metal_try2_act` (two sequential GEMV commands, gate+up),
+`q36_iq2_xxs_metal_multi_w_raw` (MULTI). Indirect wrappers: `multi_w`,
+`try2_batch`, `matmul_d`, `moe_gq_decode`, `moe_gq_run`; the `moe_vk_gq_cpu`
+rows are the excluded Vulkan tier. GEMM remains caller-absent (no
+`coli_iq2_gemm*` reference in `c/qwen36.c`/`c/colibri.c`); the GEMM kind is
+covered synthetically only — no artificial production caller was created.
+The single-producer/serial-execution determination and the accepted topology
+binding (Qwen3.6-35B-A3B, 40 layers, interleaved Attention/DeltaNet, 256
+experts, top-8, no dense/LFM3, single-slot ordinary serving, accepted
+prefill/ordinary-decode boundaries, maximum two admitted forwards) are
+reconfirmed unchanged. Async MoE, Vulkan/CUDA/HIP/XDNA, active qpack, MTP
+and speculative verification remain excluded.
+
+Corrected workload assumptions (contract §0M2.2): 64 is the backend MULTI
+per-call batch chunk limit (Qwen chunks S>1 forwards at ⌈S/64⌉), not an
+admitted-forward size limit. Supported-profile multiplicity bounds: default
+decode 640 GEMV; fuse-on decode 40 MULTI (count=2K=16); batched prefill
+Σ_e⌈n_e/64⌉ MULTI (count=2, ≤ K·P/64+256). The approved 16-command
+per-forward cap is the mathematical admission bound.
+
+Trunk projection format binding (contract §0M2.3): NOT established from
+source-verified facts in this environment (no checkpoint; the documented
+dense trunk formats are the int8/int4 group-scale family, not IQ2_XXS). The
+capacity plan declares T=0 with explicit refusal; trunk IQ2 projection
+coverage is excluded and documented. Runtime trunk GEMVs (if a checkpoint
+engaged them) would be observed through the same call sites against the same
+cap.
+
+### 43.3 M2 implementation (c/qwen36.c — the only authorized production file)
+
+- Compile-time profile `C30E_CCTV_METAL_ENABLED` (macro
+  `Q36_CCTV_METAL_CAMERA` = CCTV enabled && profile enabled && COLI_METAL);
+  wired into the production Makefile only in M3 (protected in M2; scoped
+  direct compile commands qualify M2). Runtime opt-in `C30E_CCTV_METAL`
+  accepts exactly `1`; every other value is excluded. The opt-in never
+  independently activates recording.
+- GPU profile admission once per eligible context at request ACCEPT
+  (`c30e_cctv_capture_gpu_profile_admit`, cap 16, run-local logical device=1/
+  queue=1, never hardware identifiers). An accelerated request never
+  silently qualifies under the accepted CPU-only profile: Metal IQ2
+  requested without GPU admission → typed-profile exclusion
+  (`ACCELERATED_UNOBSERVED`, lifecycle-only evidence). Admission failure
+  changes only observation eligibility.
+- Trace acquisition at the four direct backend invocation boundaries: fresh
+  per-call `ColiIq2GpuTrace`; the accepted untraced symbols run unchanged
+  when no trace is requested. The existing `ColiIq2Result` channel and all
+  E1 accounting calls/values are preserved. CCTV observation is independent
+  of `Q36_E1_ACCOUNTING`, the E1 active-entry state and the E1
+  early-return guards (boundary hooks run before every E1 guard; additive
+  hooks only — E1 behavior and authoritative data unchanged).
+- Explicit E1→CCTV translation (never numeric-equality assumptions): kind/
+  submission/terminal/publication/refusal tables; `encoded` from the audited
+  backend path (SUBMITTED ⟹ encoded); refused-command workload geometry
+  normalized without fabricating executed work; OTHER/UNKNOWN observation
+  timestamps never transferred into the COMPLETED/ERROR-reserved field; E1
+  REFUSAL_UNKNOWN → schema NONE only for SUBMITTED/SUBMISSION-UNKNOWN;
+  trace/result inconsistency, malformed versions/domains/geometry/timestamp
+  orders → caller-side translation failures with explicit metadata;
+  production fixture-only injection/TEST_INJECTED markers rejected.
+- Folding under the innermost open envelope (MoE > op > layer;
+  forward-level-only parents skipped honestly); per-forward cap 16 counts
+  trace requests, closure recorded when the cap is REACHED; after the cap
+  computation proceeds normally and legitimate pending settlements remain
+  permitted.
+- Caller-side settlement: bounded fixed-size pending state (16 commands ×
+  ≤16 slices derived from the cap and the supported-profile maximum dispatch
+  multiplicity 2·topk); full context-bound `c30e_cctv_gpu_token`; private
+  address intervals never exposed. M0R3 rules: GEMV/GEMM atomic complete
+  aggregate settlement; MULTI (incl. multiplicity one) exact 1-based slice
+  settlement; mixed disposition explicitly unavailable; exact conservation.
+  Consumption at the actual caller output read (E1 v2 accept sites);
+  discard at the CPU scratch overwrite / abandoned-output-reuse sites
+  (overlap matching). Ambiguous/duplicate/stale/cross-scope matches never
+  settle and are recorded as caller-side matching failures.
+- Closure: per-forward GPU window closes with the forward lifecycle
+  (end/cancel/abandon); the adapter closes admission on the forward frame
+  pop; pending-unresolved obligations retained honestly; caller-side
+  matching state cleared at its correct lifetime; final GPU scope captured
+  (`c30e_cctv_capture_get_gpu_scope`) before context destruction; caller-side
+  admission/translation/matching failure metadata retained until process
+  exit. Final qualification considers BOTH adapter scope metadata and
+  caller-side observation metadata. No finalized GPU scope remains OPEN.
+- Resources: bounded static storage only (pending table ≈4.6 KB; counters,
+  exclusion bitmask, captured final scope bounded); caller-stack trace
+  structs; no per-event allocation, new synchronization, producer, GPU
+  command, device wait, callback or hot-path file write. The 805+160=965
+  event allocation, 1,024/1,023 ring, 58 unallocated slots and 64 MiB
+  ceiling are preserved. Observation success/failure never rewrites
+  inference results or return values.
+
+### 43.4 M2.7 model-free qualification
+
+Synthetic caller/backend integration: build-gated TEST-ONLY synthetic
+backend stub (`c/tests/test_qwen36_cctv_metal_backend_stub.c/.h`) — never
+touches a Metal device. Fixture suite `c/tests/test_qwen36_cctv_metal.c`
+(36 scenarios + 6 invalid opt-in value variants, one process per scenario)
+drives the exact production caller-side helpers and the accepted adapter:
+valid GEMV lifecycle/consumption; synthetic GEMM translation; MULTI one/
+multiple slices; all five production refusal categories; caller-side gates
+that never invoke the backend; ERROR/OTHER/UNKNOWN terminals; unknown
+effective terminal/publication; missing/inconsistent timestamps; malformed
+versions/domains/geometry; trace/result inconsistency; fixture-only marker
+isolation; exact aggregate/slice settlement; incremental MULTI
+reconciliation; mixed disposition; incorrect quantities/duplicate
+settlements; first-GEMV-succeeds-second-fails; partial batch success + CPU
+fallback; scratch reuse; ambiguous/stale/duplicate matches; cross-forward
+stale-token rejection; parent cancellation + pending-unresolved closure;
+explicit opt-in + invalid-value exclusion; unsupported-profile and
+accelerated-request exclusion; independent two-forward caps; 16-command cap
+with computation continuation and post-cap settlement; caller failure
+metadata; final scope cleanup; compile-OFF/runtime-OFF and E1-off
+independence; synthetic inference result/fallback preservation; privacy
+(logical identities, allowlisted labels, no GPU device interval). ALL PASS
+under strict normal and fail-fast ASan/UBSan.
+
+Production source placement: `c/tools/verify_c30e_m2_caller_placement.py`
+(17 bounded structural checks of the actual hook placement) PASSES on the
+installed tree and fails 0/17 on the pre-M2 baseline. Seven negative
+mutation controls on disposable copies (accept hook removed; scratch hook
+mispositioned after the E1 guard; multi trace request removed; admission
+removed; request-finish removed; accelerated exclusion removed; profile gate
+removed) are each detected with the exact expected CHECK id + token and no
+verifier error; the committed tree is never mutated.
+
+Preservation (rerun, all passing): the 55 accepted adapter fixture groups
+(normal + fail-fast ASan/UBSan); the 19 accepted typed CPU integration
+scenarios (normal + fail-fast ASan/UBSan); the 17 accepted lifecycle
+regressions (normal + fail-fast ASan/UBSan, temp-tree Makefile build); the
+M1 plain-C/ObjC++ ABI controls and the M1 backend trace placement verifier;
+compile-OFF and Metal-profile-without-CCTV symbol controls (zero
+`c30e_cctv_` symbols).
+
+Campaign: `sh c/tests/run_c30e_cctv_m2.sh` — 181/181 steps exit 0
+(`status.tsv`). Evidence
+`docs/experiments/evidence/C30E_E2_3C1_M2/run-20261216T121139Z/` (187
+files): committed manifest `SHA256SUMS` (185 entries, SHA-256
+`2d59c8169a23664e30319190f34d7d49e921f844a4e828afff156ebf4512aab6`),
+verified `shasum -a 256 -c` → all entries OK; manifest-listed `.log` files
+force-staged against the repository-wide `*.log` rule (the general ignore
+policy is unchanged). `bindings.txt` records base revision `9c331671…`, the
+M2 assignment baseline, the SHA-256 of the changed/authorized sources
+(qwen36.c, fixtures, stub, verifier, runner, checker, contract, adapter/
+recorder/validator/M1 sources, Makefile, preserved fixtures) and every
+campaign object/executable. The recorder/validator/adapter source hashes
+are identical to the accepted baseline.
+
+Qualification classification (honest): standalone adapter (preserved 55
+groups); synthetic caller/backend integration (the M2 fixtures —
+helper-level integration with synthetic backend traces, NOT actual
+inference execution); production-source placement (verifier + negative
+controls); compile-only (production gate controls); actual
+inference/device execution: DEFERRED (M4/M5, separately assigned).
+Frozen-validator compatibility for GPU command chains is inherited from the
+accepted adapter fixture groups (independent expectations, t44); the M2
+caller footage passes the identical accepted constructors and is
+structurally chain-verified at the caller level; the validator is not
+modified.
+
+### 43.5 Status, limitations and next safe action
+
+The production Makefile is protected and unchanged in M2 (the
+`C30E_CCTV_METAL_ENABLED` build gate is an M3 proposal). No backend
+executable was linked or run against a device; no Metal dispatch, model
+launch, inference execution, service execution or optimization was
+performed. The 965-event allocation and 64 MiB ceiling are preserved. GPU
+device execution intervals, the SCHEDULED state and unqualified clock
+correlations remain UNAVAILABLE. Trunk IQ2 projection coverage is excluded
+(T=0 declared). Actual inference/device execution qualification remains
+DEFERRED. Critical-path and recoverable-time eligibility remain UNKNOWN.
+This executor does not self-accept. Next safe action: stop for independent
+review. Do not begin M3, M4 or M5.

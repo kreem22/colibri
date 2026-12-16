@@ -1,0 +1,34 @@
+COMMAND: callsite_mutation_control scratch-hook hook-mispositioned 
+import sys
+p = sys.argv[1]; s = open(p).read()
+old = """    q36_cctv_gpu_scratch_hook((const float *const *)outputs, count,
+                              slice_units);
+#endif
+    if (!q36_e1_v2_on()) return;"""
+new = """#endif
+    if (!q36_e1_v2_on()) return;
+    q36_cctv_gpu_scratch_hook((const float *const *)outputs, count,
+                              slice_units);"""
+assert old in s
+open(p, "w").write(s.replace(old, new, 1))
+mutation m2-callsite-mutation-scratch-hook: applying to disposable copy
+CHECK gate: PASS
+CHECK translation: PASS
+CHECK trace-request: PASS
+CHECK gemv-boundary: PASS
+CHECK try-act-boundary: PASS
+CHECK try2-act-boundary: PASS
+CHECK multi-boundary: PASS
+CHECK accept-hook: PASS
+CHECK scratch-hook: FAIL [hook-mispositioned] q36_cctv_gpu_scratch_hook( must run BEFORE the E1 opt-in guard (CCTV must be independent of Q36_E1_ACCOUNTING)
+CHECK begin-hook: PASS
+CHECK forward-enter: PASS
+CHECK forward-leave: PASS
+CHECK forward-cancel: PASS
+CHECK eligibility: PASS
+CHECK admission: PASS
+CHECK request-finish: PASS
+CHECK layer-binding: PASS
+SOURCE PLACEMENT: FAIL (16/17 checks passed)
+mutation m2-callsite-mutation-scratch-hook: detected (scratch-hook [hook-mispositioned])
+exit_status=0
