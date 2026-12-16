@@ -4684,3 +4684,42 @@ correlations remain UNAVAILABLE. Trunk IQ2 projection coverage is excluded
 DEFERRED. Critical-path and recoverable-time eligibility remain UNKNOWN.
 This executor does not self-accept. Next safe action: stop for independent
 review. Do not begin M3, M4 or M5.
+
+### 43.6 Verified push record (M2)
+
+The E2.3c1-M2 Qwen caller installation was pushed to
+`fork/feature-C30E-CCTV`. The implementation commit is
+`9bceae032904836a8d0307c37b7c5ebcda378c71` (the production installation in
+`c/qwen36.c`, the model-free fixtures, the build-gated synthetic backend
+stub, the source-placement verifier, the scoped runner/checker, the Metal
+contract §0M2 amendment, the scoped M2 evidence including the first clean
+campaign `run-20261216T121139Z`, and handover §43); the final campaign
+commit is `f11657994fbd51f8068e00413bb9598b312b7ddf` (the hardened scoped
+protected-path checker and the final campaign
+`docs/experiments/evidence/C30E_E2_3C1_M2/run-20261216T121649Z/` — all
+187 files, including the force-staged manifest-listed `.log` files ignored
+by the repository-wide `*.log` rule — and the §43.4–§43.5 records).
+
+The post-commit protected-path check against the M2 assignment baseline
+`9c331671643dec732bce421d4d92955abbc9c73e` passed (exit 0): every committed
+change is within the authorized scope. The accepted capture adapter,
+recorder, validator, schema, frozen E1 result header, E1 headers/
+accounting, M1 backend, the production Makefile, inference kernels, other
+engines, the accepted M0/M0R/M0R2/M0R3/M1 runner/checkers and all
+historical evidence (including the C30E_E2_3C1_M0, -M0R, -M0R2, -M0R3 and
+-M1 evidence directories) are byte-identical to the baseline (the
+recorder/validator/adapter source hashes are recorded in the campaign
+`bindings.txt`).
+
+The final campaign evidence manifest was verified against an isolated
+extraction of the committed Git tree (`git archive f1165799…` into a
+temporary directory): all 185 manifest entries exist and match their
+recorded hashes, and the extracted `SHA256SUMS` is itself
+`d960e9e481ef5b59b00f21bfc240baf444c604eb57e4e3f020f3da603d46de80`.
+
+After that push, local HEAD and `git ls-remote fork feature-C30E-CCTV`
+were verified equal at
+`f11657994fbd51f8068e00413bb9598b312b7ddf`. This record commit itself is
+pushed and re-verified so the remote HEAD equals the final local SHA.
+Next safe action: stop for independent review (§43.5). Do not begin M3,
+M4 or M5.
