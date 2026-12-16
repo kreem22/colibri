@@ -2680,3 +2680,163 @@ Metal backend, Makefile, inference kernels, frozen E1, existing user
 binaries and all historical evidence are unchanged. This record commit
 itself is pushed and re-verified so the remote HEAD equals the final local
 SHA. Next safe action: stop for independent review (§33.6).
+
+## 34. E2.3c1-Q — Qwen logical and CPU computational camera installation
+
+### 34.1 Continuity and baseline verification (Q)
+
+Assignment baseline verified before changes: branch `feature-C30E-CCTV`;
+local HEAD and `fork/feature-C30E-CCTV` both
+`797709687388308cfca3eb7017636be63078d7e6` (the R4 verified-push record).
+E2.3c1-A-R4 is independently accepted within its bounded adapter scope; the
+typed adapter API is frozen and was not modified. The worktree contained only
+unrelated pre-existing untracked artifacts. The amended computational camera
+contract and the production observer integration plan remain the authority.
+
+### 34.2 Source-bound placement and exit-path matrix
+
+The accepted typed camera constructors are wired to the actual computational
+boundaries in `c/qwen36.c` (logical + CPU profile only). Placement is bound to
+inspected source landmarks; no architectural investigation was repeated.
+
+Forward envelope (contract C2):
+- Begin: `step_ex_control()` entry calls `q36_cctv_forward_enter(&m->c, S)`,
+  gated by the caller's explicit phase marker plus the actual source
+  eligibility predicates. The phase is never inferred from row count.
+- PREFILL marker: `q36_serve_start()`, set around the actual prefill
+  `step_ex_control(m, ids + reuse, np - reuse, reuse, 1, ...)` inside the
+  `!prefill_control && reuse < np` branch, carrying the actual processed rows
+  (`np - reuse`). A full cache restore (`reuse == np`) never reaches this
+  call, so it cannot fabricate a prefill; partial reuse records the actual
+  tail rows.
+- DECODE marker: `q36_spec_step()` ordinary single-row branch (`!k`), set
+  around `step(m, &tok, 1, pos)`.
+- VERIFY boundary: `q36_spec_step()` speculative branch (`k > 0`),
+  `q36_cctv_verify_boundary(&m->c, S)` before `step_ex`; an actual
+  speculative-verify forward closes the detailed window before its
+  computation is recorded, through the frozen API's documented
+  unsupported-phase closure (nothing is recorded for it).
+- Complete terminal: `step_ex_control()` normal return →
+  `q36_cctv_forward_leave()` (END+COMPLETED, strictly LIFO).
+- Abort terminals: `step_ex_control()` `stopped` path (chain control) and the
+  `layers_forward_control` failure path → `q36_prefill_abort(m)` followed by
+  `q36_cctv_forward_cancel()` (open subtree cancelled innermost-first; no
+  completion fabricated). The token-range `exit(1)` path is the pre-existing
+  inference error path (process exit; no camera state survives, unchanged).
+
+Layer / operation / whole-MoE envelopes (contract C2/C3/C4/C5): inside
+`layers_forward_control()` per layer iteration — `q36_cctv_layer_enter(i)` at
+the layer boundary; `q36_cctv_op_enter(i, c->is_attn[i])` around the actual
+`attention()` / `deltanet()` call (the LFM3 `shortconv` branch carries no
+operation envelope because the topology predicate excludes LFM3);
+`q36_cctv_moe_enter(i)` around the actual `moe()` call; `q36_cctv_layer_leave`
+at the layer end. Nesting is forward > layer > (operation | MoE), matching the
+frozen adapter's allowed nesting.
+
+Eligibility (actual source predicates; conservative exclusion when eligibility
+cannot be established): selected + admitted + context present;
+`!g_q36_rowwise` (not speculative verify rows); `g_q36_mux_slots == 1` (not
+multiplexed); `!g_vk_chain && !g_cuda_chain` (no accelerated backend,
+`#ifdef`-guarded); `!g_q36_mtp.on` (no MTP draft work); topology
+`n_layers == 40 && !lfm3 && is_attn[i] == (i % 4 == 3)` (the actual supported
+interleaved binding; Attention on layers 3,7,…,39, DeltaNet on the other 30).
+At most the first two eligible main-trunk forwards are captured (one batched
+prefill, then ordinary single-row decode); the frozen adapter enforces the
+limit and the profile-limit disposition.
+
+Lifecycle integration (contract C0/C1): `q36_cctv_begin_at_accept()` is
+unchanged (ACCEPT boundary; CREATED + BEGIN; the accepted `BASELINE` recorder
+tier is preserved so existing C30d accounting, kernel behaviour and numerical
+policy are untouched — the typed camera envelopes are recorder-tier
+independent and were qualified end-to-end under it). `q36_cctv_finish_selected`
+resolves the terminal at the Qwen boundary: for the typed profile it closes or
+cancels all open computational envelopes first, then emits the dedicated
+`COMPLETED` (NORMAL/STOPPED) or `CANCELLED` (cancelled request) terminal the
+accepted adapter requires, preserving the accepted abandon-on-cancel
+structure; outside the typed scope the accepted lifecycle-only `END` terminal
+is unchanged. Inference outcomes (NORMAL, CANCELLED, STOPPED, START_FAILED)
+are never rewritten, and capture failures never alter inference execution.
+
+### 34.3 Fixed budget and protected scope
+
+The approved budget is preserved unchanged: 726 computational events maximum,
+three lifecycle records, 76 reserved optional C30d scalar events (reserved
+only — no C30d emission, worker-level camera, inner-MoE camera, GPU camera or
+schema feature is implemented), 218 unallocated usable slots, 1,024 physical /
+1,023 usable ring slots, one producer, one collector and one terminal drain,
+and the 64 MiB aggregate ceiling. No per-event allocation, new synchronization,
+worker-owned producer, barrier or additional drain was introduced. Authorized
+source changes were limited to `c/qwen36.c`, the focused integration fixtures,
+the scoped qualification scripts, evidence and this handover; the recorder,
+validator, Metal backend, Makefile, inference kernels, frozen E1, existing
+production binaries and historical evidence are unchanged (protected-path
+check, §34.5). No model launch, service execution, GPU implementation, live
+inference or optimization was performed; the production CPU configuration was
+compiled only.
+
+### 34.4 Qualification fixtures
+
+New model-free integration fixtures (`c/tests/test_qwen36_cctv_typed.c`) drive
+the exact production camera functions (the same functions the production call
+sites invoke) without a model, supplying a Cfg for the supported or an
+unsupported topology. Actual production-path execution (the camera functions at
+the real boundaries) is distinguished from isolated adapter simulation (the
+standalone adapter groups, which never link qwen36.c). Validator expectations
+are source-derived (the driven emission/containment plan plus API-returned
+identities), never from emitted footage. Coverage: runtime-OFF noninterference;
+admission failure; batched and single-row prefill (phase preserved, not
+inferred from rows); partial and full prompt-cache reuse (full restore cannot
+fabricate a prefill); the complete 729-record two-forward hierarchy; an
+independent validator qualification (COMPLETE_FOR_PROFILE); third-forward
+exclusion; unsupported-topology and excluded-path (multiplexed, rowwise, MTP)
+exclusion with the lifecycle-only terminal preserved; speculative-verify window
+closure; abort before a layer and cancellation between layers (exactly-once
+cancellation, no fabricated completion); mid-forward emission failure (explicit
+loss, observation stops, computation continues); and privacy/ownership/cleanup/
+subsequent-request noninterference. All 34 accepted standalone adapter fixture
+groups and the accepted production lifecycle regressions are retained and pass
+unchanged.
+
+### 34.5 Final qualification campaign and evidence (Q)
+
+Scoped runner `c/tests/run_qwen36_cctv_q.sh` against installation revision
+`23bf28cabd384b98f8d6dd774f2257d13871a084` (branch `feature-C30E-CCTV`).
+Evidence `docs/experiments/evidence/C30E_E2_3C1_Q/run-20261216-Q/` (88 files;
+committed manifest `SHA256SUMS`, 86 entries, independently rechecked
+`shasum -a 256 -c` → ALL OK; manifest SHA-256
+`a2a6af3e3274dca806f60be2a56e032332f9727cedd6cdd649379d7d36de13b7`). All 80
+runner steps exited 0:
+
+- Production CPU build gate controls (compiled, never launched): gate-ON
+  `make qwen36 C30E_CCTV_ENABLED=1` links the adapter objects with no
+  test-hook symbols; gate-OFF `C30E_CCTV_ENABLED=0` links with zero
+  `c30e_cctv_` symbols (compile-OFF noninterference); accelerated-backend and
+  test-hook gate definitions are rejected.
+- The 34 accepted standalone adapter fixture groups: 34/34 under a strict
+  normal build and 34/34 under a fail-fast ASan+UBSan build.
+- The accepted production lifecycle regressions: all scenarios pass under the
+  normal and fail-fast sanitizer builds.
+- The typed computational camera fixtures: 15/15 scenarios under the normal
+  build and 15/15 under the fail-fast ASan+UBSan build.
+- Protected-path check against the Q assignment baseline `79770968…`: PASS —
+  every committed change is within the authorized scope.
+
+Complete commands, logs, exit statuses, platform preflight, source/executable
+bindings (`bindings.txt`, base_revision `23bf28ca…`) and the manifest are
+retained. The earlier `C30E_E2_3C1_A`, `-R1`, `-R2`, `-R3` and `-R4` evidence
+directories are unchanged.
+
+### 34.6 Status, limitations and next safe action (Q)
+
+The Qwen logical and CPU computational camera is installed at the actual
+computational boundaries with the frozen typed adapter, the strict
+observation scope, the dedicated request terminal and the fixed budget, and is
+qualified by the bounded campaign above. Remaining limitations are honest and
+unchanged: critical-path and recoverable-time eligibility remain UNKNOWN; the
+detailed profile remains bound to ordinary single-slot CPU-only serving of the
+supported 40-layer configuration (accelerated backends, multiplexed execution,
+speculative verification, MTP draft work, rollback and unsupported topologies
+are conservatively excluded); GPU/Metal cameras, C30d scalar emission,
+worker-level and inner-MoE cameras are out of this installation's scope. This
+executor does not self-accept; independent review remains required. Next safe
+action: stop for independent review. Do not proceed to E2.3c1-M.

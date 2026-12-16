@@ -1,0 +1,3 @@
+COMMAND: sh tests/check_c30e_protected_paths.sh 797709687388308cfca3eb7017636be63078d7e6
+protected-paths: baseline 797709687388308cfca3eb7017636be63078d7e6 unchanged outside the authorized scope
+exit_status=0

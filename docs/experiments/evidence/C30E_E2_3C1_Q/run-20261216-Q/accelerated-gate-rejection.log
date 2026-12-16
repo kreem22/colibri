@@ -1,0 +1,3 @@
+COMMAND: sh -c ! make -C "$1" -n qwen36 C30E_CCTV_ENABLED=1 METAL=1 sh /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//qwen36_cctv_q.eU8j4L/c
+Makefile:54: *** C30E_CCTV_ENABLED=1 is qualified only for the CPU-only qwen36 target; disable CUDA/HIP/Metal/Vulkan/XDNA.  Stop.
+exit_status=0
