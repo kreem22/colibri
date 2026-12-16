@@ -3231,3 +3231,25 @@ supported-topology eligibility and production camera call-site placement
 qualification. This executor does not self-accept; independent review remains
 required. Next safe action: stop for independent review. Do not proceed to
 E2.3c1-M.
+
+### 36.7 Verified push record (Q-R2)
+
+The E2.3c1-Q-R2 closure was pushed to `fork/feature-C30E-CCTV`. The correction
+commit is `0428e0fefceece929a994120f5fd9130eb93103f` (exact supported-topology
+binding, two negative topology fixtures, bounded production source-placement
+verifier and 13 call-site mutation controls, Q-R2 evidence and handover §36).
+After that push, local HEAD, the `fork/feature-C30E-CCTV` tracking ref and
+`git ls-remote fork feature-C30E-CCTV` were verified equal at
+`0428e0fefceece929a994120f5fd9130eb93103f`. The post-commit protected-path
+check against the Q-R2 assignment baseline
+`89527892761d2a3e4d9f7abe1955b7bd2d6e273d` passed (exit 0): every committed
+change is within the authorized scope (`c/qwen36.c` exact-topology binding, the
+focused integration fixtures, the bounded call-site verifier, the scoped
+qualification runner and protected-path script, the scoped Q-R2 evidence and
+the handover). The accepted adapter, recorder, validator, schema, Metal backend,
+Makefile, inference kernels, frozen E1, existing production binaries and all
+historical evidence (including the `C30E_E2_3C1_Q` and `C30E_E2_3C1_Q_R1`
+evidence directories) are byte-identical to the baseline. This record commit
+itself is pushed and re-verified so the remote HEAD equals the final local SHA.
+Next safe action: stop for independent review (§36.5–§36.6). Do not proceed to
+E2.3c1-M.
