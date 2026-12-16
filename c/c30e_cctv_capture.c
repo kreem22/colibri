@@ -96,12 +96,20 @@ struct c30e_cctv_capture {
      * the second admitted forward is not rejected by the first forward's
      * emission. */
     uint32_t forward_events;
-    /* E2.3c1-A-R2 R1-F03: request lifecycle records emitted in this
-     * context. Once the typed computational profile is engaged the
-     * lifecycle is hard-bounded to the three reserved request lifecycle
-     * records, so no permitted constructor sequence can consume the
-     * reserved C30d capacity or the unallocated terminal margin. */
-    uint32_t lifecycle_emissions;
+    /* E2.3c1-A-R4 R3-F01: request lifecycle accounting. The typed
+     * computational profile reserves three lifecycle records: two
+     * nonterminal request admission records and one DEDICATED request
+     * terminal record. `lifecycle_nonterminal` counts nonterminal
+     * records; `lifecycle_terminal` marks that the dedicated terminal
+     * slot has been consumed. Pre-forward emissions run in accepted
+     * legacy mode (counted, not refused); once the typed profile is
+     * engaged the terminal reservation is protected: nonterminal records
+     * may consume only the two nonterminal slots, the terminal is
+     * emittable exactly once, and no further forward is admitted after
+     * the terminal. Legacy contexts outside the typed profile are
+     * unchanged. */
+    uint32_t lifecycle_nonterminal;
+    uint8_t lifecycle_terminal;
     uint8_t seen_layers[2][40], seen_operations[2][40], seen_moe[2][40];
     uint8_t detailed_closed, stack_size;
     capture_frame stack[COMPUTE_STACK_LIMIT];
@@ -190,9 +198,23 @@ static bool capture_topology_is_attention(uint32_t layer) {
                C30E_CAPTURE_TOPOLOGY_ATTENTION_PHASE;
 }
 
-/* E2.3c1-A-R2 R1-F03: the typed computational profile reserves exactly
- * three request lifecycle records (CREATED, BEGIN, COMPLETED). */
-#define LIFECYCLE_RESERVATION 3u
+/* E2.3c1-A-R4 R3-F01: the typed lifecycle reservation is three records —
+ * two nonterminal request admission records plus one dedicated request
+ * terminal record — preserving the approved 726 computational + 3
+ * lifecycle + 76 reserved C30d + 218 unallocated budget. */
+#define LIFECYCLE_NONTERMINAL_RESERVATION 2u
+#define LIFECYCLE_TERMINAL_RESERVATION    1u
+
+/*
+ * Request lifecycle record classification. COMPLETED and CANCELLED are the
+ * normal/cancelled request-terminal outcomes (contract §5.1 terminal
+ * dispositions); every other allowlisted state is nonterminal. The
+ * terminal slot is dedicated: no nonterminal record may consume it.
+ */
+static bool capture_lifecycle_is_terminal(c30e_task_state task_state) {
+    return task_state == C30E_TASK_COMPLETED ||
+           task_state == C30E_TASK_CANCELLED;
+}
 
 static bool next_identity(c30e_cctv_capture *ctx, uint64_t max_value,
                           uint64_t *out) {
@@ -796,8 +818,18 @@ static c30e_cctv_capture_status emit_lifecycle_record(
         set_quality(ctx, C30E_CCTV_CAPTURE_EMISSION_LOSS);
         return C30E_CCTV_CAPTURE_EMISSION_LOSS;
     }
-    if (count_lifecycle && ctx->lifecycle_emissions != UINT32_MAX)
-        ctx->lifecycle_emissions++;
+    /* E2.3c1-A-R4 R3-F01: account the record against the dedicated
+     * lifecycle reservation. Terminal records consume the single
+     * dedicated terminal slot; every other record consumes a nonterminal
+     * slot. Legacy (non-counted) stand-in emissions bypass this
+     * accounting by design. */
+    if (count_lifecycle) {
+        if (capture_lifecycle_is_terminal(task_state)) {
+            ctx->lifecycle_terminal = 1;
+        } else if (ctx->lifecycle_nonterminal != UINT32_MAX) {
+            ctx->lifecycle_nonterminal++;
+        }
+    }
     return C30E_CCTV_CAPTURE_OK;
 }
 #endif
@@ -824,18 +856,32 @@ c30e_cctv_capture_status c30e_cctv_capture_emit_task_state(
         set_quality(ctx, C30E_CCTV_CAPTURE_UNSUPPORTED);
         return C30E_CCTV_CAPTURE_UNSUPPORTED;
     }
-    /* E2.3c1-A-R2 R1-F03: once the typed computational profile is engaged
-     * (a forward has been admitted), the request lifecycle is hard-bounded
-     * to the three reserved lifecycle records. No permitted constructor
-     * sequence — including interleaved lifecycle misuse — can then consume
-     * the reserved C30d capacity or the unallocated terminal margin, so
-     * terminal records for open envelopes always retain capacity. The
-     * refusal makes no recorder call, fabricates no loss and is not
-     * mislabelled as emission loss. Legacy contexts outside the typed
-     * profile (no admitted forward) keep the previous unbounded behaviour. */
-    if (ctx->forward_count != 0 &&
-        ctx->lifecycle_emissions >= LIFECYCLE_RESERVATION)
-        return C30E_CCTV_CAPTURE_UNSUPPORTED;
+    /* E2.3c1-A-R4 R3-F01: typed-profile lifecycle terminal reservation.
+     * Once the typed computational profile is engaged (a forward has been
+     * admitted), the dedicated request terminal slot is protected:
+     *   - nonterminal records may consume only the two reserved
+     *     nonterminal slots, so they can never consume the terminal
+     *     reservation (the duplicate-BEGIN-during-computation
+     *     counterexample);
+     *   - the terminal record (COMPLETED/CANCELLED) is emittable exactly
+     *     once; a repeated terminal attempt is refused;
+     *   - after the terminal the request lifecycle is complete: any
+     *     further record is refused, and forward_begin refuses further
+     *     computational admission.
+     * Every refusal makes no recorder call, fabricates no loss and is not
+     * mislabelled as emission loss (explicit misuse classification).
+     * Legacy contexts outside the typed profile (no admitted forward)
+     * keep the previous unbounded behaviour. */
+    if (ctx->forward_count != 0) {
+        if (capture_lifecycle_is_terminal(task_state)) {
+            if (ctx->lifecycle_terminal)
+                return C30E_CCTV_CAPTURE_UNSUPPORTED;
+        } else if (ctx->lifecycle_terminal ||
+                   ctx->lifecycle_nonterminal >=
+                       LIFECYCLE_NONTERMINAL_RESERVATION) {
+            return C30E_CCTV_CAPTURE_UNSUPPORTED;
+        }
+    }
     return emit_lifecycle_record(ctx, task_state, true);
 #else
     (void)task_state;
@@ -972,23 +1018,32 @@ c30e_cctv_capture_status c30e_cctv_capture_forward_begin(
      * cancellation) remains the authoritative disposition. */
     if (ctx->detailed_closed)
         return C30E_CCTV_CAPTURE_UNSUPPORTED;
-    /* E2.3c1-A-R3 R2-F01: typed admission precondition. The bounded
-     * profile reserves exactly three request lifecycle records across the
-     * request. Pre-forward lifecycle emissions run in accepted legacy
-     * mode and are unbounded; if they already exceed that reservation the
-     * reserved capacity is compromised and the profile can be neither
-     * admitted nor continued: admitting would trap the legitimate request
-     * terminal behind the post-admission lifecycle cap (four-emission
-     * counterexample) or starve the plan's terminal records under ring
-     * pressure (1,022-emission near-full-ring counterexample). Pre-forward
-     * ring consumption equals the lifecycle emission count — the only
-     * pre-forward emission source — so at most three also guarantees the
-     * 1,023-slot plan fits with the 3/726/76/218 reservation intact. The
-     * refusal is an explicit admission refusal: it emits nothing, makes no
-     * recorder call, fabricates no observation loss, leaves the scope
-     * unopened and keeps the context in accepted legacy lifecycle-only
-     * mode, where the legitimate request terminal remains emittable. */
-    if (ctx->lifecycle_emissions > LIFECYCLE_RESERVATION)
+    /* E2.3c1-A-R4 R3-F01: typed admission precondition. The bounded
+     * profile reserves three request lifecycle records across the
+     * request: two nonterminal request admission records and one
+     * DEDICATED request terminal record. The first (and every further)
+     * typed admission requires the terminal reservation to be intact:
+     *   - no request terminal (COMPLETED/CANCELLED) may have been emitted
+     *     earlier — a genuine request terminal ends the observation
+     *     window, so no further computational forward is admitted after
+     *     it (this covers the near-full-ring and excess-emission
+     *     counterexamples as well: the counted sequence is refused
+     *     before any ring capacity is committed to the plan);
+     *   - earlier nonterminal records must not exceed the two reserved
+     *     nonterminal slots (the duplicate-BEGIN counterexample: three
+     *     nonterminal records consume the whole three-record reservation
+     *     and would trap the legitimate request terminal).
+     * Pre-forward lifecycle emissions run in accepted legacy mode and
+     * are unbounded (counted, not refused); pre-forward ring consumption
+     * equals the accepted lifecycle record count, so admitting at
+     * N <= 2, T = 0 also guarantees the 1,023-slot plan fits with the
+     * 3/726/76/218 reservation intact. The refusal is an explicit
+     * admission refusal: it emits nothing, makes no recorder call,
+     * fabricates no observation loss, leaves the scope unopened and
+     * keeps the context in accepted legacy lifecycle-only mode, where
+     * the legitimate request terminal remains emittable. */
+    if (ctx->lifecycle_terminal ||
+        ctx->lifecycle_nonterminal > LIFECYCLE_NONTERMINAL_RESERVATION)
         return C30E_CCTV_CAPTURE_UNSUPPORTED;
     if (ctx->forward_count >= 2) {
         ctx->detailed_closed = 1;

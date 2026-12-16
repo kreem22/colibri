@@ -5,7 +5,7 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)
-EVIDENCE=${C30E_R2_EVIDENCE_DIR:-"docs/experiments/evidence/C30E_E2_3C1_A_R3/run-$STAMP"}
+EVIDENCE=${C30E_R2_EVIDENCE_DIR:-"docs/experiments/evidence/C30E_E2_3C1_A_R4/run-$STAMP"}
 mkdir -p "$EVIDENCE"
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/c30e_e2_3b1_r2.XXXXXX")
 STATUS="$EVIDENCE/status.tsv"
@@ -94,6 +94,29 @@ record_step r3-fixed-build clang -std=c11 -Wall -Wextra -Werror \
     tests/test_c30e_cctv_capture_r3_baseline_reservation.c -lpthread
 record_bounded r3-fixed-reproduction "$TMP/r3_repro_fixed" fixed
 
+# E2.3c1-A-R4 R3-F01 terminal-reservation counterexample reproduction.
+# Both independently reported counterexamples must reproduce against the
+# unchanged assignment baseline (exit 0 only if they do), and the corrected
+# adapter must establish the general invariant: typed admission refused when
+# the existing lifecycle sequence compromised the terminal reservation,
+# nonterminal records never consuming the dedicated terminal slot after
+# admission, and the legitimate request terminal remaining emittable.
+R4_ASSIGNMENT_BASELINE=813687de78e4d269ae93ce29e372b7e61a8e6b66
+mkdir -p "$TMP/r4"
+git show "$R4_ASSIGNMENT_BASELINE:c/c30e_cctv_capture.c" > "$TMP/r4/c30e_cctv_capture.c"
+git show "$R4_ASSIGNMENT_BASELINE:c/c30e_cctv_capture.h" > "$TMP/r4/c30e_cctv_capture.h"
+record_step r4-baseline-build clang -std=c11 -Wall -Wextra -Werror \
+    -I"$TMP/r4" -Ic -DC30E_CCTV_ENABLED=1 \
+    -o "$TMP/r4_repro_baseline" \
+    c/c30e_cctv_observer.c "$TMP/r4/c30e_cctv_capture.c" \
+    tests/test_c30e_cctv_capture_r4_baseline_terminal_reservation.c -lpthread
+record_bounded r4-baseline-reproduction "$TMP/r4_repro_baseline" baseline
+record_step r4-fixed-build clang -std=c11 -Wall -Wextra -Werror \
+    -Ic -DC30E_CCTV_ENABLED=1 -o "$TMP/r4_repro_fixed" \
+    c/c30e_cctv_observer.c c/c30e_cctv_capture.c \
+    tests/test_c30e_cctv_capture_r4_baseline_terminal_reservation.c -lpthread
+record_bounded r4-fixed-reproduction "$TMP/r4_repro_fixed" fixed
+
 record_step normal-build clang -std=c11 -Wall -Wextra -Werror -Ic \
     -DC30E_CCTV_ENABLED=1 -DC30E_CCTV_CAPTURE_TEST \
     -DC30E_CCTV_TEST_HOOKS -o "$TMP/r1_fixtures" \
@@ -143,7 +166,7 @@ record_step cpp-caller-build clang++ -std=c++17 -Wall -Wextra -Werror -Ic \
     tests/test_c30e_cctv_capture_cpp.cpp -lpthread
 record_bounded cpp-caller-control "$TMP/cpp_caller"
 
-# E2.3c1-A-R3 performance qualification campaign (repeated, model-free,
+# E2.3c1-A-R4 performance qualification campaign (repeated, model-free,
 # actual typed constructor + recorder paths). The qualification campaign is
 # the 10-warmup/100-measured run; the sanitized build is a bounded
 # correctness smoke only and its numbers are never used as targets.
@@ -164,9 +187,9 @@ record_bounded perf-sanitized-smoke env \
     UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
     perl -e 'alarm 120; exec @ARGV' "$TMP/perf_sanitized" --smoke
 
-# Protected-path verification against the R3 assignment baseline.
+# Protected-path verification against the R4 assignment baseline.
 record_step protected-paths-check sh tests/check_c30e_protected_paths.sh \
-    "$R3_ASSIGNMENT_BASELINE"
+    "$R4_ASSIGNMENT_BASELINE"
 
 {
     printf 'base_revision=%s\n' "$(git rev-parse HEAD)"
@@ -186,10 +209,12 @@ record_step protected-paths-check sh tests/check_c30e_protected_paths.sh \
         tests/test_c30e_cctv_capture_r1_baseline_ownership.c \
         tests/test_c30e_cctv_capture_r2_baseline_cleanup.c \
         tests/test_c30e_cctv_capture_r3_baseline_reservation.c \
+        tests/test_c30e_cctv_capture_r4_baseline_terminal_reservation.c \
         tests/check_c30e_protected_paths.sh \
         tests/run_c30e_cctv_capture_fixtures.sh
     shasum -a 256 "$TMP/baseline_ownership" "$TMP/baseline_cleanup" \
         "$TMP/r3_repro_baseline" "$TMP/r3_repro_fixed" \
+        "$TMP/r4_repro_baseline" "$TMP/r4_repro_fixed" \
         "$TMP/r1_fixtures" "$TMP/r1_fixtures_sanitized" \
         "$TMP/compile_off" "$TMP/resource" "$TMP/cpp_caller" \
         "$TMP/perf" "$TMP/perf_sanitized"
@@ -206,6 +231,10 @@ shasum -a 256 "$STATUS" "$EVIDENCE/resource-preflight.txt" \
     "$EVIDENCE/r3-baseline-reproduction.log" \
     "$EVIDENCE/r3-fixed-build.log" \
     "$EVIDENCE/r3-fixed-reproduction.log" \
+    "$EVIDENCE/r4-baseline-build.log" \
+    "$EVIDENCE/r4-baseline-reproduction.log" \
+    "$EVIDENCE/r4-fixed-build.log" \
+    "$EVIDENCE/r4-fixed-reproduction.log" \
     "$EVIDENCE/normal-build.log" "$EVIDENCE/normal-fixtures.log" \
     "$EVIDENCE/sanitizer-build.log" "$EVIDENCE/sanitizer-fixtures.log" \
     "$EVIDENCE/compile-off-build.log" "$EVIDENCE/compile-off-control.log" \
@@ -223,8 +252,9 @@ rm -f "$TMP/c30e_cctv_capture.c" "$TMP/c30e_cctv_capture.h" \
     "$TMP/r1_fixtures_sanitized" "$TMP/compile_off" "$TMP/resource" \
     "$TMP/observer.o" "$TMP/capture.o" "$TMP/cpp_caller" \
     "$TMP/perf" "$TMP/perf_sanitized" \
-    "$TMP/r3_repro_baseline" "$TMP/r3_repro_fixed"
-rm -r "$TMP/r1" "$TMP/r3"
+    "$TMP/r3_repro_baseline" "$TMP/r3_repro_fixed" \
+    "$TMP/r4_repro_baseline" "$TMP/r4_repro_fixed"
+rm -r "$TMP/r1" "$TMP/r3" "$TMP/r4"
 if [ -d "$TMP/r1_fixtures_sanitized.dSYM" ]; then
     rm -r "$TMP/r1_fixtures_sanitized.dSYM"
 fi
@@ -233,4 +263,4 @@ if [ -d "$TMP/perf_sanitized.dSYM" ]; then
 fi
 rmdir "$TMP"
 
-printf 'All R3 bounded controls passed. Evidence: %s\n' "$EVIDENCE"
+printf 'All R4 bounded controls passed. Evidence: %s\n' "$EVIDENCE"

@@ -193,11 +193,12 @@ c30e_cctv_capture_status c30e_cctv_capture_emit_task_state(
  * Once the detailed window is closed (profile limit, unsupported forward,
  * observation failure or cancellation), no further forward is admitted; the
  * recorded closure disposition remains authoritative.
- * E2.3c1-A-R3 R2-F01: typed admission additionally requires an intact
- * lifecycle reservation — more than the three reserved request lifecycle
- * records may not have been emitted before admission; such a sequence is
- * refused explicitly (UNSUPPORTED) and keeps the context in legacy
- * lifecycle-only mode. */
+ * E2.3c1-A-R4 R3-F01: typed admission additionally requires an intact
+ * lifecycle terminal reservation — no request terminal (COMPLETED/CANCELLED)
+ * may have been emitted earlier, and earlier nonterminal records must not
+ * exceed the two reserved nonterminal slots. Such sequences are refused
+ * explicitly (UNSUPPORTED) and keep the context in legacy lifecycle-only
+ * mode; after a genuine request terminal no further forward is admitted. */
 c30e_cctv_capture_status c30e_cctv_capture_forward_begin(
     c30e_cctv_capture *ctx, uint32_t rows, c30e_phase phase,
     c30e_cctv_capture_handle *out);

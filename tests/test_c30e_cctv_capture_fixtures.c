@@ -3930,10 +3930,13 @@ static int t30_two_forward_validator_qualification(void) {
  * (t01-t14 and t27 profile D). */
 static int t31_reserved_terminal_capacity(void) {
     /* Scenario A: interleaved lifecycle misuse during computation. The
-     * three reserved request lifecycle records are spent across the first
-     * forward; every further lifecycle emission is refused explicitly —
-     * interleaved with the computational plan — while the full
-     * computational plan still completes unchanged. */
+     * two reserved nonterminal lifecycle records are spent before the
+     * first forward; the dedicated terminal record is spent after the
+     * computational plan (the valid R3-F01 ordering — the previous
+     * terminal-between-forwards ordering was an invalid lifecycle
+     * sequence and is covered as a misuse control in t34). Interleaved
+     * nonterminal misuse and post-terminal misuse are refused explicitly
+     * while the full 805-event capacity plan still completes unchanged. */
     c30e_cctv_capture_config cfg;
     enabled_config(&cfg, 1024);
     c30e_cctv_capture_test_reset();
@@ -3953,30 +3956,33 @@ static int t31_reserved_terminal_capacity(void) {
     c30e_cctv_capture_handle f1 = {0}, f2 = {0};
     CHECK(scen_full_forward(ctx, &plan, 32, C30E_PHASE_PREFILL, &f1) == 0,
           "first full forward engages the typed profile");
-    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_COMPLETED),
-             C30E_CCTV_CAPTURE_OK, "reserved lifecycle 3");
-    scen_record(&plan, plan.identity_task_id, C30E_TASK_COMPLETED);
-    /* The typed profile is engaged and the reservation is exhausted:
-     * lifecycle misuse interleaved with the computational plan is refused
-     * explicitly and never reaches the recorder. */
+    /* The nonterminal reservation is spent: nonterminal misuse
+     * interleaved with the computational plan is refused explicitly and
+     * never reaches the recorder; the dedicated terminal slot stays
+     * intact. */
     CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_CREATED),
              C30E_CCTV_CAPTURE_UNSUPPORTED,
-             "lifecycle misuse refused interleaved with computation");
+             "nonterminal misuse refused interleaved with computation");
     CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_BEGIN),
              C30E_CCTV_CAPTURE_UNSUPPORTED,
-             "lifecycle misuse stays refused (2)");
+             "nonterminal misuse stays refused (2)");
     /* Expected computation continues unchanged after the refusals. */
     CHECK(scen_full_forward(ctx, &plan, 1, C30E_PHASE_DECODE, &f2) == 0,
           "second full forward after refusals");
+    /* The legitimate request terminal is emittable within the dedicated
+     * reservation after the computational plan. */
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_COMPLETED),
+             C30E_CCTV_CAPTURE_OK, "reserved lifecycle 3 (terminal)");
+    scen_record(&plan, plan.identity_task_id, C30E_TASK_COMPLETED);
+    /* After the genuine request terminal the lifecycle is complete: a
+     * repeated terminal and any nonterminal record are refused, and the
+     * reservation is never consumed by computation or the stand-ins. */
     CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_COMPLETED),
              C30E_CCTV_CAPTURE_UNSUPPORTED,
-             "lifecycle misuse interleaved with computation refused (2)");
-    /* The reserved 76 remain emittable only through the test-only
-     * reserved-capacity mechanism; the production lifecycle interface
-     * stays refused and the reservation is never consumed by computation. */
-    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_COMPLETED),
+             "repeated terminal refused after the request terminal");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_CREATED),
              C30E_CCTV_CAPTURE_UNSUPPORTED,
-             "lifecycle reservation survives the reserved stand-ins");
+             "nonterminal refused after the request terminal");
     for (unsigned i = 0; i < 76; i++) {
         CHECK_EQ(c30e_cctv_capture_test_emit_reserved_stand_in(ctx),
                  C30E_CCTV_CAPTURE_OK, "reserved-capacity stand-in emitted");
@@ -4047,8 +4053,6 @@ static int t31_reserved_terminal_capacity(void) {
     }
     CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, g1),
              C30E_CCTV_CAPTURE_OK, "first forward completes (363)");
-    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_COMPLETED),
-             C30E_CCTV_CAPTURE_OK, "occupancy lifecycle 3");
     CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 1, C30E_PHASE_DECODE,
                                              &g2),
              C30E_CCTV_CAPTURE_OK, "second forward");
@@ -4082,6 +4086,14 @@ static int t31_reserved_terminal_capacity(void) {
                                               C30E_CAPTURE_ATTENTION, 39,
                                               &a39),
              C30E_CCTV_CAPTURE_OK, "operation 39 open");
+    /* R3-F01 valid ordering: the dedicated request terminal is spent
+     * after every computational forward admission; the still-open second
+     * forward is closed by the finalize cancellation. The no-forward-
+     * after-terminal control is kept separate in t34 (here the cancelled
+     * window would refuse a forward for the window reason, not the
+     * terminal reason). */
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_COMPLETED),
+             C30E_CCTV_CAPTURE_OK, "occupancy lifecycle 3 (terminal)");
     CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev), C30E_CCTV_CAPTURE_OK,
              "finalize occupancy run");
     /* 3 lifecycle + 363 first-forward + (1 + 351 + 2) second-forward +
@@ -4557,6 +4569,407 @@ static int t33_pre_admission_lifecycle_reservation(void) {
     return 0;
 }
 
+/* ---- E2.3c1-A-R4 t34: bounded lifecycle transition matrix (R3-F01) --
+ * Rather than two individual regressions, this bounded matrix covers the
+ * lifecycle transition space: pre-admission counts 0, 1, 2, 3, 4 and
+ * near-capacity; valid and duplicate lifecycle states (including
+ * CANCELLED as a terminal outcome); post-admission interleavings;
+ * completion; cancellation; repeated terminal attempts; and attempts to
+ * admit forwards after terminal emission. The invariant demonstrated in
+ * every admitted row: no accepted typed sequence can consume the
+ * legitimate terminal reservation incorrectly — nonterminal records are
+ * capped at the two reserved slots, the terminal record (COMPLETED/
+ * CANCELLED) is emittable exactly once and stays emittable through
+ * completion or cancellation, and no forward is admitted after the
+ * terminal. Legacy lifecycle-only behavior (no admitted forward) is
+ * unchanged. Explicit refusals fabricate no recorder loss. */
+static int t34_lifecycle_transition_matrix(void) {
+    c30e_cctv_capture_config cfg;
+    enabled_config(&cfg, 1024);
+    c30e_cctv_capture *ctx = NULL;
+    c30e_cctv_evidence *ev = NULL;
+    c30e_cctv_capture_handle f = {0};
+
+    /* Row A: pre-admission count 0; post-admission interleavings with an
+     * open forward; the two nonterminal slots fill during computation;
+     * the third nonterminal attempt is refused (the terminal slot is
+     * protected); the terminal is emittable; a repeated terminal, a
+     * post-terminal nonterminal record and a post-terminal forward are
+     * all refused; the open forward still closes (closures are not
+     * admissions). */
+    c30e_cctv_capture_test_reset();
+    ctx = NULL;
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK(ctx != NULL, "row A context allocated");
+    CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK, "begin");
+    CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 1, C30E_PHASE_DECODE,
+                                             &f),
+             C30E_CCTV_CAPTURE_OK, "row A forward admitted at count 0");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_BEGIN),
+             C30E_CCTV_CAPTURE_OK, "row A nonterminal 1 during computation");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_BEGIN),
+             C30E_CCTV_CAPTURE_OK, "row A nonterminal 2 during computation");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_BEGIN),
+             C30E_CCTV_CAPTURE_UNSUPPORTED,
+             "row A nonterminal 3 refused; terminal slot protected");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_COMPLETED),
+             C30E_CCTV_CAPTURE_OK, "row A terminal emittable");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_COMPLETED),
+             C30E_CCTV_CAPTURE_UNSUPPORTED, "row A repeated terminal refused");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_CREATED),
+             C30E_CCTV_CAPTURE_UNSUPPORTED,
+             "row A post-terminal nonterminal refused");
+    CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, f),
+             C30E_CCTV_CAPTURE_OK, "row A open forward still closes");
+    CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 1, C30E_PHASE_DECODE,
+                                             &f),
+             C30E_CCTV_CAPTURE_UNSUPPORTED,
+             "row A no forward admitted after the terminal");
+    CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "row A finalize");
+    CHECK_EQ(ev->event_count, 6, "row A records");
+    CHECK_EQ(ev->emission_loss, 0, "row A no loss");
+    CHECK_EQ(ev->quality_status, C30E_CCTV_CAPTURE_OK, "row A quality");
+    CHECK(verify_equations(&ev->final_stats) == 0, "row A equations");
+    c30e_cctv_capture_evidence_release(ev);
+    (void)c30e_cctv_capture_context_destroy(&ctx);
+
+    /* Row B: pre-admission count 1 (CREATED); admitted; terminal intact. */
+    c30e_cctv_capture_test_reset();
+    ctx = NULL;
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK(ctx != NULL, "row B context allocated");
+    CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK, "begin");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_CREATED),
+             C30E_CCTV_CAPTURE_OK, "row B CREATED");
+    CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 1, C30E_PHASE_DECODE,
+                                             &f),
+             C30E_CCTV_CAPTURE_OK, "row B forward admitted at count 1");
+    CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, f),
+             C30E_CCTV_CAPTURE_OK, "row B forward completes");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_COMPLETED),
+             C30E_CCTV_CAPTURE_OK, "row B terminal emittable");
+    CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "row B finalize");
+    CHECK_EQ(ev->event_count, 5, "row B records");
+    CHECK_EQ(ev->emission_loss, 0, "row B no loss");
+    CHECK(verify_equations(&ev->final_stats) == 0, "row B equations");
+    c30e_cctv_capture_evidence_release(ev);
+    (void)c30e_cctv_capture_context_destroy(&ctx);
+
+    /* Row C: pre-admission count 2 (canonical CREATED+BEGIN); admitted;
+     * post-admission nonterminal refused; terminal exact-once. */
+    c30e_cctv_capture_test_reset();
+    ctx = NULL;
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK(ctx != NULL, "row C context allocated");
+    CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK, "begin");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_CREATED),
+             C30E_CCTV_CAPTURE_OK, "row C CREATED");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_BEGIN),
+             C30E_CCTV_CAPTURE_OK, "row C BEGIN");
+    f = (c30e_cctv_capture_handle){0};
+    CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 1, C30E_PHASE_DECODE,
+                                             &f),
+             C30E_CCTV_CAPTURE_OK, "row C forward admitted at count 2");
+    CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, f),
+             C30E_CCTV_CAPTURE_OK, "row C forward completes");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_BEGIN),
+             C30E_CCTV_CAPTURE_UNSUPPORTED,
+             "row C post-admission nonterminal refused");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_COMPLETED),
+             C30E_CCTV_CAPTURE_OK, "row C terminal emittable");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_COMPLETED),
+             C30E_CCTV_CAPTURE_UNSUPPORTED, "row C repeated terminal refused");
+    CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "row C finalize");
+    CHECK_EQ(ev->event_count, 6, "row C records");
+    CHECK_EQ(ev->emission_loss, 0, "row C no loss");
+    CHECK(verify_equations(&ev->final_stats) == 0, "row C equations");
+    c30e_cctv_capture_evidence_release(ev);
+    (void)c30e_cctv_capture_context_destroy(&ctx);
+
+    /* Row D: pre-admission count 3 (duplicate BEGIN — the R3-F01 CE1
+     * sequence); admission refused; the legacy request terminal remains
+     * emittable; no fabricated loss. */
+    c30e_cctv_capture_test_reset();
+    ctx = NULL;
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK(ctx != NULL, "row D context allocated");
+    CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK, "begin");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_CREATED),
+             C30E_CCTV_CAPTURE_OK, "row D CREATED");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_BEGIN),
+             C30E_CCTV_CAPTURE_OK, "row D BEGIN");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_BEGIN),
+             C30E_CCTV_CAPTURE_OK, "row D duplicate BEGIN (legacy)");
+    f = (c30e_cctv_capture_handle){0};
+    CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 1, C30E_PHASE_DECODE,
+                                             &f),
+             C30E_CCTV_CAPTURE_UNSUPPORTED,
+             "row D admission refused on compromised reservation");
+    CHECK_EQ(f.token, 0, "row D no handle fabricated");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_COMPLETED),
+             C30E_CCTV_CAPTURE_OK,
+             "row D legacy request terminal remains emittable");
+    CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "row D finalize");
+    CHECK_EQ(ev->event_count, 4, "row D records");
+    CHECK_EQ(ev->emission_loss, 0, "row D no loss fabricated");
+    CHECK_EQ(ev->scope.unexpected_loss, 0, "row D refusal is not loss");
+    CHECK_EQ(ev->scope.observation_failure, 0, "row D refusal is not failure");
+    CHECK_EQ(ev->scope.scope_opened, 0, "row D window never opened");
+    CHECK(verify_equations(&ev->final_stats) == 0, "row D equations");
+    c30e_cctv_capture_evidence_release(ev);
+    (void)c30e_cctv_capture_context_destroy(&ctx);
+
+    /* Row E: pre-admission count 4; admission refused. */
+    c30e_cctv_capture_test_reset();
+    ctx = NULL;
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK(ctx != NULL, "row E context allocated");
+    CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK, "begin");
+    for (int i = 0; i < 4; i++)
+        CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx,
+                                                   C30E_TASK_CREATED),
+                 C30E_CCTV_CAPTURE_OK, "row E legacy emission");
+    CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 1, C30E_PHASE_DECODE,
+                                             &f),
+             C30E_CCTV_CAPTURE_UNSUPPORTED,
+             "row E admission refused at count 4");
+    CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "row E finalize");
+    CHECK_EQ(ev->event_count, 4, "row E records");
+    CHECK_EQ(ev->emission_loss, 0, "row E no loss fabricated");
+    CHECK(verify_equations(&ev->final_stats) == 0, "row E equations");
+    c30e_cctv_capture_evidence_release(ev);
+    (void)c30e_cctv_capture_context_destroy(&ctx);
+
+    /* Row F: near-capacity pre-admission sequence (1,022 terminal records
+     * on the 1,023-usable profile); admission refused; the context stays
+     * legacy and no loss is fabricated. */
+    c30e_cctv_capture_test_reset();
+    ctx = NULL;
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK(ctx != NULL, "row F context allocated");
+    CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK, "begin");
+    for (int i = 0; i < 1022; i++)
+        CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx,
+                                                   C30E_TASK_COMPLETED),
+                 C30E_CCTV_CAPTURE_OK, "row F near-capacity emission");
+    f = (c30e_cctv_capture_handle){0};
+    CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 1, C30E_PHASE_DECODE,
+                                             &f),
+             C30E_CCTV_CAPTURE_UNSUPPORTED,
+             "row F admission refused on the near-full ring");
+    CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "row F finalize");
+    CHECK_EQ(ev->event_count, 1022, "row F records");
+    CHECK_EQ(ev->emission_loss, 0, "row F no loss fabricated");
+    CHECK_EQ(ev->sink_overflow, 0, "row F no overflow");
+    CHECK_EQ(ev->quality_status, C30E_CCTV_CAPTURE_OK, "row F quality");
+    CHECK(verify_equations(&ev->final_stats) == 0, "row F equations");
+    c30e_cctv_capture_evidence_release(ev);
+    (void)c30e_cctv_capture_context_destroy(&ctx);
+
+    /* Row G: a request terminal emitted before admission (CREATED, BEGIN,
+     * COMPLETED); the observation window is already closed by the genuine
+     * terminal; admission refused. */
+    c30e_cctv_capture_test_reset();
+    ctx = NULL;
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK(ctx != NULL, "row G context allocated");
+    CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK, "begin");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_CREATED),
+             C30E_CCTV_CAPTURE_OK, "row G CREATED");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_BEGIN),
+             C30E_CCTV_CAPTURE_OK, "row G BEGIN");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_COMPLETED),
+             C30E_CCTV_CAPTURE_OK, "row G terminal before admission");
+    f = (c30e_cctv_capture_handle){0};
+    CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 1, C30E_PHASE_DECODE,
+                                             &f),
+             C30E_CCTV_CAPTURE_UNSUPPORTED,
+             "row G no admission after a genuine terminal");
+    CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "row G finalize");
+    CHECK_EQ(ev->event_count, 3, "row G records");
+    CHECK_EQ(ev->emission_loss, 0, "row G no loss fabricated");
+    CHECK(verify_equations(&ev->final_stats) == 0, "row G equations");
+    c30e_cctv_capture_evidence_release(ev);
+    (void)c30e_cctv_capture_context_destroy(&ctx);
+
+    /* Row H: a cancelled request terminal before admission (CANCELLED is a
+     * terminal outcome); no computational forward is admitted for a
+     * cancelled request. */
+    c30e_cctv_capture_test_reset();
+    ctx = NULL;
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK(ctx != NULL, "row H context allocated");
+    CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK, "begin");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_CREATED),
+             C30E_CCTV_CAPTURE_OK, "row H CREATED");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_CANCELLED),
+             C30E_CCTV_CAPTURE_OK, "row H cancelled request terminal");
+    CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 1, C30E_PHASE_DECODE,
+                                             &f),
+             C30E_CCTV_CAPTURE_UNSUPPORTED,
+             "row H no admission for a cancelled request");
+    CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "row H finalize");
+    CHECK_EQ(ev->event_count, 2, "row H records");
+    CHECK_EQ(ev->emission_loss, 0, "row H no loss fabricated");
+    CHECK(verify_equations(&ev->final_stats) == 0, "row H equations");
+    c30e_cctv_capture_evidence_release(ev);
+    (void)c30e_cctv_capture_context_destroy(&ctx);
+
+    /* Row I: the corrected R3-F01 CE2 sequence: two proper records,
+     * admission, a duplicate nonterminal during computation refused, the
+     * forward completes, and the legitimate request terminal remains
+     * emittable through completion. */
+    c30e_cctv_capture_test_reset();
+    ctx = NULL;
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK(ctx != NULL, "row I context allocated");
+    CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK, "begin");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_CREATED),
+             C30E_CCTV_CAPTURE_OK, "row I CREATED");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_BEGIN),
+             C30E_CCTV_CAPTURE_OK, "row I BEGIN");
+    CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 1, C30E_PHASE_DECODE,
+                                             &f),
+             C30E_CCTV_CAPTURE_OK, "row I forward admitted");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_BEGIN),
+             C30E_CCTV_CAPTURE_UNSUPPORTED,
+             "row I duplicate BEGIN refused during computation");
+    CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, f),
+             C30E_CCTV_CAPTURE_OK, "row I forward completes");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_COMPLETED),
+             C30E_CCTV_CAPTURE_OK,
+             "row I terminal emittable through completion");
+    CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "row I finalize");
+    CHECK_EQ(ev->event_count, 6, "row I records");
+    CHECK_EQ(ev->emission_loss, 0, "row I no loss");
+    CHECK(verify_equations(&ev->final_stats) == 0, "row I equations");
+    c30e_cctv_capture_evidence_release(ev);
+    (void)c30e_cctv_capture_context_destroy(&ctx);
+
+    /* Row J: cancellation retains the terminal reservation: the request
+     * terminal stays emittable after the computational window was closed
+     * by cancellation; repeated and post-terminal records are refused. */
+    c30e_cctv_capture_test_reset();
+    ctx = NULL;
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK(ctx != NULL, "row J context allocated");
+    CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK, "begin");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_CREATED),
+             C30E_CCTV_CAPTURE_OK, "row J CREATED");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_BEGIN),
+             C30E_CCTV_CAPTURE_OK, "row J BEGIN");
+    CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 1, C30E_PHASE_DECODE,
+                                             &f),
+             C30E_CCTV_CAPTURE_OK, "row J forward admitted");
+    {
+        c30e_cctv_capture_handle jl = {0};
+        CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, f,
+                                                  C30E_CAPTURE_LAYER, 3,
+                                                  &jl),
+                 C30E_CCTV_CAPTURE_OK, "row J open layer");
+        CHECK_EQ(c30e_cctv_capture_envelope_abort(ctx, f),
+                 C30E_CCTV_CAPTURE_OK, "row J cancellation closes subtree");
+    }
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_COMPLETED),
+             C30E_CCTV_CAPTURE_OK,
+             "row J terminal emittable through cancellation");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_COMPLETED),
+             C30E_CCTV_CAPTURE_UNSUPPORTED,
+             "row J repeated terminal refused");
+    CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "row J finalize");
+    CHECK_EQ(ev->event_count, 7, "row J records");
+    CHECK_EQ(ev->emission_loss, 0, "row J no loss");
+    CHECK_EQ(ev->scope.disposition,
+             C30E_CAPTURE_SCOPE_OBSERVATION_FAILURE,
+             "row J cancellation closure explicit");
+    CHECK_EQ(ev->scope.unexpected_loss, 0, "row J cancellation is not loss");
+    CHECK(verify_equations(&ev->final_stats) == 0, "row J equations");
+    c30e_cctv_capture_evidence_release(ev);
+    (void)c30e_cctv_capture_context_destroy(&ctx);
+
+    /* Row K: accepted legacy lifecycle-only behavior (no admitted
+     * forward) is unchanged: emissions beyond the reservation are accepted
+     * in legacy mode. */
+    c30e_cctv_capture_test_reset();
+    ctx = NULL;
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK(ctx != NULL, "row K context allocated");
+    CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK, "begin");
+    for (int i = 0; i < 10; i++)
+        CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx,
+                                                   C30E_TASK_COMPLETED),
+                 C30E_CCTV_CAPTURE_OK, "row K legacy terminal emission");
+    for (int i = 0; i < 5; i++)
+        CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_BEGIN),
+                 C30E_CCTV_CAPTURE_OK, "row K legacy nonterminal emission");
+    CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "row K finalize");
+    CHECK_EQ(ev->event_count, 15, "row K records");
+    CHECK_EQ(ev->emission_loss, 0, "row K no loss");
+    CHECK_EQ(ev->scope.scope_opened, 0, "row K no typed profile engaged");
+    CHECK(verify_equations(&ev->final_stats) == 0, "row K equations");
+    c30e_cctv_capture_evidence_release(ev);
+    (void)c30e_cctv_capture_context_destroy(&ctx);
+
+    /* Row L: the canonical maximum two-forward execution with the valid
+     * lifecycle ordering preserves the approved budget: 726 computational
+     * + 3 lifecycle records, the terminal emitted exactly once, clean
+     * closure. */
+    c30e_cctv_capture_test_reset();
+    {
+        static scen_plan plan;
+        scen_reset(&plan);
+        ctx = NULL;
+        c30e_cctv_capture_context_init(&ctx, &cfg);
+        CHECK(ctx != NULL, "row L context allocated");
+        CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK,
+                 "begin");
+        plan.identity_task_id =
+            c30e_cctv_capture_get_identity(ctx)->task_id;
+        CHECK(scen_lifecycle_open(ctx, &plan) == 0, "row L lifecycle open");
+        c30e_cctv_capture_handle l1 = {0}, l2 = {0};
+        CHECK(scen_full_forward(ctx, &plan, 32, C30E_PHASE_PREFILL,
+                                &l1) == 0, "row L first forward");
+        CHECK(scen_full_forward(ctx, &plan, 1, C30E_PHASE_DECODE,
+                                &l2) == 0, "row L second forward");
+        CHECK(scen_lifecycle_terminal(ctx, &plan) == 0,
+              "row L terminal within the reservation");
+        CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx,
+                                                   C30E_TASK_COMPLETED),
+                 C30E_CCTV_CAPTURE_UNSUPPORTED,
+                 "row L repeated terminal refused");
+        CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev),
+                 C30E_CCTV_CAPTURE_OK, "row L finalize");
+        CHECK_EQ(ev->event_count, 729,
+                 "row L 726 computational + 3 lifecycle");
+        CHECK_EQ(ev->emission_loss, 0, "row L no loss");
+        CHECK_EQ(ev->quality_status, C30E_CCTV_CAPTURE_OK, "row L quality");
+        CHECK_EQ(ev->scope.selected_forward_count, 2, "row L two forwards");
+        CHECK_EQ(ev->scope.disposition, C30E_CAPTURE_SCOPE_CLOSED,
+                 "row L clean closure");
+        int b = 0, e = 0, c = 0, k = 0;
+        task_state_census(ev, plan.identity_task_id, &b, &e, &c, &k);
+        CHECK_EQ(c, 1, "row L terminal emitted exactly once");
+        CHECK_EQ(k, 0, "row L no cancellation in the canonical run");
+        CHECK(verify_equations(&ev->final_stats) == 0,
+              "row L equations balance");
+        c30e_cctv_capture_evidence_release(ev);
+        (void)c30e_cctv_capture_context_destroy(&ctx);
+    }
+    c30e_cctv_capture_test_reset();
+    return 0;
+}
+
 int main(void) {
     fprintf(stderr, "E2.3b1-R1 capture adapter fixtures (real recorder)\n");
     RUN_FIXTURE(t01_successful_lifecycle);
@@ -4592,6 +5005,7 @@ int main(void) {
     RUN_FIXTURE(t31_reserved_terminal_capacity);
     RUN_FIXTURE(t32_failure_semantics_consistency);
     RUN_FIXTURE(t33_pre_admission_lifecycle_reservation);
+    RUN_FIXTURE(t34_lifecycle_transition_matrix);
     fprintf(stderr, "\n%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }
