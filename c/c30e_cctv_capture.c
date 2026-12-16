@@ -54,11 +54,14 @@ enum {
 };
 
 typedef struct {
-    uint64_t token;            /* settlement handle = command task identity */
-    uint64_t task_id;
+    uint64_t token;            /* settlement handle: context-bound command
+                                * identity (E2.3c1-M0R M0-F03: bounded
+                                * mix of the owning capture identity and
+                                * the run-local command identity) */
+    uint64_t task_id;          /* footage command task identity (unchanged) */
     uint64_t parent_task;
     uint32_t forward_id;       /* admitted forward identity (header) */
-    uint32_t command_id;       /* run-local, nonzero */
+    uint32_t command_id;       /* run-local, nonzero (1..GPU_COMMAND_SLOTS) */
     uint64_t published_units;  /* covered_units at publication (0 = unpublished) */
     uint64_t consumed_units;
     uint64_t discarded_units;
@@ -66,6 +69,18 @@ typedef struct {
     uint8_t kind;
     uint8_t state;
     uint8_t phase;
+    /* E2.3c1-M0R (M0-F04): set when the recorded facts leave the command
+     * explicitly incompletely observed (unknown submission, unknown or
+     * OTHER observed terminal, or unknown publication). Such a command is
+     * never represented as completely observed by scope closure. */
+    uint8_t observation_incomplete;
+    uint8_t reserved_slot[3];
+    /* E2.3c1-M0R (M0-F02): bounded slice-identity bitmap. Bit slice_id-1
+     * marks a settled published output slice (slice_id 1..dispatch_count,
+     * dispatch_count <= 512). A slice settles at most once, so a repeated
+     * settlement of one slice is distinguishable from the settlement of a
+     * different slice. Fixed-size; no per-command allocation. */
+    uint64_t settled_slices[8];
     c30e_cctv_gpu_command_facts facts;
 } gpu_command_slot;
 
@@ -152,6 +167,11 @@ struct c30e_cctv_capture {
     uint8_t gpu_reserved;
     uint32_t gpu_device_id;        /* profile-bound logical identity */
     uint32_t gpu_queue_id;         /* profile-bound logical identity */
+    /* E2.3c1-M0R (M0-F03): adapter-owned context-bound token tag, derived
+     * at profile admission from the run/request identity (capture_id,
+     * request_id, request_sequence). GPU settlement tokens embed it, so a
+     * token can never settle a command of a different capture. */
+    uint64_t gpu_token_tag;
     uint32_t gpu_command_cursor;   /* run-local command identity source */
     uint32_t gpu_forward_commands[2];
     uint8_t gpu_admission_closed[2];
@@ -166,6 +186,9 @@ struct c30e_cctv_capture {
     uint32_t gpu_settlement_refusals;
     uint32_t gpu_admission_refusals;
     uint32_t gpu_timing_partial;
+    /* E2.3c1-M0R (M0-F01): fixture-only effective-error injection census
+     * (test entry only; exposed as commands_injected). */
+    uint32_t gpu_injected;
     gpu_command_slot gpu_commands[GPU_COMMAND_SLOTS];
     c30e_cctv_capture_scope scope;
 };
@@ -1159,24 +1182,48 @@ static c30e_cctv_capture_status gpu_emit_event(
     return C30E_CCTV_CAPTURE_OK;
 }
 
+/* E2.3c1-M0R (M0-F04): authoritative per-forward settlement closure,
+ * separate from admission closure. Priority: a sticky observation failure
+ * (set by the loss path and the identity-exhaustion path, never
+ * recomputed over) > INCOMPLETE (any unresolved or incompletely observed
+ * command) > OPEN (admission still open or legitimate pending
+ * settlements) > MIXED (fully reconciled with an explicitly unavailable
+ * command-level disposition) > COMPLETE (closed admission, every command
+ * accounted for with a complete observation). An incomplete, mixed or
+ * unresolved observation is never represented as fully reconciled or
+ * completely observed. Slot scanning is bounded by the forward's admitted
+ * command count — no per-slot allocation, no synchronization. */
 static void gpu_closure_recompute(c30e_cctv_capture *ctx) {
     for (unsigned fi = 0; fi < 2 && fi < ctx->forward_count; fi++) {
-        int has_pending = 0, has_unresolved = 0, has_entry = 0;
-        for (unsigned i = fi * C30E_GPU_CAP_MAX;
-             i < (fi + 1) * C30E_GPU_CAP_MAX && i < GPU_COMMAND_SLOTS; i++) {
+        if (ctx->gpu_closure[fi] == C30E_GPU_CLOSURE_OBSERVATION_FAILURE)
+            continue;   /* authoritative; never overwritten */
+        int has_pending = 0, has_unresolved = 0, has_incomplete = 0,
+            has_mixed = 0, has_entry = 0;
+        unsigned begin_i = fi * C30E_GPU_CAP_MAX;
+        unsigned end_i = begin_i + ctx->gpu_forward_commands[fi];
+        if (end_i > GPU_COMMAND_SLOTS) end_i = GPU_COMMAND_SLOTS;
+        for (unsigned i = begin_i; i < end_i; i++) {
             gpu_command_slot *s = &ctx->gpu_commands[i];
-            if (!s->token) continue;
             has_entry = 1;
             if (s->state == GPU_CMD_PENDING) has_pending = 1;
             if (s->state == GPU_CMD_UNRESOLVED) has_unresolved = 1;
+            if (s->state == GPU_CMD_SETTLED_UNAVAILABLE) has_mixed = 1;
+            if (s->observation_incomplete) has_incomplete = 1;
         }
         if (!has_entry) continue;   /* no GPU facts for this forward */
-        if (has_unresolved)
+        if (has_unresolved || has_incomplete) {
             ctx->gpu_closure[fi] = C30E_GPU_CLOSURE_INCOMPLETE;
-        else if (!has_pending)
+        } else if (has_pending ||
+                   ctx->gpu_admission_closed[fi] == C30E_GPU_ADMISSION_OPEN) {
+            /* Admission closure never blocks legitimate settlement, and
+             * settlement closure never claims completion while admission
+             * remains open or units are still pending (§0.3). */
+            ctx->gpu_closure[fi] = C30E_GPU_CLOSURE_OPEN;
+        } else if (has_mixed) {
+            ctx->gpu_closure[fi] = C30E_GPU_CLOSURE_MIXED;
+        } else {
             ctx->gpu_closure[fi] = C30E_GPU_CLOSURE_COMPLETE;
-        /* pending settlements remain open: closure stays OPEN (§0.3 —
-         * admission closure never blocks legitimate settlement). */
+        }
     }
 }
 
@@ -1197,6 +1244,197 @@ static void gpu_reconcile_orphans(c30e_cctv_capture *ctx) {
     gpu_closure_recompute(ctx);
 }
 
+/* E2.3c1-M0R (M0-F03): bounded context-bound settlement-token tag. A
+ * deterministic adapter-owned mix (FNV-1a over the run/request identity
+ * followed by a final avalanche) of the capture identity, request identity
+ * and request sequence assigned at begin — the adapter-owned run/request
+ * identity, never a raw pointer, no global state, no new synchronization.
+ * Distinct captures derive distinct tags except within the 2^-58 bound of
+ * the underlying 128-bit random UUIDs. */
+static uint64_t gpu_context_token_tag(const c30e_cctv_capture_identity *id) {
+    uint64_t h = 0xcbf29ce484222325ULL;
+    for (unsigned i = 0; i < C30E_CCTV_RUN_ID_BYTES; i++) {
+        h ^= id->capture_id[i];
+        h *= 0x100000001b3ULL;
+    }
+    for (unsigned i = 0; i < C30E_CCTV_REQUEST_ID_BYTES; i++) {
+        h ^= id->request_id[i];
+        h *= 0x100000001b3ULL;
+    }
+    h ^= id->request_sequence;
+    h *= 0x100000001b3ULL;
+    h ^= h >> 33;
+    h *= 0xff51afd7ed558ccdULL;
+    h ^= h >> 33;
+    h *= 0xc4ceb9fe1a85ec53ULL;
+    h ^= h >> 33;
+    return h;
+}
+
+/* Settlement token layout (M0-F03): the low 6 bits carry the run-local
+ * command identity (bounded by GPU_COMMAND_SLOTS = 32 < 64) and the
+ * remaining 58 bits carry the context tag. Token equality therefore
+ * implies BOTH context-tag and command-identity equality: a token
+ * retained from a destroyed context can never settle a command whose
+ * number collides in a subsequent context. The accepted CPU handle ABI
+ * is untouched; footage task identities are unchanged. */
+static uint64_t gpu_make_token(uint64_t tag, uint32_t command_id) {
+    return (tag & ~0x3FULL) | (uint64_t)command_id;
+}
+
+/* E2.3c1-M0R (M0-F01): the complete command-fact validation matrix,
+ * mirroring the accepted E1 v2 observation model (e1_iq2_op_v2_observe)
+ * with CCTV-native domains and the additive M0 geometry/timestamp
+ * extensions. `injected_entry` selects the sole permitted carrier of the
+ * fixture-only injection domain: the production entry (false) rejects
+ * every injected fact; the build-gated test entry (true) requires the
+ * exact injected combination (submission SUBMITTED, observed COMPLETED,
+ * effective ERROR, injection flag set, publication not PUBLISHED).
+ * Every check runs before any identity allocation, slot write or
+ * emission, so a refused fact set never produces footage. */
+static bool gpu_validate_command_facts(const c30e_cctv_gpu_command_facts *f,
+                                       bool injected_entry) {
+    /* Domain bounds. */
+    if (f->kind < C30E_GPU_COMMAND_GEMV || f->kind > C30E_GPU_COMMAND_MULTI ||
+        f->submission > C30E_GPU_SUBMISSION_SUBMITTED ||
+        f->observed_terminal > C30E_GPU_TERMINAL_OTHER ||
+        f->effective_terminal > C30E_GPU_TERMINAL_OTHER ||
+        f->publication > C30E_GPU_PUBLICATION_NOT_PUBLISHED ||
+        f->refusal > C30E_GPU_REFUSAL_TEST_INJECTED ||
+        f->injected > 1 || f->encoded > 1 ||
+        f->layer >= C30E_CAPTURE_TOPOLOGY_LAYERS ||
+        !f->dispatch_count || f->dispatch_count > 512u)
+        return false;
+    /* Injection domain. */
+    if (injected_entry) {
+        if (f->injected != 1 ||
+            f->submission != C30E_GPU_SUBMISSION_SUBMITTED ||
+            f->observed_terminal != C30E_GPU_TERMINAL_COMPLETED ||
+            f->effective_terminal != C30E_GPU_TERMINAL_ERROR ||
+            f->publication == C30E_GPU_PUBLICATION_PUBLISHED)
+            return false;
+    } else if (f->injected) {
+        return false;   /* production injection facts are refused */
+    }
+    /* Refusal trichotomy: a refusal reason exists exactly for a
+     * not-submitted command; submission-unknown asserts no refusal. */
+    if (f->submission == C30E_GPU_SUBMISSION_NOT_SUBMITTED) {
+        if (f->refusal == C30E_GPU_REFUSAL_NONE) return false;
+    } else if (f->refusal != C30E_GPU_REFUSAL_NONE) {
+        return false;
+    }
+    /* Command-kind dispatch multiplicity: GEMV/GEMM are single-dispatch
+     * commands; only MULTI carries an output-slice count. */
+    if ((f->kind == C30E_GPU_COMMAND_GEMV ||
+         f->kind == C30E_GPU_COMMAND_GEMM) && f->dispatch_count != 1u)
+        return false;
+    if (f->submission == C30E_GPU_SUBMISSION_NOT_SUBMITTED) {
+        /* A refused command has no terminal, no encode, no covered units
+         * and no stage timestamps; publication is at most not-published. */
+        if (f->observed_terminal != C30E_GPU_TERMINAL_UNKNOWN ||
+            f->effective_terminal != C30E_GPU_TERMINAL_UNKNOWN ||
+            f->publication == C30E_GPU_PUBLICATION_PUBLISHED ||
+            f->encoded || f->covered_units ||
+            f->host_encode_ns || f->host_commit_ns || f->host_completed_ns)
+            return false;
+    } else if (f->submission == C30E_GPU_SUBMISSION_UNKNOWN) {
+        /* Explicitly incomplete: the covered units are known; nothing
+         * else may be asserted, and nothing may be emitted. */
+        if (f->observed_terminal != C30E_GPU_TERMINAL_UNKNOWN ||
+            f->effective_terminal != C30E_GPU_TERMINAL_UNKNOWN ||
+            f->publication != C30E_GPU_PUBLICATION_UNKNOWN ||
+            f->encoded || !f->covered_units ||
+            f->host_encode_ns || f->host_commit_ns || f->host_completed_ns)
+            return false;
+    } else {
+        /* SUBMITTED: the command covered real work units. */
+        if (!f->covered_units) return false;
+        /* Contradictory observed/effective terminals are refused — except
+         * for the fixture-only injection combination already validated
+         * above (observed COMPLETED + effective ERROR carrying the
+         * injection flag), which is the accepted E1 v2 injected domain.
+         * An unknown side stays explicitly incomplete and is never
+         * resolved from the other side (no DIRECT observed completion or
+         * error is derived from a contradictory effective terminal). */
+        if (!f->injected && f->observed_terminal && f->effective_terminal &&
+            f->observed_terminal != f->effective_terminal)
+            return false;
+        /* Publication asserts a completed, publishable outcome. */
+        if (f->publication == C30E_GPU_PUBLICATION_PUBLISHED &&
+            (f->observed_terminal != C30E_GPU_TERMINAL_COMPLETED ||
+             f->effective_terminal != C30E_GPU_TERMINAL_COMPLETED))
+            return false;
+    }
+    /* Bounded dispatch geometry: a submitted dispatch has no zero-sized
+     * axis. A refused or unknown-submission command never dispatched; its
+     * geometry fields stay explicitly unavailable. */
+    if (f->submission == C30E_GPU_SUBMISSION_SUBMITTED &&
+        (!f->grid_x || !f->grid_y || !f->grid_z ||
+         !f->threadgroup_x || !f->threadgroup_y || !f->threadgroup_z))
+        return false;
+    /* Timestamp consistency: a stage timestamp exists only for a stage
+     * that can honestly have occurred, in checked monotonic order. Zero
+     * remains explicitly unavailable (never a zero duration). */
+    if (f->host_encode_ns &&
+        (!f->encoded || f->submission != C30E_GPU_SUBMISSION_SUBMITTED))
+        return false;
+    if (f->host_commit_ns &&
+        f->submission != C30E_GPU_SUBMISSION_SUBMITTED)
+        return false;
+    if (f->host_completed_ns &&
+        (f->submission != C30E_GPU_SUBMISSION_SUBMITTED ||
+         (f->observed_terminal != C30E_GPU_TERMINAL_COMPLETED &&
+          f->observed_terminal != C30E_GPU_TERMINAL_ERROR)))
+        return false;
+    if (f->host_encode_ns && f->host_commit_ns &&
+        f->host_encode_ns > f->host_commit_ns)
+        return false;
+    if (f->host_commit_ns && f->host_completed_ns &&
+        f->host_commit_ns > f->host_completed_ns)
+        return false;
+    if (f->host_encode_ns && f->host_completed_ns &&
+        f->host_encode_ns > f->host_completed_ns)
+        return false;
+    return true;
+}
+
+/* Complete the reconciliation of one published command; called only when
+ * every published output unit is reconciled. A mixed reconciliation marks
+ * the command-level disposition explicitly unavailable (no event; the
+ * frozen validator's TERMINAL_EXCL prohibition is never violated); a
+ * homogeneous reconciliation emits the single command-level settlement
+ * fact at the actual caller boundary. */
+static c30e_cctv_capture_status gpu_settle_finalize(
+    c30e_cctv_capture *ctx, gpu_command_slot *s) {
+    if (s->consumed_units && s->discarded_units) {
+        s->state = GPU_CMD_SETTLED_UNAVAILABLE;
+        ctx->gpu_mixed++;
+        gpu_closure_recompute(ctx);
+        return C30E_CCTV_CAPTURE_OK;
+    }
+    uint64_t now = 0;
+    bool timed = capture_now(&now);
+    if (!timed) {
+        ctx->scope.timing_unavailable = 1;
+        ctx->scope.observation_failure = 1;
+    }
+    uint8_t settle_state = s->consumed_units ? C30E_GPU_CONSUMED
+                                             : C30E_GPU_DISCARDED;
+    c30e_cctv_capture_status rc = gpu_emit_event(
+        ctx, s, settle_state, timed ? now : 0);
+    if (rc != C30E_CCTV_CAPTURE_OK) {
+        s->token = 0;
+        s->state = GPU_CMD_UNRESOLVED;
+        ctx->gpu_unresolved++;
+        return rc;
+    }
+    s->state = settle_state == C30E_GPU_CONSUMED
+                   ? GPU_CMD_SETTLED_CONSUMED : GPU_CMD_SETTLED_DISCARDED;
+    ctx->gpu_settled++;
+    gpu_closure_recompute(ctx);
+    return C30E_CCTV_CAPTURE_OK;
+}
+
 c30e_cctv_capture_status c30e_cctv_capture_gpu_profile_admit(
     c30e_cctv_capture *ctx, uint32_t cap_per_forward,
     uint32_t device_id, uint32_t queue_id) {
@@ -1211,16 +1449,42 @@ c30e_cctv_capture_status c30e_cctv_capture_gpu_profile_admit(
         return C30E_CCTV_CAPTURE_INVALID_STATE;
     if (ctx->detailed_closed || ctx->lifecycle_terminal)
         return C30E_CCTV_CAPTURE_UNSUPPORTED;
+    /* E2.3c1-M0R (M0-F05): verify the ACTUAL ring, sink and resource
+     * configuration against the authorized 805 + 160 = 965-event
+     * allocation before any GPU admission or emission: the approved
+     * 1,024-physical / 1,023-usable ring (965 planned, 58 unallocated,
+     * dedicated terminal reservations preserved — a smaller or otherwise
+     * non-approved ring cannot carry the authorized plan), a sink able to
+     * drain the full planned allocation, the planned event bytes within
+     * the recorder's authorized budget and the preserved 64 MiB aggregate
+     * ceiling. A refusal creates no GPU admission state, makes no
+     * recorder call and fabricates no loss; the accepted CPU-only
+     * behaviour is untouched (this check exists only inside GPU
+     * profile admission). */
+    if (ctx->cfg.ring_capacity != 1024u ||
+        ctx->cfg.sink_capacity < 965u ||
+        965ull * (uint64_t)sizeof(c30e_cctv_event) >
+            ctx->cfg.recorder_byte_budget ||
+        ctx->aggregate_allocation_bound >
+            C30E_CCTV_CAPTURE_BYTE_BUDGET_MAX)
+        return C30E_CCTV_CAPTURE_INVALID_STATE;
     ctx->gpu_admitted = 1;
     ctx->gpu_cap = (uint8_t)cap_per_forward;
     ctx->gpu_device_id = device_id;
     ctx->gpu_queue_id = queue_id;
+    /* E2.3c1-M0R (M0-F03): bind settlement tokens to this capture's
+     * adapter-owned run/request identity. */
+    ctx->gpu_token_tag = gpu_context_token_tag(&ctx->identity);
     return C30E_CCTV_CAPTURE_OK;
 }
 
-c30e_cctv_capture_status c30e_cctv_capture_gpu_command_result(
+/* Shared command-result core. `injected_entry` selects the production
+ * entry (false: every injected fact refused) from the build-gated test
+ * entry (true: the exact fixture-only injection combination only). */
+static c30e_cctv_capture_status gpu_command_result_core(
     c30e_cctv_capture *ctx, c30e_cctv_capture_handle parent,
-    const c30e_cctv_gpu_command_facts *facts, uint64_t *out_token) {
+    const c30e_cctv_gpu_command_facts *facts, uint64_t *out_token,
+    bool injected_entry) {
     if (!ctx || !out_token) return C30E_CCTV_CAPTURE_INVALID_STATE;
     if (is_disabled(ctx)) return C30E_CCTV_CAPTURE_DISABLED;
     if (ctx->state != C30E_CCTV_CAPTURE_STATE_ACTIVE)
@@ -1232,33 +1496,9 @@ c30e_cctv_capture_status c30e_cctv_capture_gpu_command_result(
     if (!facts) return C30E_CCTV_CAPTURE_INVALID_STATE;
     if (ctx->detailed_closed) return C30E_CCTV_CAPTURE_UNSUPPORTED;
     if (!ctx->stack_size) return C30E_CCTV_CAPTURE_INVALID_STATE;
-    /* Validate every command fact before any emission (§0.2). */
-    if (facts->kind < C30E_GPU_COMMAND_GEMV ||
-        facts->kind > C30E_GPU_COMMAND_MULTI ||
-        facts->submission > C30E_GPU_SUBMISSION_SUBMITTED ||
-        facts->observed_terminal > C30E_GPU_TERMINAL_OTHER ||
-        facts->effective_terminal > C30E_GPU_TERMINAL_OTHER ||
-        facts->publication > C30E_GPU_PUBLICATION_NOT_PUBLISHED ||
-        facts->refusal > C30E_GPU_REFUSAL_TEST_INJECTED ||
-        facts->injected > 1 || facts->encoded > 1 ||
-        facts->layer >= C30E_CAPTURE_TOPOLOGY_LAYERS ||
-        !facts->dispatch_count || facts->dispatch_count > 512u)
-        return C30E_CCTV_CAPTURE_INVALID_STATE;
-    if (facts->submission == C30E_GPU_SUBMISSION_SUBMITTED &&
-        facts->refusal != C30E_GPU_REFUSAL_NONE)
-        return C30E_CCTV_CAPTURE_INVALID_STATE;
-    if (facts->submission == C30E_GPU_SUBMISSION_NOT_SUBMITTED &&
-        facts->refusal == C30E_GPU_REFUSAL_NONE)
-        return C30E_CCTV_CAPTURE_INVALID_STATE;
-    if (facts->publication == C30E_GPU_PUBLICATION_PUBLISHED &&
-        (facts->submission != C30E_GPU_SUBMISSION_SUBMITTED ||
-         facts->effective_terminal != C30E_GPU_TERMINAL_COMPLETED ||
-         !facts->covered_units))
-        return C30E_CCTV_CAPTURE_INVALID_STATE;
-    if (facts->host_encode_ns && facts->host_commit_ns &&
-        facts->host_completed_ns &&
-        (facts->host_encode_ns > facts->host_commit_ns ||
-         facts->host_commit_ns > facts->host_completed_ns))
+    /* E2.3c1-M0R (M0-F01): the complete command-fact matrix is validated
+     * before any identity allocation, slot write or emission (§0.2). */
+    if (!gpu_validate_command_facts(facts, injected_entry))
         return C30E_CCTV_CAPTURE_INVALID_STATE;
     /* Parent ownership: an open envelope frame of the current forward. */
     capture_frame *p = NULL;
@@ -1275,33 +1515,43 @@ c30e_cctv_capture_status c30e_cctv_capture_gpu_command_result(
         ctx->gpu_forward_commands[fi] >= ctx->gpu_cap) {
         ctx->gpu_admission_refusals++;
         ctx->gpu_admission_closed[fi] = C30E_GPU_ADMISSION_CAP;
+        /* M0-F04: admission closure is a state change; settlement closure
+         * recomputes from the authoritative admission state. */
+        gpu_closure_recompute(ctx);
         return C30E_CCTV_CAPTURE_UNSUPPORTED;
     }
     uint64_t task_id = 0;
-    if (!next_identity(ctx, UINT64_MAX, &task_id)) {
+    if (!next_identity(ctx, UINT64_MAX, &task_id) ||
+        ctx->gpu_command_cursor == UINT32_MAX ||
+        ctx->gpu_command_cursor + 1 > 63u) {
+        /* M0-F04: the forward lost its GPU observation capability; the
+         * closure records the failure honestly (sticky, never recomputed
+         * over). No partial state is created. */
         ctx->scope.observation_failure = 1;
         ctx->gpu_observation_failure = 1;
-        return C30E_CCTV_CAPTURE_IDENTITY_EXHAUSTED;
-    }
-    if (ctx->gpu_command_cursor == UINT32_MAX) {
-        ctx->scope.observation_failure = 1;
-        ctx->gpu_observation_failure = 1;
+        if (ctx->forward_count >= 1 && ctx->forward_count <= 2)
+            ctx->gpu_closure[ctx->forward_count - 1] =
+                C30E_GPU_CLOSURE_OBSERVATION_FAILURE;
         return C30E_CCTV_CAPTURE_IDENTITY_EXHAUSTED;
     }
     unsigned slot_index =
         fi * C30E_GPU_CAP_MAX + ctx->gpu_forward_commands[fi];
     gpu_command_slot *s = &ctx->gpu_commands[slot_index];
     memset(s, 0, sizeof(*s));
-    s->token = task_id;
+    s->command_id = ++ctx->gpu_command_cursor;
+    /* M0-F03: the settlement token is context-bound (capture identity mix
+     * + run-local command identity); the footage task identity below is
+     * unchanged. The command identity is bounded by the 2x16 admission
+     * cap (<= 32 < 64), so the 6-bit token field can never collide. */
+    s->token = gpu_make_token(ctx->gpu_token_tag, s->command_id);
     s->task_id = task_id;
     s->parent_task = p->id;
     s->forward_id = ctx->current_forward;
     s->forward_index = (uint8_t)(fi + 1);
-    s->command_id = ++ctx->gpu_command_cursor;
     s->kind = facts->kind;
     s->phase = p->phase;
     s->facts = *facts;
-    *out_token = task_id;
+    *out_token = s->token;
     ctx->gpu_forward_commands[fi]++;
     if (ctx->gpu_forward_commands[fi] >= ctx->gpu_cap)
         ctx->gpu_admission_closed[fi] = C30E_GPU_ADMISSION_CAP;
@@ -1322,6 +1572,7 @@ c30e_cctv_capture_status c30e_cctv_capture_gpu_command_result(
     } else if (facts->submission == C30E_GPU_SUBMISSION_UNKNOWN) {
         /* Explicitly incomplete: no chain can be honestly derived. */
         s->state = GPU_CMD_CLOSED_UNPUBLISHED;
+        s->observation_incomplete = 1;
         ctx->gpu_closed_unpublished++;
         ctx->gpu_incomplete++;
     } else {
@@ -1331,12 +1582,18 @@ c30e_cctv_capture_status c30e_cctv_capture_gpu_command_result(
         if (rc == C30E_CCTV_CAPTURE_OK)
             rc = gpu_emit_event(ctx, s, C30E_GPU_COMMIT, 0);
         if (rc == C30E_CCTV_CAPTURE_OK) {
-            if (facts->effective_terminal == C30E_GPU_TERMINAL_COMPLETED)
+            /* M0-F01: terminal facts follow the actual OBSERVED terminal.
+             * A contradictory effective pair was already refused; an
+             * unknown or OTHER observation is never translated into an
+             * observed error or a successful completion. */
+            if (facts->observed_terminal == C30E_GPU_TERMINAL_COMPLETED)
                 rc = gpu_emit_event(ctx, s, C30E_GPU_COMPLETED, 0);
-            else if (facts->effective_terminal == C30E_GPU_TERMINAL_ERROR)
+            else if (facts->observed_terminal == C30E_GPU_TERMINAL_ERROR)
                 rc = gpu_emit_event(ctx, s, C30E_GPU_ERROR, 0);
-            else
-                ctx->gpu_incomplete++;   /* OTHER/UNKNOWN: no fabricated terminal */
+            else {
+                ctx->gpu_incomplete++;
+                s->observation_incomplete = 1;
+            }
         }
         if (rc == C30E_CCTV_CAPTURE_OK &&
             facts->publication == C30E_GPU_PUBLICATION_PUBLISHED) {
@@ -1355,19 +1612,48 @@ c30e_cctv_capture_status c30e_cctv_capture_gpu_command_result(
         } else {
             s->state = GPU_CMD_CLOSED_UNPUBLISHED;
             ctx->gpu_closed_unpublished++;
+            if (facts->publication == C30E_GPU_PUBLICATION_UNKNOWN)
+                /* M0-F04: an unknown publication fact leaves the command
+                 * explicitly incompletely observed. */
+                s->observation_incomplete = 1;
         }
         if (rc == C30E_CCTV_CAPTURE_OK) {
             uint32_t missing = 0;
             if (!facts->host_commit_ns) missing++;
             if (facts->encoded && !facts->host_encode_ns) missing++;
-            if ((facts->effective_terminal == C30E_GPU_TERMINAL_COMPLETED ||
-                 facts->effective_terminal == C30E_GPU_TERMINAL_ERROR) &&
+            if ((facts->observed_terminal == C30E_GPU_TERMINAL_COMPLETED ||
+                 facts->observed_terminal == C30E_GPU_TERMINAL_ERROR) &&
                 !facts->host_completed_ns) missing++;
             if (missing) ctx->gpu_timing_partial++;
+            if (injected_entry)
+                /* M0-F01: the injected outcome is distinguished in the
+                 * bounded metadata; the footage preserves the actual
+                 * observed terminal (an injected effective error is never
+                 * emitted as an observed ERROR). */
+                ctx->gpu_injected++;
         }
     }
+    /* M0-F04: settlement closure tracks every command state change. */
+    gpu_closure_recompute(ctx);
     return rc;
 }
+
+c30e_cctv_capture_status c30e_cctv_capture_gpu_command_result(
+    c30e_cctv_capture *ctx, c30e_cctv_capture_handle parent,
+    const c30e_cctv_gpu_command_facts *facts, uint64_t *out_token) {
+    /* E2.3c1-M0R (M0-F01): the production constructor rejects every
+     * injected fact; the fixture-only injection domain has exactly one
+     * build-gated carrier. */
+    return gpu_command_result_core(ctx, parent, facts, out_token, false);
+}
+
+#ifdef C30E_CCTV_CAPTURE_TEST
+c30e_cctv_capture_status c30e_cctv_capture_test_gpu_command_result_injected(
+    c30e_cctv_capture *ctx, c30e_cctv_capture_handle parent,
+    const c30e_cctv_gpu_command_facts *facts, uint64_t *out_token) {
+    return gpu_command_result_core(ctx, parent, facts, out_token, true);
+}
+#endif
 
 c30e_cctv_capture_status c30e_cctv_capture_gpu_command_disposition(
     c30e_cctv_capture *ctx, uint64_t token, uint64_t resolved_units,
@@ -1396,7 +1682,8 @@ c30e_cctv_capture_status c30e_cctv_capture_gpu_command_disposition(
     if (!s) {
         /* Stale, duplicate, already-settled, wrong-context, wrong-forward
          * or obligation-free token: an explicit refusal with no recorder
-         * call and no fabricated loss (§0.3). */
+         * call and no fabricated loss (§0.3). A refused settlement emits
+         * nothing and modifies no command's disposition. */
         ctx->gpu_settlement_refusals++;
         return found ? C30E_CCTV_CAPTURE_UNSUPPORTED
                      : C30E_CCTV_CAPTURE_INVALID_STATE;
@@ -1406,47 +1693,84 @@ c30e_cctv_capture_status c30e_cctv_capture_gpu_command_disposition(
         ctx->gpu_settlement_refusals++;
         return C30E_CCTV_CAPTURE_UNSUPPORTED;
     }
-    /* Mixed-kind reconciliation: the command-level disposition is
-     * explicitly unavailable — CONSUMED and DISCARDED are never both
-     * emitted for one command (§0.4; the frozen validator prohibits the
-     * combination). */
-    if ((disposition == C30E_GPU_DISPOSITION_CONSUMED && s->discarded_units) ||
-        (disposition == C30E_GPU_DISPOSITION_DISCARDED && s->consumed_units)) {
-        s->state = GPU_CMD_SETTLED_UNAVAILABLE;
-        ctx->gpu_mixed++;
-        gpu_closure_recompute(ctx);
-        return C30E_CCTV_CAPTURE_OK;
-    }
+    /* E2.3c1-M0R (M0-F02): every legitimate disposition accumulates; a
+     * mixed disposition never terminates reconciliation early. The
+     * command-level CONSUMED/DISCARDED fact follows only from a complete
+     * homogeneous reconciliation (§0.4; the frozen validator prohibits
+     * emitting both for one command). */
     if (disposition == C30E_GPU_DISPOSITION_CONSUMED)
         s->consumed_units += resolved_units;
     else
         s->discarded_units += resolved_units;
     if (s->consumed_units + s->discarded_units < s->published_units)
         return C30E_CCTV_CAPTURE_OK;   /* partial: accumulate, no event */
-    /* Complete reconciliation of a single kind: the command-level
-     * settlement fact at the actual caller boundary. */
-    uint64_t now = 0;
-    bool timed = capture_now(&now);
-    if (!timed) {
-        ctx->scope.timing_unavailable = 1;
-        ctx->scope.observation_failure = 1;
+    return gpu_settle_finalize(ctx, s);
+}
+
+c30e_cctv_capture_status c30e_cctv_capture_gpu_command_settle_slice(
+    c30e_cctv_capture *ctx, uint64_t token, uint32_t slice_id,
+    uint64_t resolved_units, uint8_t disposition) {
+    if (!ctx) return C30E_CCTV_CAPTURE_INVALID_STATE;
+    if (is_disabled(ctx)) return C30E_CCTV_CAPTURE_DISABLED;
+    if (ctx->state != C30E_CCTV_CAPTURE_STATE_ACTIVE)
+        return C30E_CCTV_CAPTURE_INVALID_STATE;
+    if (!is_owner_thread(ctx)) return C30E_CCTV_CAPTURE_WRONG_THREAD;
+    if (!ctx->gpu_admitted) return C30E_CCTV_CAPTURE_UNSUPPORTED;
+    if (ctx->lifecycle_terminal) return C30E_CCTV_CAPTURE_UNSUPPORTED;
+    if (disposition != C30E_GPU_DISPOSITION_CONSUMED &&
+        disposition != C30E_GPU_DISPOSITION_DISCARDED)
+        return C30E_CCTV_CAPTURE_INVALID_STATE;
+    if (!token || !resolved_units) return C30E_CCTV_CAPTURE_INVALID_STATE;
+    /* E2.3c1-M0R (M0-F02): the zero slice is command-independent domain
+     * misuse (invalid argument); the dispatch bound is command-dependent
+     * and is checked against the located slot below. */
+    if (!slice_id) return C30E_CCTV_CAPTURE_INVALID_STATE;
+    gpu_command_slot *s = NULL;
+    int found = 0;
+    for (unsigned i = 0; i < GPU_COMMAND_SLOTS; i++) {
+        if (ctx->gpu_commands[i].token != token) continue;
+        found = 1;
+        if (ctx->gpu_commands[i].state == GPU_CMD_PENDING) {
+            s = &ctx->gpu_commands[i];
+            break;
+        }
     }
-    c30e_cctv_capture_status rc = gpu_emit_event(
-        ctx, s,
-        disposition == C30E_GPU_DISPOSITION_CONSUMED
-            ? C30E_GPU_CONSUMED : C30E_GPU_DISCARDED,
-        timed ? now : 0);
-    if (rc != C30E_CCTV_CAPTURE_OK) {
-        s->token = 0;
-        s->state = GPU_CMD_UNRESOLVED;
-        ctx->gpu_unresolved++;
-        return rc;
+    if (!s) {
+        /* Same explicit refusal semantics as the aggregate interface: no
+         * recorder call, no fabricated loss, no other command's
+         * disposition touched. */
+        ctx->gpu_settlement_refusals++;
+        return found ? C30E_CCTV_CAPTURE_UNSUPPORTED
+                     : C30E_CCTV_CAPTURE_INVALID_STATE;
     }
-    s->state = disposition == C30E_GPU_DISPOSITION_CONSUMED
-                   ? GPU_CMD_SETTLED_CONSUMED : GPU_CMD_SETTLED_DISCARDED;
-    ctx->gpu_settled++;
-    gpu_closure_recompute(ctx);
-    return C30E_CCTV_CAPTURE_OK;
+    /* E2.3c1-M0R (M0-F02): the slice identity is bounded by the command's
+     * own dispatch multiplicity; above-multiplicity slices are invalid
+     * arguments, not refused settlement obligations. */
+    if (slice_id > s->facts.dispatch_count)
+        return C30E_CCTV_CAPTURE_INVALID_STATE;
+    unsigned bit = slice_id - 1u;
+    if (s->settled_slices[bit >> 6] & (1ULL << (bit & 63u))) {
+        /* A repeated settlement of ONE slice is explicitly refused — it
+         * can never be confused with the settlement of a different
+         * slice. No state change, no emission. */
+        ctx->gpu_settlement_refusals++;
+        return C30E_CCTV_CAPTURE_UNSUPPORTED;
+    }
+    uint64_t reconciled = s->consumed_units + s->discarded_units;
+    if (resolved_units > s->published_units - reconciled) {
+        /* Overshoot refusal: the slice is NOT marked, so a corrected
+         * settlement of the same slice remains legitimate. */
+        ctx->gpu_settlement_refusals++;
+        return C30E_CCTV_CAPTURE_UNSUPPORTED;
+    }
+    s->settled_slices[bit >> 6] |= 1ULL << (bit & 63u);
+    if (disposition == C30E_GPU_DISPOSITION_CONSUMED)
+        s->consumed_units += resolved_units;
+    else
+        s->discarded_units += resolved_units;
+    if (s->consumed_units + s->discarded_units < s->published_units)
+        return C30E_CCTV_CAPTURE_OK;   /* partial: accumulate, no event */
+    return gpu_settle_finalize(ctx, s);
 }
 
 c30e_cctv_capture_status c30e_cctv_capture_get_gpu_scope(
@@ -1454,7 +1778,7 @@ c30e_cctv_capture_status c30e_cctv_capture_get_gpu_scope(
     if (!ctx || !out) return C30E_CCTV_CAPTURE_INVALID_STATE;
     memset(out, 0, sizeof(*out));
     if (is_disabled(ctx)) return C30E_CCTV_CAPTURE_DISABLED;
-    out->version = 1;
+    out->version = 2;
     out->admitted = ctx->gpu_admitted;
     out->observation_failure = ctx->gpu_observation_failure;
     out->cap_per_forward = ctx->gpu_cap;
@@ -1475,6 +1799,7 @@ c30e_cctv_capture_status c30e_cctv_capture_get_gpu_scope(
     out->settlement_refusals = ctx->gpu_settlement_refusals;
     out->admission_refusals = ctx->gpu_admission_refusals;
     out->timing_partial = ctx->gpu_timing_partial;
+    out->commands_injected = ctx->gpu_injected;
     return C30E_CCTV_CAPTURE_OK;
 }
 
@@ -1737,6 +2062,13 @@ c30e_cctv_capture_status c30e_cctv_capture_gpu_command_disposition(
     c30e_cctv_capture *ctx, uint64_t token, uint64_t resolved_units,
     uint8_t disposition) {
     (void)ctx; (void)token; (void)resolved_units; (void)disposition;
+    return C30E_CCTV_CAPTURE_DISABLED;
+}
+c30e_cctv_capture_status c30e_cctv_capture_gpu_command_settle_slice(
+    c30e_cctv_capture *ctx, uint64_t token, uint32_t slice_id,
+    uint64_t resolved_units, uint8_t disposition) {
+    (void)ctx; (void)token; (void)slice_id;
+    (void)resolved_units; (void)disposition;
     return C30E_CCTV_CAPTURE_DISABLED;
 }
 c30e_cctv_capture_status c30e_cctv_capture_get_gpu_scope(

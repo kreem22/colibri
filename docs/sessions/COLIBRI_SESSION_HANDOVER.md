@@ -3648,3 +3648,186 @@ were verified equal at `d1d88606345995bc02c68ef4273cb05410e1d8ea`. This
 record commit itself is pushed and re-verified so the remote HEAD equals
 the final local SHA. Next safe action: stop for independent review
 (§38.6). Do not begin M1.
+
+## 39. E2.3c1-M0R — Five independent-review defect corrections (M0-F01..M0-F05)
+
+### 39.1 Continuity and baseline verification
+
+Assignment baseline verified before changes: branch `feature-C30E-CCTV`;
+local HEAD and `fork/feature-C30E-CCTV` both
+`bb91f0d71af451bb462d2dd013b3e6ce4adad901` (the verified E2.3c1-M0 push
+record). Handover §38 and the amended Metal camera installation contract
+(§0 binding corrections) were read. The independent review verified all
+13 committed M0 evidence hashes and independently reran all 45 standalone
+fixture groups successfully, then exposed five model-free adversarial
+failures: M0-F01 (contradictory observed/effective terminal facts accepted
+with a GPU chain emitted), M0-F02 (premature mixed close of a three-slice
+300-unit command; the third legitimate settlement refused), M0-F03 (a stale
+token from a destroyed context numerically identical to a new command token
+settled the new command), M0-F04 (unknown-terminal command classified
+COMPLETE; settlement COMPLETE while admission remained open), M0-F05 (cap-16
+GPU profile admitted against a 64-slot physical ring with 63 usable slots).
+Only these five obligations were closed. The worktree held only unrelated
+pre-existing untracked artifacts.
+
+### 39.2 Contract amendment
+
+`docs/experiments/C30E_E2_3C1_M_METAL_CAMERA_INSTALLATION_CONTRACT.md`
+now carries §0R (the six M0R binding corrections, superseding any
+conflicting detail): 0R.1 the complete command-fact validation matrix
+(E1 v2 `e1_iq2_op_v2_observe` mirror: refusal trichotomy, per-submission
+fact domains, contradictory-terminal refusal, publication requires an
+observed AND effective completion, GEMV/GEMM single-dispatch multiplicity,
+nonzero submitted geometry axes, stage-timestamp existence and checked
+monotonic order; terminal facts driven by the actual OBSERVED terminal;
+production injection facts rejected with exactly one build-gated fixture
+carrier that preserves the observed terminal and distinguishes the injected
+outcome in bounded metadata); 0R.2 complete MULTI reconciliation (mixed
+never terminates early; command-level CONSUMED/DISCARDED only for complete
+homogeneous reconciliation; the additive bounded slice-identity interface
+`c30e_cctv_capture_gpu_command_settle_slice` with a fixed per-slot bitmap —
+a slice settles at most once); 0R.3 context-bound GPU settlement tokens
+(adapter-owned run/request-identity mix, 58-bit tag + 6-bit command
+identity, injective token equality); 0R.4 authoritative scope closure
+(sticky OBSERVATION_FAILURE > INCOMPLETE > OPEN > MIXED (additive closure
+state) > COMPLETE; COMPLETE requires closed admission and complete,
+homogeneous accounting); 0R.5 actual capacity admission (the approved
+1,024-physical/1,023-usable ring, sink ≥ 965, planned event bytes within
+the recorder budget, 64 MiB aggregate ceiling — verified before any GPU
+admission or emission); 0R.6 qualification and preservation.
+
+### 39.3 Adapter implementation (additive; accepted CPU paths unchanged)
+
+`c/c30e_cctv_capture.c/.h`:
+
+- M0-F01: `gpu_validate_command_facts` — the complete matrix runs before any
+  identity allocation, slot write or emission. Terminal facts now follow the
+  OBSERVED terminal; a contradictory observed/effective pair is refused; an
+  unknown observation stays explicitly incomplete (`observation_incomplete`,
+  `commands_incomplete`) and is never translated. The production constructor
+  rejects every `injected` fact; the build-gated
+  `c30e_cctv_capture_test_gpu_command_result_injected` is the sole carrier
+  of the injection domain (exact combination only; observed terminal
+  preserved in footage; `commands_injected` metadata; scope version 2).
+- M0-F02: aggregate settlement accumulates every legitimate disposition;
+  mixed never closes early; completion (all published units reconciled)
+  emits the command-level fact only for a homogeneous reconciliation, and
+  marks a mixed reconciliation explicitly unavailable. New additive
+  `c30e_cctv_capture_gpu_command_settle_slice(ctx, token, slice_id, units,
+  disposition)`: slice_id 1..dispatch_count, fixed 512-bit per-slot bitmap,
+  a slice settles at most once (duplicate and duplicate-partial accounting
+  refused; overshoot refusal does not mark the slice); the aggregate
+  interface is retained for unattributed partial accumulation; both share
+  the completion rule and overshoot bound.
+- M0-F03: at profile admission the adapter derives a bounded context tag
+  (FNV-1a + avalanche over capture_id, request_id, request_sequence — the
+  adapter-owned run/request identity; no raw pointer, no global state, no
+  new synchronization). The settlement token embeds the tag's upper 58 bits
+  and the run-local command identity's 6 bits (bounded by the 2×16 cap), so
+  token equality implies context AND command identity; a stale token from a
+  destroyed context can never settle a colliding command. Footage task
+  identities, ownership/parent/forward checks and the refused-settlement
+  guarantees (emit nothing; modify no other disposition) are preserved; the
+  accepted CPU handle ABI is untouched.
+- M0-F04: admission and settlement closure are separate authoritative
+  transitions. Per-forward settlement closure priority: sticky
+  OBSERVATION_FAILURE (loss path and identity-exhaustion path; never
+  recomputed over) > INCOMPLETE (unresolved or incompletely observed
+  command) > OPEN (admission open or pending settlements) > MIXED (additive
+  `C30E_GPU_CLOSURE_MIXED`: fully reconciled with an explicitly unavailable
+  command-level disposition) > COMPLETE (closed admission, complete
+  homogeneous accounting). Recomputation is bounded by the forward's
+  admitted command count and runs on every command/settlement state change;
+  empty GPU scopes keep honest partial metadata (no fabricated closure, no
+  invented recorder events).
+- M0-F05: `c30e_cctv_capture_gpu_profile_admit` verifies the actual ring,
+  sink and resource configuration against the authorized 805 + 160 =
+  965-event allocation before any GPU admission or emission: approved
+  1,024-physical/1,023-usable ring (965 planned, 58 unallocated, dedicated
+  terminal reservations preserved), sink ≥ 965, planned event bytes within
+  the recorder's authorized budget, and the preserved 64 MiB aggregate
+  ceiling. Incompatible configurations are refused (INVALID_STATE) with no
+  GPU admission state and no emission; the check exists only inside GPU
+  profile admission, so accepted CPU-only behaviour and CPU fault-injection
+  fixtures are unchanged.
+
+The 965-event allocation (805 preserved CPU + 160 GPU of 1,023 usable
+slots) and the 64 MiB aggregate ceiling are unchanged.
+
+### 39.4 Regressions and baseline detection demonstration
+
+Five deterministic regressions reproduce the five independently observed
+failures: t46 (fact validation matrix incl. the reviewer's exact
+contradictory-fact case, production-injection rejection and the
+test-only injection carrier), t47 (three-slice 300-unit reconciliation,
+slice-identity exactness, duplicate/duplicate-partial refusal, domain
+misuse, overshoot without marking, per-command footage via the run-local
+command identity), t48 (real stale token across a destroyed context with a
+footage-demonstrated command-number/task-identity collision; refusal emits
+nothing and modifies no disposition), t49 (empty scope, unknown terminal,
+mixed-partial, new-after-settled, cap-with-pending, loss stickiness,
+identity exhaustion), t50 (64-slot-ring rejection with CPU-only preservation,
+insufficient-sink rejection, non-approved-ring rejection, approved
+configuration control, runtime-OFF slice interface).
+
+All 45 existing fixture obligations are preserved. Fixtures were adapted
+only where the M0R API refinement legitimately requires it: scope version
+1→2 (t35); closure expectations that encoded the M0-F04 defect (t36/t38
+COMPLETE→OPEN while admission open); footage task-identity and per-command
+census checks that assumed token == task identity (t36/t38/t44 — the token
+is context-bound; command identity is carried by the footage command_id and
+the chain's shared task identity); command-fact matrix adaptations
+(t37: submission-unknown covered units, OTHER-terminal completion timestamp
+unavailable; happy-fixture geometry axes nonzero).
+
+Baseline detection is demonstrated by five baseline-API-only probes (one
+per defect, embedded in the scoped runner): each is built against an
+isolated `git archive` extraction of the assignment baseline and MUST fail
+there — the recorded symptoms are exactly the reviewer's (F01: contradictory
+facts accepted, status 0, token issued; F02: commands_mixed=1 after the
+second settlement; F03: stale token=7, current token=7; F04: unknown-terminal
+closure=COMPLETE and admission-open closure=COMPLETE; F05: cap-16 admitted
+against the 64-slot ring, status 0) — while the same probes pass against
+the corrected tree. The t46–t50 regressions pass after correction under
+both strict normal and fail-fast ASan/UBSan builds.
+
+### 39.5 Campaign and evidence
+
+Command (repository root):
+
+    sh c/tests/run_c30e_cctv_m0r.sh
+
+Exit status 0; 29/29 steps exit 0 (`status.tsv`). Evidence
+`docs/experiments/evidence/C30E_E2_3C1_M0R/run-20261216T080840Z/` (35
+files): committed manifest `SHA256SUMS` (34 entries, SHA-256
+`7d51f5cdafcb70d3956de3826d4d3b39e449d6edc582417fd65ce45c539cfd82`),
+independently rechecked `shasum -a 256 -c` → all entries OK.
+`bindings.txt` records base revision `bb91f0d7…`, the M0R assignment
+baseline, the SHA-256 of the changed adapter/fixture/runner/checker/
+contract sources, the recorder/validator sources (hash-identical to the
+accepted baseline: observer `8b8cafdd…`, validator `124ab1ce…`) and every
+campaign executable. `baseline-binding.txt` binds the isolated baseline
+extraction. Qualification results: 50/50 fixture groups pass under the
+strict normal build and under the fail-fast ASan+UBSan build; frozen
+validator compatibility (t44) passes with independent expectations;
+allocation-bound verification (t45) drains exactly 965 events (160 GPU +
+805 CPU) with aggregate bound 1,580,440 bytes within the 67,108,864-byte
+(64 MiB) ceiling; compile-OFF controls (accepted fixture + extended GPU
+stub probe incl. the slice interface) and runtime-OFF noninterference pass.
+The pre-commit protected-path check reports no committed differences; the
+post-commit check is recorded in §39.7.
+
+### 39.6 Status, limitations and next safe action
+
+This is standalone, model-free qualification: the GPU facts are synthetic
+scenario inputs; no Metal device, backend call, model launch, service
+execution or inference was involved or is claimed. GPU device execution
+intervals, the SCHEDULED state and unqualified clock correlations remain
+UNAVAILABLE. Command-level disposition for mixed reconciliation remains
+explicitly unavailable by design (bounded metadata only). The M1 backend
+trace ABI, M2 Qwen caller installation, M3 build-gate amendment, M4
+qualification and M5 live Metal qualification are NOT started; the M3
+Makefile gate change remains a protected-file proposal requiring separate
+authorization. Critical-path and recoverable-time eligibility remain
+UNKNOWN. This executor does not self-accept. Next safe action: stop for
+independent review. Do not begin M1.

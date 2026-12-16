@@ -1,0 +1,5 @@
+COMMAND: bounded 60 /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m0r.pwPEZr/probe_f02_baseline
+EXPECTATION: nonzero exit (defect reproduced on baseline)
+slice 2 status=0 commands_mixed=1 (must stay 0: mixed accumulates)
+PROBE FAIL: mixed does not close the command early (1 != 0, line 69)
+exit_status=1 (defect reproduced on baseline)

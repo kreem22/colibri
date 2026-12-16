@@ -1,0 +1,5 @@
+COMMAND: bounded 60 /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m0r.pwPEZr/probe_f01_baseline
+EXPECTATION: nonzero exit (defect reproduced on baseline)
+observed ERROR + effective COMPLETED + PUBLISHED -> status=0 token=7
+PROBE FAIL: contradictory terminals refused (0 != 11, line 62)
+exit_status=1 (defect reproduced on baseline)

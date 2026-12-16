@@ -1,0 +1,7 @@
+COMMAND: bounded 60 /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m0r.pwPEZr/probe_f04_baseline
+EXPECTATION: nonzero exit (defect reproduced on baseline)
+unknown-terminal closure=1 (must not be COMPLETE=1)
+PROBE FAIL: unknown terminal classified COMPLETE
+admission_closed=0 closure=1 (COMPLETE forbidden while admission open)
+PROBE FAIL: COMPLETE claimed while admission open
+exit_status=1 (defect reproduced on baseline)

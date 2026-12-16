@@ -300,12 +300,22 @@ enum {
     C30E_GPU_ADMISSION_CAP  = 1u
 };
 
-/* Per-forward settlement closure (metadata only; no closure events). */
+/* Per-forward settlement closure (metadata only; no closure events).
+ * E2.3c1-M0R (M0-F04): closure is authoritative and separate from
+ * admission closure. OBSERVATION_FAILURE is sticky (never recomputed
+ * over). INCOMPLETE marks any unresolved or incompletely observed command.
+ * OPEN means the settlement scope is still live (admission open or
+ * legitimate pending settlements). MIXED (additive in M0R) means the
+ * forward fully reconciled with at least one command-level disposition
+ * explicitly unavailable (mixed reconciliation). COMPLETE requires closed
+ * admission and every command accounted for with a complete observation;
+ * an incomplete, mixed or unresolved observation is never COMPLETE. */
 enum {
     C30E_GPU_CLOSURE_OPEN                = 0u,
     C30E_GPU_CLOSURE_COMPLETE            = 1u,
     C30E_GPU_CLOSURE_INCOMPLETE          = 2u,
-    C30E_GPU_CLOSURE_OBSERVATION_FAILURE = 3u
+    C30E_GPU_CLOSURE_OBSERVATION_FAILURE = 3u,
+    C30E_GPU_CLOSURE_MIXED               = 4u
 };
 
 #define C30E_GPU_CAP_MAX   16u
@@ -314,11 +324,19 @@ enum {
 typedef struct {
     uint8_t kind;               /* C30E_GPU_COMMAND_* (allowlisted) */
     uint8_t submission;         /* C30E_GPU_SUBMISSION_* */
-    uint8_t observed_terminal;  /* C30E_GPU_TERMINAL_* */
-    uint8_t effective_terminal; /* C30E_GPU_TERMINAL_* */
+    uint8_t observed_terminal;  /* C30E_GPU_TERMINAL_* (drives terminal facts) */
+    uint8_t effective_terminal; /* C30E_GPU_TERMINAL_* (folded outcome) */
     uint8_t publication;        /* C30E_GPU_PUBLICATION_* */
     uint8_t refusal;            /* c30e_gpu_refusal domain (0..7) */
-    uint8_t injected;           /* fixture-only: effective error after observed completed */
+    /* E2.3c1-M0R (M0-F01): the effective-error injection domain is
+     * fixture-only. The production constructor rejects every injected
+     * fact; the bounded test-only entry
+     * c30e_cctv_capture_test_gpu_command_result_injected is the sole
+     * permitted carrier. It requires observed COMPLETED + effective ERROR
+     * and preserves the actual observed terminal in the footage; the
+     * injected outcome is distinguished in the sub-scope metadata
+     * (commands_injected), never as a fabricated observed error. */
+    uint8_t injected;           /* 1 = fixture-only injection (test entry only) */
     uint8_t encoded;            /* 1 = an actual ENCODE boundary completed */
     uint8_t reserved[3];
     uint32_t layer;             /* 0..39, cross-checked against the parent envelope */
@@ -333,7 +351,7 @@ typedef struct {
 } c30e_cctv_gpu_command_facts;
 
 typedef struct {
-    uint32_t version;                     /* 1 */
+    uint32_t version;                     /* 2 (M0R: commands_injected added) */
     uint8_t admitted;                     /* explicit opt-in performed */
     uint8_t observation_failure;          /* GPU-side emission loss occurred */
     uint8_t cap_per_forward;              /* 1..16 when admitted */
@@ -353,7 +371,10 @@ typedef struct {
     uint32_t settlement_refusals;
     uint32_t admission_refusals;
     uint32_t timing_partial;
-    uint32_t reserved1;
+    /* E2.3c1-M0R (M0-F01): formerly reserved1. Counts commands recorded
+     * through the fixture-only effective-error injection entry; the
+     * footage always preserves the actual observed terminal. */
+    uint32_t commands_injected;
 } c30e_cctv_gpu_scope;
 
 /* Explicit GPU profile admission: once per active context, after begin()
@@ -362,7 +383,18 @@ typedef struct {
  * multiplicity. device_id/queue_id are run-local logical identities
  * (nonzero) bound by the installation profile; they never expose hardware
  * UUIDs or addresses. A refusal makes no recorder call and fabricates no
- * loss. Contexts that never admit keep the accepted CPU-only behaviour. */
+ * loss. Contexts that never admit keep the accepted CPU-only behaviour.
+ *
+ * E2.3c1-M0R (M0-F05): admission additionally verifies the ACTUAL ring,
+ * sink and resource configuration against the authorized 805 + 160 =
+ * 965-event allocation before any GPU admission or emission: the approved
+ * 1,024-physical / 1,023-usable ring (965 planned, 58 unallocated,
+ * dedicated terminal reservations preserved), a sink able to drain the
+ * full planned allocation (>= 965), the planned event bytes within the
+ * recorder's authorized budget and the preserved 64 MiB aggregate
+ * ceiling. An incompatible configuration is refused explicitly with no
+ * GPU admission state and no emission; the accepted CPU-only behaviour
+ * and CPU fault-injection fixtures are unchanged. */
 c30e_cctv_capture_status c30e_cctv_capture_gpu_profile_admit(
     c30e_cctv_capture *ctx, uint32_t cap_per_forward,
     uint32_t device_id, uint32_t queue_id);
@@ -370,15 +402,24 @@ c30e_cctv_capture_status c30e_cctv_capture_gpu_profile_admit(
 /* Record the backend-observed chain of one synchronous command
  * (ENCODE? -> COMMIT -> COMPLETED|ERROR? -> PUBLISHED?) or a single
  * REFUSED record under an open parent envelope. All facts are validated
- * before emission; at most four events are emitted (the fifth, the
- * settlement, comes from c30e_cctv_capture_gpu_command_disposition).
- * Unknown or unsupported outcomes remain unavailable or explicitly
- * incomplete; an unknown terminal never becomes an observed error or a
- * successful completion. *out_token receives the adapter-owned command
- * token (nonzero) for every admitted command; it names a settlement
- * obligation only for a published command, and disposition refuses every
- * other token state. Cap closure refuses new commands but never blocks
- * settlement of already-admitted commands. */
+ * against the complete command-fact matrix (submission, encoding,
+ * observed/effective terminal, publication, refusal, injection, geometry,
+ * dispatch multiplicity and timestamp consistency) before emission; at
+ * most four events are emitted (the fifth, the settlement, comes from
+ * c30e_cctv_capture_gpu_command_disposition /
+ * c30e_cctv_capture_gpu_command_settle_slice). Terminal facts are driven
+ * by the actual OBSERVED terminal; a contradictory observed/effective
+ * pair is refused, and an unknown terminal never becomes an observed
+ * error or a successful completion (explicit incomplete metadata
+ * instead). *out_token receives the adapter-owned, context-bound command
+ * settlement token (nonzero) for every admitted command: E2.3c1-M0R
+ * (M0-F03) binds it to the owning capture identity (a bounded
+ * adapter-owned mix of the run/request identity) as well as the command
+ * identity, so a token retained from a destroyed context can never
+ * settle a colliding command in a subsequent context. The token names a
+ * settlement obligation only for a published command; disposition
+ * refuses every other token state. Cap closure refuses new commands but
+ * never blocks settlement of already-admitted commands. */
 c30e_cctv_capture_status c30e_cctv_capture_gpu_command_result(
     c30e_cctv_capture *ctx, c30e_cctv_capture_handle parent,
     const c30e_cctv_gpu_command_facts *facts, uint64_t *out_token);
@@ -388,13 +429,35 @@ c30e_cctv_capture_status c30e_cctv_capture_gpu_command_result(
  * complete published output is consumed; DISCARDED only when the complete
  * published output is discarded. A partial reconciliation accumulates in
  * bounded metadata without a command-level event; a mixed reconciliation
- * marks the command-level disposition explicitly unavailable (CONSUMED
- * and DISCARDED are never both emitted for one command). Duplicate,
- * stale, wrong-context, wrong-forward and overshooting settlements are
- * refused without recorder calls and counted. */
+ * accumulates without terminating reconciliation early and, once every
+ * published output unit is reconciled, marks the command-level
+ * disposition explicitly unavailable (CONSUMED and DISCARDED are never
+ * both emitted for one command). Duplicate, stale, wrong-context,
+ * wrong-forward and overshooting settlements are refused without
+ * recorder calls and counted. */
 c30e_cctv_capture_status c30e_cctv_capture_gpu_command_disposition(
     c30e_cctv_capture *ctx, uint64_t token, uint64_t resolved_units,
     uint8_t disposition);
+
+/* E2.3c1-M0R (M0-F02): exact slice-identity settlement of one published
+ * command. Each published output slice is identified by its 1-based
+ * dispatch ordinal (1..dispatch_count of the command facts); a slice
+ * settles AT MOST ONCE, which distinguishes a repeated settlement of one
+ * slice (refused) from the settlement of a different slice (accepted) —
+ * something the aggregate-unit interface alone cannot do. Slice
+ * dispositions accumulate until every published output unit is
+ * reconciled; mixed dispositions never terminate reconciliation early.
+ * The command-level CONSUMED/DISCARDED fact follows the same complete
+ * homogeneous-reconciliation rule as the aggregate interface, and an
+ * incomplete, mixed or unresolved command-level disposition remains
+ * explicitly unavailable. Refusals (unknown/stale/settled token, domain
+ * misuse, duplicate slice, overshoot) emit nothing, change no other
+ * command's disposition and are counted where they are settlement
+ * obligations. Additive: the aggregate interface remains available for
+ * unattributed partial accumulation. */
+c30e_cctv_capture_status c30e_cctv_capture_gpu_command_settle_slice(
+    c30e_cctv_capture *ctx, uint64_t token, uint32_t slice_id,
+    uint64_t resolved_units, uint8_t disposition);
 
 /* Read-only bounded copy of the GPU sub-scope metadata. Available in any
  * non-disabled state until context destroy; never exposes mutable context
@@ -462,6 +525,22 @@ void c30e_cctv_capture_test_force_clock_ns(uint64_t forced_ns, int enabled);
 #if C30E_CCTV_COMPILE_ENABLED
 c30e_cctv_capture_status c30e_cctv_capture_test_emit_reserved_stand_in(
     c30e_cctv_capture *ctx);
+/*
+ * E2.3c1-M0R M0-F01 test-only carrier of the fixture-only effective-error
+ * injection domain (contract §0.2 / §0R): the sole permitted entry for
+ * facts with injected == 1. It requires the exact injected combination
+ * (submission SUBMITTED, observed COMPLETED, effective ERROR, injection
+ * flag set, publication not PUBLISHED) and validates every other fact
+ * through the complete command-fact matrix. The footage preserves the
+ * actual observed terminal (an injected effective error is never emitted
+ * as an observed ERROR); the injected outcome is distinguished only in
+ * the bounded sub-scope metadata (commands_injected). The production
+ * constructor rejects every injected fact. Build-gated; never a
+ * production interface.
+ */
+c30e_cctv_capture_status c30e_cctv_capture_test_gpu_command_result_injected(
+    c30e_cctv_capture *ctx, c30e_cctv_capture_handle parent,
+    const c30e_cctv_gpu_command_facts *facts, uint64_t *out_token);
 #endif
 /* Most recent marker value for one qualification phase index. */
 uint64_t c30e_cctv_capture_test_phase_ns(int phase_index);
