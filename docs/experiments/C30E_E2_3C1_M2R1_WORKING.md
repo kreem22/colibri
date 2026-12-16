@@ -114,9 +114,16 @@ Branch: feature-C30E-CCTV. Baseline (verified local HEAD == fork remote == expec
       (run-<new stamp>). Verify bindings contract hash == final.
 - [x] Handover §44.1–44.4 appended (evidence dir + manifest hash recorded).
 - [x] Protected-path check pre-commit: PASS (exit 0).
-- [ ] Commit A (implementation + evidence + docs; .log force-staged);
-      check post-commit; push; verify remote HEAD; §44.5 push record;
-      commit B; push; re-verify remote == local.
+- [x] Commit A b37018399b750084fd495afe524051f657f7f66a (257 files;
+      .log force-staged; ignore policy unchanged).
+- [x] Post-commit protected-path check: PASS (exit 0).
+- [x] Isolated committed-tree manifest verification (git archive b3701839):
+      246/246 OK, 0 FAILED, 0 unreadable; extracted SHA256SUMS ==
+      e0a99a59...3230c.
+- [x] Pushed fork/feature-C30E-CCTV (41c7b22b..b3701839); remote HEAD ==
+      local HEAD == b37018399b750084fd495afe524051f657f7f66a.
+- [x] Handover §44.5 push record appended; commit B (record commit);
+      push; re-verify remote == local. STOP for independent review.
 
 ## Final campaign status
 - Evidence: docs/experiments/evidence/C30E_E2_3C1_M2R1/run-20261216T131941Z/

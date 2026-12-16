@@ -4893,3 +4893,45 @@ SCHEDULED state and unqualified clock correlations remain UNAVAILABLE.
 Critical-path and recoverable-time eligibility remain UNKNOWN. This
 executor does not self-accept. Next safe action: stop for independent
 review. Do not begin M3, M4 or M5.
+
+### 44.5 Verified push record (M2R1)
+
+The E2.3c1-M2R1 caller observation integrity closure was pushed to
+`fork/feature-C30E-CCTV`. The commit is
+`b37018399b750084fd495afe524051f657f7f66a` (257 files): the production
+corrections in `c/qwen36.c` (M2-F01 eligibility reconciliation, M2-F02
+early refusal translation, M2-F03 exact output disposition), the 18 new
+model-free correction fixtures, the isolated baseline detection probe, the
+new M2R1 source-placement verifier, the scoped M2R1 runner and protected-
+path checker, the Metal contract §0M2R1 amendment (binding corrections),
+the scoped M2R1 evidence `run-20261216T131941Z` (248 files, including the
+force-staged manifest-listed `.log` files ignored by the repository-wide
+`*.log` rule — the general ignore policy is unchanged), the working
+checkpoint and handover §44.
+
+The protected-path verification passed BOTH before the commit (working
+tree against baseline `41c7b22b…`, exit 0) and after it (committed range +
+working tree, exit 0): every committed change is within the authorized
+scope. The accepted capture adapter, recorder, validator, schema, frozen E1
+result header, E1 headers/accounting, M1 backend observation ABI
+(`backend_metal.mm`, `c30e_e1_iq2_gpu_trace.h`), the production Makefile,
+the inference kernels, the other engines, the accepted M2 runner/verifier/
+fixtures/stub, the accepted M0/M0R/M0R2/M0R3/M1/M2 runner/checkers and ALL
+historical evidence (including the C30E_E2_3C1_M0, -M0R, -M0R2, -M0R3, -M1
+and -M2 evidence directories) are byte-identical to the baseline (the
+preserved source hashes are recorded in the campaign `bindings.txt`).
+
+The final campaign evidence manifest was verified against an isolated
+extraction of the committed Git tree (`git archive b3701839…` into a
+temporary directory): all 246 manifest entries exist and match their
+recorded hashes (0 failed, 0 unreadable), and the extracted `SHA256SUMS`
+is itself
+`e0a99a590d8cac5f748dec5b81344e18d838f34b9b79cea5477650a9dda3230c`.
+
+After that push, local HEAD and `git ls-remote fork feature-C30E-CCTV`
+were verified equal at
+`b37018399b750084fd495afe524051f657f7f66a`. This record commit itself is
+pushed and re-verified so the remote HEAD equals the final local SHA.
+Next safe action: stop for independent review (§44.4). Do not begin M3,
+M4 or M5. M3/M4/M5: NOT STARTED. Critical-path eligibility: UNKNOWN.
+Recoverable-time eligibility: UNKNOWN.
