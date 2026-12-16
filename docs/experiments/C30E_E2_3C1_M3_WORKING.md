@@ -144,11 +144,16 @@ remote HEAD, 2026-12-19): 85681d0f5e18a60ff7011ef5b0cb7ebfe3e5cf38
       protected-paths-m3 PASS (pre-commit)
 - [x] Contract §0M3 amendment + §5 M3 pointer
 - [x] Handover §46 (46.1–46.4) incl. the independent M2–M2R2 acceptance record
-- [ ] Post-commit protected-path check (committed range + worktree)
-- [ ] Isolated committed-tree manifest verification
-- [ ] Commit 1 + push + remote HEAD verification
-- [ ] Handover §46.5 push record + commit 2 + push + re-verification
+- [x] Post-commit protected-path check (committed range + worktree): PASS
+- [x] Isolated committed-tree manifest verification: 384/384 OK, 0 failed,
+      0 unreadable; extracted SHA256SUMS = 4cf0974d...b04e
+- [x] Commit 1: 292ba6666760df4d747b991752b0cc0a6dcc86ec (393 files)
+- [x] Push: fork/feature-C30E-CCTV 85681d0f..292ba666; remote HEAD
+      (git ls-remote) == local HEAD == 292ba666...
+- [x] Handover §46.5 push record + commit 2 + push + re-verification
+      (this commit)
 
-## Next action
-Final pre-commit protected-path check; stage (force-add manifest-listed
-.log files); commit; post-commit checks; push; push-record commit.
+## Final state
+Assignment complete pending independent review. Stop for review.
+M4/M5: NOT STARTED. Critical-path eligibility: UNKNOWN.
+Recoverable-time eligibility: UNKNOWN.
