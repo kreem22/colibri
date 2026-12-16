@@ -1,0 +1,28 @@
+COMMAND: callsite_mutation_control admission admission-missing 
+import sys
+p = sys.argv[1]; s = open(p).read()
+old = """    q36_cctv_gpu_profile_admit();
+"""
+assert old in s
+open(p, "w").write(s.replace(old, "", 1))
+mutation m2-callsite-mutation-admission: applying to disposable copy
+CHECK gate: PASS
+CHECK translation: PASS
+CHECK trace-request: PASS
+CHECK gemv-boundary: PASS
+CHECK try-act-boundary: PASS
+CHECK try2-act-boundary: PASS
+CHECK multi-boundary: PASS
+CHECK accept-hook: PASS
+CHECK scratch-hook: PASS
+CHECK begin-hook: PASS
+CHECK forward-enter: PASS
+CHECK forward-leave: PASS
+CHECK forward-cancel: PASS
+CHECK eligibility: PASS
+CHECK admission: FAIL [admission-missing] q36_cctv_gpu_profile_admit absent at request ACCEPT
+CHECK request-finish: PASS
+CHECK layer-binding: PASS
+SOURCE PLACEMENT: FAIL (16/17 checks passed)
+mutation m2-callsite-mutation-admission: detected (admission [admission-missing])
+exit_status=0

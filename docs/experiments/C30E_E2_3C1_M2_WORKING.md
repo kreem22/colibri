@@ -148,13 +148,18 @@ regions are non-Metal CPU paths).
 - [x] M2.1 contract amendment §0M2 WRITTEN (inventory, opt-in values, T=0
       exclusion, 64-row correction, multiplicity bound, refusal-translation
       decision) — campaign results to be appended to handover
-- [x] M2.7 campaign runner c/tests/run_c30e_cctv_m2.sh: clean run
-      run-20261216T121139Z — 181/181 steps exit 0; manifest 185 entries all
-      OK (SHA256SUMS 2d59c816…aab6); evidence 187 files.
-- [x] Handover §43 written.
-- [ ] Final commit + push + verification (local HEAD / tracking ref /
-      ls-remote) + isolated-extraction evidence hash verification +
-      post-commit protected-path check.
+- [x] M2.7 campaign runner c/tests/run_c30e_cctv_m2.sh: first clean run
+      run-20261216T121139Z (181/181, manifest 2d59c816…aab6) committed as
+      an intermediate checkpoint; post-commit verification exposed a
+      whitespace-splitting defect in the scoped protected-path checker
+      (step names contain spaces/brackets for opt-in values "1 "/" 1");
+      checker hardened; FINAL campaign run-20261216T121649Z (181/181,
+      manifest d960e9e4…de80, protected-path step passes vs the M2
+      baseline with the committed implementation).
+- [x] Handover §43 written + final-run record.
+- [ ] Final commit (checker fix + final evidence + records) + push +
+      verification + isolated-extraction evidence hash verification +
+      verified-push record commit + push.
 
 ## Fixture invocation (worked example)
 

@@ -40,6 +40,14 @@ if [ -z "$all_changed" ]; then
     exit 0
 fi
 bad=0
+# Split on newlines only, with globbing disabled: M2 evidence step names may
+# contain spaces and bracket characters (the invalid opt-in values "1 " and
+# " 1"), and a protected path must never be broken into fragments or
+# rewritten by whitespace splitting or pathname expansion.
+set -f
+OLD_IFS=$IFS
+IFS='
+'
 for path in $all_changed; do
     case "$path" in
     c/qwen36.c|\
@@ -60,6 +68,8 @@ for path in $all_changed; do
         ;;
     esac
 done
+IFS=$OLD_IFS
+set +f
 if [ "$bad" -ne 0 ]; then
     echo "protected-paths: FAIL (changes outside the authorized scope)" >&2
     exit 1

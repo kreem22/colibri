@@ -4635,18 +4635,29 @@ compile-OFF and Metal-profile-without-CCTV symbol controls (zero
 `c30e_cctv_` symbols).
 
 Campaign: `sh c/tests/run_c30e_cctv_m2.sh` — 181/181 steps exit 0
-(`status.tsv`). Evidence
+(`status.tsv`). The first clean campaign
 `docs/experiments/evidence/C30E_E2_3C1_M2/run-20261216T121139Z/` (187
+files; manifest `SHA256SUMS` 185 entries, SHA-256
+`2d59c8169a23664e30319190f34d7d49e921f844a4e828afff156ebf4512aab6`) is
+committed as an intermediate checkpoint. A post-commit verification found
+that the scoped protected-path checker split evidence step names on
+whitespace (the invalid opt-in values `1 ` and ` 1` produce step/log names
+containing a space and a bracket); the checker was hardened (newline-only
+splitting, globbing disabled — an M2-authorized supporting file) and the
+complete campaign rerun: the final campaign
+`docs/experiments/evidence/C30E_E2_3C1_M2/run-20261216T121649Z/` (187
 files): committed manifest `SHA256SUMS` (185 entries, SHA-256
-`2d59c8169a23664e30319190f34d7d49e921f844a4e828afff156ebf4512aab6`),
-verified `shasum -a 256 -c` → all entries OK; manifest-listed `.log` files
-force-staged against the repository-wide `*.log` rule (the general ignore
-policy is unchanged). `bindings.txt` records base revision `9c331671…`, the
-M2 assignment baseline, the SHA-256 of the changed/authorized sources
-(qwen36.c, fixtures, stub, verifier, runner, checker, contract, adapter/
-recorder/validator/M1 sources, Makefile, preserved fixtures) and every
-campaign object/executable. The recorder/validator/adapter source hashes
-are identical to the accepted baseline.
+`d960e9e481ef5b59b00f21bfc240baf444c604eb57e4e3f020f3da603d46de80`),
+verified `shasum -a 256 -c` → all entries OK; its protected-path step
+passes against the M2 assignment baseline with the committed implementation;
+manifest-listed `.log` files are force-staged against the repository-wide
+`*.log` rule (the general ignore policy is unchanged). `bindings.txt`
+records base revision `9bceae03…` (the implementation commit), the M2
+assignment baseline `9c331671…`, the SHA-256 of the changed/authorized
+sources (qwen36.c, fixtures, stub, verifier, runner, checker, contract,
+adapter/recorder/validator/M1 sources, Makefile, preserved fixtures) and
+every campaign object/executable. The recorder/validator/adapter source
+hashes are identical to the accepted baseline.
 
 Qualification classification (honest): standalone adapter (preserved 55
 groups); synthetic caller/backend integration (the M2 fixtures —
