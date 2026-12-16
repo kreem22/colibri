@@ -2840,3 +2840,19 @@ are conservatively excluded); GPU/Metal cameras, C30d scalar emission,
 worker-level and inner-MoE cameras are out of this installation's scope. This
 executor does not self-accept; independent review remains required. Next safe
 action: stop for independent review. Do not proceed to E2.3c1-M.
+
+### 34.7 Verified push record (Q)
+
+The E2.3c1-Q closure was pushed to `fork/feature-C30E-CCTV`; after the push,
+local HEAD and `fork/feature-C30E-CCTV` were verified equal at
+`88de3382f071d9f7c2c1fed6b3a60d9f9eeec558` (camera installation `23bf28ca…` +
+evidence/handover closure `88de3382…`). The post-commit protected-path check
+against the Q assignment baseline
+`797709687388308cfca3eb7017636be63078d7e6` confirms every committed change is
+within the authorized scope (c/qwen36.c camera installation, the focused
+integration fixtures, the scoped qualification scripts, the scoped Q evidence
+and the handover); the accepted adapter, recorder, validator, Metal backend,
+Makefile, inference kernels, frozen E1, existing production binaries and all
+historical evidence are unchanged. This record commit itself is pushed and
+re-verified so the remote HEAD equals the final local SHA. Next safe action:
+stop for independent review (§34.6). Do not proceed to E2.3c1-M.
