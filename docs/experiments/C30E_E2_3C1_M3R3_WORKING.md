@@ -114,5 +114,11 @@ inference change; no model/service launch; no actual Metal execution.
       single expectation corrected to the early-gate token; four profiles expand).
 - [x] M3R3 runner/verifier/checker; campaign; evidence (run-20261216T192950Z).
 - [x] Contract §0M3R3; handover §49 (49.1-49.6); working document.
-- [ ] Commit (work) + push + remote-HEAD verify; record commit (§49.7 +
-      working-document push record) + push + re-verify.
+- [x] Work commit 4f833a46700796999e4051d8a7b59a26508ea835 (466 files) pushed
+      to fork/feature-C30E-CCTV; remote HEAD verified equal. Protected-path
+      check passed pre-commit and post-commit; manifest verified from an
+      isolated `git archive 4f833a46` extraction (457/457 OK; SHA256SUMS
+      207af58848b9322ad6242aa0cc688d7b95641581ec648ae82040f9162e4e35a6).
+- [ ] Record commit (handover §49.7 + this working-document push record) +
+      push + re-verify remote HEAD == final local SHA. Stop for independent
+      review. Do not begin M4 or M5.

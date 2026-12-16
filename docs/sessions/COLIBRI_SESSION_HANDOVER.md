@@ -5950,3 +5950,53 @@ device execution intervals, the SCHEDULED state and unqualified clock
 correlations remain UNAVAILABLE. Critical-path and recoverable-time eligibility
 remain UNKNOWN. This executor does not self-accept. Next safe action: stop for
 independent review. Do not begin M4 or M5. M4/M5: NOT STARTED.
+
+### 49.7 Verified push record (M3R3)
+
+The E2.3c1-M3R3 external definition authority closure was pushed to
+`fork/feature-C30E-CCTV`. The commit is
+`4f833a46700796999e4051d8a7b59a26508ea835` (466 files): the external definition
+authority and exact macro-name validation correction in `c/Makefile` (the only
+authorized production file), the new scoped M3R3 campaign runner, the 23-check
+build-gate placement verifier and the scoped protected-path checker, the Metal
+contract §0M3R3 amendment (binding), the scoped M3R3 evidence
+`run-20261216T192950Z` (459 files, including the force-staged manifest-listed
+`.log` files ignored by the repository-wide `*.log` rule — the general ignore
+policy is unchanged), the working checkpoint and handover §49.
+
+The protected-path verification passed BOTH before the commit (working tree
+against baseline `aadb34b2…`, exit 0) and after it (committed range + working
+tree, exit 0): every committed change is within the authorized scope.
+`c/qwen36.c`, the accepted capture adapter, recorder, validator, schema, frozen
+E1 result header, E1 headers/accounting, M1 backend observation ABI
+(`backend_metal.mm`, `c30e_e1_iq2_gpu_trace.h`), the qpack sources, the
+inference kernels, the other engines, the accepted M3/M3R1/M3R2 runners,
+verifiers, checkers and working documents (unmodified in M3R3) and ALL
+historical evidence (including the C30E_E2_3C1_M0, -M0R, -M0R2, -M0R3, -M1,
+-M2, -M2R1, -M2R2, -M3, -M3R1 and -M3R2 evidence directories) are
+byte-identical to the baseline (the preserved source hashes are recorded in the
+campaign `bindings.txt`).
+
+The final campaign evidence manifest was verified against an isolated
+extraction of the committed Git tree (`git archive 4f833a46…` into a temporary
+directory): all 457 manifest entries exist and match their recorded hashes
+(0 failed, 0 unreadable), and the extracted `SHA256SUMS` is itself
+`207af58848b9322ad6242aa0cc688d7b95641581ec648ae82040f9162e4e35a6`.
+
+The campaign `bindings.txt` records the qualification-critical bindings at
+campaign time: the `c/Makefile` and `c/qwen36.c` hashes match the committed
+files (`c/qwen36.c` byte-identical to the baseline). The installation contract
+was amended with the binding §0M3R3 record AFTER the campaign (the campaign
+qualifies the Makefile correction; the amendment records it), so the recorded
+contract binding is the pre-§0M3R3 contract and the final committed contract
+carries §0M3R3. The working checkpoint document is a coordination aid: its
+recorded binding is the campaign-time checkpoint; the final working document
+(final status and this push record) is committed with the record commits below.
+
+After that push, local HEAD and `git ls-remote fork feature-C30E-CCTV` were
+verified equal at
+`4f833a46700796999e4051d8a7b59a26508ea835`. This record commit itself is
+pushed and re-verified so the remote HEAD equals the final local SHA. Next
+safe action: stop for independent review (§49.6). Do not begin M4 or M5.
+M4/M5: NOT STARTED. Critical-path eligibility: UNKNOWN. Recoverable-time
+eligibility: UNKNOWN.
