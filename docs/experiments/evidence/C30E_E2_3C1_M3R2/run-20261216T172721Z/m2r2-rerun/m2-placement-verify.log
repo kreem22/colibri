@@ -1,0 +1,20 @@
+COMMAND: python3 c/tools/verify_c30e_m2_caller_placement.py c/qwen36.c
+CHECK gate: PASS
+CHECK translation: PASS
+CHECK trace-request: PASS
+CHECK gemv-boundary: PASS
+CHECK try-act-boundary: PASS
+CHECK try2-act-boundary: PASS
+CHECK multi-boundary: PASS
+CHECK accept-hook: PASS
+CHECK scratch-hook: PASS
+CHECK begin-hook: PASS
+CHECK forward-enter: PASS
+CHECK forward-leave: PASS
+CHECK forward-cancel: PASS
+CHECK eligibility: PASS
+CHECK admission: PASS
+CHECK request-finish: PASS
+CHECK layer-binding: PASS
+SOURCE PLACEMENT: PASS (17/17 checks passed)
+exit_status=0

@@ -1,0 +1,3 @@
+COMMAND: env C30E_M2R2_EVIDENCE_DIR=docs/experiments/evidence/C30E_E2_3C1_M3R2/run-20261216T172721Z/m2r2-rerun bounded 5400 sh c/tests/run_c30e_cctv_m2r2.sh
+EXPECTATION: nonzero campaign exit at the M2R2-scoped protected-path step (the authorized c/Makefile change); analyzed by m2r2-rerun-analysis
+campaign_exit_status=1

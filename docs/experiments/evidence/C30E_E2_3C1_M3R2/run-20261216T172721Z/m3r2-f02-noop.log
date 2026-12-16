@@ -1,0 +1,3 @@
+COMMAND: bounded 900 make -C /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r2.uRli4R/fix_tree/c qwen36 METAL=1 C30E_CCTV_ENABLED=1 C30E_CCTV_METAL_ENABLED=1
+make: `qwen36' is up to date.
+exit_status=0

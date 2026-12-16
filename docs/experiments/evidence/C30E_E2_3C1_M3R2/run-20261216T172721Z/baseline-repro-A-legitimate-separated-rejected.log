@@ -1,0 +1,5 @@
+COMMAND: bounded 120 sh -c cd "$1" && make -n qwen36 METAL=1 EXTRA_CFLAGS="-D REVIEW_FLAG=1" > "$2/repro-A.txt" 2>&1; \
+     grep -q "unauthorized compiler definition forms" "$2/repro-A.txt" && \
+     echo "legitimate separated non-camera definition WRONGLY rejected by the baseline bare -D filter (defect reproduced)" _ /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r2.uRli4R/base_tree/c /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r2.uRli4R
+legitimate separated non-camera definition WRONGLY rejected by the baseline bare -D filter (defect reproduced)
+exit_status=0

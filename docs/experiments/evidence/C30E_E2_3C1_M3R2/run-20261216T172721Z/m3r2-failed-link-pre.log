@@ -1,0 +1,2 @@
+COMMAND: bounded 120 sh -c shasum -a 256 "$1/c/qwen36" > "$2/exe-before.txt"; cat "$1/c/.c30e-cctv-build-config" > "$2/stamp-before.txt" _ /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r2.uRli4R/fix_tree /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r2.uRli4R
+exit_status=0

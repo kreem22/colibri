@@ -1,0 +1,5 @@
+COMMAND: bounded 120 sh -c cd "$1" && make -n qwen36 METAL=1 EXTRA_CFLAGS="-D REVIEW_FLAG=1" > "$2/corrected-A.txt" 2>&1; \
+     grep -m1 " qwen36.c " "$2/corrected-A.txt" | grep -q -- "-D REVIEW_FLAG=1"; \
+     echo "legitimate separated non-camera definition permitted with the correct compiler argument" _ /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r2.uRli4R/fix_tree/c /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r2.uRli4R
+legitimate separated non-camera definition permitted with the correct compiler argument
+exit_status=0

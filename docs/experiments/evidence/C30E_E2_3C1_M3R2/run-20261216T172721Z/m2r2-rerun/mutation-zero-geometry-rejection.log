@@ -1,0 +1,15 @@
+COMMAND: callsite_mutation_control c/tools/verify_c30e_m2r2_caller_placement.py submitted-geometry-validated geometry-validation-missing 
+import sys
+p = sys.argv[1]; s = open(p).read()
+old = """        if (!trace->covered_units || !slice_units ||"""
+new = """        if (!trace->covered_units ||"""
+assert old in s
+open(p, "w").write(s.replace(old, new, 1))
+mutation callsite-mutation-submitted-geometry-validated: applying to disposable copy
+CHECK submitted-geometry-validated: FAIL [geometry-validation-missing] the publication geometry cross-check does not reject zero slice-unit geometry
+CHECK registration-destination-validated: PASS
+CHECK registration-conversion-validated: PASS
+CHECK unvalidated-conversion-absent: PASS
+M2R2 SOURCE PLACEMENT: FAIL (3/4 checks passed)
+mutation callsite-mutation-submitted-geometry-validated: detected (submitted-geometry-validated [geometry-validation-missing])
+exit_status=0

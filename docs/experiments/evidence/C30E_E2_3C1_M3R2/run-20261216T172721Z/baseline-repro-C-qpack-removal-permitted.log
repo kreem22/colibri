@@ -1,0 +1,9 @@
+COMMAND: bounded 120 sh -c cd "$1" && make -n qwen36 METAL=1 C30E_CCTV_ENABLED=1 C30E_CCTV_METAL_ENABLED=1 \
+        EXTRA_LDFLAGS=-UQWEN36_QPACK > "$2/repro-C.txt" 2>&1; \
+     line=$(grep -m1 " qwen36.c " "$2/repro-C.txt"); \
+     printf "%s\n" "$line" | grep -q -- "-UQWEN36_QPACK" && echo "-UQWEN36_QPACK present after -DQWEN36_QPACK (defect reproduced)"; \
+     printf "%s\n" "$line" | grep -q -- "-DQWEN36_QPACK" && echo "internal -DQWEN36_QPACK present"; \
+     [ -n "$line" ] _ /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r2.uRli4R/base_tree/c /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r2.uRli4R
+-UQWEN36_QPACK present after -DQWEN36_QPACK (defect reproduced)
+internal -DQWEN36_QPACK present
+exit_status=0

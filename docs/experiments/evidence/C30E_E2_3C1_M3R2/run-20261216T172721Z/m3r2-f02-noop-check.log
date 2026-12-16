@@ -1,0 +1,2 @@
+COMMAND: bounded 120 sh -c grep -q "up to date" "$1" && ! grep -q "^clang" "$1" && ! grep -q "^rm -f" "$1" _ docs/experiments/evidence/C30E_E2_3C1_M3R2/run-20261216T172721Z/m3r2-f02-noop.log
+exit_status=0

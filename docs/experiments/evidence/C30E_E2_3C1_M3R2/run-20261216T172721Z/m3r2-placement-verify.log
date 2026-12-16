@@ -1,0 +1,15 @@
+COMMAND: python3 c/tools/verify_c30e_m3r2_build_gate.py c/Makefile
+CHECK equivalent-forms-operand-check: PASS
+CHECK equivalent-forms-operand-patterns: PASS
+CHECK accelerator-qpack-external-check: PASS
+CHECK accelerator-qpack-external-channels: PASS
+CHECK origin-carrier-cctv-cflags: PASS
+CHECK origin-carrier-qw6-cflags: PASS
+CHECK coli-metal-consistency: PASS
+CHECK internal-qpack-def-preserved: PASS
+CHECK internal-coli-metal-def-preserved: PASS
+CHECK m3-final-check-1-preserved: PASS
+CHECK m3-final-check-2-preserved: PASS
+CHECK no-bare-d-u-rejection: PASS
+M3R2 BUILD-GATE PLACEMENT: PASS (all 12 checks)
+exit_status=0

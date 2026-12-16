@@ -1,0 +1,4 @@
+tree=/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r2.uRli4R/fix_tree (working-tree c/Makefile over the baseline archive)
+fa6a1cc425095367b30ce7fcbb536f188be997b4d9888bb018e6fe54e38a18ac  /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r2.uRli4R/fix_tree/c/Makefile
+fa6a1cc425095367b30ce7fcbb536f188be997b4d9888bb018e6fe54e38a18ac  c/Makefile
+exit_status=0

@@ -1,0 +1,21 @@
+COMMAND: python3 c/tools/verify_c30e_m2_caller_placement.py /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m2r2.J8WJA7/qwen36_m2_base.c
+EXPECTATION: nonzero exit (detection)
+CHECK gate: FAIL [gate-missing] the Metal-camera profile gate is absent
+CHECK translation: FAIL [translation-missing] the explicit E1→CCTV translation table q36_cctv_gpu_translate_kind is absent
+CHECK trace-request: FAIL [verifier-error] ValueError: function signature not found: static ColiIq2GpuTrace *q36_cctv_gpu_trace_request(
+CHECK gemv-boundary: FAIL [trace-request-missing] q36_cctv_gpu_trace_request absent at the backend boundary
+CHECK try-act-boundary: FAIL [trace-request-missing] q36_cctv_gpu_trace_request absent at the backend boundary
+CHECK try2-act-boundary: FAIL [trace-request-missing] both GEMV boundaries of the gate+up pair must request a trace (0 found)
+CHECK multi-boundary: FAIL [trace-request-missing] q36_cctv_gpu_trace_request absent at the backend boundary
+CHECK accept-hook: FAIL [hook-missing] q36_cctv_gpu_accept_hook( absent at the E1 v2 boundary
+CHECK scratch-hook: FAIL [hook-missing] q36_cctv_gpu_scratch_hook( absent at the E1 v2 boundary
+CHECK begin-hook: FAIL [hook-missing] q36_cctv_gpu_begin_hook( absent at the E1 v2 boundary
+CHECK forward-enter: FAIL [window-open-missing] q36_cctv_gpu_forward_open absent when the forward envelope opens
+CHECK forward-leave: FAIL [window-close-missing] q36_cctv_gpu_forward_close absent at forward leave
+CHECK forward-cancel: FAIL [window-close-missing] q36_cctv_gpu_forward_close absent at forward cancel
+CHECK eligibility: FAIL [accelerated-exclusion-missing] the accelerated-request CPU-only exclusion is absent
+CHECK admission: FAIL [admission-missing] q36_cctv_gpu_profile_admit absent at request ACCEPT
+CHECK request-finish: FAIL [scope-capture-missing] q36_cctv_gpu_request_finish absent at request closure
+CHECK layer-binding: FAIL [layer-binding-missing] the actual layer index is not bound for GPU facts
+SOURCE PLACEMENT: FAIL (0/17 checks passed)
+exit_status=1 (detected)

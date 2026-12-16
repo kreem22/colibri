@@ -1,0 +1,5 @@
+COMMAND: make -n -C /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r2.uRli4R/neg_tree/c qwen36 C30E_CCTV_ENABLED=1 CFLAGS=-DC30E_CCTV_ENABLED=1
+EXPECTED REJECTION TOKEN: must be controlled by the Make variable, not an externally supplied compile definition
+Makefile:50: *** C30E_CCTV_ENABLED must be controlled by the Make variable, not an externally supplied compile definition.  Stop.
+exit_status=2
+rejection-token-present

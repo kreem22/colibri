@@ -1,0 +1,5 @@
+COMMAND: make -n -C /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r2.uRli4R/neg_tree/c qwen36 METAL=1 C30E_CCTV_ENABLED=1
+EXPECTED REJECTION TOKEN: requires the explicit C30E_CCTV_METAL_ENABLED=1 Metal camera profile
+Makefile:85: *** C30E_CCTV_ENABLED=1 with METAL=1 requires the explicit C30E_CCTV_METAL_ENABLED=1 Metal camera profile (make qwen36 METAL=1 C30E_CCTV_ENABLED=1 C30E_CCTV_METAL_ENABLED=1).  Stop.
+exit_status=2
+rejection-token-present

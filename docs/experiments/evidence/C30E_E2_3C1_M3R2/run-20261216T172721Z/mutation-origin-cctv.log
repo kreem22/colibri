@@ -1,0 +1,21 @@
+COMMAND: gate_mutation_control origin-carrier-cctv-cflags check-missing 
+import sys
+p = sys.argv[1]; s = open(p).read()
+old = "$(filter command line environment%,$(origin QWEN36_CCTV_CFLAGS))"
+assert old in s
+open(p, "w").write(s.replace(old, "REMOVED-ORIGIN", 1))
+CHECK equivalent-forms-operand-check: PASS
+CHECK equivalent-forms-operand-patterns: PASS
+CHECK accelerator-qpack-external-check: PASS
+CHECK accelerator-qpack-external-channels: PASS
+CHECK origin-carrier-cctv-cflags: FAIL [check-missing] the accepted carrier-origin check for QWEN36_CCTV_CFLAGS was not preserved
+CHECK origin-carrier-qw6-cflags: PASS
+CHECK coli-metal-consistency: PASS
+CHECK internal-qpack-def-preserved: PASS
+CHECK internal-coli-metal-def-preserved: PASS
+CHECK m3-final-check-1-preserved: PASS
+CHECK m3-final-check-2-preserved: PASS
+CHECK no-bare-d-u-rejection: PASS
+M3R2 BUILD-GATE PLACEMENT: FAIL (1 checks failed)
+mutation mutation-origin-carrier-cctv-cflags: detected (origin-carrier-cctv-cflags [check-missing])
+exit_status=0
