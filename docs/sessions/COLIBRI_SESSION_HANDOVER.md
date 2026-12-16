@@ -4244,3 +4244,41 @@ disposition for mixed reconciliation remains explicitly unavailable by
 design (bounded metadata only). Critical-path and recoverable-time
 eligibility remain UNKNOWN. This executor does not self-accept. Next safe
 action: stop for independent review. Do not begin M1.
+
+### 41.7 Verified push record (M0R3)
+
+The E2.3c1-M0R3 correction was pushed to `fork/feature-C30E-CCTV`. The
+correction commit is
+`2f9f4ebcc2ee791b7e1cd536f02a2d8810aeba5c` (27 files: the minimally
+corrected additive adapter GPU sub-scope `c/c30e_cctv_capture.c/.h`, the
+reconciled fixture suite with the M0R3 regression t55 in
+`tests/test_c30e_cctv_capture_fixtures.c`, the scoped M0R3 runner
+`c/tests/run_c30e_cctv_m0r3.sh` (with the embedded dual-tree detection
+probe), the scoped protected-path checker
+`tests/check_c30e_protected_paths_m0r3.sh`, the Metal contract §0R3
+corrections, the evidence directory
+`docs/experiments/evidence/C30E_E2_3C1_M0R3/run-20261216T092956Z/` — all
+18 manifest-listed entries, including the force-staged .log files ignored
+by the repository-wide `*.log` rule — and handover §41).
+
+The post-commit protected-path check against the M0R3 assignment baseline
+`691e7844d08a13d899f6a22d1f478416e5922454` passed (exit 0): every
+committed change is within the authorized scope. The recorder, validator,
+schema, Metal backend, Makefile, Qwen production source, inference
+kernels, frozen E1, existing production binaries, the accepted M0/M0R/
+M0R2 runner/checkers and all historical evidence (including the
+C30E_E2_3C1_M0, -M0R and -M0R2 evidence directories) are byte-identical
+to the baseline (the recorder/validator source hashes are recorded in
+`bindings.txt`).
+
+The evidence manifest was verified against an isolated extraction of the
+committed Git tree (`git archive 2f9f4ebc…` into a temporary directory):
+all 18 manifest entries exist and match their recorded hashes, and the
+extracted `SHA256SUMS` is itself
+`c6f4e640cc6690a76f96472817b717bcf929299f9c9ad1f297c74679559fdf46`.
+
+After that push, local HEAD and `git ls-remote fork feature-C30E-CCTV`
+were verified equal at
+`2f9f4ebcc2ee791b7e1cd536f02a2d8810aeba5c`. This record commit itself is
+pushed and re-verified so the remote HEAD equals the final local SHA.
+Next safe action: stop for independent review (§41.6). Do not begin M1.
