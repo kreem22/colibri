@@ -2507,3 +2507,19 @@ emissions remain unbounded accepted legacy behavior by design (the typed
 admission precondition, not a pre-forward cap, is the guarantee boundary).
 This executor does not self-accept; independent review remains required.
 Next safe action: stop for independent review. Do not proceed to E2.3c1-Q.
+
+### 32.7 Verified push record (R3)
+
+The R3 closure was pushed to `fork/feature-C30E-CCTV`; after the push,
+local HEAD and `fork/feature-C30E-CCTV` were verified equal at
+`f57423692890a601bcca0d229dc7ed6c45f57f37` (correction `aff9fb33…` +
+evidence/handover closure `f5742369…`). The post-commit protected-path
+check against the R3 assignment baseline
+`57ba04ecd5ddec7680c731400aeb1f673081d441` confirms every committed change
+is within the authorized scope (capture adapter, standalone fixtures
+including the R3 reproduction program, qualification runner, scoped R3
+evidence and handover); the recorder, validator, Qwen production source,
+Metal backend, Makefile, inference kernels, frozen E1, existing user
+binaries and all historical evidence are unchanged. This record commit
+itself is pushed and re-verified so the remote HEAD equals the final local
+SHA. Next safe action: stop for independent review (§32.6).
