@@ -157,9 +157,13 @@ regions are non-Metal CPU paths).
       manifest d960e9e4…de80, protected-path step passes vs the M2
       baseline with the committed implementation).
 - [x] Handover §43 written + final-run record.
-- [ ] Final commit (checker fix + final evidence + records) + push +
-      verification + isolated-extraction evidence hash verification +
-      verified-push record commit + push.
+- [x] FINAL: commits 9bceae03 (installation) + f1165799 (final evidence +
+      hardened checker) + 23a52627 (verified-push record) pushed;
+      local HEAD == fork/feature-C30E-CCTV == ls-remote == 23a52627…;
+      protected-path check passes vs the M2 baseline on the final HEAD;
+      isolated-extraction verification of run-20261216T121649Z: 185/185
+      OK, SHA256SUMS d960e9e4…de80. Worktree clean (tracked files).
+      STOP for independent review. M3/M4/M5 NOT STARTED.
 
 ## Fixture invocation (worked example)
 
