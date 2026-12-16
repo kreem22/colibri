@@ -11,7 +11,12 @@
 #      preserved unchanged;
 #   4. the new typed computational camera integration fixtures (normal and
 #      fail-fast ASan+UBSan), driving the exact production camera functions
-#      model-free;
+#      model-free (helper-level integration qualification);
+#   4b. helper-level source-mutation controls (preserved from Q-R1);
+#   4c. bounded production source-placement verification: a focused structural
+#      check of the actual camera hook invocations inside the production
+#      functions, plus negative source-mutation controls proving the check
+#      detects removed/mispositioned production hooks for the intended reason;
 #   5. runtime-OFF noninterference (within the typed and lifecycle fixtures);
 #   6. evidence manifest, source/executable bindings and protected-path check.
 #
@@ -157,7 +162,7 @@ done
 # ---------------------------------------------------------------------------
 # 4. Typed computational camera integration fixtures (new).
 # ---------------------------------------------------------------------------
-TYPED_CASES="off admission-fail prefill-batched prefill-single-row reuse two-forward validator third-forward topology-unsupported topology-dense topology-mixed-dense excluded-paths verify-close abort-before-layer cancel-between-layers partial-failure privacy-ownership"
+TYPED_CASES="off admission-fail prefill-batched prefill-single-row reuse two-forward validator third-forward topology-unsupported topology-dense topology-mixed-dense topology-expert-count topology-routing-width excluded-paths verify-close abort-before-layer cancel-between-layers partial-failure privacy-ownership"
 TYPED_CFLAGS="-O1 -Xclang -fopenmp -I$OMP_INC -Ic -DC30E_CCTV_ENABLED=1 -DC30E_CCTV_CAPTURE_TEST -DC30E_CCTV_INTEGRATION_TEST"
 record typed-normal-build clang $TYPED_CFLAGS \
     c/tests/test_qwen36_cctv_typed.c \
@@ -228,7 +233,7 @@ mutation_control() {
 record mutation-moe-eligibility mutation_control \
     moe-eligibility topology-dense '
 p="c/qwen36.c"; s=open(p).read()
-old="c->n_layers == 40 && !c->lfm3 && c->is_attn != NULL &&\n                         c->n_experts > 0 && c->topk > 0;"
+old="c->n_layers == 40 && !c->lfm3 && c->is_attn != NULL &&\n                         c->n_experts == 256 && c->topk == 8;"
 new="c->n_layers == 40 && !c->lfm3 && c->is_attn != NULL;"
 assert old in s
 open(p,"w").write(s.replace(old,new))'
@@ -265,6 +270,138 @@ open(p,"w").write(s.replace(old,new))'
 rm -rf "$MUT_TMP"
 
 # ---------------------------------------------------------------------------
+# 4c. Production source-placement qualification (E2.3c1-Q-R2). A bounded,
+# model-free structural verifier checks the ACTUAL camera hook invocations
+# inside the four production functions relative to their computational
+# boundaries (not helper bodies, not a synthetic control-flow duplicate).
+# The positive record requires every check to pass. Each negative control
+# mutates a disposable copy of c/qwen36.c (the working tree is never touched),
+# then requires a nonzero verifier exit, exactly one failed check, and that the
+# failure is the expected CHECK id + reason token with no verifier error. A
+# compile failure, crash or arbitrary nonzero exit cannot satisfy this.
+# ---------------------------------------------------------------------------
+record callsite-source-placement python3 \
+    c/tests/check_qwen36_cctv_call_sites.py c/qwen36.c
+
+CALLSITE_MUT_TMP=$(mktemp -d "${TMPDIR:-/tmp}/qwen36_cctv_q_callsite.XXXXXX")
+callsite_mutation_control() {
+    cmc_check=$1; cmc_token=$2; cmc_pyedit=$3
+    cmc_name="callsite-mutation-$cmc_check"
+    cmc_dir="$CALLSITE_MUT_TMP/$cmc_name"
+    mkdir -p "$cmc_dir"
+    cp c/qwen36.c "$cmc_dir/qwen36.c"
+    echo "callsite-mutation $cmc_name: expected CHECK $cmc_check [$cmc_token]"
+    if ! ( cd "$cmc_dir" && python3 -c "$cmc_pyedit" qwen36.c ); then
+        echo "callsite-mutation $cmc_name: EDIT FAILED"; return 1
+    fi
+    cmc_out="$cmc_dir/verify.log"
+    cmc_rc=0
+    python3 c/tests/check_qwen36_cctv_call_sites.py \
+        "$cmc_dir/qwen36.c" > "$cmc_out" 2>&1 || cmc_rc=$?
+    if [ "$cmc_rc" -eq 0 ]; then
+        echo "callsite-mutation $cmc_name: NOT DETECTED (verifier passed)"; return 1
+    fi
+    if grep -q 'verifier-error\|Traceback' "$cmc_out"; then
+        echo "callsite-mutation $cmc_name: detected only by verifier error (rejected)"
+        return 1
+    fi
+    cmc_fail_lines=$(grep -c '^CHECK .*: FAIL ' "$cmc_out" || true)
+    if [ "$cmc_fail_lines" -ne 1 ]; then
+        echo "callsite-mutation $cmc_name: expected exactly one failed check, got $cmc_fail_lines"
+        return 1
+    fi
+    if ! grep -Fq "CHECK $cmc_check: FAIL [$cmc_token]" "$cmc_out"; then
+        echo "callsite-mutation $cmc_name: wrong detection reason"; cat "$cmc_out"
+        return 1
+    fi
+    echo "callsite-mutation $cmc_name: detected for intended reason (CHECK $cmc_check [$cmc_token], verifier exit=$cmc_rc)"
+    return 0
+}
+
+record callsite-mutation-prefill-marker callsite_mutation_control \
+    prefill-marker prefill-marker-missing '
+import sys; p=sys.argv[1]; s=open(p).read()
+old="        q36_cctv_phase_set(Q36_CCTV_PHASE_PREFILL);\n"
+assert s.count(old)==1
+open(p,"w").write(s.replace(old,""))'
+record callsite-mutation-prefill-rows callsite_mutation_control \
+    prefill-rows prefill-rows-mismatch '
+import sys; p=sys.argv[1]; s=open(p).read()
+old="step_ex_control(m, ids + reuse, np - reuse, reuse, 1,"
+new="step_ex_control(m, ids + reuse, np, reuse, 1,"
+assert s.count(old)==1
+open(p,"w").write(s.replace(old,new))'
+record callsite-mutation-full-restore callsite_mutation_control \
+    full-restore-exclusion full-restore-prefill-fabricated '
+import sys; p=sys.argv[1]; s=open(p).read()
+old="    if (reuse == np) {   /* full disk resume: nothing left to prefill */\n        lo = pc_logit;"
+new="    if (reuse == np) {   /* full disk resume: nothing left to prefill */\n        q36_cctv_phase_set(Q36_CCTV_PHASE_PREFILL);\n        lo = pc_logit;"
+assert s.count(old)==1
+open(p,"w").write(s.replace(old,new))'
+record callsite-mutation-decode-marker callsite_mutation_control \
+    decode-marker decode-marker-missing '
+import sys; p=sys.argv[1]; s=open(p).read()
+old="        q36_cctv_phase_set(Q36_CCTV_PHASE_DECODE);\n"
+assert s.count(old)==1
+open(p,"w").write(s.replace(old,""))'
+record callsite-mutation-forward-enter callsite_mutation_control \
+    forward-enter forward-enter-missing '
+import sys; p=sys.argv[1]; s=open(p).read()
+old="    q36_cctv_forward_enter(c, S);\n"
+assert s.count(old)==1
+open(p,"w").write(s.replace(old,""))'
+record callsite-mutation-forward-leave callsite_mutation_control \
+    forward-leave forward-leave-missing '
+import sys; p=sys.argv[1]; s=open(p).read()
+old="    q36_cctv_forward_leave();   /* typed camera: the forward completes at its computational boundary */\n"
+assert s.count(old)==1
+open(p,"w").write(s.replace(old,""))'
+record callsite-mutation-cancel-stopped callsite_mutation_control \
+    cancel-stopped cancel-stopped-missing '
+import sys; p=sys.argv[1]; s=open(p).read()
+old="        q36_cctv_forward_cancel();   /* typed camera: the aborted forward cancels its open subtree */\n"
+assert s.count(old)==1
+open(p,"w").write(s.replace(old,""))'
+record callsite-mutation-cancel-failed callsite_mutation_control \
+    cancel-failed cancel-failed-missing '
+import sys; p=sys.argv[1]; s=open(p).read()
+old="            q36_cctv_forward_cancel();   /* typed camera: a failed layer pass cancels the open forward */\n"
+assert s.count(old)==1
+open(p,"w").write(s.replace(old,""))'
+record callsite-mutation-layer-enter callsite_mutation_control \
+    layer-enter layer-enter-missing '
+import sys; p=sys.argv[1]; s=open(p).read()
+old="        q36_cctv_layer_enter(i);   /* typed camera: layer envelope (no-op when not observing) */\n"
+assert s.count(old)==1
+open(p,"w").write(s.replace(old,""))'
+record callsite-mutation-op-attention callsite_mutation_control \
+    op-attention op-attention-mispositioned '
+import sys; p=sys.argv[1]; s=open(p).read()
+old="            q36_cctv_op_enter(i, 1);   /* typed camera: Attention envelope at the actual call boundary */\n#endif\n            attention(m, l, i, nrm, S, pos_base, tmp);"
+new="#endif\n            attention(m, l, i, nrm, S, pos_base, tmp);\n            q36_cctv_op_enter(i, 1);   /* MISPOSITIONED for control */"
+assert s.count(old)==1
+open(p,"w").write(s.replace(old,new))'
+record callsite-mutation-op-deltanet callsite_mutation_control \
+    op-deltanet op-deltanet-missing '
+import sys; p=sys.argv[1]; s=open(p).read()
+old="            q36_cctv_op_enter(i, 0);   /* typed camera: DeltaNet envelope at the actual call boundary */\n"
+assert s.count(old)==1
+open(p,"w").write(s.replace(old,""))'
+record callsite-mutation-moe-boundary callsite_mutation_control \
+    moe-boundary moe-boundary-missing '
+import sys; p=sys.argv[1]; s=open(p).read()
+old="        q36_cctv_moe_enter(i);   /* typed camera: whole-MoE envelope at the actual call boundary */\n"
+assert s.count(old)==1
+open(p,"w").write(s.replace(old,""))'
+record callsite-mutation-verify-boundary callsite_mutation_control \
+    verify-boundary verify-boundary-missing '
+import sys; p=sys.argv[1]; s=open(p).read()
+old="    q36_cctv_verify_boundary(&m->c, S);\n"
+assert s.count(old)==1
+open(p,"w").write(s.replace(old,""))'
+rm -rf "$CALLSITE_MUT_TMP"
+
+# ---------------------------------------------------------------------------
 # 5. Protected-path verification against the Q assignment baseline.
 # ---------------------------------------------------------------------------
 Q_ASSIGNMENT_BASELINE=${Q_ASSIGNMENT_BASELINE:-797709687388308cfca3eb7017636be63078d7e6}
@@ -285,6 +422,7 @@ record protected-paths-check sh tests/check_c30e_protected_paths.sh \
         c/c30e_cctv_validator.c c/c30e_cctv_validator.h \
         c/tests/test_qwen36_cctv_lifecycle.c \
         c/tests/test_qwen36_cctv_typed.c \
+        c/tests/check_qwen36_cctv_call_sites.py \
         c/tests/run_qwen36_cctv_q.sh \
         tests/test_c30e_cctv_capture_fixtures.c \
         tests/check_c30e_protected_paths.sh

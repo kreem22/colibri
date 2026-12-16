@@ -9062,23 +9062,25 @@ static int g_q36_cctv_forwards;         /* admitted computational forwards */
 static int g_q36_cctv_topo_checked;
 static int g_q36_cctv_topo_ok;
 
-/* The supported topology binding: the actual supported Qwen3.6-35B-A3B
- * computational topology — 40 layers, interleaved attention is_attn[i] =
- * (i % 4 == 3) with DeltaNet on the other 30, no LFM3 short-convolution
- * variant, and a routed-MoE block on every layer. The MoE binding is the
- * computational one the whole-MoE envelope actually observes: moe_ex() takes
- * the routed path only when n_experts > 0 and the layer is not designated
- * dense; a dense checkpoint (n_experts == 0), topk == 0 or a designated dense
- * layer (mixed-dense / Flint) takes the dense shared-expert path, which is a
- * different computation. Dense, mixed-dense and alternate model
- * configurations are therefore conservatively excluded rather than silently
- * observed as MoE. Static per process (one model per engine), cached after
- * the first check; configurations outside the binding are explicitly refused. */
+/* The supported topology binding: the documented Qwen3.6-35B-A3B computational
+ * profile (docs/qwen36.md) and nothing broader — exactly 40 layers with the
+ * interleaved attention distribution is_attn[i] = (i % 4 == 3) (Attention on
+ * 3,7,...,39; DeltaNet on the other 30), no LFM3 short-convolution variant, no
+ * designated dense layer, exactly 256 experts and exactly top-8 routing. The
+ * Routed-MoE binding is conservative: moe_ex() takes the routed path only when
+ * n_experts > 0 and the layer is not designated dense, so a dense checkpoint
+ * (n_experts == 0), topk == 0 or a designated dense layer (mixed-dense / Flint)
+ * is a different computation, but a merely positive expert count / topk also
+ * does not establish the documented supported profile. Alternate expert counts
+ * (e.g. 128) and alternate routing widths (e.g. top-4) are therefore excluded
+ * explicitly rather than silently observed as the supported MoE. Static per
+ * process (one model per engine), cached after the first check; configurations
+ * outside the binding are explicitly refused, never inferred. */
 static int q36_cctv_topology_ok(const Cfg *c) {
     if (g_q36_cctv_topo_checked) return g_q36_cctv_topo_ok;
     g_q36_cctv_topo_checked = 1;
     g_q36_cctv_topo_ok = c->n_layers == 40 && !c->lfm3 && c->is_attn != NULL &&
-                         c->n_experts > 0 && c->topk > 0;
+                         c->n_experts == 256 && c->topk == 8;
     for (int i = 0; g_q36_cctv_topo_ok && i < 40; i++) {
         if (c->is_attn[i] != (uint8_t)((i % 4) == 3)) g_q36_cctv_topo_ok = 0;
         if (c->dense_layer && c->dense_layer[i]) g_q36_cctv_topo_ok = 0;

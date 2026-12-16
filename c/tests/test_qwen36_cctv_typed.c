@@ -12,12 +12,20 @@
  * reproduced synthetically here; the computational operations between
  * boundaries are synthetic, NOT actual inference execution. The actual
  * production hook placement inside those functions executes as part of real
- * inference (weights required) and is qualified by source inspection, the
- * production build (compile/link/symbol controls) and these helper-level
+ * inference (weights required) and is qualified separately by the bounded
+ * production source-placement verifier (check_qwen36_cctv_call_sites.py), the
+ * production build (compile/link/symbol controls) and the call-site mutation
  * controls — it is not executed model-free (see the handover limitation).
  * Actual production-path execution is distinguished here from isolated
  * adapter simulation (the standalone adapter groups, which never link
  * qwen36.c).
+ *
+ * Supported profile (E2.3c1-Q-R2): the documented Qwen3.6-35B-A3B binding only
+ * — 40 layers, interleaved attention is_attn[i] = (i % 4 == 3), no LFM3, no
+ * designated dense layer, exactly 256 experts and top-8 routing. Alternate
+ * expert counts and routing widths (topology-expert-count,
+ * topology-routing-width), dense/mixed-dense and wrong-layer-count
+ * configurations are conservatively excluded with lifecycle-only evidence.
  *
  * Validator expectations are source-derived: the fixture records the emission
  * sequence and containment plan it drives, together with the API-returned
@@ -597,6 +605,46 @@ int main(int argc, char **argv) {
             return fail(which, "mixed-dense configuration must not be observed");
         if (q36_cctv_test_forwards() || q36_cctv_test_typed_active())
             return fail(which, "mixed-dense configuration engaged the camera");
+        record_emit(id->task_id, C30E_TASK_END);
+        q36_cctv_test_finish(Q36_CCTV_NORMAL);
+        const c30e_cctv_evidence *ev = q36_cctv_test_evidence();
+        if (!ev || ev->event_count != 3)
+            return fail(which, "lifecycle-only footage (3 records)");
+        if (ev->events[2].task.task_state != C30E_TASK_END)
+            return fail(which, "legacy END terminal preserved");
+        return 0;
+    }
+
+    if (!strcmp(which, "topology-expert-count")) {
+        /* E2.3c1-Q-R2 negative control: an alternate expert count (128 rather
+         * than the documented 256) is a different routed-MoE computation. It
+         * is conservatively excluded rather than observed as the supported
+         * profile, even though n_experts > 0 and topk > 0. */
+        tc.cfg.n_experts = 128;   /* topk stays 8: only the expert count differs */
+        if (drive_forward(&tc, 17, Q36_CCTV_PHASE_PREFILL) == 0)
+            return fail(which, "alternate expert count must not be observed");
+        if (q36_cctv_test_forwards() || q36_cctv_test_typed_active())
+            return fail(which, "alternate expert count engaged the camera");
+        record_emit(id->task_id, C30E_TASK_END);
+        q36_cctv_test_finish(Q36_CCTV_NORMAL);
+        const c30e_cctv_evidence *ev = q36_cctv_test_evidence();
+        if (!ev || ev->event_count != 3)
+            return fail(which, "lifecycle-only footage (3 records)");
+        if (ev->events[2].task.task_state != C30E_TASK_END)
+            return fail(which, "legacy END terminal preserved");
+        return 0;
+    }
+
+    if (!strcmp(which, "topology-routing-width")) {
+        /* E2.3c1-Q-R2 negative control: an alternate routing width (top-4
+         * rather than the documented top-8) is a different routed-MoE
+         * computation. It is conservatively excluded rather than observed as
+         * the supported profile, even though n_experts > 0 and topk > 0. */
+        tc.cfg.topk = 4;          /* n_experts stays 256: only topk differs */
+        if (drive_forward(&tc, 17, Q36_CCTV_PHASE_PREFILL) == 0)
+            return fail(which, "alternate routing width must not be observed");
+        if (q36_cctv_test_forwards() || q36_cctv_test_typed_active())
+            return fail(which, "alternate routing width engaged the camera");
         record_emit(id->task_id, C30E_TASK_END);
         q36_cctv_test_finish(Q36_CCTV_NORMAL);
         const c30e_cctv_evidence *ev = q36_cctv_test_evidence();
