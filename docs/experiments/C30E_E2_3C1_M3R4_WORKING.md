@@ -107,5 +107,11 @@ UNCHANGED; extend only the carrier-channel list:
 - [x] M3R4 runner/verifier(19)/checker; M3R3 verifier passes unchanged.
 - [x] Campaign run; evidence (run-20261216T200526Z); contract §0M3R4;
       handover §50 (50.1-50.6); working document.
-- [ ] Commit (work) + push + remote-HEAD verify; record commit (§50.7 +
-      working-document push record) + push + re-verify. Stop for review.
+- [x] Work commit 8fa193b2b0da3fc31d6f6b1c688d3eb4ea87d414 (484 files) pushed
+      to fork/feature-C30E-CCTV; remote HEAD verified equal. Protected-path
+      check passed pre-commit and post-commit; manifest verified from an
+      isolated `git archive 8fa193b2` extraction (475/475 OK; SHA256SUMS
+      08c3683abde004b9fe2d87ee458623d3154334fcea249425b145bbc674f0da22).
+- [ ] Record commit (handover §50.7 + this working-document push record) +
+      push + re-verify remote HEAD == final local SHA. Stop for independent
+      review. Do not begin M4 or M5.
