@@ -3304,3 +3304,142 @@ gitignore rule, fixture, runner or evidence content was modified; no
 compilation, test rerun or model launch was performed. This record commit
 itself is pushed and re-verified so the remote HEAD equals the final local SHA.
 Next safe action: stop for independent review. Do not proceed to E2.3c1-M.
+
+## 37. E2.3c1-M — Synchronous Metal camera architectural investigation (docs only)
+
+### 37.1 Continuity and baseline verification
+
+Assignment baseline verified before changes: branch `feature-C30E-CCTV`;
+local HEAD and `fork/feature-C30E-CCTV` both
+`9101218af452e7653d12e8bbb0123ec7714ab2de` (the Q-R2-E verified-push
+record). §§30–36, the amended E2.3c1 computational camera contract (initial +
+R1 + the E2.3c1-A amendment), the CPU/Metal execution surveillance master and
+the accepted E1 qualification records (final decision package row 5: D1–D4
+ordinary pinned path, registration→submission→Completed→publication→consumer)
+were read. No production source, adapter, recorder, validator, Makefile,
+inference kernel or historical evidence was modified; no compilation, model
+launch, service execution or Metal execution was performed.
+
+### 37.2 E2.3c1-Q independent acceptance record
+
+Per the independent review decision communicated with the E2.3c1-M assignment,
+E2.3c1-Q is independently accepted within its bounded offline implementation,
+source-placement and evidence qualification scope. The independent reviewer
+verified all 112 committed evidence hashes of
+`docs/experiments/evidence/C30E_E2_3C1_Q_R2/run-20261216-Q-R2/` (the
+manifest whose packaging closure is recorded in §36.8–36.9). The acceptance
+scope limits are unchanged: the typed fixtures remain helper-level
+integration qualification; actual inference execution qualification remains
+DEFERRED (weights required); the production camera remains qualified at the
+source-placement, production-build-gate and mutation-control level. This
+record documents an independently communicated reviewer decision; this
+executor does not self-accept.
+
+### 37.3 E2.3c1-M investigation outcome and contract document
+
+The architectural investigation produced the dedicated installation contract
+`docs/experiments/C30E_E2_3C1_M_METAL_CAMERA_INSTALLATION_CONTRACT.md`
+(baseline-bound, docs-only). Key verified findings:
+
+- **Boundary inventory.** The three synchronous IQ2_XXS backend paths
+  (`coli_iq2_gemv_outcome` backend_metal.mm:2686, `coli_iq2_gemm_outcome`
+  :2821, `coli_iq2_multi_outcome` :2925) share one lifecycle skeleton:
+  admission guard (`BackendCallGuard`, :1058) → argument/geometry validation →
+  slab resolve with leases (`resolve`, :1723; `SlabLeaseScope`/
+  `lease_bag_submit`, :1116–1151) → scratch serialization (`g_iq2_mtx`) →
+  activation staging → encode → **commit is the real device-submission
+  boundary** (`COLI_IQ2_SUBMITTED` set only after `[cb commit]`) → existing
+  `waitUntilCompleted` → observed/effective terminal classification →
+  publication (output copy). The private `ColiIq2Result` ABI
+  (c30e_e1_iq2_result.h) is the existing typed observation channel.
+- **GEMM caller absence.** `coli_iq2_gemm_outcome` / `coli_metal_iq2_xxs_gemm`
+  have no production caller in `c/qwen36.c` or `c/colibri.c` at this revision;
+  the Qwen S>1 expert path reaches the backend exclusively through MULTI
+  (count=2 per 64-row chunk, qwen36.c:3407). The capacity plan binds to GEMV
+  and MULTI; GEMM is declared unreachable in the supported profile.
+- **Single-producer determination.** Every synchronous IQ2 Metal dispatch and
+  every consumption/discard boundary in the supported single-slot profile runs
+  on the engine-serving thread (`moe_gq_decode` is explicitly the engine
+  thread, qwen36.c:7606–7607; the batched expert loop :7867/:7915 is serial;
+  the OMP regions are non-Metal CPU paths). The recorder's single-producer
+  invariant is preserved without new producers, staging or queues. The async
+  `moe_submit_impl` MoE path, Vulkan/CUDA chains, qpack and non-IQ2 backend
+  ops are excluded by design.
+- **Consumption split.** Publication is backend-observed; consumption
+  (`q36_e1_v2_accept` sites :3439/:7732–7733/:7993–7994) and discard
+  (CPU-scratch overwrite :7669, fallback recompute :7672/:7686) are
+  caller-observed — mirroring the accepted E1 v2 model.
+- **Capacity insufficiency proof.** Source-backed command multiplicity
+  (default decode: 640 GEMV commands; fuse-on: 40 MULTI; prefill batch-on:
+  ≤256 MULTI; trunk projections parameterized by a checkpoint-format binding
+  obligation 0≤T≤7/layer) yields worst-case full-coverage demand ≈4,704 GPU
+  events per request — far beyond the 218 unallocated usable slots. Full
+  coverage would require a separately reviewed ring amendment (not proposed
+  as default).
+- **Proposed bounded profile.** Per-forward declared command cap C_gpu=16
+  (candidate; mechanism is the deliverable): worst case 2×16×4+2 = 130 events
+  of the 218 unallocated slots, 88 left unallocated and unauthorized;
+  reserved GPU sub-scope terminals (2 per request); existing loss counters
+  authoritative; cap closure recorded as an explicit PROFILE_LIMIT scope
+  disposition, never silent truncation; the accepted CPU 805-event plan,
+  ring capacity, single-producer ownership and 64 MiB ceiling unchanged.
+- **Smallest adapter extension (proposed, separately reviewed).** Two typed
+  GPU constructors (`gpu_command_result` emitting the backend-observed
+  chain REFUSED | COMMIT[→COMPLETED|ERROR][→PUBLISHED], and
+  `gpu_command_disposition` emitting CONSUMED/DISCARDED at the actual caller
+  boundary) plus bounded sub-scope metadata outside the recorder schema;
+  adapter-assigned run-local command identity; additive only — the accepted
+  CPU constructor set, scope semantics and R3-F01 terminal reservation are
+  untouched. A new private plain-C `ColiIq2GpuTrace` ABI carries bounded
+  typed facts across the C/ObjC++ boundary (backend supplies host timestamps
+  only when the trace pointer is non-NULL; `ColiIq2Result` stays
+  byte-identical; public backend symbols unchanged).
+- **Timing/noninterference.** No new GPU waits, completion callbacks,
+  allocations, locks or file writes; GPU elapsed time remains UNAVAILABLE
+  (no Mach-relative conversion smuggled into host fields; device start/end
+  never asserted; host submission-to-completion never relabeled GPU
+  execution); lease ownership, command completion, publication, numerical
+  behaviour and CPU fallback semantics preserved.
+- **Frozen-schema limits declared, not worked around.** GPU device interval
+  and clock error; SCHEDULED state; per-dispatch MULTI chains; parented
+  per-command CPU-fallback TASK records; full-coverage footage; provenance
+  authentication; async MoE observation — each UNAVAILABLE/excluded with
+  reason (contract §2.6).
+- **Build-gate fact.** The accepted gate hard-errors `C30E_CCTV_ENABLED=1`
+  with `METAL=1`/`-DCOLI_METAL` (c/Makefile:52–58); a qualified Metal camera
+  gate combination does not exist and its amendment is a protected-file
+  change requiring separate authorization (contract M3 proposal only).
+
+### 37.4 Proposed M implementation sequence (pending independent review)
+
+Ordered stages with files, dependencies, rationale, verification obligations
+and acceptance gates in contract §5: **M0** adapter GPU sub-scope amendment
+(additive constructors + bounded metadata; standalone fixtures; 34 accepted
+groups unchanged) → **M1** backend trace ABI (new private header; traced
+variants; E1 byte-compatibility; compile-only at this stage) → **M2** Qwen
+caller installation (folding at the §1.4 call sites, bounded pending-command
+staging mirroring E1 v2 slice matching, consumption/disposition emission, cap
+admission and closure; helper-level fixtures + placement verifier + mutation
+controls) → **M3** build-gate amendment (protected Makefile; separate
+authorization; gate ON/OFF symbol controls) → **M4** model-free qualification
+fixtures and negative controls (scoped evidence, manifest, bindings) →
+**M5** separately authorized live Metal qualification (real dispatch proof,
+observer overhead bounds; no model launch or performance claim authorized
+before it). No parallel source change; each stage keeps the accepted
+recorder/validator, frozen E1 behaviour, C30d output semantics and inference
+policy protected.
+
+### 37.5 Status, limitations and next safe action
+
+This is architectural investigation only: no production source modification,
+no adapter/recorder/validator modification, no Makefile change, no
+compilation, no model launch, no Metal execution, no optimization. The
+proposed cap, adapter constructors, trace ABI and gate amendment are design
+proposals pending independent architecture review; the trunk projection
+format binding (T) and the engaged env-variant declaration are installation-
+time source-verification obligations, not established facts of this
+investigation. Critical-path and recoverable-time eligibility remain UNKNOWN.
+This executor does not self-accept. Next safe action: stop for independent
+architecture review of the contract document and this section. Do not begin
+M0–M5 implementation, and do not treat this document as authorization for any
+source change.
