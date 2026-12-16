@@ -294,10 +294,18 @@ enum {
     C30E_GPU_DISPOSITION_DISCARDED = 2u
 };
 
-/* Per-forward admission closure (metadata only). */
+/* Per-forward admission closure (metadata only).
+ * E2.3c1-M0R2 (obligation 2): admission closure is explicit and
+ * distinguishable — CAP (the mathematical admission bound was reached),
+ * FORWARD_CLOSED (the owning forward ended, was cancelled, or was
+ * abandoned) and OBSERVATION_FAILURE (a loss or identity exhaustion took
+ * the forward's observation capability). The first authoritative reason
+ * wins: a closure state is never overwritten by a later one. */
 enum {
-    C30E_GPU_ADMISSION_OPEN = 0u,
-    C30E_GPU_ADMISSION_CAP  = 1u
+    C30E_GPU_ADMISSION_OPEN           = 0u,
+    C30E_GPU_ADMISSION_CAP            = 1u,
+    C30E_GPU_ADMISSION_FORWARD_CLOSED = 2u,
+    C30E_GPU_ADMISSION_OBSERVATION_FAILURE = 3u
 };
 
 /* Per-forward settlement closure (metadata only; no closure events).
@@ -309,13 +317,22 @@ enum {
  * forward fully reconciled with at least one command-level disposition
  * explicitly unavailable (mixed reconciliation). COMPLETE requires closed
  * admission and every command accounted for with a complete observation;
- * an incomplete, mixed or unresolved observation is never COMPLETE. */
+ * an incomplete, mixed or unresolved observation is never COMPLETE.
+ * E2.3c1-M0R2 (obligation 2): NO_COMMANDS (additive) explicitly records
+ * an empty forward with closed admission — no observed commands, without
+ * claiming observation completeness and without fabricating events. A
+ * finalized GPU scope never remains OPEN: forward end/cancellation/
+ * abandonment closes admission, and COMPLETE asserts full reconciliation
+ * only within the explicitly declared per-forward observation scope (the
+ * commands admitted for that forward), never whole-request or
+ * whole-profile completeness. */
 enum {
     C30E_GPU_CLOSURE_OPEN                = 0u,
     C30E_GPU_CLOSURE_COMPLETE            = 1u,
     C30E_GPU_CLOSURE_INCOMPLETE          = 2u,
     C30E_GPU_CLOSURE_OBSERVATION_FAILURE = 3u,
-    C30E_GPU_CLOSURE_MIXED               = 4u
+    C30E_GPU_CLOSURE_MIXED               = 4u,
+    C30E_GPU_CLOSURE_NO_COMMANDS         = 5u
 };
 
 #define C30E_GPU_CAP_MAX   16u
@@ -349,6 +366,24 @@ typedef struct {
      * explicitly unavailable, never a zero duration. */
     uint64_t host_encode_ns, host_commit_ns, host_completed_ns;
 } c30e_cctv_gpu_command_facts;
+
+/* E2.3c1-M0R2 (obligation 4): bounded typed settlement-token
+ * representation. Carries the FULL adapter-owned capture/request identity
+ * (the run capture id and request id assigned at begin) plus the run-local
+ * command identity. Settlement compares the complete identity exactly;
+ * there is no hashed compression and therefore no hash-induced aliasing
+ * beyond the assigned UUID identities themselves — no mathematical
+ * collision-freedom claim is made for generated UUIDs; the requirement is
+ * exact matching of distinct assigned identities. Bounded fixed size; no
+ * raw pointers, no global state, no new synchronization; the accepted CPU
+ * handle ABI is untouched. A real token always carries a nonzero
+ * run-local command identity; the all-zero token is invalid. */
+typedef struct {
+    uint8_t capture_id[C30E_CCTV_RUN_ID_BYTES];
+    uint8_t request_id[C30E_CCTV_REQUEST_ID_BYTES];
+    uint32_t command_id;    /* run-local command identity, nonzero */
+    uint8_t reserved[4];
+} c30e_cctv_gpu_token;
 
 typedef struct {
     uint32_t version;                     /* 2 (M0R: commands_injected added) */
@@ -411,53 +446,70 @@ c30e_cctv_capture_status c30e_cctv_capture_gpu_profile_admit(
  * by the actual OBSERVED terminal; a contradictory observed/effective
  * pair is refused, and an unknown terminal never becomes an observed
  * error or a successful completion (explicit incomplete metadata
- * instead). *out_token receives the adapter-owned, context-bound command
- * settlement token (nonzero) for every admitted command: E2.3c1-M0R
- * (M0-F03) binds it to the owning capture identity (a bounded
- * adapter-owned mix of the run/request identity) as well as the command
- * identity, so a token retained from a destroyed context can never
- * settle a colliding command in a subsequent context. The token names a
- * settlement obligation only for a published command; disposition
- * refuses every other token state. Cap closure refuses new commands but
- * never blocks settlement of already-admitted commands. */
+ * instead). E2.3c1-M0R2 (obligation 3): every fixture-only outcome
+ * marker is rejected through this production entry point, including the
+ * C30E_GPU_REFUSAL_TEST_INJECTED refusal reason; any unknown outcome
+ * dimension required for complete observation stays explicitly
+ * incomplete even when another terminal dimension is known.
+ * E2.3c1-M0R2 (obligation 1): for a submitted command the expected work
+ * units are bound to the individual output slices from the actual
+ * synchronous command geometry — the covered units must divide exactly by
+ * the dispatch multiplicity (supported uniform output geometry), and the
+ * exact per-slice units are derived at this boundary. *out_token receives
+ * the adapter-owned bounded typed settlement token carrying the FULL
+ * capture/request identity plus the command identity (obligation 4);
+ * settlement compares the complete identity exactly. The token names a
+ * settlement obligation only for a published command; disposition refuses
+ * every other token state. Cap closure refuses new commands but never
+ * blocks settlement of already-admitted commands. */
 c30e_cctv_capture_status c30e_cctv_capture_gpu_command_result(
     c30e_cctv_capture *ctx, c30e_cctv_capture_handle parent,
-    const c30e_cctv_gpu_command_facts *facts, uint64_t *out_token);
+    const c30e_cctv_gpu_command_facts *facts,
+    c30e_cctv_gpu_token *out_token);
 
 /* Record the caller-observed settlement of one admitted command at the
- * actual consumption/discard boundary. CONSUMED is emitted only when the
- * complete published output is consumed; DISCARDED only when the complete
- * published output is discarded. A partial reconciliation accumulates in
- * bounded metadata without a command-level event; a mixed reconciliation
- * accumulates without terminating reconciliation early and, once every
- * published output unit is reconciled, marks the command-level
- * disposition explicitly unavailable (CONSUMED and DISCARDED are never
- * both emitted for one command). Duplicate, stale, wrong-context,
- * wrong-forward and overshooting settlements are refused without
- * recorder calls and counted. */
+ * actual consumption/discard boundary. E2.3c1-M0R2 (obligation 1): this
+ * aggregate interface is restricted to unambiguous complete single-output
+ * commands (dispatch multiplicity 1); it is refused for multi-slice
+ * commands, which require exact slice settlement, so callers can never
+ * bypass exact slice accounting by mixing identified and unidentified
+ * settlements. CONSUMED is emitted only when the complete published
+ * output is consumed; DISCARDED only when the complete published output
+ * is discarded. A partial reconciliation accumulates in bounded metadata
+ * without a command-level event; a mixed reconciliation accumulates
+ * without terminating reconciliation early and, once every published
+ * output unit is reconciled, marks the command-level disposition
+ * explicitly unavailable (CONSUMED and DISCARDED are never both emitted
+ * for one command). Duplicate, stale, wrong-context, wrong-forward and
+ * overshooting settlements are refused without recorder calls and
+ * counted. The token is the complete-identity typed representation
+ * compared exactly at settlement. */
 c30e_cctv_capture_status c30e_cctv_capture_gpu_command_disposition(
-    c30e_cctv_capture *ctx, uint64_t token, uint64_t resolved_units,
-    uint8_t disposition);
-
-/* E2.3c1-M0R (M0-F02): exact slice-identity settlement of one published
- * command. Each published output slice is identified by its 1-based
- * dispatch ordinal (1..dispatch_count of the command facts); a slice
- * settles AT MOST ONCE, which distinguishes a repeated settlement of one
- * slice (refused) from the settlement of a different slice (accepted) —
- * something the aggregate-unit interface alone cannot do. Slice
- * dispositions accumulate until every published output unit is
- * reconciled; mixed dispositions never terminate reconciliation early.
- * The command-level CONSUMED/DISCARDED fact follows the same complete
- * homogeneous-reconciliation rule as the aggregate interface, and an
- * incomplete, mixed or unresolved command-level disposition remains
- * explicitly unavailable. Refusals (unknown/stale/settled token, domain
- * misuse, duplicate slice, overshoot) emit nothing, change no other
- * command's disposition and are counted where they are settlement
- * obligations. Additive: the aggregate interface remains available for
- * unattributed partial accumulation. */
-c30e_cctv_capture_status c30e_cctv_capture_gpu_command_settle_slice(
-    c30e_cctv_capture *ctx, uint64_t token, uint32_t slice_id,
+    c30e_cctv_capture *ctx, const c30e_cctv_gpu_token *token,
     uint64_t resolved_units, uint8_t disposition);
+
+/* E2.3c1-M0R (M0-F02), completed by E2.3c1-M0R2 (obligation 1): exact
+ * slice-identity settlement of one published command. Each published
+ * output slice is identified by its 1-based dispatch ordinal
+ * (1..dispatch_count of the command facts) and carries exactly the
+ * per-slice units derived from the command's uniform output geometry at
+ * the publication boundary; a slice settles AT MOST ONCE with exactly
+ * those units, which distinguishes a repeated settlement of one slice
+ * (refused) from the settlement of a different slice (accepted), and an
+ * incorrect per-slice quantity is refused WITHOUT modifying the slice
+ * bitmap or the reconciliation counters. Every declared slice identity
+ * must receive exactly one complete disposition before the command-level
+ * settlement fact may be emitted; mixed dispositions never terminate
+ * reconciliation early. The command-level CONSUMED/DISCARDED fact follows
+ * the complete homogeneous-reconciliation rule, and an incomplete, mixed
+ * or unresolved command-level disposition remains explicitly unavailable.
+ * Refusals (unknown/stale/settled token, domain misuse, duplicate slice,
+ * incorrect quantity) emit nothing, change no other command's disposition
+ * and are counted where they are settlement obligations. This is the
+ * exact settlement interface for production multi-slice (MULTI) commands. */
+c30e_cctv_capture_status c30e_cctv_capture_gpu_command_settle_slice(
+    c30e_cctv_capture *ctx, const c30e_cctv_gpu_token *token,
+    uint32_t slice_id, uint64_t resolved_units, uint8_t disposition);
 
 /* Read-only bounded copy of the GPU sub-scope metadata. Available in any
  * non-disabled state until context destroy; never exposes mutable context
@@ -540,7 +592,8 @@ c30e_cctv_capture_status c30e_cctv_capture_test_emit_reserved_stand_in(
  */
 c30e_cctv_capture_status c30e_cctv_capture_test_gpu_command_result_injected(
     c30e_cctv_capture *ctx, c30e_cctv_capture_handle parent,
-    const c30e_cctv_gpu_command_facts *facts, uint64_t *out_token);
+    const c30e_cctv_gpu_command_facts *facts,
+    c30e_cctv_gpu_token *out_token);
 #endif
 /* Most recent marker value for one qualification phase index. */
 uint64_t c30e_cctv_capture_test_phase_ns(int phase_index);

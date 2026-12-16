@@ -1,0 +1,15 @@
+probe-r1-baseline-build	0
+probe-r1-baseline-detect	0
+probe-r2-baseline-build	0
+probe-r2-baseline-detect	0
+probe-r3-baseline-build	0
+probe-r3-baseline-detect	0
+compile-off-build	0
+compile-off-control	0
+gpu-compile-off-build	0
+gpu-compile-off-control	0
+adapter-normal-build	0
+adapter-normal-fixtures	0
+adapter-san-build	0
+adapter-san-fixtures	0
+protected-paths-check	0

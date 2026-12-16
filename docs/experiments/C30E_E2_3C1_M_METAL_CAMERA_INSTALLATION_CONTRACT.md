@@ -270,6 +270,114 @@ self-accept; the record stops for independent review before M1.
 
 ---
 
+## 0RR. E2.3c1-M0R2 residual corrections (superseding)
+
+An independent review verified all 34 committed M0R evidence hashes and
+independently reran all 50 existing fixture groups successfully; the
+original five failure reproductions are resolved. The review exposed four
+residual obligations. The M0R2 corrections below are decisions, not
+proposals, and supersede any conflicting detail in §0, §0R or below. They
+were applied and qualified before the M0R2 record was written (handover
+§40). No recorder, validator, schema, Metal backend, Makefile, Qwen
+production source or inference-kernel change; no Metal execution, model
+launch or optimization. The 965-event allocation plan, the 64 MiB
+aggregate ceiling, all accepted CPU adapter semantics, the GPU scope and
+terminal reservations, and the frozen recorder/validator contracts are
+preserved.
+
+**0RR.1 Exact slice accounting.** The expected work units are bound to the
+individual output slices from the actual synchronous command geometry: a
+submitted command's covered units must divide exactly by its dispatch
+multiplicity (the supported uniform MULTI output geometry) and the exact
+per-slice units are derived at the publication boundary; a non-uniform
+geometry is refused. A slice settles at most once with exactly its derived
+units — an incorrect per-slice quantity is refused WITHOUT modifying the
+slice bitmap or the reconciliation counters — and every declared slice
+identity must receive exactly one complete disposition before the
+command-level settlement fact may be emitted (with exact quantities and
+one settlement per slice, the aggregate reaches the published total if and
+only if every declared slice has settled). The aggregate disposition
+interface is restricted to unambiguous complete single-output commands
+(dispatch multiplicity 1): it is refused for multi-slice commands, so
+callers can never bypass exact slice accounting by mixing identified and
+unidentified settlements. Mixed-disposition semantics and the frozen
+validator are preserved: mixed dispositions accumulate without terminating
+reconciliation early, the command-level CONSUMED/DISCARDED fact follows
+only from a complete homogeneous reconciliation, and a mixed or unresolved
+command-level disposition remains explicitly unavailable.
+
+**0RR.2 Authoritative final scope closure.** GPU admission is closed
+explicitly when the owning forward ends, is cancelled, or is abandoned (all
+funnel through the forward-frame pop). Admission closure reasons are
+distinguishable and additive: CAP (the mathematical bound), FORWARD_CLOSED
+(normal forward end/cancellation/abandonment) and OBSERVATION_FAILURE (a
+loss or identity exhaustion); the first authoritative reason wins and is
+never overwritten. Settlement closure gains the additive NO_COMMANDS state:
+an empty forward with closed admission explicitly records "no observed
+commands" without claiming observation completeness and without
+fabricating events. A finalized GPU scope never remains OPEN: pending
+unresolved commands stay INCOMPLETE, and fully reconciled admitted commands
+may close as COMPLETE only within the explicitly declared per-forward
+observation scope (the commands admitted for that forward) — never
+whole-request or whole-profile completeness.
+
+**0RR.3 Fixture-only outcome isolation.** Every fixture-only outcome
+marker is rejected through production entry points, including the
+C30E_GPU_REFUSAL_TEST_INJECTED refusal reason (the production refusal
+taxonomy is the remaining allowlisted domain; the build-gated injection
+carrier rejects the marker too). Any unknown outcome dimension required
+for complete observation stays explicitly incomplete even when another
+terminal dimension is known: an unknown effective terminal with a known
+observed terminal records the command as explicitly incompletely observed
+(the footage preserves the observed terminal; the closure is never a
+complete-observation claim).
+
+**0RR.4 Exact context identity.** The compressed 58-bit hashed settlement
+tag is replaced by a bounded typed representation
+(`c30e_cctv_gpu_token`) carrying the FULL adapter-owned capture/request
+identity (capture_id, request_id — the run/request identities assigned at
+begin) plus the run-local command identity. Settlement compares the
+complete identity exactly; there is no hashed compression and therefore no
+hash-induced aliasing beyond the assigned UUID identities themselves. No
+mathematical collision-freedom claim is made for generated UUIDs; the
+requirement is exact matching of distinct assigned identities. No raw
+pointers, no global synchronization, no accepted CPU handle ABI changes;
+footage task identities, ownership/parent/forward checks and the
+refused-settlement guarantees are preserved.
+
+**0RR.5 Qualification and preservation (M0R2).** Four focused deterministic
+regressions (t51–t54 of `tests/test_c30e_cctv_capture_fixtures.c`) cover
+the residual obligations: exact slice accounting (incorrect per-slice
+quantities, settlement-mode bypass, incomplete slice coverage), final
+scope closure below cap (forward end/cancellation/abandonment, cap
+first-reason preservation, empty scope), production rejection of
+fixture-only refusal reasons (and the unknown-effective-dimension
+incompleteness), and exact context identity with stale-token rejection
+across a real command-number collision. All 50 previously established
+qualification obligations are preserved; fixtures were adapted only where
+the M0R2 refinements legitimately require them (typed tokens; aggregate
+restriction for multi-slice commands; closure expectations that encoded
+the residual defect; the fixture-only refusal taxonomy; and the Linux
+portability fix in t48 — PRIu64 receives its matching uint64_t argument
+type rather than an unsigned-long-long cast). Baseline detection is
+demonstrated by three baseline-API-only probes (embedded in
+`c/tests/run_c30e_cctv_m0r2.sh`) that are built against an isolated
+extraction of the assignment baseline and MUST fail there (the exact
+reviewer symptoms: slice-1-at-300 accepted, aggregate bypass accepted,
+finalized scope OPEN/OPEN, fixture-only refusal accepted with footage);
+obligation 4 corrects a structural hash-compression weakness with no
+baseline-observable failure, so its regression (t54) runs on the corrected
+tree. The campaign runs strict normal and fail-fast ASan/UBSan
+qualification, frozen-validator compatibility (t44), allocation-bound
+verification (t45: 965 drained events, 160 GPU + 805 CPU, aggregate bound
+within 64 MiB), compile-OFF/runtime-OFF controls (the compile-OFF GPU stub
+probe extended with the typed token interfaces) and the protected-path
+check against the M0R2 assignment baseline. Critical-path and
+recoverable-time eligibility remain UNKNOWN. This executor does not
+self-accept; the record stops for independent review before M1.
+
+---
+
 ## 1. Actual execution-boundary inventory
 
 ### 1.1 The three synchronous IQ2_XXS backend paths

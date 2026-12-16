@@ -3868,3 +3868,204 @@ were verified equal at
 `dfb3cc94e9351911fdec96212bcd2677912ffbe0`. This record commit itself is
 pushed and re-verified so the remote HEAD equals the final local SHA.
 Next safe action: stop for independent review (§39.6). Do not begin M1.
+
+## 40. E2.3c1-M0R2 — Residual independent-review obligations (1–4)
+
+### 40.1 Continuity and baseline verification
+
+Assignment baseline verified before changes: branch `feature-C30E-CCTV`;
+local HEAD and `fork/feature-C30E-CCTV` both
+`c2e67b5b7fb743298732aa62ef6095f5e50b357c` (the verified E2.3c1-M0R push
+record). Handover §39 and the amended Metal camera installation contract
+(§0R binding corrections) were read. The independent review verified all
+34 committed M0R evidence hashes and independently reran all 50 existing
+fixture groups successfully; the original five failure reproductions are
+resolved. The review exposed four residual obligations: (1) exact slice
+accounting (a three-slice 300-unit command with slice 1 settled at 300
+units was accepted, emitting CONSUMED and reporting COMPLETE without
+settling slices 2 and 3; the aggregate interface allowed bypass by mixing
+identified and unidentified settlements), (2) authoritative final scope
+closure (a finalized GPU scope below cap remained admission OPEN and
+closure OPEN), (3) fixture-only outcome isolation (the production entry
+accepted a NOT_SUBMITTED command carrying C30E_GPU_REFUSAL_TEST_INJECTED
+and emitted REFUSED footage), and (4) exact context identity (the 58-bit
+hashed settlement tag is a compressed hash with nonzero collision
+possibility). Only these obligations were closed. The worktree held only
+unrelated pre-existing untracked artifacts.
+
+### 40.2 Contract amendment
+
+`docs/experiments/C30E_E2_3C1_M_METAL_CAMERA_INSTALLATION_CONTRACT.md`
+now carries §0RR (the M0R2 residual corrections, superseding any
+conflicting detail in §0/§0R or below): 0RR.1 exact slice accounting
+(expected units bound to output slices from the actual synchronous command
+geometry — submitted covered units must divide exactly by dispatch
+multiplicity, per-slice units derived at publication; a slice settles at
+most once with exactly its derived units; incorrect quantities refused
+without bitmap/counter change; every declared slice must receive exactly
+one complete disposition before command-level settlement; the aggregate
+interface restricted to unambiguous complete single-output commands,
+refused for multi-slice commands so identified/unidentified mixing cannot
+bypass exact accounting; mixed-disposition semantics and the frozen
+validator preserved); 0RR.2 authoritative final scope closure (admission
+closed explicitly when the owning forward ends/is cancelled/is abandoned;
+distinguishable CAP / FORWARD_CLOSED / OBSERVATION_FAILURE admission
+reasons with first-authoritative-reason-wins; additive NO_COMMANDS closure
+state for empty scopes without a completeness claim; finalized scopes
+never OPEN; pending-unresolved stay INCOMPLETE; COMPLETE only within the
+explicitly declared per-forward observation scope); 0RR.3 fixture-only
+outcome isolation (all fixture-only outcome markers rejected through
+production entry points including the test-injected refusal reason; any
+unknown outcome dimension required for complete observation stays
+explicitly incomplete even when another terminal dimension is known);
+0RR.4 exact context identity (bounded typed token carrying the FULL
+adapter-owned capture/request identity plus command identity, complete
+identity compared exactly at settlement, no hashed aliasing, no collision-
+freedom claim for generated UUIDs themselves, no raw pointers/global
+synchronization/CPU handle ABI changes); 0RR.5 qualification and
+preservation.
+
+### 40.3 Adapter implementation (additive; accepted CPU paths unchanged)
+
+`c/c30e_cctv_capture.c/.h`:
+
+- Obligation 1: at the publication boundary a submitted command's covered
+  units must divide exactly by its dispatch multiplicity (supported
+  uniform output geometry) and the exact per-slice units are derived
+  (non-uniform geometry refused before any allocation/emission).
+  `c30e_cctv_capture_gpu_command_settle_slice` now requires exactly the
+  derived per-slice units (incorrect quantity refused before any bitmap or
+  counter change) and a slice settles at most once; with exact quantities
+  and one settlement per slice the aggregate reaches the published total
+  if and only if every declared slice has settled. The aggregate
+  `c30e_cctv_capture_gpu_command_disposition` is refused for
+  multi-slice commands (dispatch multiplicity > 1), closing the
+  identified/unidentified mixing bypass; it remains for unambiguous
+  complete single-output commands. Mixed-disposition accumulation, the
+  complete-homogeneous command-level rule and TERMINAL_EXCL preservation
+  are unchanged.
+- Obligation 2: the owning forward's GPU admission closes explicitly when
+  the forward frame is popped (end, cancellation or abandonment all funnel
+  through it; forwards are admitted sequentially). Additive admission
+  closure states FORWARD_CLOSED and OBSERVATION_FAILURE distinguish normal
+  forward closure from cap closure and observation failure (loss and
+  identity-exhaustion paths); the first authoritative reason wins and is
+  never overwritten. Additive settlement-closure state NO_COMMANDS records
+  an empty forward with closed admission explicitly — no observed
+  commands, no completeness claim, no fabricated events. A finalized GPU
+  scope never remains OPEN: pending-unresolved commands stay INCOMPLETE;
+  fully reconciled admitted commands close COMPLETE only within the
+  explicitly declared per-forward observation scope.
+- Obligation 3: the validation matrix rejects the fixture-only
+  C30E_GPU_REFUSAL_TEST_INJECTED refusal reason through every entry point
+  (production and the build-gated injection carrier); the production
+  refusal taxonomy is the remaining allowlisted domain. An unknown
+  effective terminal with a known observed terminal now marks the command
+  explicitly incompletely observed (counter + slot flag + INCOMPLETE
+  closure), while the footage preserves the observed terminal.
+- Obligation 4: the hashed 58-bit settlement tag is replaced by the
+  bounded typed representation `c30e_cctv_gpu_token` (full capture_id +
+  full request_id + run-local command_id; fixed 40 bytes; no allocation).
+  The token is filled from the adapter-owned run/request identity at
+  command creation; both settlement interfaces compare the COMPLETE
+  identity exactly (field-wise comparison — no hashing, no aliasing).
+  No raw pointers, no global state, no new synchronization, accepted CPU
+  handle ABI untouched; footage task identities and the ownership/parent/
+  forward checks are unchanged. No mathematical collision-freedom claim
+  is made for generated UUIDs; distinct assigned identities match exactly.
+
+The 965-event allocation plan (805 CPU + 160 GPU of 1,023 usable), the
+64 MiB aggregate ceiling, all accepted CPU adapter semantics, the GPU
+scope and terminal reservations and the frozen recorder/validator
+contracts are preserved.
+
+### 40.4 Regressions and baseline detection demonstration
+
+Four focused deterministic regressions reproduce the residual obligations:
+t51 (exact slice accounting: the reviewer's slice-1-at-300 reproduction,
+settlement-mode bypass, incomplete slice coverage, incorrect quantities
+refused without marking), t52 (final scope closure: below-cap forward end
+→ FORWARD_CLOSED + COMPLETE; cap first-reason preservation; empty scope →
+NO_COMMANDS; cancellation and abandonment closure; pending-unresolved
+INCOMPLETE), t53 (fixture-only isolation: TEST_INJECTED refusal rejected
+through production and the test carrier; the five production refusals
+still accepted; unknown effective dimension explicitly incomplete with
+INCOMPLETE closure), t54 (exact context identity: the token carries the
+full adapter-owned capture/request identity — verified against
+`get_identity`; a real stale token across a destroyed context with a
+colliding command number is rejected by both settlement interfaces,
+emitting nothing and modifying no disposition).
+
+All 50 previously established qualification obligations are preserved.
+Fixtures were adapted only where the M0R2 refinements legitimately
+require it: typed settlement tokens throughout; multi-slice commands
+settled through the exact slice interface (t38 cmd1: 10 uniform slices of
+10 units preserving the partial-accumulation obligation; t44 cmd4/cmd5:
+uniform slice settlements preserving the validator-qualified footage);
+closure expectations that encoded the residual defect (t36: finalized
+below-cap scope FORWARD_CLOSED + COMPLETE; t49 part 1: NO_COMMANDS); the
+production refusal taxonomy (t37: TEST_INJECTED removed from the accepted
+loop, explicit rejection check, counts 9→8 closed-unpublished and 11→10
+footage); the effective-unknown incomplete dimension (t46:
+commands_incomplete 1→2); and the Linux portability fix in t48 (PRIu64
+receives its matching uint64_t argument type rather than an unsigned-
+long-long cast; the collision fprintf now prints uint32 command numbers
+and the exact capture-identity comparison).
+
+Baseline detection is demonstrated by three baseline-API-only probes
+(one per baseline-observable obligation) embedded in the scoped runner:
+each is built against an isolated `git archive` extraction of the
+assignment baseline and MUST fail there — the recorded symptoms are
+exactly the reviewer's (R1: slice-1-at-300 accepted status 0 and aggregate
+bypass accepted status 0; R2: finalized below-cap and empty scopes both
+admission=0/closure=0 OPEN/OPEN; R3: TEST_INJECTED refusal accepted status
+0 with one REFUSED event). Obligation 4 corrects a structural
+hash-compression weakness with no baseline-observable failure; its
+regression (t54) runs on the corrected tree. The M0R2 token ABI change
+makes the old-API probes baseline-only; the corrected-tree regressions
+for the same obligations are t51–t54, which pass under both strict normal
+and fail-fast ASan/UBSan builds.
+
+### 40.5 Campaign and evidence
+
+Command (repository root):
+
+    sh c/tests/run_c30e_cctv_m0r2.sh
+
+Exit status 0; 15/15 steps exit 0 (`status.tsv`). Evidence
+`docs/experiments/evidence/C30E_E2_3C1_M0R2/run-20261216T084717Z/` (22
+files): committed manifest `SHA256SUMS` (20 entries, SHA-256
+`3d66a326f2d27dcefd62d51dcd1b1a1cccdc5914e0189c3a831cd3102f011283`),
+independently rechecked `shasum -a 256 -c` → all entries OK.
+`bindings.txt` records base revision `c2e67b5b…`, the M0R2 assignment
+baseline, the SHA-256 of the changed adapter/fixture/runner/checker/
+contract sources, the recorder/validator sources (hash-identical to the
+accepted baseline: observer `8b8cafdd…`, validator `124ab1ce…`) and every
+campaign executable. `baseline-binding.txt` binds the isolated baseline
+extraction. Qualification results: 54/54 fixture groups pass under the
+strict normal build and under the fail-fast ASan+UBSan build; frozen
+validator compatibility (t44) passes with independent expectations;
+allocation-bound verification (t45) drains exactly 965 events (160 GPU +
+805 CPU) with aggregate bound 1,581,712 bytes within the 67,108,864-byte
+(64 MiB) ceiling; compile-OFF controls (accepted fixture + extended GPU
+stub probe incl. the typed token interfaces) and runtime-OFF
+noninterference pass. The pre-commit protected-path check reports no
+committed differences; the post-commit check is recorded in §40.7.
+
+### 40.6 Status, limitations and next safe action
+
+This is standalone, model-free qualification: the GPU facts are synthetic
+scenario inputs; no Metal device, backend call, model launch, service
+execution or inference was involved or is claimed. GPU device execution
+intervals, the SCHEDULED state and unqualified clock correlations remain
+UNAVAILABLE. Command-level disposition for mixed reconciliation remains
+explicitly unavailable by design (bounded metadata only). No mathematical
+collision-freedom claim is made for the generated UUID identities
+themselves; the settlement-token guarantee is exact matching of distinct
+assigned identities without hash-induced aliasing. The M1 backend trace
+ABI, M2 Qwen caller installation, M3 build-gate amendment, M4
+qualification and M5 live Metal qualification are NOT started; the M3
+Makefile gate change remains a protected-file proposal requiring separate
+authorization. Critical-path and recoverable-time eligibility remain
+UNKNOWN. This executor does not self-accept. Next safe action: stop for
+independent review. Do not begin M1.

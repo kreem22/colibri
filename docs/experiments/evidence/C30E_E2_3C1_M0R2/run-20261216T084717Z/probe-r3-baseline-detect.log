@@ -1,0 +1,5 @@
+COMMAND: bounded 60 /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m0r2.mu4WmR/probe_r3_baseline
+EXPECTATION: nonzero exit (defect reproduced on baseline)
+TEST_INJECTED refusal -> status=0 events_delta=1 (must refuse)
+PROBE FAIL: fixture-only refusal reason rejected (0 != 11, line 57)
+exit_status=1 (defect reproduced on baseline)

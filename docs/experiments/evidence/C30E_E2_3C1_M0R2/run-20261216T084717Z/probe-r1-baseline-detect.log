@@ -1,0 +1,5 @@
+COMMAND: bounded 60 /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m0r2.mu4WmR/probe_r1_baseline
+EXPECTATION: nonzero exit (defect reproduced on baseline)
+slice1x300 -> status=0 (must refuse: per-slice units are 100)
+aggregate bypass -> status=0 (must refuse: multi-slice command)
+exit_status=1 (defect reproduced on baseline)
