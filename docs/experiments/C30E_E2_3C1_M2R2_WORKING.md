@@ -106,6 +106,13 @@ M2R2 verifier + mutations + protected-path checker (new, baseline 9f639d9f)
       d95cd6be461fb132bb6acca3b9bdb2fc5ff731e9f787e6b9ed71c7787f8d5a99;
       bindings contract hash == amended contract (6da6372c...) VERIFIED.
 - [x] Handover §45.1–45.4 appended.
-- [ ] Protected-path pre-commit; commit; post-commit check + isolated-tree
-      manifest verify; push; remote==local; §45.5 push record; commit B;
-      push; re-verify. STOP for independent review.
+- [x] Protected-path pre-commit: PASS (exit 0).
+- [x] Commit 82c81bbc5bfae17fedbb3545621d1c0efdd5716a (288 files; .log
+      force-staged; ignore policy unchanged).
+- [x] Post-commit protected-path check: PASS. Isolated committed-tree
+      manifest verification (git archive 82c81bbc): 277/277 OK, 0 FAILED;
+      extracted SHA256SUMS == d95cd6be...8d5a99.
+- [x] Pushed fork/feature-C30E-CCTV (9f639d9f..82c81bbc); remote HEAD ==
+      local HEAD == 82c81bbc5bfae17fedbb3545621d1c0efdd5716a.
+- [x] Handover §45.5 push record appended; commit B (record commit);
+      push; re-verify remote == local. STOP for independent review.
