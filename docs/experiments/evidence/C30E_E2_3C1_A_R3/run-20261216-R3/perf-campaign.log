@@ -1,0 +1,25 @@
+COMMAND: perl -e alarm shift; exec @ARGV 120 /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3b1_r2.kOAhmr/perf
+perf-campaign: mode=qualification warmup=10 measured=100
+boundary-definitions: B1=constructor+emission(caller-side, post-begin to post-workload); B2=terminal collection+drain (internal COLLECT_START..COLLECT_END); B3=sink verification (caller-side pass over drained evidence); B4=finalize+shutdown (internal CLEANUP_START..FINAL_DONE)
+fixture-only-disclaimer: P2 +76 and P3 +294 records beyond the 726-event computational plan are fixture-only reserved-capacity stand-ins, NOT C30d observations; the adapter emits no C30d event here
+
+profile=max-typed events=729 iterations=100 rss_before=1720320 rss_after=3358720
+B1_constructor_emit    n=100 min=53000 median=74000 p95=132000 max=243000 (ns)
+B2_terminal_drain      n=100 min=397000 median=559500 p95=982000 max=1312000 (ns)
+B3_sink_verify         n=100 min=1000 median=2000 p95=3000 max=5000 (ns)
+B4_finalize_shutdown   n=100 min=0 median=0 p95=1000 max=6000 (ns)
+
+profile=budget-805 events=805 iterations=100 rss_before=1720320 rss_after=3457024
+B1_constructor_emit    n=100 min=55000 median=56500 p95=62000 max=73000 (ns) target_p95<=5000000 PASS
+B2_terminal_drain      n=100 min=481000 median=502000 p95=520000 max=527000 (ns) target_p95<=5000000 PASS
+B3_sink_verify         n=100 min=1000 median=2000 p95=2000 max=2000 (ns)
+B4_finalize_shutdown   n=100 min=0 median=0 p95=1000 max=1000 (ns)
+
+profile=capacity-1023 events=1023 iterations=100 rss_before=1720320 rss_after=3653632
+B1_constructor_emit    n=100 min=64000 median=72000 p95=73000 max=78000 (ns)
+B2_terminal_drain      n=100 min=796000 median=825000 p95=837000 max=847000 (ns)
+B3_sink_verify         n=100 min=1000 median=2000 p95=3000 max=3000 (ns)
+B4_finalize_shutdown   n=100 min=0 median=0 p95=1000 max=1000 (ns)
+
+targets: budget-805 B1_p95<=5ms B2_p95<=5ms -> PASS
+exit_status=0

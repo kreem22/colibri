@@ -2372,3 +2372,138 @@ Makefile, inference kernels, frozen E1, existing user binaries and all
 historical evidence are unchanged. This record commit itself is pushed and
 re-verified so the remote HEAD equals the final local SHA. Next safe
 action: stop for independent review (see §31.8).
+
+## 32. E2.3c1-A-R3 — Pre-admission lifecycle reservation closure (R2-F01)
+
+### 32.1 Continuity and baseline verification (R3)
+
+Assignment baseline verified before changes: branch `feature-C30E-CCTV`;
+local HEAD and `fork/feature-C30E-CCTV` both
+`57ba04ecd5ddec7680c731400aeb1f673081d441` (the R2 verified-push record).
+The worktree contained only unrelated pre-existing untracked artifacts.
+Independent review disposition: R1-F01, R1-F02 and R1-F04 are accepted
+within their existing qualification scopes and were not reopened; R1-F03
+remains partially unresolved due to residual finding R2-F01, which this
+section closes. The amended computational camera contract remains the
+implementation authority.
+
+### 32.2 Residual finding R2-F01 and reproduced baseline failures
+
+The R2 lifecycle reservation guard in `c30e_cctv_capture_emit_task_state()`
+activated only when `forward_count != 0`. Unbounded lifecycle emissions
+remained possible before the first forward, and
+`c30e_cctv_capture_forward_begin()` did not validate previously consumed
+lifecycle capacity. Both independently reported counterexamples were
+reproduced against the unchanged baseline with the new standalone program
+`tests/test_c30e_cctv_capture_r3_baseline_reservation.c` (built from the
+baseline adapter via `git show 57ba04ec…`, mode `baseline`, exit 0 only if
+both reproduce; logs `r3-baseline-reproduction.log`):
+
+- CE1: four lifecycle emissions accepted before the first forward; forward
+  admission succeeded (`admission=0`=OK); the legitimate request terminal
+  was subsequently refused (post-admission cap, `UNSUPPORTED`).
+- CE2: 1,022 lifecycle emissions accepted before the first forward (near-full
+  1,023-usable-event ring); forward admission succeeded; forward completion
+  encountered explicit emission loss (`admission=0`, 1,023 records drained,
+  `emission_loss=1`, `unexpected_loss=1`).
+
+These disproved the claimed constructor-level terminal reservation
+guarantee for pre-forward sequences.
+
+### 32.3 Correction and justification
+
+Smallest sufficient adapter-local correction: `forward_begin` now enforces a
+typed-admission precondition — `lifecycle_emissions > LIFECYCLE_RESERVATION`
+(3) refuses admission with `UNSUPPORTED`. Chosen approach: a sufficient
+typed-admission guard rather than explicit profile separation, because:
+
+1. It is the single point where the bounded profile becomes engaged; one
+   precondition there enforces the guarantee without new config fields, API
+   surface, enums, recorder changes or infrastructure.
+2. It preserves accepted legacy lifecycle-only behavior exactly: with no
+   admitted forward there is no typed profile and the guard never fires
+   (t01–t14, t12-C six-emission and t27-D legacy sequences unchanged).
+   Capping pre-forward emissions instead would have changed accepted legacy
+   behavior.
+3. Pre-forward ring consumption equals the lifecycle emission count (the
+   only pre-forward emission source), so admitting at ≤ 3 emissions also
+   guarantees the 1,023-slot plan fits with the 3/726/76/218 reservation
+   intact; refusing at > 3 covers both counterexample classes (reservation
+   overrun and ring pressure) and blocks continuation (the counter never
+   decreases).
+4. The refusal is honest API-misuse rejection: `UNSUPPORTED` status, no
+   recorder call, no fabricated `emission_loss`/`unexpected_loss`/
+   `observation_failure`, scope left unopened, context remains in legacy
+   lifecycle-only mode where the legitimate request terminal stays
+   emittable.
+
+Post-admission, the existing R2 cap (lifecycle refused at ≥ 3 once a forward
+is admitted) holds the total at the reservation, so every admitted typed run
+preserves 3 lifecycle + 726 computational + 76 reserved C30d + 218 unallocated
+under the approved 1,023-usable profile. The boundary admission at exactly
+three prior emissions remains permitted (t31-A second forward); exceeding
+it blocks admission permanently. Unsupported/smaller-capacity configurations
+are not represented as qualified instances of the approved bounded profile:
+profile qualification stays bound to the 1,024/1,023 profile (t23, t31, t33,
+performance campaign), while smaller-ring typed runs (t24, t29 control 5)
+remain explicit degraded-mode semantics. No schema change; recorder,
+validator, Qwen production source, Metal backend, Makefile, inference
+kernels and historical evidence untouched.
+
+### 32.4 Focused regressions (t33)
+
+New fixture `t33_pre_admission_lifecycle_reservation` (group 33 of 33; all
+29 R1 groups, the three R2 groups and their obligations retained):
+A. excess lifecycle emissions before first-forward admission are refused
+explicitly (no handle, no loss, window never opened) while the legitimate
+request terminal remains emittable in legacy mode; B. near-full ring
+(1,022 emissions) before attempted typed admission is refused explicitly
+without fabricated recorder loss; C. legitimate request-terminal capacity
+preserved across a valid maximum two-forward execution (729 events, clean
+closure, post-admission cap holds); D. valid cancellation under the
+precondition (371 events, cancellation terminals exact, no fabricated
+completion); E. accepted legacy lifecycle-only behavior unchanged (ten
+emissions, no forward, clean). The campaign also re-runs both counterexample
+reproductions against baseline and corrected adapters (`r3-baseline-reproduction`,
+`r3-fixed-reproduction`, both exit 0; fixed mode: `admission=2`=UNSUPPORTED
+in both cases, 0 check failures).
+
+### 32.5 Final qualification campaign and evidence (R3)
+
+Bounded final campaign against correction revision
+`aff9fb339f719ca175c127710e07f2d3b56e29de` (branch `feature-C30E-CCTV`).
+Evidence `docs/experiments/evidence/C30E_E2_3C1_A_R3/run-20261216-R3/`
+(35 files; committed manifest `SHA256SUMS`, 34 entries, independently
+rechecked `shasum -a 256 -c` → ALL OK; manifest SHA-256
+`b088667edc2e1d82d7a6de2330eafe277decf9ab8d43bfe0fb5db2b7d88fbcc3`). All
+28 runner steps exited 0: baseline reproductions (historical revisions),
+R3 baseline+fixed counterexample reproductions, strict normal build+fixtures
+(33/33), fail-fast ASan+UBSan build+fixtures (33/33), compile-OFF control
+(link-exclusion PASS), runtime-OFF behaviour within fixtures, resource and
+capacity controls, C++ interoperability controls, the performance
+qualification campaign, sanitized performance smoke, and the protected-path
+check against the R3 assignment baseline `57ba04ec…`.
+
+Performance qualification (10 warm-up + 100 measured iterations per
+profile, model-free, Apple M4/Darwin arm64, Apple clang, `-O0`
+qualification build; thresholds retained unchanged): at the 805-event
+qualification profile B1 constructor+emission p95 = 62 µs and B2 terminal
+collection+drain p95 = 520 µs, both ≤ 5 ms (PASS). Context (not targeted):
+max-typed (729) and capacity-1,023 profiles completed 100 iterations each;
+peak resident ≈ 3.7 MB process-wide. Allocation bounds unchanged by this
+correction (no struct growth): default-profile aggregate reserved bound
+1,573,696 bytes (recorder 1,048,576 + sink 523,776 + context 848 + evidence
+496), 64 MiB ceiling holds with wide margin.
+
+### 32.6 Status, limitations and next safe action (R3)
+
+Residual finding R2-F01 is closed adapter-locally with reproduced baseline
+failures, the corrected admission precondition, focused regressions and
+committed source-bound evidence. Remaining limitations are unchanged and
+honest: critical-path and recoverable-time eligibility remain UNKNOWN; the
+validator's two-forward containment qualification remains exercised under
+its existing PERMITTED policy (R1-F02 scope); pre-forward lifecycle
+emissions remain unbounded accepted legacy behavior by design (the typed
+admission precondition, not a pre-forward cap, is the guarantee boundary).
+This executor does not self-accept; independent review remains required.
+Next safe action: stop for independent review. Do not proceed to E2.3c1-Q.

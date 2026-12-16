@@ -1,0 +1,5 @@
+COMMAND: perl -e alarm shift; exec @ARGV 120 /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3b1_r2.kOAhmr/baseline_cleanup C
+C finalize_status=10 evidence_returned=0 final_snapshot=-1
+C tier=2 collector_owner=0 pending=4 outstanding=0 committed=6 collected=2 lost=0 shutdown_refusals=1 cleanup_mask=10 status=10 state=7
+C destroy_with_reset=10 tier_after=2 collector_owner_after=0 pending_after=4 outstanding_after=0 shutdown_refusals_after=2 shutdown_disposition=refused-owned-retained
+exit_status=0

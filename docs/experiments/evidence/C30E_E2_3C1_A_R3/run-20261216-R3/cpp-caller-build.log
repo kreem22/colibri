@@ -1,0 +1,2 @@
+COMMAND: clang++ -std=c++17 -Wall -Wextra -Werror -Ic -DC30E_CCTV_ENABLED=1 -o /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3b1_r2.kOAhmr/cpp_caller /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3b1_r2.kOAhmr/observer.o /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3b1_r2.kOAhmr/capture.o tests/test_c30e_cctv_capture_cpp.cpp -lpthread
+exit_status=0
