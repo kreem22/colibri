@@ -9655,10 +9655,18 @@ static void q36_cctv_gpu_fold(const ColiIq2GpuTrace *trace,
         /* SUBMITTED: cross-check the checked workload against the caller's
          * actual output geometry; covered units must equal the caller's
          * output_count * slice_units and divide exactly by the dispatch
-         * multiplicity (the supported uniform output geometry). */
-        if (!trace->covered_units ||
-            (slice_units &&
-             trace->covered_units != (uint64_t)output_count * slice_units) ||
+         * multiplicity (the supported uniform output geometry).
+         * M2R2: validate output_count and slice_units BEFORE multiplying
+         * them: zero publication geometry is rejected, the slice-unit
+         * count is bounded to the float byte domain actually representable
+         * for output intervals, and the quantity multiplication is checked
+         * against the uint64 domain — a wrapped product is inconsistent
+         * geometry, never an accepted match. */
+        if (!trace->covered_units || !slice_units ||
+            slice_units > UINT64_MAX / sizeof(float) ||
+            output_count < 1 ||
+            (uint64_t)output_count > UINT64_MAX / slice_units ||
+            trace->covered_units != (uint64_t)output_count * slice_units ||
             trace->covered_units % dispatch) {
             q36_cctv_gpu_translation_failure(); return;
         }
@@ -9721,6 +9729,37 @@ static void q36_cctv_gpu_fold(const ColiIq2GpuTrace *trace,
             /* Register the bounded pending settlement obligation. */
             int slot = -1;
             unsigned i;
+            uint64_t slice_u;
+            uintptr_t bytes;
+            /* M2R2: validate the destination array and count BEFORE any
+             * dereference. A publication that cannot be associated with a
+             * valid output interval never registers an obligation and never
+             * fabricates an address association; the independently
+             * established backend command facts above are preserved and the
+             * caller-side association failure is recorded explicitly.
+             * Refused commands never reach this block (publication is at
+             * most NOT_PUBLISHED), so no publication-only requirement is
+             * imposed on them. */
+            if (!outputs || output_count < 1) {
+                g_q36_cctv_gpu_matching_failures++;
+                g_q36_cctv_gpu_exclusions |= Q36_CCTV_GPU_EXCL_MATCHING;
+                g_q36_cctv_gpu_pending_overflow++;
+                return;
+            }
+            /* M2R2: validate the unit-to-byte conversion against the
+             * actual representable uintptr_t domain BEFORE the
+             * multiplication/conversion, and reject zero-length intervals:
+             * a zero per-slice unit count can never describe a published
+             * output, and a wrapped conversion can never register a valid
+             * interval. */
+            slice_u = facts.covered_units / dispatch;
+            if (!slice_u || slice_u > UINTPTR_MAX / sizeof(float)) {
+                g_q36_cctv_gpu_matching_failures++;
+                g_q36_cctv_gpu_exclusions |= Q36_CCTV_GPU_EXCL_MATCHING;
+                g_q36_cctv_gpu_pending_overflow++;
+                return;
+            }
+            bytes = (uintptr_t)(slice_u * sizeof(float));
             for (i = 0; i < Q36_CCTV_GPU_PENDING_COMMANDS; i++)
                 if (!g_q36_cctv_gpu_pending[i].live) { slot = (int)i; break; }
             if (slot < 0 || dispatch > Q36_CCTV_GPU_PENDING_SLICES) {
@@ -9734,7 +9773,6 @@ static void q36_cctv_gpu_fold(const ColiIq2GpuTrace *trace,
             }
             {
                 q36_cctv_gpu_pending *p = &g_q36_cctv_gpu_pending[slot];
-                uint64_t slice_u = facts.covered_units / dispatch;
                 memset(p, 0, sizeof *p);
                 p->token = token;
                 p->forward = (uint32_t)g_q36_cctv_forwards;
@@ -9744,7 +9782,6 @@ static void q36_cctv_gpu_fold(const ColiIq2GpuTrace *trace,
                 p->slice_units = slice_u;
                 for (uint32_t s = 0; s < dispatch; s++) {
                     uintptr_t begin = (uintptr_t)outputs[s];
-                    uintptr_t bytes = (uintptr_t)(slice_u * sizeof(float));
                     if (!outputs[s] || bytes > UINTPTR_MAX - begin) {
                         /* Invalid interval: honest exclusion, never a
                          * fabricated address association. */

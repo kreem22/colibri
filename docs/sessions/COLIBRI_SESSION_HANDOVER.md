@@ -4935,3 +4935,159 @@ pushed and re-verified so the remote HEAD equals the final local SHA.
 Next safe action: stop for independent review (§44.4). Do not begin M3,
 M4 or M5. M3/M4/M5: NOT STARTED. Critical-path eligibility: UNKNOWN.
 Recoverable-time eligibility: UNKNOWN.
+
+## 45. E2.3c1-M2R2 — Publication Registration Safety Closure (M2 residual)
+
+### 45.1 Continuity and baseline verification
+
+Assignment E2.3c1-M2R2 baseline verified before changes: branch
+`feature-C30E-CCTV`; local HEAD, the `fork/feature-C30E-CCTV` tracking
+reference and the actual remote branch HEAD (`git ls-remote fork
+refs/heads/feature-C30E-CCTV`) were ALL equal to the expected baseline
+`9f639d9f696c15db3215af9f1f894eae199461ee` ("Record verified E2.3c1-M2R1
+push"). Handover §44 and contract §0M2R1 were read. The M2R1 evidence was
+independently verified (246/246 hashes), the recorded campaign is intact
+(242/242 successful steps) and the protected-path verification was
+independently confirmed. M2-F01 and M2-F02 are ACCEPTED; the original
+M2-F03 premature-discard and ownership defects are corrected. The single
+residual closed by this assignment: publication-registration input
+validation in `q36_cctv_gpu_fold()`. The previously accepted architecture
+was not reopened. The worktree held only unrelated pre-existing untracked
+artifacts at start.
+
+### 45.2 M2R2 residual correction (c/qwen36.c — the only production change)
+
+The independent review had reproduced three malformed-input negative
+controls (NOT claims of observed production inference failures):
+(A) valid publication facts with `outputs=NULL` → null-pointer dereference
+at the pending-obligation registration; (B) GEMV publication with
+`covered_units`/`slice_units` = 2^62 → the unit-to-byte multiplication
+wraps to zero and a zero-length pending interval is registered; (C) MULTI
+with `dispatch_count=2`, `covered_units=2`, `slice_units=2^63+1` →
+`output_count * slice_units` wraps to 2 and the inconsistent caller
+geometry is accepted. The smallest sufficient caller-side correction
+(contract §0M2R2, binding):
+
+- The SUBMITTED publication geometry cross-check validates `output_count`
+  and `slice_units` BEFORE multiplying them: zero publication geometry is
+  rejected; `slice_units` is bounded to the float byte domain; the quantity
+  multiplication is checked against the uint64 domain — a wrapped product
+  is inconsistent geometry, never an accepted match. Malformed geometry is
+  a translation failure (the established treatment for internally
+  inconsistent observations): nothing folded, no obligation created.
+- The pending-obligation registration validates the destination array and
+  count BEFORE any dereference, and validates the unit-to-byte conversion
+  against the actual representable `uintptr_t` domain BEFORE the
+  multiplication/conversion, rejecting zero-length intervals. A
+  publication that cannot be associated with a valid output interval
+  records explicit caller-side observation failure metadata (matching-
+  failure counter + EXCL_MATCHING + pending-overflow) and registers NO
+  obligation — never a false address association, never a false settlement
+  obligation, never fabricated work. The independently established backend
+  command facts are preserved where legitimately possible (the command
+  result folds before the registration, exactly as in the accepted M2
+  invalid-interval path).
+- Authentic early backend refusals remain valid with no publication
+  destination available (refused commands never reach the publication
+  registration; the adapter itself refuses NOT_SUBMITTED+PUBLISHED); no
+  publication-only requirement is imposed on refused commands. Submitted
+  NOT-published commands likewise register no obligation.
+- All M2R1 exact overwrite-union, invalidation, reclaim and settlement
+  rules are preserved unchanged; valid GEMV/GEMM/MULTI publications
+  including noncontiguous MULTI destinations are preserved; the
+  965-event allocation, 16-command cap, 64 MiB ceiling, single-producer
+  ownership, exact context identity and inference semantics are preserved.
+  No additional allocations or synchronization.
+
+### 45.3 M2R2 model-free qualification (corrected campaign)
+
+The corrected campaign is `sh c/tests/run_c30e_cctv_m2r2.sh`. It PRESERVES
+AND RERUNS the complete accepted M2R1 qualification obligations (all 242
+previous campaign steps: the 36 M2 + 18 M2R1 fixtures normal and
+fail-fast ASan/UBSan, all six invalid opt-in variants under both
+configurations, the compile-OFF/profile-gate and accelerated-configuration
+controls, the 55 adapter fixture groups, the 19 typed CPU scenarios, the
+17 lifecycle regressions, the M1 ABI/placement controls, the M2/M2R1
+verifiers with their negative mutation controls, the M2R1 baseline probe
+detection and negative control, and the protected-path verification) and
+adds the M2R2 steps. Final campaign evidence:
+`docs/experiments/evidence/C30E_E2_3C1_M2R2/run-20261216T134702Z/` (279
+files): committed manifest `SHA256SUMS` (277 entries, SHA-256
+`d95cd6be461fb132bb6acca3b9bdb2fc5ff731e9f787e6b9ed71c7787f8d5a99`),
+verified `shasum -a 256 -c` → all entries OK (277/277, 0 failed); its
+protected-path step passes against the M2R2 assignment baseline with the
+working-tree implementation; `bindings.txt` records base revision
+`9f639d9f…` (the M2R2 assignment baseline), the SHA-256 of every
+changed/authorized source (qwen36.c, fixtures, both probes, all three
+verifiers, all three runners, the scoped checkers, the amended contract —
+the bindings contract hash matches the final amended contract) and every
+preserved source (adapter/recorder/validator, M1 backend/ABI, Makefile,
+preserved fixtures) — identical to the accepted baseline — plus every
+campaign object/executable. Manifest-listed `.log` files are force-staged
+against the repository-wide `*.log` rule at commit (the general ignore
+policy is unchanged).
+
+Campaign coverage (273 recorded steps, all exit 0):
+- the 62 model-free fixtures (36 M2 + 18 M2R1 + 8 M2R2 publication-
+  registration) normal AND fail-fast ASan/UBSan, plus all six invalid
+  opt-in variants under BOTH configurations;
+- the 8 M2R2 fixtures exercise the actual `q36_cctv_gpu_fold()` production
+  helper: null destination array (backend facts preserved + explicit
+  association failure + no obligation), null individual destination,
+  quantity multiplication overflow (the exact reproduced case + a
+  product-wrap case), unit-to-byte conversion overflow (the exact
+  reproduced case), address-end overflow, zero publication geometry, valid
+  publication with subsequent exact settlement (GEMV + noncontiguous
+  MULTI), authentic non-publication and early refusal with NO destination
+  array. Malformed cases are never classified as successful observations;
+- baseline detection with the ISOLATED baseline source (`git archive` of
+  `9f639d9f…`): the M2R2 probe reproduces defect A exactly (forked child
+  dies with SIGSEGV; the probe survives and reports it), defect B exactly
+  (zero-length pending interval inspected in the pending table) and defect
+  C exactly (false obligation from the wrapped product), and is a negative
+  control on the corrected tree (no defect reproduces); the M2R1 probe
+  detection and negative control are preserved and rerun;
+- the new M2R2 source-placement verifier (4/4 on the corrected source;
+  0/4 on the M2R2 baseline) with five negative mutation controls — each
+  mutation on a DISPOSABLE copy fails with the exact expected CHECK id +
+  reason token; the accepted M2 (17/17) and M2R1 (9/9) verifiers are
+  preserved byte-identical and still pass with their mutation controls;
+- strict normal builds; compile-OFF/runtime-OFF and profile-gate controls;
+  compile-only accelerated-configuration controls (COLI_CUDA/QWEN36_QPACK
+  compile; the COLI_VULKAN pre-existing baseline compile failure remains
+  identical — documented, out of scope);
+- preservation: the 55 accepted adapter fixture groups (normal +
+  fail-fast ASan/UBSan), the 19 typed CPU scenarios (normal + sanitizer),
+  the 17 lifecycle regressions (normal + sanitizer), the M1 ABI controls
+  and the M1 placement verification;
+- protected-path verification against the M2R2 assignment baseline.
+
+Qualification classification (honest, unchanged): standalone adapter
+(preserved groups); synthetic caller/backend integration (the M2/M2R1/M2R2
+fixtures — helper-level integration with synthetic backend traces, NOT
+actual inference execution); production-source placement (the verifiers +
+negative controls); compile-only (the production gate and
+accelerated-configuration controls); actual inference/device execution:
+DEFERRED (M4/M5, separately assigned). Caller-side observation failure
+metadata and adapter scope closure are inspected together; complete
+observation is NOT claimed while either channel records unresolved or
+failed obligations.
+
+### 45.4 Status, limitations and next safe action
+
+Production changes are confined to c/qwen36.c. No adapter, recorder,
+validator, schema, E1 result header, E1 headers/accounting, M1 backend
+observation ABI, backend_metal.mm, Makefile, kernel, other-engine or
+historical-evidence change. No additional allocations or synchronization;
+no optimization; no model launch; no actual Metal execution; M3 is not
+begun (the production Makefile gate remains protected). The reproduced
+defects are malformed-input negative controls, not observed production
+inference failures: the production call sites always pass valid
+destination arrays and supported profile geometries; the correction closes
+the caller-side trust boundary. Actual inference/device execution
+qualification remains DEFERRED; trunk IQ2 projection coverage remains
+excluded (T=0 declared). GPU device execution intervals, the SCHEDULED
+state and unqualified clock correlations remain UNAVAILABLE.
+Critical-path and recoverable-time eligibility remain UNKNOWN. This
+executor does not self-accept. Next safe action: stop for independent
+review. Do not begin M3, M4 or M5. M3/M4/M5: NOT STARTED.

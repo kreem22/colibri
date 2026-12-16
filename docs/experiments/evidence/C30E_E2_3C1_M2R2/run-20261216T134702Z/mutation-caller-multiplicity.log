@@ -1,0 +1,20 @@
+COMMAND: callsite_mutation_control c/tools/verify_c30e_m2r1_caller_placement.py early-refusal-translation caller-multiplicity-missing 
+import sys
+p = sys.argv[1]; s = open(p).read()
+old = """            dispatch = (uint32_t)output_count;"""
+new = """            dispatch = trace->dispatch_count;"""
+assert old in s
+open(p, "w").write(s.replace(old, new, 1))
+mutation callsite-mutation-early-refusal-translation: applying to disposable copy
+CHECK backend-ok-reconciled: PASS
+CHECK accel-exclusion-admit: PASS
+CHECK early-refusal-translation: FAIL [caller-multiplicity-missing] the fold does not establish the attempted MULTI multiplicity from the actual caller's output count
+CHECK scratch-authoritative: PASS
+CHECK begin-reclaim-only: PASS
+CHECK disposition-core: PASS
+CHECK region-bound-honest: PASS
+CHECK silent-truncation-absent: PASS
+CHECK match-exact-invalid-skip: PASS
+M2R1 SOURCE PLACEMENT: FAIL (8/9 checks passed)
+mutation callsite-mutation-early-refusal-translation: detected (early-refusal-translation [caller-multiplicity-missing])
+exit_status=0

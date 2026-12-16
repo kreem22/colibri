@@ -1,0 +1,2 @@
+COMMAND: bounded 60 env DYLD_LIBRARY_PATH=/opt/homebrew/opt/libomp/lib /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m2r2.8KFQtb/m2r2_fixtures missing-timestamps
+exit_status=0

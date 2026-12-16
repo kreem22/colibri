@@ -2218,12 +2218,396 @@ static int case_disposition_region_bound(void) {
     return g_failures;
 }
 
+/* =====================================================================
+ * E2.3c1-M2R2 — publication registration safety (residual closure).
+ *
+ * Focused fixtures exercising the ACTUAL q36_cctv_gpu_fold() production
+ * helper through the accepted model-free integration environment: the
+ * malformed-input negative controls of the independent review (null
+ * destination array, null individual destination, quantity multiplication
+ * overflow, unit-to-byte conversion overflow, address-end overflow, zero
+ * or inconsistent publication geometry), the preserved valid publication
+ * and exact settlement path, and the preserved authentic non-publication
+ * / early-refusal validity (no publication-only requirements on refused
+ * commands). Same evidence classification: SYNTHETIC CALLER/BACKEND
+ * INTEGRATION — no Metal dispatch, no device, no model launch, no
+ * inference execution. Malformed cases are NEVER classified as successful
+ * observations: they must produce explicit failure metadata and no false
+ * address association or settlement obligation.
+ * ===================================================================== */
+
+/* Fold one SUBMITTED+COMPLETED+PUBLISHED command with the given caller
+ * geometry (the actual production fold helper). */
+static void pubreg_fold_published(ColiIq2GpuTrace *t, ColiIq2Result *r,
+                                  uint32_t kind, float *const *outs,
+                                  int output_count, uint64_t slice_units) {
+    manual_trace(t, kind, COLI_IQ2_SUBMITTED, COLI_IQ2_TERMINAL_COMPLETED,
+                 COLI_IQ2_TERMINAL_COMPLETED, COLI_IQ2_PUBLISHED,
+                 COLI_IQ2_REFUSAL_UNKNOWN,
+                 kind == C30E_E1_TRACE_KIND_MULTI ? (uint32_t)output_count : 1u,
+                 (uint64_t)output_count * slice_units);
+    manual_result(r, COLI_IQ2_SUBMITTED, COLI_IQ2_TERMINAL_COMPLETED,
+                  COLI_IQ2_TERMINAL_COMPLETED, COLI_IQ2_PUBLISHED,
+                  COLI_IQ2_REFUSAL_UNKNOWN);
+    q36_cctv_metal_test_fold(t, r, kind, outs, output_count, slice_units);
+}
+
+/* P1: null destination array (defect A negative control). Valid publication
+ * facts with outputs=NULL must NOT crash: the independently established
+ * backend command facts are preserved (folded), the caller-side association
+ * failure is recorded explicitly, and NO false settlement obligation or
+ * address association is created. */
+static int case_pubreg_null_array(void) {
+    const char *cn = "pubreg-null-array";
+    setup_common(1, 1);
+    fx_buffers_init();
+    if (!begin_request(cn)) return 1;
+    if (!drive_forward_open_moe(1, Q36_CCTV_PHASE_DECODE, 3)) return 1;
+    ColiIq2GpuTrace t;
+    ColiIq2Result r;
+    pubreg_fold_published(&t, &r, C30E_E1_TRACE_KIND_GEMV, NULL, 1, FX_O);
+    check_eq_u64(q36_cctv_metal_test_folded(), 1, cn,
+                 "backend facts preserved");
+    check_eq_u64(q36_cctv_metal_test_translation_failures(), 0, cn,
+                 "geometry valid: not a translation failure");
+    check_eq_u64(q36_cctv_metal_test_matching_failures(), 1, cn,
+                 "explicit association failure recorded");
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 0, cn,
+                 "no false obligation");
+    check_eq_u64(q36_cctv_metal_test_pending_overflow(), 1, cn,
+                 "honest registration failure");
+    check(q36_cctv_metal_test_exclusions() & Q36_CCTV_GPU_EXCL_MATCHING, cn,
+          "matching exclusion recorded");
+    drive_forward_close_moe();
+    q36_cctv_test_finish(Q36_CCTV_NORMAL);
+    const c30e_cctv_evidence *ev = footage();
+    check_eq_u64(gpu_events(ev, 0, C30E_GPU_PUBLISHED), 1, cn,
+                 "publication fact emitted");
+    check_eq_u64(gpu_events(ev, 0, C30E_GPU_CONSUMED), 0, cn,
+                 "no consumption fabricated");
+    return g_failures;
+}
+
+/* P2: null individual destination (MULTI, one valid + one null): the
+ * per-element validation rejects the association; no partial obligation is
+ * registered. */
+static int case_pubreg_null_destination(void) {
+    const char *cn = "pubreg-null-destination";
+    setup_common(1, 1);
+    fx_buffers_init();
+    if (!begin_request(cn)) return 1;
+    if (!drive_forward_open_moe(64, Q36_CCTV_PHASE_PREFILL, 3)) return 1;
+    ColiIq2GpuTrace t;
+    ColiIq2Result r;
+    float *outs[2] = { g_fx_y[0], NULL };
+    manual_trace(&t, C30E_E1_TRACE_KIND_MULTI, COLI_IQ2_SUBMITTED,
+                 COLI_IQ2_TERMINAL_COMPLETED, COLI_IQ2_TERMINAL_COMPLETED,
+                 COLI_IQ2_PUBLISHED, COLI_IQ2_REFUSAL_UNKNOWN, 2,
+                 (uint64_t)2 * FX_O);
+    manual_result(&r, COLI_IQ2_SUBMITTED, COLI_IQ2_TERMINAL_COMPLETED,
+                  COLI_IQ2_TERMINAL_COMPLETED, COLI_IQ2_PUBLISHED,
+                  COLI_IQ2_REFUSAL_UNKNOWN);
+    q36_cctv_metal_test_fold(&t, &r, C30E_E1_TRACE_KIND_MULTI, outs, 2,
+                             (uint64_t)FX_O);
+    check_eq_u64(q36_cctv_metal_test_folded(), 1, cn, "backend facts preserved");
+    check_eq_u64(q36_cctv_metal_test_matching_failures(), 1, cn,
+                 "explicit association failure recorded");
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 0, cn,
+                 "no partial obligation registered");
+    drive_forward_close_moe();
+    q36_cctv_test_finish(Q36_CCTV_NORMAL);
+    return g_failures;
+}
+
+/* P3: quantity multiplication overflow (defect C negative control). The
+ * independently reproduced case (MULTI dispatch=2, covered=2,
+ * slice_units=2^63+1: the wrapped product equals covered and the baseline
+ * accepts the inconsistent geometry) and a product-wrap case beyond the
+ * slice-unit domain bound (8*(2^62-1) wraps to 2^64-8) must BOTH be
+ * rejected as inconsistent caller geometry: translation failure, nothing
+ * folded, no obligation. */
+static int case_pubreg_quantity_overflow(void) {
+    const char *cn = "pubreg-quantity-overflow";
+    setup_common(1, 1);
+    fx_buffers_init();
+    if (!begin_request(cn)) return 1;
+    if (!drive_forward_open_moe(64, Q36_CCTV_PHASE_PREFILL, 3)) return 1;
+    ColiIq2GpuTrace t;
+    ColiIq2Result r;
+    float *outs2[2] = { g_fx_y[0], g_fx_y[1] };
+    float *outs8[8];
+    int i;
+    /* eight distinct noncontiguous destinations within the chunk buffer */
+    for (i = 0; i < 8; i++) outs8[i] = &g_fx_ychunk[0][(size_t)i * FX_O];
+    /* (a) the exact independently reproduced wrap case */
+    manual_trace(&t, C30E_E1_TRACE_KIND_MULTI, COLI_IQ2_SUBMITTED,
+                 COLI_IQ2_TERMINAL_COMPLETED, COLI_IQ2_TERMINAL_COMPLETED,
+                 COLI_IQ2_PUBLISHED, COLI_IQ2_REFUSAL_UNKNOWN, 2, 2);
+    manual_result(&r, COLI_IQ2_SUBMITTED, COLI_IQ2_TERMINAL_COMPLETED,
+                  COLI_IQ2_TERMINAL_COMPLETED, COLI_IQ2_PUBLISHED,
+                  COLI_IQ2_REFUSAL_UNKNOWN);
+    q36_cctv_metal_test_fold(&t, &r, C30E_E1_TRACE_KIND_MULTI, outs2, 2,
+                             (uint64_t)0x8000000000000000ULL + 1u);
+    /* (b) product wrap beyond the slice-unit domain bound */
+    manual_trace(&t, C30E_E1_TRACE_KIND_MULTI, COLI_IQ2_SUBMITTED,
+                 COLI_IQ2_TERMINAL_COMPLETED, COLI_IQ2_TERMINAL_COMPLETED,
+                 COLI_IQ2_PUBLISHED, COLI_IQ2_REFUSAL_UNKNOWN, 8,
+                 (uint64_t)0xFFFFFFFFFFFFFFF8ULL);
+    q36_cctv_metal_test_fold(&t, &r, C30E_E1_TRACE_KIND_MULTI, outs8, 8,
+                             (uint64_t)0x3FFFFFFFFFFFFFFFULL);
+    check_eq_u64(q36_cctv_metal_test_folded(), 0, cn, "nothing folded");
+    check_eq_u64(q36_cctv_metal_test_translation_failures(), 2, cn,
+                 "two inconsistent geometries rejected");
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 0, cn,
+                 "no false obligations");
+    check_eq_u64(q36_cctv_metal_test_matching_failures(), 0, cn,
+                 "translation failures, not association failures");
+    drive_forward_close_moe();
+    q36_cctv_test_finish(Q36_CCTV_NORMAL);
+    return g_failures;
+}
+
+/* P4: unit-to-byte conversion overflow (defect B negative control). GEMV
+ * publication with covered_units and slice_units equal to 2^62: the byte
+ * conversion wraps to zero and the baseline registers a zero-length pending
+ * interval. The corrected fold rejects the unrepresentable publication
+ * geometry: translation failure, nothing folded, no obligation. */
+static int case_pubreg_conversion_overflow(void) {
+    const char *cn = "pubreg-conversion-overflow";
+    setup_common(1, 1);
+    fx_buffers_init();
+    if (!begin_request(cn)) return 1;
+    if (!drive_forward_open_moe(1, Q36_CCTV_PHASE_DECODE, 3)) return 1;
+    ColiIq2GpuTrace t;
+    ColiIq2Result r;
+    float *outs[1] = { g_fx_y[0] };
+    manual_trace(&t, C30E_E1_TRACE_KIND_GEMV, COLI_IQ2_SUBMITTED,
+                 COLI_IQ2_TERMINAL_COMPLETED, COLI_IQ2_TERMINAL_COMPLETED,
+                 COLI_IQ2_PUBLISHED, COLI_IQ2_REFUSAL_UNKNOWN, 1,
+                 (uint64_t)0x4000000000000000ULL);   /* 2^62 */
+    manual_result(&r, COLI_IQ2_SUBMITTED, COLI_IQ2_TERMINAL_COMPLETED,
+                  COLI_IQ2_TERMINAL_COMPLETED, COLI_IQ2_PUBLISHED,
+                  COLI_IQ2_REFUSAL_UNKNOWN);
+    q36_cctv_metal_test_fold(&t, &r, C30E_E1_TRACE_KIND_GEMV, outs, 1,
+                             (uint64_t)0x4000000000000000ULL);
+    check_eq_u64(q36_cctv_metal_test_folded(), 0, cn, "nothing folded");
+    check_eq_u64(q36_cctv_metal_test_translation_failures(), 1, cn,
+                 "unrepresentable publication geometry rejected");
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 0, cn,
+                 "no zero-length obligation");
+    drive_forward_close_moe();
+    q36_cctv_test_finish(Q36_CCTV_NORMAL);
+    return g_failures;
+}
+
+/* P5: address-end overflow: a destination whose interval end exceeds the
+ * uintptr_t domain must be rejected by validation before any registration
+ * (no crash, no false association). */
+static int case_pubreg_address_overflow(void) {
+    const char *cn = "pubreg-address-overflow";
+    setup_common(1, 1);
+    fx_buffers_init();
+    if (!begin_request(cn)) return 1;
+    if (!drive_forward_open_moe(1, Q36_CCTV_PHASE_DECODE, 3)) return 1;
+    ColiIq2GpuTrace t;
+    ColiIq2Result r;
+    const float *edge[1] = { (const float *)(uintptr_t)(UINTPTR_MAX - 4u) };
+    manual_trace(&t, C30E_E1_TRACE_KIND_GEMV, COLI_IQ2_SUBMITTED,
+                 COLI_IQ2_TERMINAL_COMPLETED, COLI_IQ2_TERMINAL_COMPLETED,
+                 COLI_IQ2_PUBLISHED, COLI_IQ2_REFUSAL_UNKNOWN, 1, FX_O);
+    manual_result(&r, COLI_IQ2_SUBMITTED, COLI_IQ2_TERMINAL_COMPLETED,
+                  COLI_IQ2_TERMINAL_COMPLETED, COLI_IQ2_PUBLISHED,
+                  COLI_IQ2_REFUSAL_UNKNOWN);
+    q36_cctv_metal_test_fold(&t, &r, C30E_E1_TRACE_KIND_GEMV,
+                             (float *const *)edge, 1, (uint64_t)FX_O);
+    check_eq_u64(q36_cctv_metal_test_folded(), 1, cn, "backend facts preserved");
+    check_eq_u64(q36_cctv_metal_test_matching_failures(), 1, cn,
+                 "explicit association failure recorded");
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 0, cn,
+                 "no false obligation");
+    drive_forward_close_moe();
+    q36_cctv_test_finish(Q36_CCTV_NORMAL);
+    return g_failures;
+}
+
+/* P6: zero publication geometry: slice_units=0 was silently skipped by the
+ * old product check (zero-length publication geometry accepted). It must be
+ * rejected: translation failure, nothing folded, no obligation. */
+static int case_pubreg_zero_geometry(void) {
+    const char *cn = "pubreg-zero-geometry";
+    setup_common(1, 1);
+    fx_buffers_init();
+    if (!begin_request(cn)) return 1;
+    if (!drive_forward_open_moe(1, Q36_CCTV_PHASE_DECODE, 3)) return 1;
+    ColiIq2GpuTrace t;
+    ColiIq2Result r;
+    float *outs[1] = { g_fx_y[0] };
+    manual_trace(&t, C30E_E1_TRACE_KIND_GEMV, COLI_IQ2_SUBMITTED,
+                 COLI_IQ2_TERMINAL_COMPLETED, COLI_IQ2_TERMINAL_COMPLETED,
+                 COLI_IQ2_PUBLISHED, COLI_IQ2_REFUSAL_UNKNOWN, 1, FX_O);
+    manual_result(&r, COLI_IQ2_SUBMITTED, COLI_IQ2_TERMINAL_COMPLETED,
+                  COLI_IQ2_TERMINAL_COMPLETED, COLI_IQ2_PUBLISHED,
+                  COLI_IQ2_REFUSAL_UNKNOWN);
+    q36_cctv_metal_test_fold(&t, &r, C30E_E1_TRACE_KIND_GEMV, outs, 1, 0);
+    check_eq_u64(q36_cctv_metal_test_folded(), 0, cn, "nothing folded");
+    check_eq_u64(q36_cctv_metal_test_translation_failures(), 1, cn,
+                 "zero publication geometry rejected");
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 0, cn,
+                 "no obligation");
+    drive_forward_close_moe();
+    q36_cctv_test_finish(Q36_CCTV_NORMAL);
+    return g_failures;
+}
+
+/* P7: valid publication and subsequent exact settlement (obligation 10):
+ * valid GEMV and noncontiguous MULTI publications register and settle
+ * exactly through the unchanged M0R3/M2R1 rules. */
+static int case_pubreg_valid_settlement(void) {
+    const char *cn = "pubreg-valid-settlement";
+    setup_common(1, 1);
+    fx_buffers_init();
+    if (!begin_request(cn)) return 1;
+    if (!drive_forward_open_moe(64, Q36_CCTV_PHASE_PREFILL, 3)) return 1;
+    /* valid GEMV publication -> exact consumption settlement */
+    {
+        ColiIq2GpuTrace t;
+        ColiIq2Result r;
+        float *outs[1] = { g_fx_y[0] };
+        manual_trace(&t, C30E_E1_TRACE_KIND_GEMV, COLI_IQ2_SUBMITTED,
+                     COLI_IQ2_TERMINAL_COMPLETED, COLI_IQ2_TERMINAL_COMPLETED,
+                     COLI_IQ2_PUBLISHED, COLI_IQ2_REFUSAL_UNKNOWN, 1, FX_O);
+        manual_result(&r, COLI_IQ2_SUBMITTED, COLI_IQ2_TERMINAL_COMPLETED,
+                      COLI_IQ2_TERMINAL_COMPLETED, COLI_IQ2_PUBLISHED,
+                      COLI_IQ2_REFUSAL_UNKNOWN);
+        q36_cctv_metal_test_fold(&t, &r, C30E_E1_TRACE_KIND_GEMV, outs, 1,
+                                 (uint64_t)FX_O);
+    }
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 1, cn, "obligation live");
+    q36_e1_v2_accept(g_fx_y[0], (uint64_t)FX_O);
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 0, cn, "GEMV settled");
+    /* valid MULTI publication with NONCONTiguous destinations -> exact
+     * per-slice settlement */
+    {
+        ColiIq2GpuTrace t;
+        ColiIq2Result r;
+        float *outs[2] = { g_fx_y[0], g_fx_y[2] };   /* noncontiguous */
+        manual_trace(&t, C30E_E1_TRACE_KIND_MULTI, COLI_IQ2_SUBMITTED,
+                     COLI_IQ2_TERMINAL_COMPLETED, COLI_IQ2_TERMINAL_COMPLETED,
+                     COLI_IQ2_PUBLISHED, COLI_IQ2_REFUSAL_UNKNOWN, 2,
+                     (uint64_t)2 * FX_O);
+        manual_result(&r, COLI_IQ2_SUBMITTED, COLI_IQ2_TERMINAL_COMPLETED,
+                      COLI_IQ2_TERMINAL_COMPLETED, COLI_IQ2_PUBLISHED,
+                      COLI_IQ2_REFUSAL_UNKNOWN);
+        q36_cctv_metal_test_fold(&t, &r, C30E_E1_TRACE_KIND_MULTI, outs, 2,
+                                 (uint64_t)FX_O);
+    }
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 1, cn, "MULTI live");
+    q36_e1_v2_accept(g_fx_y[0], (uint64_t)FX_O);
+    q36_e1_v2_accept(g_fx_y[2], (uint64_t)FX_O);
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 0, cn, "MULTI settled");
+    check_eq_u64(q36_cctv_metal_test_matching_failures(), 0, cn,
+                 "no matching failures");
+    check_eq_u64(q36_cctv_metal_test_translation_failures(), 0, cn,
+                 "no translation failures");
+    drive_forward_close_moe();
+    q36_cctv_test_finish(Q36_CCTV_NORMAL);
+    const c30e_cctv_gpu_scope *sc = q36_cctv_metal_test_final_scope();
+    check_eq_u64(sc ? sc->commands_settled : 0, 2, cn, "both settled");
+    check_eq_u64(q36_cctv_metal_test_unresolved(), 0, cn, "none unresolved");
+    return g_failures;
+}
+
+/* P8: authentic non-publication and early refusals with NO publication
+ * destination available (obligation 8): refused commands and submitted
+ * not-published commands must remain valid without any publication-only
+ * requirement; outputs=NULL is never dereferenced on these paths. */
+static int case_pubreg_refusal_no_destination(void) {
+    const char *cn = "pubreg-refusal-no-destination";
+    setup_common(1, 1);
+    fx_buffers_init();
+    if (!begin_request(cn)) return 1;
+    if (!drive_forward_open_moe(1, Q36_CCTV_PHASE_DECODE, 3)) return 1;
+    /* (a) authentic early GEMV refusal (ADMISSION, dispatch=0), no
+     * destination array */
+    {
+        ColiIq2GpuTrace t;
+        ColiIq2Result r;
+        early_refusal_trace(&t, C30E_E1_TRACE_KIND_GEMV,
+                            (uint32_t)COLI_IQ2_REFUSAL_ADMISSION);
+        manual_result(&r, COLI_IQ2_NOT_SUBMITTED, COLI_IQ2_TERMINAL_UNKNOWN,
+                      COLI_IQ2_TERMINAL_UNKNOWN, COLI_IQ2_PUBLICATION_UNKNOWN,
+                      (uint32_t)COLI_IQ2_REFUSAL_ADMISSION);
+        q36_cctv_metal_test_fold(&t, &r, C30E_E1_TRACE_KIND_GEMV, NULL, 1,
+                                 (uint64_t)FX_O);
+    }
+    /* (b) authentic early MULTI refusal (ARGUMENT, dispatch=0), no
+     * destination array */
+    {
+        ColiIq2GpuTrace t;
+        ColiIq2Result r;
+        early_refusal_trace(&t, C30E_E1_TRACE_KIND_MULTI,
+                            (uint32_t)COLI_IQ2_REFUSAL_ARGUMENT);
+        manual_result(&r, COLI_IQ2_NOT_SUBMITTED, COLI_IQ2_TERMINAL_UNKNOWN,
+                      COLI_IQ2_TERMINAL_UNKNOWN, COLI_IQ2_PUBLICATION_UNKNOWN,
+                      (uint32_t)COLI_IQ2_REFUSAL_ARGUMENT);
+        q36_cctv_metal_test_fold(&t, &r, C30E_E1_TRACE_KIND_MULTI, NULL, 2,
+                                 (uint64_t)FX_O);
+    }
+    /* (c) submitted NOT-published (error terminal): valid, no obligation */
+    {
+        ColiIq2GpuTrace t;
+        ColiIq2Result r;
+        float *outs[1] = { g_fx_y[0] };
+        manual_trace(&t, C30E_E1_TRACE_KIND_GEMV, COLI_IQ2_SUBMITTED,
+                     COLI_IQ2_TERMINAL_ERROR, COLI_IQ2_TERMINAL_ERROR,
+                     COLI_IQ2_NOT_PUBLISHED,
+                     COLI_IQ2_REFUSAL_UNKNOWN, 1, FX_O);
+        manual_result(&r, COLI_IQ2_SUBMITTED, COLI_IQ2_TERMINAL_ERROR,
+                      COLI_IQ2_TERMINAL_ERROR, COLI_IQ2_NOT_PUBLISHED,
+                      COLI_IQ2_REFUSAL_UNKNOWN);
+        q36_cctv_metal_test_fold(&t, &r, C30E_E1_TRACE_KIND_GEMV, outs, 1,
+                                 (uint64_t)FX_O);
+    }
+    check_eq_u64(q36_cctv_metal_test_folded(), 3, cn,
+                 "all three valid observations folded");
+    check_eq_u64(q36_cctv_metal_test_translation_failures(), 0, cn,
+                 "no translation failure");
+    check_eq_u64(q36_cctv_metal_test_matching_failures(), 0, cn,
+                 "no association failure");
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 0, cn,
+                 "no obligations from refused/unpublished");
+    drive_forward_close_moe();
+    q36_cctv_test_finish(Q36_CCTV_NORMAL);
+    const c30e_cctv_evidence *ev = footage();
+    check_eq_u64(gpu_events(ev, 0, C30E_GPU_REFUSED), 2, cn,
+                 "refused footage preserved");
+    check_eq_u64(gpu_events(ev, 0, C30E_GPU_ERROR), 1, cn,
+                 "error terminal preserved");
+    return g_failures;
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) {
         fprintf(stderr, "usage: %s <scenario>\n", argv[0]);
         return 2;
     }
     const char *sc = argv[1];
+    /* E2.3c1-M2R2 publication-registration safety fixtures */
+    if (!strcmp(sc, "pubreg-null-array")) return case_pubreg_null_array();
+    if (!strcmp(sc, "pubreg-null-destination"))
+        return case_pubreg_null_destination();
+    if (!strcmp(sc, "pubreg-quantity-overflow"))
+        return case_pubreg_quantity_overflow();
+    if (!strcmp(sc, "pubreg-conversion-overflow"))
+        return case_pubreg_conversion_overflow();
+    if (!strcmp(sc, "pubreg-address-overflow"))
+        return case_pubreg_address_overflow();
+    if (!strcmp(sc, "pubreg-zero-geometry"))
+        return case_pubreg_zero_geometry();
+    if (!strcmp(sc, "pubreg-valid-settlement"))
+        return case_pubreg_valid_settlement();
+    if (!strcmp(sc, "pubreg-refusal-no-destination"))
+        return case_pubreg_refusal_no_destination();
     /* E2.3c1-M2R1 correction fixtures */
     if (!strcmp(sc, "eligibility-supported")) return case_eligibility_supported();
     if (!strcmp(sc, "eligibility-mtp")) return case_eligibility_mtp();

@@ -989,6 +989,135 @@ M3/M4/M5: NOT STARTED.
 
 ---
 
+## 0M2R2. E2.3c1-M2R2 — Publication Registration Safety Closure (superseding)
+
+The M2R1 evidence was independently verified (246/246 hashes), the recorded
+campaign is intact (242/242 successful steps) and the protected-path
+verification was independently confirmed. M2-F01 and M2-F02 are ACCEPTED;
+the original M2-F03 premature-discard and ownership defects are corrected.
+One narrow residual remained: publication-registration input validation in
+`q36_cctv_gpu_fold()`. An independent extracted-function probe, compiled
+with fail-fast UBSan and a controlled successful adapter stub, reproduced
+three malformed-input negative controls (NOT claims of observed production
+inference failures):
+- A: valid publication facts with `outputs=NULL` and `output_count=1` →
+  null-pointer dereference at the pending-obligation registration;
+- B: GEMV publication with `covered_units` and `slice_units` equal to 2^62 →
+  the unit-to-byte multiplication wraps to zero and a zero-length pending
+  interval is registered;
+- C: MULTI with `dispatch_count=2`, `covered_units=2` and `slice_units=
+  2^63+1` → `output_count * slice_units` wraps to 2 and the inconsistent
+  caller geometry is accepted.
+This section records the binding correction and supersedes any conflicting
+detail below (explicitly flagged in §0M2R1). The previously accepted
+architecture is not reopened; the correction is the smallest sufficient
+caller-side intervention in c/qwen36.c (the only authorized production
+file): no adapter/recorder/validator/schema/E1/M1-backend/Makefile/kernel/
+other-engine change, no additional allocations or synchronization, no
+optimization, no model launch, no actual Metal execution, no M3.
+
+**0M2R2.1 Publication-registration input validation (binding).** The
+binding rules:
+- The SUBMITTED publication geometry cross-check validates `output_count`
+  and `slice_units` BEFORE multiplying them: zero publication geometry is
+  rejected; `slice_units` is bounded to the float byte domain actually
+  representable for output intervals (`slice_units <= UINT64_MAX /
+  sizeof(float)`); the quantity multiplication is checked against the
+  uint64 domain (`output_count <= UINT64_MAX / slice_units`) — a wrapped
+  product is inconsistent geometry, never an accepted match. Malformed
+  geometry is a translation failure (the established treatment for
+  internally inconsistent observations): nothing is folded, no obligation
+  is created (requirements 1, 5).
+- The pending-obligation registration validates the destination array and
+  count BEFORE any dereference (`outputs` and `output_count >= 1`), and
+  validates the unit-to-byte conversion against the actual representable
+  `uintptr_t` domain BEFORE the multiplication/conversion
+  (`slice_u >= 1` and `slice_u <= UINTPTR_MAX / sizeof(float)`), rejecting
+  zero-length intervals. A publication that cannot be associated with a
+  valid output interval records explicit caller-side observation failure
+  metadata (the matching-failure counter + EXCL_MATCHING exclusion +
+  pending-overflow counter) and registers NO obligation — never a false
+  address association, never a false settlement obligation, never
+  fabricated work (requirements 2, 3, 4, 6, 7). The independently
+  established backend command facts are preserved where legitimately
+  possible: the command result folds before the registration, exactly as
+  in the accepted M2 invalid-interval path.
+- Authentic early backend refusals remain valid even when no publication
+  destination is available: refused commands never reach the publication
+  registration (publication is at most NOT_PUBLISHED — the adapter itself
+  refuses NOT_SUBMITTED+PUBLISHED), so no publication-only requirement is
+  imposed on them (requirement 8). Submitted NOT-published commands
+  (e.g. error terminals) likewise register no obligation.
+- All M2R1 exact overwrite-union, invalidation, reclaim and settlement
+  rules are preserved unchanged (requirement 9), as are valid GEMV, GEMM
+  and MULTI publications including noncontiguous MULTI destinations
+  (requirement 10). The 965-event allocation, the 16-command per-forward
+  GPU cap, the 64 MiB ceiling, single-producer ownership, the exact
+  context identity and inference semantics are preserved.
+
+**0M2R2.2 Qualification (binding).** The corrected campaign is `sh
+c/tests/run_c30e_cctv_m2r2.sh`. It PRESERVES AND RERUNS the complete
+accepted M2R1 qualification obligations (all 242 previous campaign steps:
+the 36 M2 + 18 M2R1 fixtures normal and fail-fast ASan/UBSan, all six
+invalid opt-in variants under both configurations, the compile-OFF/
+profile-gate and accelerated-configuration controls, the 55 adapter
+fixture groups, the 19 typed CPU scenarios, the 17 lifecycle regressions,
+the M1 ABI/placement controls, the M2/M2R1 verifiers with their negative
+mutation controls, the M2R1 baseline probe detection and negative control,
+and the protected-path verification) and adds:
+- the 8 M2R2 publication-registration fixtures (normal AND fail-fast
+  ASan/UBSan) exercising the actual `q36_cctv_gpu_fold()` production
+  helper: null destination array; null individual destination; quantity
+  multiplication overflow (the exact reproduced case and a product-wrap
+  case); unit-to-byte conversion overflow (the exact reproduced case);
+  address-end overflow; zero publication geometry; valid publication with
+  subsequent exact settlement (GEMV and noncontiguous MULTI); authentic
+  non-publication and early refusal with NO destination array. Malformed
+  cases are never classified as successful observations: they must produce
+  explicit failure metadata and no false obligation.
+- baseline detection for the three independently reproduced defects using
+  the ISOLATED baseline source (`git archive` of the M2R2 baseline
+  `9f639d9f…`): the M2R2 probe reproduces A exactly (forked child dies with
+  SIGSEGV — the probe survives and reports it), B exactly (zero-length
+  pending interval inspected in the pending table) and C exactly (false
+  obligation from the wrapped product), and is a negative control on the
+  corrected tree (no defect reproduces).
+- the new M2R2 source-placement verifier (4 checks: submitted-geometry-
+  validated, registration-destination-validated,
+  registration-conversion-validated, unvalidated-conversion-absent) with
+  five negative mutation controls on DISPOSABLE copies — each mutation
+  fails with the exact expected CHECK id + reason token; the accepted M2
+  and M2R1 verifiers are preserved byte-identical and still pass on the
+  corrected source.
+Evidence is created independently of all historical evidence directories
+(`docs/experiments/evidence/C30E_E2_3C1_M2R2/run-<stamp>/`), with a
+committed manifest verified from an isolated committed-tree extraction;
+manifest-listed logs are force-staged against the repository-wide *.log
+rule (the general ignore policy is unchanged). Qualification classification
+is unchanged and honest: standalone adapter (preserved groups); synthetic
+caller/backend integration (the M2/M2R1/M2R2 fixtures — helper-level
+integration with synthetic backend traces, NOT actual inference
+execution); production-source placement (the verifiers + negative
+controls); compile-only (the production gate and accelerated-configuration
+controls); actual inference/device execution: DEFERRED (M4/M5, separately
+assigned). Caller-side observation failure metadata and adapter scope
+closure are inspected together; complete observation is NOT claimed while
+either channel records unresolved or failed obligations.
+
+**0M2R2.3 Limitations.** The reproduced defects are malformed-input
+negative controls, not observed production inference failures: the
+production call sites always pass valid destination arrays and supported
+profile geometries; the correction closes the caller-side trust boundary
+so a malformed observation can never crash inference, fabricate an address
+association or create a false settlement obligation. Actual
+inference/device execution qualification remains DEFERRED; the §2.6
+unavailable items and the T=0 trunk declaration are unchanged.
+Critical-path and recoverable-time eligibility remain UNKNOWN. This
+executor does not self-accept; the record stops for independent review.
+M3/M4/M5: NOT STARTED.
+
+---
+
 ## 1. Actual execution-boundary inventory
 
 ### 1.1 The three synchronous IQ2_XXS backend paths
