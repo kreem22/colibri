@@ -3443,3 +3443,174 @@ This executor does not self-accept. Next safe action: stop for independent
 architecture review of the contract document and this section. Do not begin
 M0–M5 implementation, and do not treat this document as authorization for any
 source change.
+
+## 38. E2.3c1-M0 — Adapter GPU sub-scope implementation and standalone qualification
+
+### 38.1 Continuity and baseline verification
+
+Assignment baseline verified before changes: branch `feature-C30E-CCTV`;
+local HEAD and `fork/feature-C30E-CCTV` both
+`2db7a6feb82b2ccf78d68f4598545cd2bfba4f33` (the M architectural-investigation
+commit). §37, the Metal camera installation contract and the independent
+review's seven binding corrections were read. The review accepted the
+architectural direction subject to those corrections; they are recorded as
+binding contract §0 and were applied before implementation. The worktree
+held only unrelated pre-existing untracked artifacts.
+
+### 38.2 Contract amendment
+
+`docs/experiments/C30E_E2_3C1_M_METAL_CAMERA_INSTALLATION_CONTRACT.md`
+now carries §0 (the seven binding corrections, superseding): the authorized
+budget (≤16 admitted commands per forward, two forwards, ENCODE retained as
+a distinct event, maximum five events per command, 2×16×5 = 160 GPU events,
+805-event CPU plan preserved, 965 of 1,023 usable slots planned, 58
+unallocated); closure in bounded external metadata only; the cap as a
+mathematical admission bound; the corrected full-coverage estimates (2,048
+ring slots cannot accommodate ~4,704 events; 64 is the backend chunk limit,
+not a forward-size limit; workload multiplicity binds at M2 caller
+installation); explicit opt-in admission with full fact validation and
+explicit E1↔CCTV enum translation; admission-versus-settlement separation;
+MULTI reconciliation before any command-level disposition (CONSUMED and
+DISCARDED never both emitted for one command); the checked-CLOCK_MONOTONIC
+clock authority with the backend `mnow()` origin caveat for the future M1
+trace contract; the standalone qualification matrix; and the authorized
+scope. Inline superseded-flags were added at §2.2, §3.3 and §3.4.
+
+### 38.3 Adapter implementation (additive GPU sub-scope)
+
+`c/c30e_cctv_capture.h/.c` gained an additive synchronous GPU command
+sub-scope; the accepted CPU API, statuses, lifecycle accounting (R3-F01
+terminal reservation untouched — GPU constructors are not lifecycle
+records), evidence semantics and schema are unchanged:
+
+- `c30e_cctv_capture_gpu_profile_admit(ctx, cap, device_id, queue_id)`:
+  explicit one-time opt-in on an ACTIVE context; cap 1..16; nonzero
+  run-local logical device/queue identities; refusals make no recorder call
+  and fabricate no loss. Contexts that never admit keep the accepted
+  CPU-only behaviour (every GPU constructor reports UNSUPPORTED).
+- `c30e_cctv_capture_gpu_command_result(ctx, parent, facts, out_token)`:
+  validates every fact before emission (kind/submission/observed+effective
+  terminal/publication/refusal domains, injected/encoded flags, layer,
+  dispatch count, submission↔refusal consistency, publication requiring a
+  completed submission with units, timestamp ordering, parent ownership as
+  an open envelope frame of the current forward with layer agreement).
+  Emits at most four events: `REFUSED` (with refusal reason), or
+  `ENCODE?→COMMIT→COMPLETED|ERROR?→PUBLISHED?` — an unknown terminal is
+  never translated into an error or a completion (explicit incomplete
+  metadata instead). Fixed-size staging (32 command slots), no
+  per-event allocation, no new synchronization.
+- `c30e_cctv_capture_gpu_command_disposition(ctx, token, units, kind)`:
+  command-level `CONSUMED`/`DISCARDED` emitted only after the complete
+  published output is reconciled; partial reconciliations accumulate in
+  bounded metadata without a command-level event; mixed-kind reconciliation
+  marks the command-level disposition explicitly unavailable (the frozen
+  validator's TERMINAL_EXCL prohibition is never violated); duplicate,
+  stale, wrong-context, wrong-forward and overshooting settlements are
+  refused without recorder calls and counted.
+- Admission versus settlement closure: the per-forward cap closes
+  ADMISSION only (`C30E_GPU_ADMISSION_CAP` metadata); already-admitted
+  commands retain legitimate settlement afterwards; reserved terminal
+  capacity is preserved (the request terminal remains emittable after GPU
+  activity — proven by fixtures). Parent closure or request cancellation
+  with pending commands records honest `UNRESOLVED`/`INCOMPLETE` metadata;
+  nothing is fabricated. `finish_envelope` reconciles orphans (a no-op scan
+  for contexts without GPU admissions).
+- `c30e_cctv_capture_get_gpu_scope`: read-only bounded metadata copy
+  (admission, caps, per-forward admitted counts, admission/settlement
+  closures, event/command/settlement/unresolved/mixed/incomplete/refusal/
+  timing counters). GPU scope closure lives only in this external metadata
+  — no closure event is invented and no existing family is overloaded.
+- Event semantics: schema-existing `C30E_EV_GPU` family; adapter-assigned
+  run-local command/encoder identity; command-level dispatch identity;
+  allowlisted pipeline labels (`iq2_xxs_gemv/gemm/multi`); each record
+  carries its own observed host-stage timestamp (recorder reservation
+  timestamps remain in headers); `DISCARDED` carries
+  `host_consumed_ns = 0` (the schema has no discard-boundary field — the
+  consumption field is not overloaded); `gpu_time_valid = 0`; device
+  start/end, SCHEDULED, pipeline hash and clock error remain zero
+  (explicitly unavailable). Runtime-OFF and compile-OFF report DISABLED
+  without touching the recorder.
+
+The GPU event bound is 160 = 2 forwards × 16 commands × 5 events; the ring
+plan is 805 (preserved CPU allocation) + 160 = 965 of 1,023 usable slots,
+leaving 58 unallocated and unauthorized beyond the declared plan. The
+1,024/1,023 ring, single-producer ownership, terminal drain and the 64 MiB
+aggregate ceiling are unchanged.
+
+### 38.4 Standalone qualification (45 groups, model-free)
+
+Eleven focused GPU fixture groups (t35–t45 of
+`tests/test_c30e_cctv_capture_fixtures.c`) cover the review matrix:
+admission/domain/one-time/CPU-isolation/runtime-OFF (t35); successful
+lifecycle and exact footage semantics (t36); refused, failed, unknown and
+malformed facts (t37); MULTI slice reconciliation, mixed dispositions and
+settlement refusals (t38); the exact 16-command cap and two-forward
+capacity (t39); admission versus settlement closure with reserved terminal
+capacity (t40); parent and request cancellation with honest incomplete
+metadata (t41); identity uniqueness/exhaustion, ownership and privacy
+(t42); loss accounting without fabricated settlement (t43); frozen
+validator compatibility with independent expectations (t44); and the
+965-event capacity bound with actual allocation evidence (t45).
+
+All 34 accepted CPU adapter fixture groups pass unchanged within the same
+binary: 45/45 under the strict normal build and 45/45 under the fail-fast
+ASan+UBSan build.
+
+Validator qualification (t44) uses independent expectations from the
+scenario plan and API identities (never from footage): the typed
+qualification profile extended with the GPU family bit and the state rules
+(COMPLETED_PUBLISHED, PUBLISHED_CONSUMED, TERMINAL_EXCL). The positive
+control reaches `COMPLETE_FOR_PROFILE` with completeness established,
+balanced conservation and `C30E_V_ELIG_UNKNOWN`. Negative controls: a
+removed GPU event fails coverage (conservation alone does not qualify); a
+wrong expected task identity is flagged `EXPECTED_CONFLICT`. Documented
+frozen-validator behavior: a published command with an explicitly
+unavailable command-level disposition (mixed reconciliation) is honestly
+flagged `TEMPORAL_COVERAGE_MISSING` and such footage does not qualify as
+complete — the mixed case is therefore qualified at adapter level (t38)
+and intentionally excluded from validator-qualified footage; this is a
+documented limitation, not a defect worked around.
+
+Capacity evidence (t45): 965 events drained (805 TASK-family CPU plan
+events — 726 computational + 3 lifecycle + 76 reserved stand-ins — plus
+160 GPU events), with actual allocation evidence: adapter allocation
+sites = 3 and `aggregate_allocation_bound` = 1,578,376 bytes against the
+67,108,864-byte (64 MiB) ceiling; no loss, quality OK, clean closure,
+conservation balanced.
+
+Compile-OFF controls: the accepted compile-off fixture (rebuilt with the
+adapter sources) and a focused GPU-stub probe both pass — every GPU
+constructor reports DISABLED, the scope metadata stays zeroed, no recorder
+linkage. Runtime-OFF is covered by t35.
+
+### 38.5 Campaign and evidence
+
+Command (repository root):
+
+    sh c/tests/run_c30e_cctv_m0.sh
+
+Exit status 0; 9/9 steps exit 0 (`status.tsv`). Evidence
+`docs/experiments/evidence/C30E_E2_3C1_M0/run-20261216T072329Z/` (15
+files): committed manifest `SHA256SUMS` (13 entries, SHA-256
+`5aa5b2e610b8720d75e6a01fd9e68c399c72f30531593d2ee1686719c6e6e9b9`),
+independently rechecked `shasum -a 256 -c` → all entries OK.
+`bindings.txt` records base revision `2db7a6fe…`, the M0 baseline, the
+SHA-256 of the changed adapter/fixture/runner/checker/contract sources,
+the recorder/validator sources (hash-identical to the accepted baseline)
+and every campaign executable. The pre-commit protected-path check reports
+no committed differences; the post-commit check is recorded in §38.6.
+
+### 38.6 Status, limitations and next safe action
+
+This is standalone, model-free qualification: the GPU facts are synthetic
+scenario inputs; no Metal device, backend call, model launch, service
+execution or inference was involved or is claimed. GPU device execution
+intervals, the SCHEDULED state and unqualified clock correlations remain
+UNAVAILABLE. Command-level disposition for mixed reconciliation is
+explicitly unavailable by design (bounded metadata only). The M1 backend
+trace ABI, M2 Qwen caller installation, M3 build-gate amendment, M4
+qualification and M5 live Metal qualification are NOT started; the M3
+Makefile gate change remains a protected-file proposal requiring separate
+authorization. Critical-path and recoverable-time eligibility remain
+UNKNOWN. This executor does not self-accept. Next safe action: stop for
+independent review. Do not begin M1.

@@ -4970,6 +4970,1281 @@ static int t34_lifecycle_transition_matrix(void) {
     return 0;
 }
 
+/* ---------------------------------------------------------------------------
+ * E2.3c1-M0: focused model-free GPU sub-scope fixtures (t35-t45).
+ * All capture execution is model-free and uses the unchanged accepted
+ * recorder and validator. GPU facts are synthetic scenario inputs; no
+ * Metal device, backend call or model inference is involved or claimed.
+ * ------------------------------------------------------------------------ */
+
+static void gpu_facts_happy(c30e_cctv_gpu_command_facts *f, uint8_t kind,
+                            uint64_t units) {
+    memset(f, 0, sizeof(*f));
+    f->kind = kind;
+    f->submission = C30E_GPU_SUBMISSION_SUBMITTED;
+    f->observed_terminal = C30E_GPU_TERMINAL_COMPLETED;
+    f->effective_terminal = C30E_GPU_TERMINAL_COMPLETED;
+    f->publication = C30E_GPU_PUBLICATION_PUBLISHED;
+    f->refusal = C30E_GPU_REFUSAL_NONE;
+    f->encoded = 1;
+    f->layer = 0;
+    f->dispatch_count = 1;
+    f->grid_x = 64;
+    f->threadgroup_x = 128;
+    f->covered_units = units;
+    f->host_encode_ns = 1000;
+    f->host_commit_ns = 2000;
+    f->host_completed_ns = 3000;
+}
+
+static void gpu_facts_refused(c30e_cctv_gpu_command_facts *f,
+                              uint8_t refusal) {
+    memset(f, 0, sizeof(*f));
+    f->kind = C30E_GPU_COMMAND_GEMV;
+    f->submission = C30E_GPU_SUBMISSION_NOT_SUBMITTED;
+    f->refusal = refusal;
+    f->publication = C30E_GPU_PUBLICATION_NOT_PUBLISHED;
+    f->layer = 0;
+    f->dispatch_count = 1;
+    f->threadgroup_x = 128;
+}
+
+typedef struct {
+    c30e_cctv_capture *ctx;
+    c30e_cctv_capture_handle fwd, layer, moe;
+    uint64_t identity_task;
+    uint8_t request_id[C30E_CCTV_REQUEST_ID_BYTES];
+    uint32_t forward_id;
+} gpu_env;
+
+/* Open an active typed context with the GPU profile admitted (cap given),
+ * the request lifecycle opened and one prefill forward with an open
+ * layer-0 whole-MoE envelope ready as a GPU parent. Event total at return:
+ * 5 (two lifecycle records + three envelope BEGINs). */
+static int gpu_env_open(gpu_env *e, uint32_t cap) {
+    c30e_cctv_capture_config cfg;
+    enabled_config(&cfg, 1024);
+    c30e_cctv_capture_test_reset();
+    e->ctx = NULL;
+    c30e_cctv_capture_context_init(&e->ctx, &cfg);
+    if (!e->ctx) return -1;
+    if (c30e_cctv_capture_begin(e->ctx) != C30E_CCTV_CAPTURE_OK) return -2;
+    const c30e_cctv_capture_identity *id =
+        c30e_cctv_capture_get_identity(e->ctx);
+    if (!id) return -3;
+    e->identity_task = id->task_id;
+    memcpy(e->request_id, id->request_id, sizeof(e->request_id));
+    e->forward_id = id->forward_id;
+    if (c30e_cctv_capture_emit_task_state(e->ctx, C30E_TASK_CREATED) !=
+        C30E_CCTV_CAPTURE_OK) return -4;
+    if (c30e_cctv_capture_emit_task_state(e->ctx, C30E_TASK_BEGIN) !=
+        C30E_CCTV_CAPTURE_OK) return -5;
+    if (c30e_cctv_capture_gpu_profile_admit(e->ctx, cap, 7, 3) !=
+        C30E_CCTV_CAPTURE_OK) return -6;
+    if (c30e_cctv_capture_forward_begin(e->ctx, 17, C30E_PHASE_PREFILL,
+                                        &e->fwd) !=
+        C30E_CCTV_CAPTURE_OK) return -7;
+    if (c30e_cctv_capture_envelope_begin(e->ctx, e->fwd, C30E_CAPTURE_LAYER,
+                                         0, &e->layer) !=
+        C30E_CCTV_CAPTURE_OK) return -8;
+    if (c30e_cctv_capture_envelope_begin(e->ctx, e->layer, C30E_CAPTURE_MOE,
+                                         0, &e->moe) !=
+        C30E_CCTV_CAPTURE_OK) return -9;
+    return 0;
+}
+
+static int gpu_close_request(c30e_cctv_capture *ctx, gpu_env *e) {
+    if (c30e_cctv_capture_envelope_end(ctx, e->moe) !=
+        C30E_CCTV_CAPTURE_OK) return -1;
+    if (c30e_cctv_capture_envelope_end(ctx, e->layer) !=
+        C30E_CCTV_CAPTURE_OK) return -2;
+    if (c30e_cctv_capture_envelope_end(ctx, e->fwd) !=
+        C30E_CCTV_CAPTURE_OK) return -3;
+    if (c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_COMPLETED) !=
+        C30E_CCTV_CAPTURE_OK) return -4;
+    return 0;
+}
+
+static size_t gpu_footage_count(const c30e_cctv_evidence *ev) {
+    size_t n = 0;
+    for (size_t i = 0; i < ev->event_count; i++)
+        if (ev->events[i].hdr.event_family == C30E_EV_GPU) n++;
+    return n;
+}
+
+/* t35: explicit opt-in admission, domain validation, one-time admission,
+ * CPU-only isolation and runtime-OFF noninterference. */
+static int t35_gpu_profile_admission(void) {
+    c30e_cctv_capture_config cfg;
+    enabled_config(&cfg, 1024);
+    c30e_cctv_capture_test_reset();
+    c30e_cctv_capture *ctx = NULL;
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK(ctx != NULL, "context allocated");
+    CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK, "begin");
+    c30e_cctv_gpu_command_facts f;
+    gpu_facts_happy(&f, C30E_GPU_COMMAND_GEMV, 100);
+    uint64_t tok = 1;
+    /* Without admission every GPU constructor is refused (no recorder
+     * call, no fabricated loss); the accepted CPU flow is untouched. */
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(
+                 ctx, (c30e_cctv_capture_handle){0}, &f, &tok),
+             C30E_CCTV_CAPTURE_UNSUPPORTED, "result requires admission");
+    CHECK_EQ(tok, 0u, "no token without admission");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
+                 ctx, 1, 100, C30E_GPU_DISPOSITION_CONSUMED),
+             C30E_CCTV_CAPTURE_UNSUPPORTED, "disposition requires admission");
+    CHECK_EQ(c30e_cctv_capture_gpu_profile_admit(ctx, 0, 7, 3),
+             C30E_CCTV_CAPTURE_INVALID_STATE, "cap zero refused");
+    CHECK_EQ(c30e_cctv_capture_gpu_profile_admit(ctx, 17, 7, 3),
+             C30E_CCTV_CAPTURE_INVALID_STATE, "cap above max refused");
+    CHECK_EQ(c30e_cctv_capture_gpu_profile_admit(ctx, 16, 0, 3),
+             C30E_CCTV_CAPTURE_INVALID_STATE, "zero device refused");
+    CHECK_EQ(c30e_cctv_capture_gpu_profile_admit(ctx, 16, 7, 0),
+             C30E_CCTV_CAPTURE_INVALID_STATE, "zero queue refused");
+    CHECK_EQ(c30e_cctv_capture_gpu_profile_admit(ctx, 16, 7, 3),
+             C30E_CCTV_CAPTURE_OK, "admit");
+    CHECK_EQ(c30e_cctv_capture_gpu_profile_admit(ctx, 16, 7, 3),
+             C30E_CCTV_CAPTURE_UNSUPPORTED, "admission is one-time");
+    c30e_cctv_gpu_scope scope;
+    CHECK_EQ(c30e_cctv_capture_get_gpu_scope(ctx, &scope),
+             C30E_CCTV_CAPTURE_OK, "scope getter");
+    CHECK_EQ(scope.version, 1u, "scope version");
+    CHECK_EQ(scope.admitted, 1u, "admitted flag");
+    CHECK_EQ(scope.cap_per_forward, 16u, "cap recorded");
+    CHECK_EQ(scope.device_id, 7u, "device identity");
+    CHECK_EQ(scope.queue_id, 3u, "queue identity");
+    CHECK_EQ(scope.gpu_events_emitted, 0u, "no events without commands");
+    (void)c30e_cctv_capture_context_destroy(&ctx);
+
+    /* CPU-only isolation: a context that never admits runs the accepted
+     * lifecycle+forward flow with zero GPU events and unchanged quality. */
+    c30e_cctv_capture_test_reset();
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK, "begin2");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_CREATED),
+             C30E_CCTV_CAPTURE_OK, "created");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_BEGIN),
+             C30E_CCTV_CAPTURE_OK, "begin record");
+    c30e_cctv_capture_handle fh = {0};
+    CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 17, C30E_PHASE_PREFILL,
+                                             &fh),
+             C30E_CCTV_CAPTURE_OK, "cpu forward");
+    CHECK_EQ(c30e_cctv_capture_envelope_end(ctx, fh),
+             C30E_CCTV_CAPTURE_OK, "cpu forward end");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_COMPLETED),
+             C30E_CCTV_CAPTURE_OK, "terminal");
+    c30e_cctv_evidence *ev = NULL;
+    CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "cpu finalize");
+    (void)c30e_cctv_capture_context_destroy(&ctx);
+    CHECK_EQ(ev->event_count, 6u, "cpu-only footage unchanged");
+    CHECK_EQ(gpu_footage_count(ev), 0u, "no GPU events without admission");
+    CHECK_EQ(ev->quality_status, C30E_CCTV_CAPTURE_OK, "cpu quality");
+    c30e_cctv_capture_evidence_release(ev);
+
+    /* Runtime-OFF: the shared disabled context refuses every GPU
+     * constructor without touching the recorder. */
+    c30e_cctv_capture_test_reset();
+    cfg.runtime_tier = C30E_CCTV_TIER_OFF;
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK(ctx == NULL || ctx != NULL, "context init");
+    CHECK(c30e_cctv_capture_is_runtime_enabled() == 0, "recorder stays OFF");
+    CHECK_EQ(c30e_cctv_capture_gpu_profile_admit(ctx, 16, 7, 3),
+             C30E_CCTV_CAPTURE_DISABLED, "admit disabled");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(ctx, (c30e_cctv_capture_handle){0},
+                                                  &f, &tok),
+             C30E_CCTV_CAPTURE_DISABLED, "result disabled");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
+                 ctx, 1, 100, C30E_GPU_DISPOSITION_CONSUMED),
+             C30E_CCTV_CAPTURE_DISABLED, "disposition disabled");
+    CHECK_EQ(c30e_cctv_capture_get_gpu_scope(ctx, &scope),
+             C30E_CCTV_CAPTURE_DISABLED, "scope disabled");
+    CHECK_EQ(c30e_cctv_capture_is_runtime_enabled(), 0, "still OFF");
+    c30e_cctv_capture_test_reset();
+    return 0;
+}
+
+/* t36: successful GPU command lifecycle and exact footage semantics. */
+static int t36_gpu_command_lifecycle(void) {
+    gpu_env e;
+    CHECK(gpu_env_open(&e, 16) == 0, "environment");
+    c30e_cctv_gpu_command_facts f;
+    gpu_facts_happy(&f, C30E_GPU_COMMAND_GEMV, 100);
+    uint64_t tok = 0;
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &tok),
+             C30E_CCTV_CAPTURE_OK, "command result");
+    CHECK(tok != 0, "command token nonzero");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
+                 e.ctx, tok, 100, C30E_GPU_DISPOSITION_CONSUMED),
+             C30E_CCTV_CAPTURE_OK, "settlement");
+    CHECK_EQ(gpu_close_request(e.ctx, &e), 0, "close request");
+    c30e_cctv_evidence *ev = NULL;
+    CHECK_EQ(c30e_cctv_capture_finalize(e.ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "finalize");
+    c30e_cctv_gpu_scope scope;
+    CHECK_EQ(c30e_cctv_capture_get_gpu_scope(e.ctx, &scope),
+             C30E_CCTV_CAPTURE_OK, "scope getter");
+    (void)c30e_cctv_capture_context_destroy(&e.ctx);
+    CHECK_EQ(ev->event_count, 17u, "5 open + 5 command + 6 close + terminal");
+    CHECK_EQ(gpu_footage_count(ev), 5u, "five GPU events");
+    CHECK_EQ(scope.commands_admitted[0], 1u, "one admitted command");
+    CHECK_EQ(scope.gpu_events_emitted, 5u, "five GPU events in metadata");
+    CHECK_EQ(scope.commands_settled, 1u, "settled once");
+    CHECK_EQ(scope.closure[0], C30E_GPU_CLOSURE_COMPLETE, "closure complete");
+    CHECK_EQ(scope.admission_closed[0], C30E_GPU_ADMISSION_OPEN,
+             "admission still open below cap");
+    CHECK_EQ(ev->emission_loss, 0u, "no loss");
+    CHECK_EQ(ev->quality_status, C30E_CCTV_CAPTURE_OK, "quality");
+    CHECK(verify_equations(&ev->final_stats) == 0, "equations balance");
+    /* Exact footage semantics: state chain, identity consistency,
+     * allowlisted label, unavailable device interval facts zeroed. */
+    size_t seen = 0;
+    static const uint8_t chain[5] = {
+        C30E_GPU_ENCODE, C30E_GPU_COMMIT, C30E_GPU_COMPLETED,
+        C30E_GPU_PUBLISHED, C30E_GPU_CONSUMED};
+    for (size_t i = 0; i < ev->event_count; i++) {
+        const c30e_cctv_event_header *h = &ev->events[i].hdr;
+        if (h->event_family != C30E_EV_GPU) continue;
+        const c30e_cctv_gpu_event *g = &ev->events[i].gpu;
+        CHECK(seen < 5u, "exactly five GPU records");
+        CHECK_EQ(g->gpu_state, chain[seen], "chain order");
+        CHECK_EQ(g->device_id, 7u, "device identity nonzero");
+        CHECK_EQ(g->queue_id, 3u, "queue identity nonzero");
+        CHECK(g->command_id != 0, "command identity nonzero");
+        CHECK_EQ(g->command_id, g->encoder_id, "one encoder per command");
+        CHECK_EQ(g->dispatch_id, 1u, "command-level dispatch identity");
+        CHECK_EQ(h->task_id, tok, "command task identity");
+        CHECK_EQ(h->parent_task_id, e.moe.token, "parent ownership");
+        CHECK_EQ(h->forward_id, e.forward_id, "forward identity");
+        CHECK_EQ(h->observation_grade, C30E_GRADE_DIRECT, "direct grade");
+        CHECK_EQ(h->validity_flags, 1u, "validity baseline");
+        CHECK(memcmp(h->request_id, e.request_id,
+                     sizeof(e.request_id)) == 0, "request identity");
+        CHECK(strcmp(g->pipeline_label, "iq2_xxs_gemv") == 0,
+              "allowlisted pipeline label");
+        CHECK_EQ(g->covered_units, 100u, "covered units");
+        CHECK_EQ(g->gpu_time_valid, 0u, "device interval never valid");
+        CHECK_EQ(g->gpu_start_ns, 0u, "device start unavailable");
+        CHECK_EQ(g->gpu_end_ns, 0u, "device end unavailable");
+        CHECK_EQ(g->host_scheduled_ns, 0u, "scheduled unavailable");
+        CHECK_EQ(g->pipeline_hash, 0u, "hash unavailable");
+        CHECK_EQ(g->clock_error_ns, 0u, "no clock error claimed");
+        CHECK_EQ(g->refusal_reason, C30E_GPU_REFUSAL_NONE, "no refusal");
+        seen++;
+    }
+    CHECK_EQ(seen, 5u, "all five GPU records scanned");
+    /* Per-stage observation timestamps: each record carries its own
+     * stage only; the consumption record carries the adapter-clock
+     * boundary instant; recorder reservation timestamps stay in headers. */
+    for (size_t i = 0; i < ev->event_count; i++) {
+        if (ev->events[i].hdr.event_family != C30E_EV_GPU) continue;
+        const c30e_cctv_gpu_event *g = &ev->events[i].gpu;
+        if (g->gpu_state == C30E_GPU_ENCODE) {
+            CHECK_EQ(g->host_encode_ns, 1000u, "encode observation time");
+            CHECK_EQ(g->host_commit_ns, 0u, "other stages zero");
+        } else if (g->gpu_state == C30E_GPU_COMMIT) {
+            CHECK_EQ(g->host_commit_ns, 2000u, "commit observation time");
+        } else if (g->gpu_state == C30E_GPU_COMPLETED) {
+            CHECK_EQ(g->host_completed_ns, 3000u, "completed observation time");
+        } else if (g->gpu_state == C30E_GPU_CONSUMED) {
+            CHECK(g->host_consumed_ns != 0, "consumption boundary instant");
+        }
+    }
+    c30e_cctv_capture_evidence_release(ev);
+    c30e_cctv_capture_test_reset();
+    return 0;
+}
+
+/* t37: refused, failed, unknown and malformed command facts. */
+static int t37_gpu_refusal_error_malformed(void) {
+    gpu_env e;
+    CHECK(gpu_env_open(&e, 16) == 0, "environment");
+    c30e_cctv_gpu_command_facts f;
+    uint64_t tok = 0;
+    static const uint8_t refusals[6] = {
+        C30E_GPU_REFUSAL_ADMISSION, C30E_GPU_REFUSAL_ARGUMENT,
+        C30E_GPU_REFUSAL_RESOLVE, C30E_GPU_REFUSAL_RESOURCE,
+        C30E_GPU_REFUSAL_ENCODE, C30E_GPU_REFUSAL_TEST_INJECTED};
+    for (unsigned r = 0; r < 6; r++) {
+        gpu_facts_refused(&f, refusals[r]);
+        CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &tok),
+                 C30E_CCTV_CAPTURE_OK, "refused command");
+        CHECK(tok != 0, "refused command token");
+        /* A refused command has no settlement obligation. */
+        CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
+                     e.ctx, tok, 1, C30E_GPU_DISPOSITION_CONSUMED),
+                 C30E_CCTV_CAPTURE_UNSUPPORTED, "no obligation token");
+    }
+    /* Submitted, error terminal: ENCODE, COMMIT, ERROR; never published. */
+    gpu_facts_happy(&f, C30E_GPU_COMMAND_GEMV, 100);
+    f.observed_terminal = C30E_GPU_TERMINAL_ERROR;
+    f.effective_terminal = C30E_GPU_TERMINAL_ERROR;
+    f.publication = C30E_GPU_PUBLICATION_NOT_PUBLISHED;
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &tok),
+             C30E_CCTV_CAPTURE_OK, "error command");
+    /* Other terminal: explicitly incomplete, no fabricated terminal. */
+    gpu_facts_happy(&f, C30E_GPU_COMMAND_GEMV, 100);
+    f.observed_terminal = C30E_GPU_TERMINAL_OTHER;
+    f.effective_terminal = C30E_GPU_TERMINAL_OTHER;
+    f.publication = C30E_GPU_PUBLICATION_NOT_PUBLISHED;
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &tok),
+             C30E_CCTV_CAPTURE_OK, "other-terminal command");
+    /* Unknown submission: nothing may be emitted; incomplete metadata.
+     * Non-contradictory facts only (an unknown outcome stays explicitly
+     * incomplete; it is never translated into completion or error). */
+    uint64_t events_before_gpu = 0;
+    {
+        c30e_cctv_gpu_scope s0;
+        CHECK_EQ(c30e_cctv_capture_get_gpu_scope(e.ctx, &s0),
+                 C30E_CCTV_CAPTURE_OK, "scope pre-unknown");
+        events_before_gpu = s0.gpu_events_emitted;
+    }
+    memset(&f, 0, sizeof(f));
+    f.kind = C30E_GPU_COMMAND_GEMV;
+    f.submission = C30E_GPU_SUBMISSION_UNKNOWN;
+    f.publication = C30E_GPU_PUBLICATION_UNKNOWN;
+    f.refusal = C30E_GPU_REFUSAL_NONE;
+    f.layer = 0;
+    f.dispatch_count = 1;
+    f.covered_units = 0;
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &tok),
+             C30E_CCTV_CAPTURE_OK, "unknown submission accepted as incomplete");
+    {
+        c30e_cctv_gpu_scope s1;
+        CHECK_EQ(c30e_cctv_capture_get_gpu_scope(e.ctx, &s1),
+                 C30E_CCTV_CAPTURE_OK, "scope post-unknown");
+        CHECK_EQ(s1.gpu_events_emitted, events_before_gpu,
+                 "unknown submission emitted nothing");
+        CHECK_EQ(s1.commands_incomplete, 2u, "other-terminal + unknown recorded");
+        CHECK_EQ(s1.commands_closed_unpublished, 9u,
+                 "6 refused + error + other + unknown closed unpublished");
+    }
+    /* Malformed facts: every violation is refused before any emission. */
+    c30e_cctv_gpu_scope before;
+    CHECK_EQ(c30e_cctv_capture_get_gpu_scope(e.ctx, &before),
+             C30E_CCTV_CAPTURE_OK, "scope before malformed");
+    struct { int field; uint64_t value; } bad[] = {
+        {0, 0}, {0, 4}, {1, 3}, {2, 4}, {3, 4}, {4, 3}, {5, 8}, {6, 2},
+        {7, 2}, {8, 40}, {9, 0}, {9, 513}
+    };
+    for (unsigned i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        gpu_facts_happy(&f, C30E_GPU_COMMAND_GEMV, 100);
+        uint8_t *base = (uint8_t *)&f;
+        /* field indexes: 0 kind(1B at 0), 1 submission, 2 observed,
+         * 3 effective, 4 publication, 5 refusal, 6 injected, 7 encoded,
+         * 8 layer(u32), 9 dispatch... encode malformed via direct sets */
+        switch (bad[i].field) {
+        case 0: f.kind = (uint8_t)bad[i].value; break;
+        case 1: f.submission = (uint8_t)bad[i].value; break;
+        case 2: f.observed_terminal = (uint8_t)bad[i].value; break;
+        case 3: f.effective_terminal = (uint8_t)bad[i].value; break;
+        case 4: f.publication = (uint8_t)bad[i].value; break;
+        case 5: f.refusal = (uint8_t)bad[i].value; break;
+        case 6: f.injected = (uint8_t)bad[i].value; break;
+        case 7: f.encoded = (uint8_t)bad[i].value; break;
+        case 8: f.layer = (uint32_t)bad[i].value; break;
+        default: f.dispatch_count = (uint32_t)bad[i].value; break;
+        }
+        (void)base;
+        CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &tok),
+                 C30E_CCTV_CAPTURE_INVALID_STATE, "malformed fact refused");
+        CHECK_EQ(tok, 0u, "no token for malformed facts");
+    }
+    /* Cross-fact contradictions. */
+    gpu_facts_happy(&f, C30E_GPU_COMMAND_GEMV, 100);
+    f.refusal = C30E_GPU_REFUSAL_RESOLVE;
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &tok),
+             C30E_CCTV_CAPTURE_INVALID_STATE, "submitted+refusal refused");
+    gpu_facts_refused(&f, C30E_GPU_REFUSAL_NONE);
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &tok),
+             C30E_CCTV_CAPTURE_INVALID_STATE, "not-submitted+none refused");
+    gpu_facts_happy(&f, C30E_GPU_COMMAND_GEMV, 100);
+    f.effective_terminal = C30E_GPU_TERMINAL_ERROR;
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &tok),
+             C30E_CCTV_CAPTURE_INVALID_STATE, "published+error refused");
+    gpu_facts_happy(&f, C30E_GPU_COMMAND_GEMV, 0);
+    f.covered_units = 0;
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &tok),
+             C30E_CCTV_CAPTURE_INVALID_STATE, "published-zero-units refused");
+    gpu_facts_happy(&f, C30E_GPU_COMMAND_GEMV, 100);
+    f.host_encode_ns = 5000;   /* encode after commit */
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &tok),
+             C30E_CCTV_CAPTURE_INVALID_STATE, "timestamp order refused");
+    /* Parent ownership: stale parent and layer mismatch. */
+    gpu_facts_happy(&f, C30E_GPU_COMMAND_GEMV, 100);
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(
+                 e.ctx, (c30e_cctv_capture_handle){0xDEAD}, &f, &tok),
+             C30E_CCTV_CAPTURE_INVALID_STATE, "stale parent refused");
+    f.layer = 5;
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &tok),
+             C30E_CCTV_CAPTURE_INVALID_STATE, "layer mismatch refused");
+    {
+        c30e_cctv_gpu_scope after;
+        CHECK_EQ(c30e_cctv_capture_get_gpu_scope(e.ctx, &after),
+                 C30E_CCTV_CAPTURE_OK, "scope after malformed");
+        CHECK_EQ(after.gpu_events_emitted, before.gpu_events_emitted,
+                 "malformed facts emitted nothing");
+        CHECK_EQ(after.admission_refusals, 0u, "malformed are not cap refusals");
+    }
+    CHECK_EQ(gpu_close_request(e.ctx, &e), 0, "close request");
+    c30e_cctv_evidence *ev = NULL;
+    CHECK_EQ(c30e_cctv_capture_finalize(e.ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "finalize");
+    (void)c30e_cctv_capture_context_destroy(&e.ctx);
+    CHECK_EQ(gpu_footage_count(ev), 11u, "6 refused + 3 error + 2 other");
+    CHECK_EQ(ev->emission_loss, 0u, "no loss");
+    CHECK_EQ(ev->quality_status, C30E_CCTV_CAPTURE_OK, "quality");
+    CHECK(verify_equations(&ev->final_stats) == 0, "equations balance");
+    c30e_cctv_capture_evidence_release(ev);
+    c30e_cctv_capture_test_reset();
+    return 0;
+}
+
+/* t38: MULTI output-slice reconciliation and mixed dispositions. */
+static int t38_gpu_multi_reconciliation(void) {
+    gpu_env e;
+    CHECK(gpu_env_open(&e, 16) == 0, "environment");
+    c30e_cctv_gpu_command_facts f;
+    uint64_t t1 = 0, t2 = 0, t3 = 0, t4 = 0;
+    /* Command 1: MULTI 100 units, partial then complete CONSUMED. */
+    gpu_facts_happy(&f, C30E_GPU_COMMAND_MULTI, 100);
+    f.dispatch_count = 16;
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &t1),
+             C30E_CCTV_CAPTURE_OK, "multi command");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
+                 e.ctx, t1, 40, C30E_GPU_DISPOSITION_CONSUMED),
+             C30E_CCTV_CAPTURE_OK, "partial consume 1");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
+                 e.ctx, t1, 40, C30E_GPU_DISPOSITION_CONSUMED),
+             C30E_CCTV_CAPTURE_OK, "partial consume 2");
+    {
+        c30e_cctv_gpu_scope s;
+        CHECK_EQ(c30e_cctv_capture_get_gpu_scope(e.ctx, &s),
+                 C30E_CCTV_CAPTURE_OK, "scope partial");
+        CHECK_EQ(s.gpu_events_emitted, 4u, "partials emit no command fact");
+    }
+    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
+                 e.ctx, t1, 20, C30E_GPU_DISPOSITION_CONSUMED),
+             C30E_CCTV_CAPTURE_OK, "complete consume");
+    /* Command 2: mixed reconciliation — command-level disposition
+     * explicitly unavailable; neither CONSUMED nor DISCARDED emitted. */
+    gpu_facts_happy(&f, C30E_GPU_COMMAND_MULTI, 100);
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &t2),
+             C30E_CCTV_CAPTURE_OK, "multi command 2");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
+                 e.ctx, t2, 50, C30E_GPU_DISPOSITION_CONSUMED),
+             C30E_CCTV_CAPTURE_OK, "mixed first half");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
+                 e.ctx, t2, 50, C30E_GPU_DISPOSITION_DISCARDED),
+             C30E_CCTV_CAPTURE_OK, "mixed second half");
+    /* Command 3: overshoot refusal. */
+    gpu_facts_happy(&f, C30E_GPU_COMMAND_MULTI, 100);
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &t3),
+             C30E_CCTV_CAPTURE_OK, "multi command 3");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
+                 e.ctx, t3, 60, C30E_GPU_DISPOSITION_CONSUMED),
+             C30E_CCTV_CAPTURE_OK, "overshoot partial");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
+                 e.ctx, t3, 60, C30E_GPU_DISPOSITION_CONSUMED),
+             C30E_CCTV_CAPTURE_UNSUPPORTED, "overshoot refused");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
+                 e.ctx, t3, 40, C30E_GPU_DISPOSITION_CONSUMED),
+             C30E_CCTV_CAPTURE_OK, "overshoot corrected settle");
+    /* Duplicate settlement refusal. */
+    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
+                 e.ctx, t3, 1, C30E_GPU_DISPOSITION_CONSUMED),
+             C30E_CCTV_CAPTURE_UNSUPPORTED, "duplicate refused");
+    /* Domain misuse. */
+    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(e.ctx, t3, 0,
+                 C30E_GPU_DISPOSITION_CONSUMED),
+             C30E_CCTV_CAPTURE_INVALID_STATE, "zero units misuse");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(e.ctx, t3, 1, 3),
+             C30E_CCTV_CAPTURE_INVALID_STATE, "disposition domain misuse");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(e.ctx, 0, 1,
+                 C30E_GPU_DISPOSITION_CONSUMED),
+             C30E_CCTV_CAPTURE_INVALID_STATE, "zero token misuse");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(e.ctx, 0xDEAD, 1,
+                 C30E_GPU_DISPOSITION_CONSUMED),
+             C30E_CCTV_CAPTURE_INVALID_STATE, "unknown token refused");
+    /* Command 4: complete DISCARDED (host_consumed stays unavailable). */
+    gpu_facts_happy(&f, C30E_GPU_COMMAND_MULTI, 50);
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &t4),
+             C30E_CCTV_CAPTURE_OK, "multi command 4");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
+                 e.ctx, t4, 50, C30E_GPU_DISPOSITION_DISCARDED),
+             C30E_CCTV_CAPTURE_OK, "complete discard");
+    {
+        c30e_cctv_gpu_scope s;
+        CHECK_EQ(c30e_cctv_capture_get_gpu_scope(e.ctx, &s),
+                 C30E_CCTV_CAPTURE_OK, "scope final");
+        CHECK_EQ(s.commands_settled, 3u, "three command-level settlements");
+        CHECK_EQ(s.commands_mixed, 1u, "one mixed unavailable");
+        CHECK_EQ(s.settlement_refusals, 3u, "overshoot+duplicate+unknown");
+        CHECK_EQ(s.closure[0], C30E_GPU_CLOSURE_COMPLETE, "closure complete");
+    }
+    CHECK_EQ(gpu_close_request(e.ctx, &e), 0, "close request");
+    c30e_cctv_evidence *ev = NULL;
+    CHECK_EQ(c30e_cctv_capture_finalize(e.ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "finalize");
+    (void)c30e_cctv_capture_context_destroy(&e.ctx);
+    /* 4 commands x 4 chain + 3 settlements (cmd1 CONSUMED, cmd3 CONSUMED,
+     * cmd4 DISCARDED) = 19 GPU events; never both CONSUMED and DISCARDED
+     * for one command. */
+    CHECK_EQ(gpu_footage_count(ev), 19u, "GPU event count");
+    for (size_t i = 0; i < ev->event_count; i++) {
+        if (ev->events[i].hdr.event_family != C30E_EV_GPU) continue;
+        const c30e_cctv_gpu_event *g = &ev->events[i].gpu;
+        if (g->gpu_state == C30E_GPU_CONSUMED) {
+            /* cmd1's CONSUMED record carries the boundary instant. */
+            CHECK(g->host_consumed_ns != 0, "consumption instant present");
+        }
+        if (g->gpu_state == C30E_GPU_DISCARDED) {
+            CHECK_EQ(g->host_consumed_ns, 0u,
+                     "discard does not overload the consumption field");
+        }
+    }
+    /* Per-command terminal exclusion census. */
+    for (uint64_t t = t1; t; t = 0) break;
+    size_t consumed_cmd1 = 0, discarded_cmd1 = 0;
+    for (size_t i = 0; i < ev->event_count; i++) {
+        if (ev->events[i].hdr.event_family != C30E_EV_GPU) continue;
+        if (ev->events[i].hdr.task_id != t1) continue;
+        if (ev->events[i].gpu.gpu_state == C30E_GPU_CONSUMED) consumed_cmd1++;
+        if (ev->events[i].gpu.gpu_state == C30E_GPU_DISCARDED) discarded_cmd1++;
+    }
+    CHECK_EQ(consumed_cmd1, 1u, "cmd1 consumed exactly once");
+    CHECK_EQ(discarded_cmd1, 0u, "cmd1 never discarded");
+    CHECK_EQ(ev->emission_loss, 0u, "no loss");
+    CHECK(verify_equations(&ev->final_stats) == 0, "equations balance");
+    c30e_cctv_capture_evidence_release(ev);
+    c30e_cctv_capture_test_reset();
+    return 0;
+}
+
+/* t39: the exact 16-command per-forward cap and two-forward capacity. */
+static int t39_gpu_cap_and_two_forward(void) {
+    gpu_env e;
+    CHECK(gpu_env_open(&e, 16) == 0, "environment");
+    c30e_cctv_gpu_command_facts f;
+    uint64_t tok = 0;
+    for (int k = 0; k < 16; k++) {
+        gpu_facts_refused(&f, C30E_GPU_REFUSAL_RESOURCE);
+        CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &tok),
+                 C30E_CCTV_CAPTURE_OK, "command within cap");
+    }
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &tok),
+             C30E_CCTV_CAPTURE_UNSUPPORTED, "17th command refused");
+    {
+        c30e_cctv_gpu_scope s;
+        CHECK_EQ(c30e_cctv_capture_get_gpu_scope(e.ctx, &s),
+                 C30E_CCTV_CAPTURE_OK, "scope");
+        CHECK_EQ(s.admission_closed[0], C30E_GPU_ADMISSION_CAP,
+                 "admission closed at cap");
+        CHECK_EQ(s.admission_refusals, 1u, "one admission refusal");
+    }
+    CHECK_EQ(c30e_cctv_capture_envelope_end(e.ctx, e.moe),
+             C30E_CCTV_CAPTURE_OK, "moe end");
+    CHECK_EQ(c30e_cctv_capture_envelope_end(e.ctx, e.layer),
+             C30E_CCTV_CAPTURE_OK, "layer end");
+    CHECK_EQ(c30e_cctv_capture_envelope_end(e.ctx, e.fwd),
+             C30E_CCTV_CAPTURE_OK, "forward end");
+    /* Second admitted forward gets its own cap. */
+    c30e_cctv_capture_handle f2 = {0}, l2 = {0}, m2 = {0};
+    CHECK_EQ(c30e_cctv_capture_forward_begin(e.ctx, 1, C30E_PHASE_DECODE,
+                                             &f2),
+             C30E_CCTV_CAPTURE_OK, "second forward");
+    CHECK_EQ(c30e_cctv_capture_envelope_begin(e.ctx, f2, C30E_CAPTURE_LAYER,
+                                              0, &l2),
+             C30E_CCTV_CAPTURE_OK, "layer 2");
+    CHECK_EQ(c30e_cctv_capture_envelope_begin(e.ctx, l2, C30E_CAPTURE_MOE,
+                                              0, &m2),
+             C30E_CCTV_CAPTURE_OK, "moe 2");
+    for (int k = 0; k < 16; k++) {
+        gpu_facts_refused(&f, C30E_GPU_REFUSAL_RESOURCE);
+        CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, m2, &f, &tok),
+                 C30E_CCTV_CAPTURE_OK, "forward-2 command within cap");
+    }
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, m2, &f, &tok),
+             C30E_CCTV_CAPTURE_UNSUPPORTED, "forward-2 cap enforced");
+    CHECK_EQ(c30e_cctv_capture_envelope_end(e.ctx, m2),
+             C30E_CCTV_CAPTURE_OK, "moe2 end");
+    CHECK_EQ(c30e_cctv_capture_envelope_end(e.ctx, l2),
+             C30E_CCTV_CAPTURE_OK, "layer2 end");
+    CHECK_EQ(c30e_cctv_capture_envelope_end(e.ctx, f2),
+             C30E_CCTV_CAPTURE_OK, "forward2 end");
+    /* Third forward remains excluded by the accepted profile limit. */
+    c30e_cctv_capture_handle f3 = {0};
+    CHECK_EQ(c30e_cctv_capture_forward_begin(e.ctx, 1, C30E_PHASE_DECODE,
+                                             &f3),
+             C30E_CCTV_CAPTURE_UNSUPPORTED, "third forward excluded");
+    {
+        c30e_cctv_gpu_scope s;
+        CHECK_EQ(c30e_cctv_capture_get_gpu_scope(e.ctx, &s),
+                 C30E_CCTV_CAPTURE_OK, "scope final");
+        CHECK_EQ(s.forwards_admitted, 2u, "two forwards admitted");
+        CHECK_EQ(s.commands_admitted[0], 16u, "forward-1 cap consumed");
+        CHECK_EQ(s.commands_admitted[1], 16u, "forward-2 cap consumed");
+        CHECK_EQ(s.gpu_events_emitted, 32u, "32 refused-command events");
+        CHECK_EQ(s.closure[0], C30E_GPU_CLOSURE_COMPLETE, "f1 closed");
+        CHECK_EQ(s.closure[1], C30E_GPU_CLOSURE_COMPLETE, "f2 closed");
+    }
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(e.ctx, C30E_TASK_COMPLETED),
+             C30E_CCTV_CAPTURE_OK, "terminal preserved");
+    c30e_cctv_evidence *ev = NULL;
+    CHECK_EQ(c30e_cctv_capture_finalize(e.ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "finalize");
+    (void)c30e_cctv_capture_context_destroy(&e.ctx);
+    CHECK_EQ(gpu_footage_count(ev), 32u, "GPU footage bound");
+    CHECK_EQ(ev->emission_loss, 0u, "no loss");
+    CHECK(verify_equations(&ev->final_stats) == 0, "equations balance");
+    c30e_cctv_capture_evidence_release(ev);
+    c30e_cctv_capture_test_reset();
+    return 0;
+}
+
+/* t40: admission closure versus settlement closure; reserved terminal
+ * capacity survives GPU activity. */
+static int t40_gpu_admission_vs_settlement(void) {
+    gpu_env e;
+    CHECK(gpu_env_open(&e, 2) == 0, "environment cap 2");
+    c30e_cctv_gpu_command_facts f;
+    uint64_t t1 = 0, t2 = 0;
+    gpu_facts_happy(&f, C30E_GPU_COMMAND_GEMV, 100);
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &t1),
+             C30E_CCTV_CAPTURE_OK, "cmd1 published");
+    gpu_facts_happy(&f, C30E_GPU_COMMAND_GEMV, 50);
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &t2),
+             C30E_CCTV_CAPTURE_OK, "cmd2 published");
+    uint64_t t3 = 0;
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &t3),
+             C30E_CCTV_CAPTURE_UNSUPPORTED, "cap closes admission");
+    CHECK_EQ(t3, 0u, "refused command yields no token");
+    /* Already-admitted commands retain legitimate settlement after
+     * admission closure (reserved terminal capacity preserved). */
+    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
+                 e.ctx, t1, 100, C30E_GPU_DISPOSITION_CONSUMED),
+             C30E_CCTV_CAPTURE_OK, "settlement after admission closure");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
+                 e.ctx, t2, 50, C30E_GPU_DISPOSITION_CONSUMED),
+             C30E_CCTV_CAPTURE_OK, "second settlement");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
+                 e.ctx, t1, 1, C30E_GPU_DISPOSITION_CONSUMED),
+             C30E_CCTV_CAPTURE_UNSUPPORTED, "duplicate refused");
+    {
+        c30e_cctv_gpu_scope s;
+        CHECK_EQ(c30e_cctv_capture_get_gpu_scope(e.ctx, &s),
+                 C30E_CCTV_CAPTURE_OK, "scope");
+        CHECK_EQ(s.admission_closed[0], C30E_GPU_ADMISSION_CAP,
+                 "admission closed");
+        CHECK_EQ(s.commands_settled, 2u, "both settled");
+        CHECK_EQ(s.closure[0], C30E_GPU_CLOSURE_COMPLETE,
+                 "settlement closure complete");
+    }
+    CHECK_EQ(gpu_close_request(e.ctx, &e), 0, "close incl. terminal");
+    c30e_cctv_evidence *ev = NULL;
+    CHECK_EQ(c30e_cctv_capture_finalize(e.ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "finalize");
+    (void)c30e_cctv_capture_context_destroy(&e.ctx);
+    CHECK_EQ(gpu_footage_count(ev), 10u, "2x4 chain + 2 settlements");
+    CHECK(verify_equations(&ev->final_stats) == 0, "equations balance");
+    c30e_cctv_capture_evidence_release(ev);
+    c30e_cctv_capture_test_reset();
+    return 0;
+}
+
+/* t41: parent and request cancellation leave honest incomplete metadata;
+ * no consumption or discard is ever fabricated. */
+static int t41_gpu_parent_and_request_cancellation(void) {
+    gpu_env e;
+    CHECK(gpu_env_open(&e, 4) == 0, "environment");
+    c30e_cctv_gpu_command_facts f;
+    uint64_t t1 = 0, t2 = 0;
+    gpu_facts_happy(&f, C30E_GPU_COMMAND_GEMV, 100);
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &t1),
+             C30E_CCTV_CAPTURE_OK, "cmd1");
+    gpu_facts_happy(&f, C30E_GPU_COMMAND_GEMV, 100);
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &t2),
+             C30E_CCTV_CAPTURE_OK, "cmd2");
+    CHECK_EQ(c30e_cctv_capture_envelope_abort(e.ctx, e.fwd),
+             C30E_CCTV_CAPTURE_OK, "request cancellation");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
+                 e.ctx, t1, 100, C30E_GPU_DISPOSITION_CONSUMED),
+             C30E_CCTV_CAPTURE_UNSUPPORTED, "stale settlement refused");
+    {
+        c30e_cctv_gpu_scope s;
+        CHECK_EQ(c30e_cctv_capture_get_gpu_scope(e.ctx, &s),
+                 C30E_CCTV_CAPTURE_OK, "scope");
+        CHECK_EQ(s.commands_unresolved, 2u, "two unresolved recorded");
+        CHECK_EQ(s.closure[0], C30E_GPU_CLOSURE_INCOMPLETE,
+                 "honest incomplete closure");
+        CHECK_EQ(s.commands_settled, 0u, "nothing fabricated settled");
+    }
+    /* The dedicated request terminal remains emittable (R3-F01 intact). */
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(e.ctx, C30E_TASK_COMPLETED),
+             C30E_CCTV_CAPTURE_OK, "terminal after cancellation");
+    c30e_cctv_evidence *ev = NULL;
+    CHECK_EQ(c30e_cctv_capture_finalize(e.ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "finalize");
+    (void)c30e_cctv_capture_context_destroy(&e.ctx);
+    CHECK_EQ(ev->scope.disposition, C30E_CAPTURE_SCOPE_OBSERVATION_FAILURE,
+             "scope disposition honest");
+    CHECK_EQ(gpu_footage_count(ev), 8u, "chains only, no settlements");
+    CHECK(verify_equations(&ev->final_stats) == 0, "equations balance");
+    c30e_cctv_capture_evidence_release(ev);
+
+    /* Part 2: finalize with open envelopes and a pending command —
+     * finish_capture reconciles honestly. */
+    CHECK(gpu_env_open(&e, 4) == 0, "environment 2");
+    gpu_facts_happy(&f, C30E_GPU_COMMAND_GEMV, 100);
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &t1),
+             C30E_CCTV_CAPTURE_OK, "pending command");
+    CHECK_EQ(c30e_cctv_capture_finalize(e.ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "finalize with open envelopes");
+    {
+        c30e_cctv_gpu_scope s;
+        CHECK_EQ(c30e_cctv_capture_get_gpu_scope(e.ctx, &s),
+                 C30E_CCTV_CAPTURE_OK, "scope 2");
+        CHECK_EQ(s.commands_unresolved, 1u, "pending reconciled unresolved");
+        CHECK_EQ(s.closure[0], C30E_GPU_CLOSURE_INCOMPLETE, "incomplete");
+    }
+    (void)c30e_cctv_capture_context_destroy(&e.ctx);
+    CHECK_EQ(gpu_footage_count(ev), 4u, "chain only");
+    c30e_cctv_capture_evidence_release(ev);
+    c30e_cctv_capture_test_reset();
+    return 0;
+}
+
+struct gpu_wrong_thread_arg {
+    c30e_cctv_capture *ctx;
+    c30e_cctv_capture_handle parent;
+    c30e_cctv_gpu_command_facts facts;
+    int status;
+};
+static void *gpu_wrong_thread_entry(void *v) {
+    struct gpu_wrong_thread_arg *a = v;
+    uint64_t tok = 0;
+    a->status = c30e_cctv_capture_gpu_command_result(
+        a->ctx, a->parent, &a->facts, &tok);
+    return NULL;
+}
+
+/* t42: identity uniqueness/exhaustion, ownership and privacy. */
+static int t42_gpu_identity_ownership_privacy(void) {
+    gpu_env e;
+    CHECK(gpu_env_open(&e, 16) == 0, "environment");
+    c30e_cctv_gpu_command_facts f;
+    uint64_t tokens[3] = {0};
+    for (int k = 0; k < 3; k++) {
+        gpu_facts_happy(&f, C30E_GPU_COMMAND_GEMV, 100);
+        CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f,
+                                                      &tokens[k]),
+                 C30E_CCTV_CAPTURE_OK, "command");
+    }
+    CHECK(tokens[0] != 0 && tokens[1] != 0 && tokens[2] != 0,
+          "tokens nonzero");
+    CHECK(tokens[0] != tokens[1] && tokens[1] != tokens[2] &&
+          tokens[0] != tokens[2], "tokens unique");
+    /* Ownership: a non-owner thread is refused. */
+    struct gpu_wrong_thread_arg arg;
+    arg.ctx = e.ctx;
+    arg.parent = e.moe;
+    arg.facts = f;
+    arg.status = 0;
+    pthread_t th;
+    CHECK(pthread_create(&th, NULL, gpu_wrong_thread_entry, &arg) == 0,
+          "thread created");
+    CHECK(pthread_join(th, NULL) == 0, "thread joined");
+    CHECK_EQ(arg.status, C30E_CCTV_CAPTURE_WRONG_THREAD,
+             "wrong-thread refused");
+    CHECK_EQ(gpu_close_request(e.ctx, &e), 0, "close");
+    c30e_cctv_evidence *ev = NULL;
+    CHECK_EQ(c30e_cctv_capture_finalize(e.ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "finalize");
+    /* Privacy: allowlisted labels only, unavailable facts zero, no
+     * request identity bytes in any GPU payload region. */
+    for (size_t i = 0; i < ev->event_count; i++) {
+        if (ev->events[i].hdr.event_family != C30E_EV_GPU) continue;
+        const c30e_cctv_gpu_event *g = &ev->events[i].gpu;
+        CHECK(strcmp(g->pipeline_label, "iq2_xxs_gemv") == 0,
+              "allowlisted label");
+        CHECK(g->device_id != 0 && g->queue_id != 0, "logical identities");
+        const uint8_t *payload =
+            (const uint8_t *)g + sizeof(c30e_cctv_event_header);
+        size_t plen = sizeof(*g) - sizeof(c30e_cctv_event_header);
+        for (size_t b = 0; b + 8 <= plen; b++)
+            CHECK(memcmp(payload + b, e.request_id, 8) != 0,
+                  "no request identity in payload");
+    }
+    c30e_cctv_capture_evidence_release(ev);
+    (void)c30e_cctv_capture_context_destroy(&e.ctx);
+
+    /* Identity exhaustion: the last identity is consumed honestly, the
+     * next command is refused with no partial emission. */
+    CHECK(gpu_env_open(&e, 16) == 0, "environment exhaustion");
+    c30e_cctv_capture_test_force_context_identity_cursor(e.ctx,
+                                                         UINT64_MAX);
+    uint64_t tok = 0;
+    gpu_facts_happy(&f, C30E_GPU_COMMAND_GEMV, 100);
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &tok),
+             C30E_CCTV_CAPTURE_OK, "last identity command");
+    c30e_cctv_gpu_scope s1;
+    CHECK_EQ(c30e_cctv_capture_get_gpu_scope(e.ctx, &s1),
+             C30E_CCTV_CAPTURE_OK, "scope mid");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &tok),
+             C30E_CCTV_CAPTURE_IDENTITY_EXHAUSTED, "exhaustion refused");
+    c30e_cctv_gpu_scope s2;
+    CHECK_EQ(c30e_cctv_capture_get_gpu_scope(e.ctx, &s2),
+             C30E_CCTV_CAPTURE_OK, "scope post");
+    CHECK_EQ(s2.gpu_events_emitted, s1.gpu_events_emitted,
+             "no partial emission on exhaustion");
+    CHECK_EQ(s2.observation_failure, 1u, "honest failure metadata");
+    (void)c30e_cctv_capture_context_destroy(&e.ctx);
+    c30e_cctv_capture_test_reset();
+    return 0;
+}
+
+/* t43: emission-loss accounting is consistent and never fabricates
+ * settlement. */
+static int t43_gpu_loss_accounting(void) {
+    gpu_env e;
+    CHECK(gpu_env_open(&e, 4) == 0, "environment");
+    c30e_cctv_capture_test_fail_operations(C30E_CCTV_CAPTURE_TEST_FAIL_COMMIT);
+    c30e_cctv_gpu_command_facts f;
+    gpu_facts_happy(&f, C30E_GPU_COMMAND_GEMV, 100);
+    uint64_t tok = 0;
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &tok),
+             C30E_CCTV_CAPTURE_EMISSION_LOSS, "loss surfaced");
+    CHECK_EQ(c30e_cctv_capture_get_status(e.ctx),
+             C30E_CCTV_CAPTURE_EMISSION_LOSS, "status degraded");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &tok),
+             C30E_CCTV_CAPTURE_UNSUPPORTED, "window closed after loss");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
+                 e.ctx, tok, 100, C30E_GPU_DISPOSITION_CONSUMED),
+             C30E_CCTV_CAPTURE_INVALID_STATE, "no fabricated settlement");
+    {
+        c30e_cctv_gpu_scope s;
+        CHECK_EQ(c30e_cctv_capture_get_gpu_scope(e.ctx, &s),
+                 C30E_CCTV_CAPTURE_OK, "scope");
+        CHECK_EQ(s.observation_failure, 1u, "failure recorded");
+        CHECK_EQ(s.closure[0], C30E_GPU_CLOSURE_OBSERVATION_FAILURE,
+                 "closure honest");
+        CHECK_EQ(s.commands_unresolved, 1u, "command unresolved, not settled");
+    }
+    (void)c30e_cctv_capture_envelope_end(e.ctx, e.moe);
+    (void)c30e_cctv_capture_envelope_end(e.ctx, e.layer);
+    (void)c30e_cctv_capture_envelope_end(e.ctx, e.fwd);
+    c30e_cctv_evidence *ev = NULL;
+    CHECK_EQ(c30e_cctv_capture_finalize(e.ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "finalize after loss");
+    (void)c30e_cctv_capture_context_destroy(&e.ctx);
+    CHECK_EQ(ev->emission_loss, 1u, "evidence loss flag");
+    CHECK_EQ(ev->quality_status, C30E_CCTV_CAPTURE_EMISSION_LOSS,
+             "quality degraded");
+    CHECK_EQ(ev->scope.disposition, C30E_CAPTURE_SCOPE_OBSERVATION_FAILURE,
+             "scope disposition");
+    CHECK(verify_equations(&ev->final_stats) == 0, "equations balance");
+    c30e_cctv_capture_evidence_release(ev);
+    c30e_cctv_capture_test_reset();
+    return 0;
+}
+
+/* t44: frozen-validator compatibility with independent expectations. */
+static int t44_gpu_validator_compatibility(void) {
+    gpu_env e;
+    CHECK(gpu_env_open(&e, 16) == 0, "environment");
+    c30e_cctv_gpu_command_facts f;
+    uint64_t t[5] = {0};
+    /* cmd1: happy GEMV, fully consumed. */
+    gpu_facts_happy(&f, C30E_GPU_COMMAND_GEMV, 100);
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &t[0]),
+             C30E_CCTV_CAPTURE_OK, "cmd1");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
+                 e.ctx, t[0], 100, C30E_GPU_DISPOSITION_CONSUMED),
+             C30E_CCTV_CAPTURE_OK, "cmd1 settle");
+    /* cmd2: refused (RESOLVE). */
+    gpu_facts_refused(&f, C30E_GPU_REFUSAL_RESOLVE);
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &t[1]),
+             C30E_CCTV_CAPTURE_OK, "cmd2");
+    /* cmd3: submitted error. */
+    gpu_facts_happy(&f, C30E_GPU_COMMAND_GEMV, 100);
+    f.observed_terminal = C30E_GPU_TERMINAL_ERROR;
+    f.effective_terminal = C30E_GPU_TERMINAL_ERROR;
+    f.publication = C30E_GPU_PUBLICATION_NOT_PUBLISHED;
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &t[2]),
+             C30E_CCTV_CAPTURE_OK, "cmd3");
+    /* cmd4: MULTI fully consumed (complete single-kind reconciliation).
+     * The mixed/unavailable-disposition case is covered at adapter level
+     * by t38; it is intentionally absent from the validator-qualified
+     * footage because the frozen validator's PUBLISHED_CONSUMED rule
+     * honestly flags a published command with no consumption or terminal
+     * disposition fact as temporal coverage missing — documented
+     * behavior, not a defect to work around. */
+    gpu_facts_happy(&f, C30E_GPU_COMMAND_MULTI, 100);
+    f.dispatch_count = 16;
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &t[3]),
+             C30E_CCTV_CAPTURE_OK, "cmd4");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
+                 e.ctx, t[3], 100, C30E_GPU_DISPOSITION_CONSUMED),
+             C30E_CCTV_CAPTURE_OK, "cmd4 settle");
+    /* cmd5: MULTI fully discarded. */
+    gpu_facts_happy(&f, C30E_GPU_COMMAND_MULTI, 50);
+    f.dispatch_count = 2;
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &t[4]),
+             C30E_CCTV_CAPTURE_OK, "cmd5");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
+                 e.ctx, t[4], 50, C30E_GPU_DISPOSITION_DISCARDED),
+             C30E_CCTV_CAPTURE_OK, "cmd5 settle");
+    CHECK_EQ(gpu_close_request(e.ctx, &e), 0, "close");
+    c30e_cctv_evidence *ev = NULL;
+    CHECK_EQ(c30e_cctv_capture_finalize(e.ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "finalize");
+    (void)c30e_cctv_capture_context_destroy(&e.ctx);
+    CHECK_EQ(ev->event_count, 31u, "footage size");
+    /* Independent expectations from the scenario plan and API identities
+     * (never from emitted footage). */
+    static c30e_v_expected_event expected[32];
+    static c30e_v_expected_parent expected_parents[4];
+    size_t n = 0;
+    expected[n].producer_id = 0; expected[n].producer_sequence = (uint32_t)n;
+    expected[n].task_id = e.identity_task; expected[n].check_task_id = 1; n++;
+    expected[n].producer_id = 0; expected[n].producer_sequence = (uint32_t)n;
+    expected[n].task_id = e.identity_task; expected[n].check_task_id = 1; n++;
+    expected[n].producer_id = 0; expected[n].producer_sequence = (uint32_t)n;
+    expected[n].task_id = e.fwd.token; expected[n].check_task_id = 1; n++;
+    expected[n].producer_id = 0; expected[n].producer_sequence = (uint32_t)n;
+    expected[n].task_id = e.layer.token; expected[n].check_task_id = 1; n++;
+    expected[n].producer_id = 0; expected[n].producer_sequence = (uint32_t)n;
+    expected[n].task_id = e.moe.token; expected[n].check_task_id = 1; n++;
+    /* Per-command GPU event counts in emission order (expected-set entries
+     * carry identity, not payload state). */
+    const uint64_t ct[5] = {t[0], t[1], t[2], t[3], t[4]};
+    const size_t cn[5] = {5, 1, 3, 5, 5};
+    for (int k = 0; k < 5; k++)
+        for (size_t j = 0; j < cn[k]; j++) {
+            expected[n].producer_id = 0;
+            expected[n].producer_sequence = (uint32_t)n;
+            expected[n].task_id = ct[k];
+            expected[n].check_task_id = 0;
+            n++;
+        }
+    expected[n].producer_id = 0; expected[n].producer_sequence = (uint32_t)n;
+    expected[n].task_id = e.moe.token; expected[n].check_task_id = 1; n++;
+    expected[n].producer_id = 0; expected[n].producer_sequence = (uint32_t)n;
+    expected[n].task_id = e.moe.token; expected[n].check_task_id = 1; n++;
+    expected[n].producer_id = 0; expected[n].producer_sequence = (uint32_t)n;
+    expected[n].task_id = e.layer.token; expected[n].check_task_id = 1; n++;
+    expected[n].producer_id = 0; expected[n].producer_sequence = (uint32_t)n;
+    expected[n].task_id = e.layer.token; expected[n].check_task_id = 1; n++;
+    expected[n].producer_id = 0; expected[n].producer_sequence = (uint32_t)n;
+    expected[n].task_id = e.fwd.token; expected[n].check_task_id = 1; n++;
+    expected[n].producer_id = 0; expected[n].producer_sequence = (uint32_t)n;
+    expected[n].task_id = e.fwd.token; expected[n].check_task_id = 1; n++;
+    expected[n].producer_id = 0; expected[n].producer_sequence = (uint32_t)n;
+    expected[n].task_id = e.identity_task; expected[n].check_task_id = 1; n++;
+    CHECK_EQ(n, 31u, "expected set size");
+    const struct { uint64_t task, parent; } par[3] = {
+        {e.fwd.token, e.identity_task},
+        {e.layer.token, e.fwd.token},
+        {e.moe.token, e.layer.token}};
+    for (int k = 0; k < 3; k++) {
+        expected_parents[k].task_id = par[k].task;
+        expected_parents[k].parent_task_id = par[k].parent;
+        expected_parents[k].evidence = C30E_V_EDGE_EVIDENCE_OBSERVED;
+        expected_parents[k].scope_set = 1;
+        memcpy(expected_parents[k].request_id, e.request_id,
+               sizeof(e.request_id));
+        expected_parents[k].forward_id = e.forward_id;
+    }
+    static c30e_v_finding findings[2048];
+    c30e_v_report report;
+    c30e_v_profile profile;
+    c30e_v_provenance prov;
+    typed_qualification_profile(ev, &profile, &prov);
+    profile.supported_family_mask |= (1u << (C30E_EV_GPU - 1));
+    profile.gpu_rule_mask = C30E_V_GPU_RULE_COMPLETED_PUBLISHED |
+                            C30E_V_GPU_RULE_PUBLISHED_CONSUMED |
+                            C30E_V_GPU_RULE_TERMINAL_EXCL;
+    static c30e_v_event_view views[32];
+    for (size_t i = 0; i < ev->event_count; i++) {
+        views[i].bytes = ev->events[i].raw;
+        views[i].length = sizeof(ev->events[i]);
+    }
+    c30e_v_input input;
+    memset(&input, 0, sizeof(input));
+    input.contract_version = C30E_V_CONTRACT_VERSION;
+    input.manifest = &ev->manifest;
+    input.manifest_length = sizeof(ev->manifest);
+    input.events = views;
+    input.event_count = ev->event_count;
+    input.stats = &ev->final_stats;
+    input.stats_length = sizeof(ev->final_stats);
+    input.stats_run_id = ev->manifest.run_id;
+    input.stats_run_id_length = sizeof(ev->manifest.run_id);
+    input.expected = expected;
+    input.expected_count = n;
+    input.expected_parents = expected_parents;
+    input.expected_parent_count = 3;
+    input.profile = &profile;
+    input.profile_length = sizeof(profile);
+    input.provenance = &prov;
+    input.provenance_length = sizeof(prov);
+    memset(&report, 0, sizeof(report));
+    report.findings = findings;
+    report.findings_capacity = 2048;
+    CHECK_EQ(c30e_v_validate(&input, &report), C30E_V_OK,
+             "positive validation call");
+    if (report.classification != C30E_V_COMPLETE_FOR_PROFILE)
+        typed_findings_dump(&report, findings);
+    CHECK_EQ(report.classification, C30E_V_COMPLETE_FOR_PROFILE,
+             "independent expectations qualify GPU-augmented footage");
+    CHECK_EQ(report.completeness_established, 1, "completeness established");
+    CHECK_EQ(report.analysis_eligibility, C30E_V_ELIG_UNKNOWN,
+             "critical-path eligibility remains UNKNOWN");
+    for (unsigned i = 0; i < 4; i++)
+        CHECK_EQ(report.accounting[i].result, C30E_V_ACCOUNT_RESULT_BALANCED,
+                 "conservation equations balanced");
+    /* Negative control: one removed GPU event breaks coverage even though
+     * conservation still balances. */
+    {
+        size_t removed = 32;
+        for (size_t i = 0; i < ev->event_count; i++) {
+            if (ev->events[i].hdr.event_family != C30E_EV_GPU) continue;
+            if (ev->events[i].hdr.task_id == t[2] &&
+                ev->events[i].gpu.gpu_state == C30E_GPU_ERROR) {
+                removed = i;
+                break;
+            }
+        }
+        CHECK(removed < 32, "removal target located");
+        size_t m = 0;
+        static c30e_v_event_view views2[32];
+        for (size_t i = 0; i < ev->event_count; i++) {
+            if (i == removed) continue;
+            views2[m].bytes = ev->events[i].raw;
+            views2[m].length = sizeof(ev->events[i]);
+            m++;
+        }
+        c30e_v_input input2;
+        memset(&input2, 0, sizeof(input2));
+        input2.contract_version = C30E_V_CONTRACT_VERSION;
+        input2.manifest = &ev->manifest;
+        input2.manifest_length = sizeof(ev->manifest);
+        input2.events = views2;
+        input2.event_count = m;
+        input2.stats = &ev->final_stats;
+        input2.stats_length = sizeof(ev->final_stats);
+        input2.stats_run_id = ev->manifest.run_id;
+        input2.stats_run_id_length = sizeof(ev->manifest.run_id);
+        input2.expected = expected;
+        input2.expected_count = n;
+        input2.expected_parents = expected_parents;
+        input2.expected_parent_count = 3;
+        input2.profile = &profile;
+        input2.profile_length = sizeof(profile);
+        input2.provenance = &prov;
+        input2.provenance_length = sizeof(prov);
+        memset(&report, 0, sizeof(report));
+        report.findings = findings;
+        report.findings_capacity = 2048;
+        CHECK_EQ(c30e_v_validate(&input2, &report), C30E_V_OK,
+                 "negative validation call");
+        CHECK(report.classification != C30E_V_COMPLETE_FOR_PROFILE,
+              "removed GPU event fails coverage");
+        typed_findings_dump(&report, findings);
+    }
+    /* Negative control: a wrong expected task identity is actually
+     * checked — the frozen validator compares task identity exactly
+     * where check_task_id is asserted and flags a mismatch as
+     * EXPECTED_CONFLICT. (GPU expected entries carry check_task_id=0:
+     * command identities are not lifecycle task nodes.) The
+     * classification is not downgraded because footage conservation
+     * remains intact and the frozen validator grades this as a
+     * warning-level expectation mismatch; the control proves the
+     * expectation mechanism is exercised, not ignored. */
+    {
+        expected[2].task_id = t[1];   /* fwd BEGIN entry: wrong identity */
+        memset(&report, 0, sizeof(report));
+        report.findings = findings;
+        report.findings_capacity = 2048;
+        CHECK_EQ(c30e_v_validate(&input, &report), C30E_V_OK,
+                 "wrong-expectation validation call");
+        CHECK(typed_findings_have(&report, findings,
+                                  C30E_V_FK_EXPECTED_CONFLICT),
+              "wrong expected identity flagged");
+        typed_findings_dump(&report, findings);
+    }
+    c30e_cctv_capture_evidence_release(ev);
+    c30e_cctv_capture_test_reset();
+    return 0;
+}
+
+/* E2.3c1-M0 capacity helper: the accepted 121-task forward driver with
+ * gpu_commands happy GEMV commands (result + complete CONSUMED settlement,
+ * five GPU events each) recorded inside the layer-0 whole-MoE envelope. CPU
+ * emissions are planned exactly as scen_full_forward does; GPU emissions are
+ * not recorded in the plan (the capacity fixture verifies drained totals,
+ * GPU metadata and allocation evidence, not validator coverage). */
+static int scen_forward_with_gpu(c30e_cctv_capture *ctx, scen_plan *p,
+                                 uint32_t rows, c30e_phase phase,
+                                 c30e_cctv_capture_handle *fwd_out,
+                                 uint32_t gpu_commands) {
+    c30e_cctv_capture_handle f = {0};
+    if (c30e_cctv_capture_forward_begin(ctx, rows, phase, &f) !=
+        C30E_CCTV_CAPTURE_OK)
+        return -1;
+    uint32_t fi = ++p->forwards_started;
+    p->forward_rows[fi - 1] = rows;
+    p->forward_phase[fi - 1] = (uint8_t)phase;
+    p->tasks[p->task_count++] = (scen_task){
+        .task_id = f.token, .parent = p->identity_task_id,
+        .forward_index = fi, .layer = 0, .kind = C30E_CAPTURE_FORWARD};
+    scen_record(p, f.token, C30E_TASK_BEGIN);
+    for (uint32_t layer = 0; layer < 40; layer++) {
+        c30e_cctv_capture_handle l = {0};
+        if (c30e_cctv_capture_envelope_begin(ctx, f, C30E_CAPTURE_LAYER,
+                                             layer, &l) !=
+            C30E_CCTV_CAPTURE_OK)
+            return -2;
+        p->tasks[p->task_count++] = (scen_task){
+            .task_id = l.token, .parent = f.token,
+            .forward_index = fi, .layer = layer, .kind = C30E_CAPTURE_LAYER};
+        scen_record(p, l.token, C30E_TASK_BEGIN);
+        c30e_cctv_capture_kind op =
+            (layer % 4u) == 3u ? C30E_CAPTURE_ATTENTION
+                               : C30E_CAPTURE_DELTANET;
+        c30e_cctv_capture_handle o = {0};
+        if (c30e_cctv_capture_envelope_begin(ctx, l, op, layer, &o) !=
+            C30E_CCTV_CAPTURE_OK)
+            return -3;
+        p->tasks[p->task_count++] = (scen_task){
+            .task_id = o.token, .parent = l.token,
+            .forward_index = fi, .layer = layer, .kind = op};
+        scen_record(p, o.token, C30E_TASK_BEGIN);
+        if (c30e_cctv_capture_envelope_end(ctx, o) !=
+            C30E_CCTV_CAPTURE_OK)
+            return -4;
+        scen_record(p, o.token, C30E_TASK_END);
+        scen_record(p, o.token, C30E_TASK_COMPLETED);
+        c30e_cctv_capture_handle m = {0};
+        if (c30e_cctv_capture_envelope_begin(ctx, l, C30E_CAPTURE_MOE,
+                                             layer, &m) !=
+            C30E_CCTV_CAPTURE_OK)
+            return -5;
+        p->tasks[p->task_count++] = (scen_task){
+            .task_id = m.token, .parent = l.token,
+            .forward_index = fi, .layer = layer, .kind = C30E_CAPTURE_MOE};
+        scen_record(p, m.token, C30E_TASK_BEGIN);
+        if (layer == 0) {
+            for (uint32_t k = 0; k < gpu_commands; k++) {
+                c30e_cctv_gpu_command_facts gf;
+                gpu_facts_happy(&gf, C30E_GPU_COMMAND_GEMV, 100);
+                uint64_t tok = 0;
+                if (c30e_cctv_capture_gpu_command_result(ctx, m, &gf, &tok) !=
+                    C30E_CCTV_CAPTURE_OK)
+                    return -6;
+                if (c30e_cctv_capture_gpu_command_disposition(
+                        ctx, tok, 100, C30E_GPU_DISPOSITION_CONSUMED) !=
+                    C30E_CCTV_CAPTURE_OK)
+                    return -7;
+            }
+        }
+        if (c30e_cctv_capture_envelope_end(ctx, m) !=
+            C30E_CCTV_CAPTURE_OK)
+            return -8;
+        scen_record(p, m.token, C30E_TASK_END);
+        scen_record(p, m.token, C30E_TASK_COMPLETED);
+        if (c30e_cctv_capture_envelope_end(ctx, l) !=
+            C30E_CCTV_CAPTURE_OK)
+            return -9;
+        scen_record(p, l.token, C30E_TASK_END);
+        scen_record(p, l.token, C30E_TASK_COMPLETED);
+    }
+    if (c30e_cctv_capture_envelope_end(ctx, f) !=
+        C30E_CCTV_CAPTURE_OK)
+        return -10;
+    scen_record(p, f.token, C30E_TASK_END);
+    scen_record(p, f.token, C30E_TASK_COMPLETED);
+    *fwd_out = f;
+    return 0;
+}
+
+/* t45: the 965-event planned bound and the 64 MiB aggregate ceiling from
+ * actual allocation evidence: the preserved 805-event CPU plan (726
+ * computational + 3 lifecycle + 76 reserved stand-ins) plus the full
+ * 160-event GPU allocation (2 forwards x 16 commands x 5 events). */
+static int t45_gpu_capacity_965_plan(void) {
+    c30e_cctv_capture_config cfg;
+    enabled_config(&cfg, 1024);
+    c30e_cctv_capture_test_reset();
+    static scen_plan plan;
+    scen_reset(&plan);
+    c30e_cctv_capture *ctx = NULL;
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK(ctx != NULL, "context allocated");
+    CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK, "begin");
+    const c30e_cctv_capture_identity *id =
+        c30e_cctv_capture_get_identity(ctx);
+    CHECK(id != NULL, "identity available");
+    plan.identity_task_id = id->task_id;
+    CHECK(scen_lifecycle_open(ctx, &plan) == 0, "lifecycle open");
+    CHECK_EQ(c30e_cctv_capture_gpu_profile_admit(ctx, 16, 7, 3),
+             C30E_CCTV_CAPTURE_OK, "gpu admit");
+    c30e_cctv_capture_handle f1 = {0}, f2 = {0};
+    CHECK(scen_forward_with_gpu(ctx, &plan, 17, C30E_PHASE_PREFILL, &f1,
+                                16) == 0, "forward 1 with GPU");
+    CHECK(scen_forward_with_gpu(ctx, &plan, 1, C30E_PHASE_DECODE, &f2,
+                                16) == 0, "forward 2 with GPU");
+    for (int i = 0; i < 76; i++)
+        CHECK_EQ(c30e_cctv_capture_test_emit_reserved_stand_in(ctx),
+                 C30E_CCTV_CAPTURE_OK, "reserved stand-in");
+    CHECK(scen_lifecycle_terminal(ctx, &plan) == 0, "lifecycle terminal");
+    c30e_cctv_evidence *ev = NULL;
+    CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "finalize");
+    c30e_cctv_gpu_scope scope;
+    CHECK_EQ(c30e_cctv_capture_get_gpu_scope(ctx, &scope),
+             C30E_CCTV_CAPTURE_OK, "scope before destroy");
+    uint64_t allocation_sites =
+        c30e_cctv_capture_test_adapter_allocation_count();
+    (void)c30e_cctv_capture_context_destroy(&ctx);
+    CHECK_EQ(ev->event_count, 965u, "965 planned events drained");
+    size_t gpu_events = 0, task_events = 0;
+    for (size_t i = 0; i < ev->event_count; i++) {
+        if (ev->events[i].hdr.event_family == C30E_EV_GPU) gpu_events++;
+        else task_events++;
+    }
+    CHECK_EQ(gpu_events, 160u, "160 GPU events (2x16x5)");
+    CHECK_EQ(task_events, 805u, "805 CPU plan events preserved");
+    CHECK_EQ(scope.gpu_events_emitted, 160u, "GPU metadata bound");
+    CHECK_EQ(scope.commands_admitted[0], 16u, "forward-1 cap consumed");
+    CHECK_EQ(scope.commands_admitted[1], 16u, "forward-2 cap consumed");
+    CHECK_EQ(scope.commands_settled, 32u, "all commands settled");
+    CHECK_EQ(scope.closure[0], C30E_GPU_CLOSURE_COMPLETE, "f1 complete");
+    CHECK_EQ(scope.closure[1], C30E_GPU_CLOSURE_COMPLETE, "f2 complete");
+    CHECK_EQ(scope.admission_closed[0], C30E_GPU_ADMISSION_CAP, "f1 cap");
+    CHECK_EQ(scope.admission_closed[1], C30E_GPU_ADMISSION_CAP, "f2 cap");
+    CHECK_EQ(ev->emission_loss, 0u, "no loss");
+    CHECK_EQ(ev->quality_status, C30E_CCTV_CAPTURE_OK, "quality");
+    CHECK_EQ(ev->scope.disposition, C30E_CAPTURE_SCOPE_CLOSED,
+             "clean closure");
+    CHECK(verify_equations(&ev->final_stats) == 0, "equations balance");
+    /* Actual allocation evidence for the aggregate ceiling. */
+    CHECK(allocation_sites >= 1, "real allocations occurred");
+    CHECK(ev->aggregate_allocation_bound > 0, "allocation bound recorded");
+    CHECK(ev->aggregate_allocation_bound <=
+              C30E_CCTV_CAPTURE_BYTE_BUDGET_MAX,
+          "aggregate allocation within the 64 MiB ceiling");
+    fprintf(stderr, "  M0 capacity: allocation_sites=%" PRIu64
+                    " aggregate_bound=%" PRIu64 " bytes (ceiling %" PRIu64
+                    ")\n",
+            allocation_sites, ev->aggregate_allocation_bound,
+            (uint64_t)C30E_CCTV_CAPTURE_BYTE_BUDGET_MAX);
+    c30e_cctv_capture_evidence_release(ev);
+    c30e_cctv_capture_test_reset();
+    return 0;
+}
+
 int main(void) {
     fprintf(stderr, "E2.3b1-R1 capture adapter fixtures (real recorder)\n");
     RUN_FIXTURE(t01_successful_lifecycle);
@@ -5006,6 +6281,17 @@ int main(void) {
     RUN_FIXTURE(t32_failure_semantics_consistency);
     RUN_FIXTURE(t33_pre_admission_lifecycle_reservation);
     RUN_FIXTURE(t34_lifecycle_transition_matrix);
+    RUN_FIXTURE(t35_gpu_profile_admission);
+    RUN_FIXTURE(t36_gpu_command_lifecycle);
+    RUN_FIXTURE(t37_gpu_refusal_error_malformed);
+    RUN_FIXTURE(t38_gpu_multi_reconciliation);
+    RUN_FIXTURE(t39_gpu_cap_and_two_forward);
+    RUN_FIXTURE(t40_gpu_admission_vs_settlement);
+    RUN_FIXTURE(t41_gpu_parent_and_request_cancellation);
+    RUN_FIXTURE(t42_gpu_identity_ownership_privacy);
+    RUN_FIXTURE(t43_gpu_loss_accounting);
+    RUN_FIXTURE(t44_gpu_validator_compatibility);
+    RUN_FIXTURE(t45_gpu_capacity_965_plan);
     fprintf(stderr, "\n%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

@@ -1,0 +1,13 @@
+./adapter-normal-build.log: OK
+./adapter-normal-fixtures.log: OK
+./adapter-san-build.log: OK
+./adapter-san-fixtures.log: OK
+./bindings.txt: OK
+./compile-off-build.log: OK
+./compile-off-control.log: OK
+./evidence-output-hashes.txt: OK
+./gpu-compile-off-build.log: OK
+./gpu-compile-off-control.log: OK
+./protected-paths-check.log: OK
+./resource-preflight.txt: OK
+./status.tsv: OK

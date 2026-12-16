@@ -1,26 +1,28 @@
 #!/bin/sh
-# E2.3c1-Q-R2 protected-path verification.
+# E2.3c1-M0 protected-path verification.
 #
 # Confirms that no path outside the assignment's authorized scope differs
-# from the assignment baseline. E2.3c1-Q-R2 authorizes the camera eligibility/
-# placement corrections in c/qwen36.c, the focused integration fixtures, the
-# bounded source-placement verifier and scoped qualification scripts, the
-# scoped evidence and the handover.
-# Everything else is protected: the accepted adapter (c/c30e_cctv_capture.*),
-# the recorder (c30e_cctv_observer.*), the validator (c30e_cctv_validator.*),
-# the Metal backend, the Makefile, inference kernels, frozen E1, existing
-# production binaries and all historical evidence (including the E2.3c1-A,
-# -R1, -R2, -R3, -R4 and -Q evidence directories) must be byte-identical to
-# the baseline. Usage: check_c30e_protected_paths.sh <baseline-rev>
+# from the assignment baseline. E2.3c1-M0 authorizes the additive GPU
+# sub-scope extension of the capture adapter (c/c30e_cctv_capture.c/.h),
+# the focused standalone adapter fixtures
+# (tests/test_c30e_cctv_capture_fixtures.c), the scoped M0 qualification
+# runner and this scoped checker, the Metal camera installation contract,
+# the scoped evidence and the handover.
+# Everything else is protected: the recorder (c30e_cctv_observer.*), the
+# validator (c30e_cctv_validator.*), the Metal backend (backend_metal.*),
+# the Makefile, Qwen production source and its fixtures, inference
+# kernels, frozen E1, existing production binaries and all historical
+# evidence (including the E2.3c1-A, -R1, -R2, -R3, -R4, -Q, -Q_R1 and
+# -Q_R2 evidence directories) must be byte-identical to the baseline.
+# Usage: check_c30e_protected_paths.sh <baseline-rev>
 set -eu
 BASELINE=${1:?usage: $0 <baseline-rev>}
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 
-# Authorized scope (E2.3c1-Q-R2 assignment: the qwen36.c camera eligibility/
-# placement corrections, focused integration fixtures, the bounded call-site
-# source-placement verifier, scoped qualification scripts, scoped evidence and
-# handover). Everything else is protected.
+# Authorized scope (E2.3c1-M0 assignment: the additive capture-adapter GPU
+# sub-scope, focused standalone fixtures, scoped runner/checker, Metal
+# contract, scoped evidence and handover). Everything else is protected.
 changed=$(git diff --name-only "$BASELINE" HEAD)
 if [ -z "$changed" ]; then
     echo "protected-paths: baseline $BASELINE unchanged (no committed differences)"
@@ -29,13 +31,13 @@ fi
 bad=0
 for path in $changed; do
     case "$path" in
-    c/qwen36.c|\
-    c/tests/test_qwen36_cctv_typed.c|\
-    c/tests/check_qwen36_cctv_call_sites.py|\
-    c/tests/run_qwen36_cctv_q.sh|\
+    c/c30e_cctv_capture.c|\
+    c/c30e_cctv_capture.h|\
+    tests/test_c30e_cctv_capture_fixtures.c|\
+    c/tests/run_c30e_cctv_m0.sh|\
     tests/check_c30e_protected_paths.sh|\
-    docs/experiments/evidence/C30E_E2_3C1_Q_R1/*|\
-    docs/experiments/evidence/C30E_E2_3C1_Q_R2/*|\
+    docs/experiments/C30E_E2_3C1_M_METAL_CAMERA_INSTALLATION_CONTRACT.md|\
+    docs/experiments/evidence/C30E_E2_3C1_M0/*|\
     docs/sessions/COLIBRI_SESSION_HANDOVER.md)
         ;;
     *)

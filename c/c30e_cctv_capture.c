@@ -37,6 +37,38 @@ typedef struct {
     uint8_t kind, phase;
 } capture_frame;
 
+/* E2.3c1-M0: additive GPU command sub-scope. The command slot table is
+ * fixed-size (2 forwards x C30E_GPU_CAP_MAX commands); no per-command
+ * allocation, no new synchronization, no lifecycle-accounting change.
+ * GPU scope closure lives only in the bounded metadata exposed by
+ * c30e_cctv_capture_get_gpu_scope — never in a recorder event. */
+#define GPU_COMMAND_SLOTS (2u * C30E_GPU_CAP_MAX)
+
+enum {
+    GPU_CMD_PENDING = 0u,             /* published: settlement obligation open */
+    GPU_CMD_SETTLED_CONSUMED = 1u,
+    GPU_CMD_SETTLED_DISCARDED = 2u,
+    GPU_CMD_SETTLED_UNAVAILABLE = 3u, /* mixed reconciliation: no command-level disposition */
+    GPU_CMD_CLOSED_UNPUBLISHED = 4u,  /* refused/error/unknown: no settlement obligation */
+    GPU_CMD_UNRESOLVED = 5u           /* parent/request closed while pending */
+};
+
+typedef struct {
+    uint64_t token;            /* settlement handle = command task identity */
+    uint64_t task_id;
+    uint64_t parent_task;
+    uint32_t forward_id;       /* admitted forward identity (header) */
+    uint32_t command_id;       /* run-local, nonzero */
+    uint64_t published_units;  /* covered_units at publication (0 = unpublished) */
+    uint64_t consumed_units;
+    uint64_t discarded_units;
+    uint8_t forward_index;     /* 1-based admitted forward */
+    uint8_t kind;
+    uint8_t state;
+    uint8_t phase;
+    c30e_cctv_gpu_command_facts facts;
+} gpu_command_slot;
+
 enum {
     CLEANUP_RETIRE = 1u << 0,
     CLEANUP_DISCARD = 1u << 1,
@@ -113,6 +145,28 @@ struct c30e_cctv_capture {
     uint8_t seen_layers[2][40], seen_operations[2][40], seen_moe[2][40];
     uint8_t detailed_closed, stack_size;
     capture_frame stack[COMPUTE_STACK_LIMIT];
+    /* E2.3c1-M0 GPU sub-scope (additive; accepted CPU paths unchanged). */
+    uint8_t gpu_admitted;
+    uint8_t gpu_observation_failure;
+    uint8_t gpu_cap;               /* 1..C30E_GPU_CAP_MAX when admitted */
+    uint8_t gpu_reserved;
+    uint32_t gpu_device_id;        /* profile-bound logical identity */
+    uint32_t gpu_queue_id;         /* profile-bound logical identity */
+    uint32_t gpu_command_cursor;   /* run-local command identity source */
+    uint32_t gpu_forward_commands[2];
+    uint8_t gpu_admission_closed[2];
+    uint8_t gpu_closure[2];
+    uint8_t gpu_reserved2[6];
+    uint32_t gpu_events;
+    uint32_t gpu_settled;
+    uint32_t gpu_closed_unpublished;
+    uint32_t gpu_unresolved;
+    uint32_t gpu_mixed;
+    uint32_t gpu_incomplete;
+    uint32_t gpu_settlement_refusals;
+    uint32_t gpu_admission_refusals;
+    uint32_t gpu_timing_partial;
+    gpu_command_slot gpu_commands[GPU_COMMAND_SLOTS];
     c30e_cctv_capture_scope scope;
 };
 
@@ -1002,6 +1056,428 @@ static c30e_cctv_capture_status begin_envelope(
     return C30E_CCTV_CAPTURE_OK;
 }
 
+/* ---------------------------------------------------------------------------
+ * E2.3c1-M0: additive synchronous GPU command observation sub-scope.
+ * Every function here requires the explicit opt-in admission
+ * (c30e_cctv_capture_gpu_profile_admit); a context that never admits keeps
+ * the accepted CPU-only behaviour, and nothing in this block alters an
+ * accepted CPU constructor, status, lifecycle accounting or evidence
+ * semantic. GPU scope closure lives only in bounded external metadata
+ * (get_gpu_scope): no closure event is invented and no existing event
+ * family is repurposed. Command facts use CCTV-native enum domains; the
+ * caller translates backend-private (E1) enums through an explicit
+ * table and never assumes numeric equality across the two ABIs.
+ * ------------------------------------------------------------------------ */
+
+static void gpu_loss(c30e_cctv_capture *ctx) {
+    ctx->emission_loss = 1;
+    ctx->scope.unexpected_loss = 1;
+    ctx->scope.observation_failure = 1;
+    ctx->scope.scope_closed = 1;
+    ctx->scope.disposition = C30E_CAPTURE_SCOPE_OBSERVATION_FAILURE;
+    ctx->detailed_closed = 1;
+    if (ctx->emission_refusals != UINT64_MAX) ctx->emission_refusals++;
+    ctx->gpu_observation_failure = 1;
+    if (ctx->forward_count >= 1 && ctx->forward_count <= 2)
+        ctx->gpu_closure[ctx->forward_count - 1] =
+            C30E_GPU_CLOSURE_OBSERVATION_FAILURE;
+    set_quality(ctx, C30E_CCTV_CAPTURE_EMISSION_LOSS);
+}
+
+static c30e_cctv_capture_status gpu_emit_event(
+    c30e_cctv_capture *ctx, gpu_command_slot *s, uint8_t gpu_state,
+    uint64_t boundary_ns) {
+    const c30e_cctv_gpu_command_facts *f = &s->facts;
+    if (ctx->gpu_events >= C30E_GPU_EVENTS_MAX)
+        return C30E_CCTV_CAPTURE_OVERFLOW;
+    if (ctx->emission_attempts != UINT64_MAX) ctx->emission_attempts++;
+    c30e_cctv_event *event =
+        c30e_cctv_reserve_event(ctx->producer_id, C30E_EV_GPU);
+    if (!event) { gpu_loss(ctx); return C30E_CCTV_CAPTURE_EMISSION_LOSS; }
+    memcpy(event->gpu.hdr.request_id, ctx->identity.request_id,
+           sizeof(event->gpu.hdr.request_id));
+    event->gpu.hdr.forward_id = s->forward_id;
+    event->gpu.hdr.task_id = s->task_id;
+    event->gpu.hdr.parent_task_id = s->parent_task;
+    event->gpu.hdr.layer = f->layer;
+    event->gpu.hdr.phase = s->phase;
+    event->gpu.gpu_state = gpu_state;
+    event->gpu.device_id = ctx->gpu_device_id;
+    event->gpu.queue_id = ctx->gpu_queue_id;
+    event->gpu.command_id = s->command_id;
+    /* One synchronous command = one command buffer and one encoder; the
+     * dispatch identity is command-level (per-dispatch granularity is
+     * capacity-rejected and declared in the sub-scope metadata). */
+    event->gpu.encoder_id = s->command_id;
+    event->gpu.dispatch_id = 1u;
+    static const char *const gpu_labels[4] = {
+        "", "iq2_xxs_gemv", "iq2_xxs_gemm", "iq2_xxs_multi"};
+    if (f->kind >= 1u && f->kind <= 3u)
+        memcpy(event->gpu.pipeline_label, gpu_labels[f->kind],
+               strlen(gpu_labels[f->kind]));
+    event->gpu.pipeline_hash = 0;   /* explicitly unavailable */
+    event->gpu.grid_x = f->grid_x;
+    event->gpu.grid_y = f->grid_y;
+    event->gpu.grid_z = f->grid_z;
+    event->gpu.threadgroup_x = f->threadgroup_x;
+    event->gpu.threadgroup_y = f->threadgroup_y;
+    event->gpu.threadgroup_z = f->threadgroup_z;
+    /* Each record carries its own observed stage timestamp; other stage
+     * fields are zero (explicitly unavailable). The device execution
+     * interval and SCHEDULED remain unavailable (contract §0.5): the
+     * recorder reservation timestamp stays in the header, distinct from
+     * these actual observation timestamps. */
+    event->gpu.host_encode_ns =
+        gpu_state == C30E_GPU_ENCODE ? f->host_encode_ns : 0;
+    event->gpu.host_commit_ns =
+        gpu_state == C30E_GPU_COMMIT ? f->host_commit_ns : 0;
+    event->gpu.host_completed_ns =
+        (gpu_state == C30E_GPU_COMPLETED || gpu_state == C30E_GPU_ERROR)
+            ? f->host_completed_ns : 0;
+    /* The schema has no discard-boundary field: the DISCARDED record
+     * carries host_consumed_ns = 0 (unavailable) rather than overloading
+     * the consumption field. */
+    event->gpu.host_consumed_ns =
+        gpu_state == C30E_GPU_CONSUMED ? boundary_ns : 0;
+    event->gpu.host_scheduled_ns = 0;
+    event->gpu.gpu_start_ns = 0;
+    event->gpu.gpu_end_ns = 0;
+    event->gpu.gpu_time_valid = 0;
+    event->gpu.clock_error_ns = 0;
+    event->gpu.refusal_reason =
+        gpu_state == C30E_GPU_REFUSED ? f->refusal : C30E_GPU_REFUSAL_NONE;
+    event->gpu.covered_units = f->covered_units;
+    event->gpu.hdr.event_size = (uint32_t)sizeof(c30e_cctv_gpu_event);
+    int commit_rc = test_should_fail(CAPTURE_FAIL_COMMIT)
+                        ? C30E_CCTV_BUSY
+                        : c30e_cctv_commit_event(ctx->producer_id, event);
+    if (commit_rc != C30E_CCTV_OK) {
+        gpu_loss(ctx);
+        return C30E_CCTV_CAPTURE_EMISSION_LOSS;
+    }
+    ctx->gpu_events++;
+    return C30E_CCTV_CAPTURE_OK;
+}
+
+static void gpu_closure_recompute(c30e_cctv_capture *ctx) {
+    for (unsigned fi = 0; fi < 2 && fi < ctx->forward_count; fi++) {
+        int has_pending = 0, has_unresolved = 0, has_entry = 0;
+        for (unsigned i = fi * C30E_GPU_CAP_MAX;
+             i < (fi + 1) * C30E_GPU_CAP_MAX && i < GPU_COMMAND_SLOTS; i++) {
+            gpu_command_slot *s = &ctx->gpu_commands[i];
+            if (!s->token) continue;
+            has_entry = 1;
+            if (s->state == GPU_CMD_PENDING) has_pending = 1;
+            if (s->state == GPU_CMD_UNRESOLVED) has_unresolved = 1;
+        }
+        if (!has_entry) continue;   /* no GPU facts for this forward */
+        if (has_unresolved)
+            ctx->gpu_closure[fi] = C30E_GPU_CLOSURE_INCOMPLETE;
+        else if (!has_pending)
+            ctx->gpu_closure[fi] = C30E_GPU_CLOSURE_COMPLETE;
+        /* pending settlements remain open: closure stays OPEN (§0.3 —
+         * admission closure never blocks legitimate settlement). */
+    }
+}
+
+static void gpu_reconcile_orphans(c30e_cctv_capture *ctx) {
+    for (unsigned i = 0; i < GPU_COMMAND_SLOTS; i++) {
+        gpu_command_slot *s = &ctx->gpu_commands[i];
+        if (s->state != GPU_CMD_PENDING || !s->token) continue;
+        int parent_open = 0;
+        for (unsigned k = 0; k < ctx->stack_size; k++)
+            if (ctx->stack[k].id == s->parent_task) { parent_open = 1; break; }
+        if (!parent_open) {
+            /* Honest incomplete metadata — never fabricate consumption or
+             * discard for a command whose parent closed (§0.3). */
+            s->state = GPU_CMD_UNRESOLVED;
+            ctx->gpu_unresolved++;
+        }
+    }
+    gpu_closure_recompute(ctx);
+}
+
+c30e_cctv_capture_status c30e_cctv_capture_gpu_profile_admit(
+    c30e_cctv_capture *ctx, uint32_t cap_per_forward,
+    uint32_t device_id, uint32_t queue_id) {
+    if (!ctx) return C30E_CCTV_CAPTURE_INVALID_STATE;
+    if (is_disabled(ctx)) return C30E_CCTV_CAPTURE_DISABLED;
+    if (ctx->state != C30E_CCTV_CAPTURE_STATE_ACTIVE)
+        return C30E_CCTV_CAPTURE_INVALID_STATE;
+    if (!is_owner_thread(ctx)) return C30E_CCTV_CAPTURE_WRONG_THREAD;
+    if (ctx->gpu_admitted) return C30E_CCTV_CAPTURE_UNSUPPORTED;
+    if (cap_per_forward == 0 || cap_per_forward > C30E_GPU_CAP_MAX ||
+        !device_id || !queue_id)
+        return C30E_CCTV_CAPTURE_INVALID_STATE;
+    if (ctx->detailed_closed || ctx->lifecycle_terminal)
+        return C30E_CCTV_CAPTURE_UNSUPPORTED;
+    ctx->gpu_admitted = 1;
+    ctx->gpu_cap = (uint8_t)cap_per_forward;
+    ctx->gpu_device_id = device_id;
+    ctx->gpu_queue_id = queue_id;
+    return C30E_CCTV_CAPTURE_OK;
+}
+
+c30e_cctv_capture_status c30e_cctv_capture_gpu_command_result(
+    c30e_cctv_capture *ctx, c30e_cctv_capture_handle parent,
+    const c30e_cctv_gpu_command_facts *facts, uint64_t *out_token) {
+    if (!ctx || !out_token) return C30E_CCTV_CAPTURE_INVALID_STATE;
+    if (is_disabled(ctx)) return C30E_CCTV_CAPTURE_DISABLED;
+    if (ctx->state != C30E_CCTV_CAPTURE_STATE_ACTIVE)
+        return C30E_CCTV_CAPTURE_INVALID_STATE;
+    if (!is_owner_thread(ctx)) return C30E_CCTV_CAPTURE_WRONG_THREAD;
+    *out_token = 0;
+    if (!ctx->gpu_admitted) return C30E_CCTV_CAPTURE_UNSUPPORTED;
+    if (ctx->lifecycle_terminal) return C30E_CCTV_CAPTURE_UNSUPPORTED;
+    if (!facts) return C30E_CCTV_CAPTURE_INVALID_STATE;
+    if (ctx->detailed_closed) return C30E_CCTV_CAPTURE_UNSUPPORTED;
+    if (!ctx->stack_size) return C30E_CCTV_CAPTURE_INVALID_STATE;
+    /* Validate every command fact before any emission (§0.2). */
+    if (facts->kind < C30E_GPU_COMMAND_GEMV ||
+        facts->kind > C30E_GPU_COMMAND_MULTI ||
+        facts->submission > C30E_GPU_SUBMISSION_SUBMITTED ||
+        facts->observed_terminal > C30E_GPU_TERMINAL_OTHER ||
+        facts->effective_terminal > C30E_GPU_TERMINAL_OTHER ||
+        facts->publication > C30E_GPU_PUBLICATION_NOT_PUBLISHED ||
+        facts->refusal > C30E_GPU_REFUSAL_TEST_INJECTED ||
+        facts->injected > 1 || facts->encoded > 1 ||
+        facts->layer >= C30E_CAPTURE_TOPOLOGY_LAYERS ||
+        !facts->dispatch_count || facts->dispatch_count > 512u)
+        return C30E_CCTV_CAPTURE_INVALID_STATE;
+    if (facts->submission == C30E_GPU_SUBMISSION_SUBMITTED &&
+        facts->refusal != C30E_GPU_REFUSAL_NONE)
+        return C30E_CCTV_CAPTURE_INVALID_STATE;
+    if (facts->submission == C30E_GPU_SUBMISSION_NOT_SUBMITTED &&
+        facts->refusal == C30E_GPU_REFUSAL_NONE)
+        return C30E_CCTV_CAPTURE_INVALID_STATE;
+    if (facts->publication == C30E_GPU_PUBLICATION_PUBLISHED &&
+        (facts->submission != C30E_GPU_SUBMISSION_SUBMITTED ||
+         facts->effective_terminal != C30E_GPU_TERMINAL_COMPLETED ||
+         !facts->covered_units))
+        return C30E_CCTV_CAPTURE_INVALID_STATE;
+    if (facts->host_encode_ns && facts->host_commit_ns &&
+        facts->host_completed_ns &&
+        (facts->host_encode_ns > facts->host_commit_ns ||
+         facts->host_commit_ns > facts->host_completed_ns))
+        return C30E_CCTV_CAPTURE_INVALID_STATE;
+    /* Parent ownership: an open envelope frame of the current forward. */
+    capture_frame *p = NULL;
+    for (unsigned i = 0; i < ctx->stack_size; i++)
+        if (ctx->stack[i].id == parent.token) { p = &ctx->stack[i]; break; }
+    if (!p || p->forward != ctx->current_forward ||
+        (p->kind != C30E_CAPTURE_FORWARD && p->layer != facts->layer))
+        return C30E_CCTV_CAPTURE_INVALID_STATE;
+    /* Per-forward admission cap (§0.1/§0.3): a mathematical admission
+     * bound independent of workload multiplicity. Cap closure refuses new
+     * commands only; it never blocks settlement of admitted commands. */
+    unsigned fi = ctx->forward_count - 1;
+    if (ctx->gpu_admission_closed[fi] == C30E_GPU_ADMISSION_CAP ||
+        ctx->gpu_forward_commands[fi] >= ctx->gpu_cap) {
+        ctx->gpu_admission_refusals++;
+        ctx->gpu_admission_closed[fi] = C30E_GPU_ADMISSION_CAP;
+        return C30E_CCTV_CAPTURE_UNSUPPORTED;
+    }
+    uint64_t task_id = 0;
+    if (!next_identity(ctx, UINT64_MAX, &task_id)) {
+        ctx->scope.observation_failure = 1;
+        ctx->gpu_observation_failure = 1;
+        return C30E_CCTV_CAPTURE_IDENTITY_EXHAUSTED;
+    }
+    if (ctx->gpu_command_cursor == UINT32_MAX) {
+        ctx->scope.observation_failure = 1;
+        ctx->gpu_observation_failure = 1;
+        return C30E_CCTV_CAPTURE_IDENTITY_EXHAUSTED;
+    }
+    unsigned slot_index =
+        fi * C30E_GPU_CAP_MAX + ctx->gpu_forward_commands[fi];
+    gpu_command_slot *s = &ctx->gpu_commands[slot_index];
+    memset(s, 0, sizeof(*s));
+    s->token = task_id;
+    s->task_id = task_id;
+    s->parent_task = p->id;
+    s->forward_id = ctx->current_forward;
+    s->forward_index = (uint8_t)(fi + 1);
+    s->command_id = ++ctx->gpu_command_cursor;
+    s->kind = facts->kind;
+    s->phase = p->phase;
+    s->facts = *facts;
+    *out_token = task_id;
+    ctx->gpu_forward_commands[fi]++;
+    if (ctx->gpu_forward_commands[fi] >= ctx->gpu_cap)
+        ctx->gpu_admission_closed[fi] = C30E_GPU_ADMISSION_CAP;
+    /* Emit the backend-observed chain. An unknown terminal never becomes
+     * an error or a completion; explicitly incomplete facts record
+     * metadata only (§0.2). */
+    c30e_cctv_capture_status rc = C30E_CCTV_CAPTURE_OK;
+    if (facts->submission == C30E_GPU_SUBMISSION_NOT_SUBMITTED) {
+        rc = gpu_emit_event(ctx, s, C30E_GPU_REFUSED, 0);
+        if (rc == C30E_CCTV_CAPTURE_OK) {
+            s->state = GPU_CMD_CLOSED_UNPUBLISHED;
+            ctx->gpu_closed_unpublished++;
+        } else {
+            s->token = 0;
+            s->state = GPU_CMD_UNRESOLVED;
+            ctx->gpu_unresolved++;
+        }
+    } else if (facts->submission == C30E_GPU_SUBMISSION_UNKNOWN) {
+        /* Explicitly incomplete: no chain can be honestly derived. */
+        s->state = GPU_CMD_CLOSED_UNPUBLISHED;
+        ctx->gpu_closed_unpublished++;
+        ctx->gpu_incomplete++;
+    } else {
+        bool published = false;
+        if (facts->encoded)
+            rc = gpu_emit_event(ctx, s, C30E_GPU_ENCODE, 0);
+        if (rc == C30E_CCTV_CAPTURE_OK)
+            rc = gpu_emit_event(ctx, s, C30E_GPU_COMMIT, 0);
+        if (rc == C30E_CCTV_CAPTURE_OK) {
+            if (facts->effective_terminal == C30E_GPU_TERMINAL_COMPLETED)
+                rc = gpu_emit_event(ctx, s, C30E_GPU_COMPLETED, 0);
+            else if (facts->effective_terminal == C30E_GPU_TERMINAL_ERROR)
+                rc = gpu_emit_event(ctx, s, C30E_GPU_ERROR, 0);
+            else
+                ctx->gpu_incomplete++;   /* OTHER/UNKNOWN: no fabricated terminal */
+        }
+        if (rc == C30E_CCTV_CAPTURE_OK &&
+            facts->publication == C30E_GPU_PUBLICATION_PUBLISHED) {
+            rc = gpu_emit_event(ctx, s, C30E_GPU_PUBLISHED, 0);
+            published = rc == C30E_CCTV_CAPTURE_OK;
+        }
+        if (rc != C30E_CCTV_CAPTURE_OK) {
+            /* The loss path closed the window honestly; this command has
+             * no surviving settlement obligation. */
+            s->token = 0;
+            s->state = GPU_CMD_UNRESOLVED;
+            ctx->gpu_unresolved++;
+        } else if (published) {
+            s->state = GPU_CMD_PENDING;
+            s->published_units = facts->covered_units;
+        } else {
+            s->state = GPU_CMD_CLOSED_UNPUBLISHED;
+            ctx->gpu_closed_unpublished++;
+        }
+        if (rc == C30E_CCTV_CAPTURE_OK) {
+            uint32_t missing = 0;
+            if (!facts->host_commit_ns) missing++;
+            if (facts->encoded && !facts->host_encode_ns) missing++;
+            if ((facts->effective_terminal == C30E_GPU_TERMINAL_COMPLETED ||
+                 facts->effective_terminal == C30E_GPU_TERMINAL_ERROR) &&
+                !facts->host_completed_ns) missing++;
+            if (missing) ctx->gpu_timing_partial++;
+        }
+    }
+    return rc;
+}
+
+c30e_cctv_capture_status c30e_cctv_capture_gpu_command_disposition(
+    c30e_cctv_capture *ctx, uint64_t token, uint64_t resolved_units,
+    uint8_t disposition) {
+    if (!ctx) return C30E_CCTV_CAPTURE_INVALID_STATE;
+    if (is_disabled(ctx)) return C30E_CCTV_CAPTURE_DISABLED;
+    if (ctx->state != C30E_CCTV_CAPTURE_STATE_ACTIVE)
+        return C30E_CCTV_CAPTURE_INVALID_STATE;
+    if (!is_owner_thread(ctx)) return C30E_CCTV_CAPTURE_WRONG_THREAD;
+    if (!ctx->gpu_admitted) return C30E_CCTV_CAPTURE_UNSUPPORTED;
+    if (ctx->lifecycle_terminal) return C30E_CCTV_CAPTURE_UNSUPPORTED;
+    if (disposition != C30E_GPU_DISPOSITION_CONSUMED &&
+        disposition != C30E_GPU_DISPOSITION_DISCARDED)
+        return C30E_CCTV_CAPTURE_INVALID_STATE;
+    if (!token || !resolved_units) return C30E_CCTV_CAPTURE_INVALID_STATE;
+    gpu_command_slot *s = NULL;
+    int found = 0;
+    for (unsigned i = 0; i < GPU_COMMAND_SLOTS; i++) {
+        if (ctx->gpu_commands[i].token != token) continue;
+        found = 1;
+        if (ctx->gpu_commands[i].state == GPU_CMD_PENDING) {
+            s = &ctx->gpu_commands[i];
+            break;
+        }
+    }
+    if (!s) {
+        /* Stale, duplicate, already-settled, wrong-context, wrong-forward
+         * or obligation-free token: an explicit refusal with no recorder
+         * call and no fabricated loss (§0.3). */
+        ctx->gpu_settlement_refusals++;
+        return found ? C30E_CCTV_CAPTURE_UNSUPPORTED
+                     : C30E_CCTV_CAPTURE_INVALID_STATE;
+    }
+    uint64_t reconciled = s->consumed_units + s->discarded_units;
+    if (resolved_units > s->published_units - reconciled) {
+        ctx->gpu_settlement_refusals++;
+        return C30E_CCTV_CAPTURE_UNSUPPORTED;
+    }
+    /* Mixed-kind reconciliation: the command-level disposition is
+     * explicitly unavailable — CONSUMED and DISCARDED are never both
+     * emitted for one command (§0.4; the frozen validator prohibits the
+     * combination). */
+    if ((disposition == C30E_GPU_DISPOSITION_CONSUMED && s->discarded_units) ||
+        (disposition == C30E_GPU_DISPOSITION_DISCARDED && s->consumed_units)) {
+        s->state = GPU_CMD_SETTLED_UNAVAILABLE;
+        ctx->gpu_mixed++;
+        gpu_closure_recompute(ctx);
+        return C30E_CCTV_CAPTURE_OK;
+    }
+    if (disposition == C30E_GPU_DISPOSITION_CONSUMED)
+        s->consumed_units += resolved_units;
+    else
+        s->discarded_units += resolved_units;
+    if (s->consumed_units + s->discarded_units < s->published_units)
+        return C30E_CCTV_CAPTURE_OK;   /* partial: accumulate, no event */
+    /* Complete reconciliation of a single kind: the command-level
+     * settlement fact at the actual caller boundary. */
+    uint64_t now = 0;
+    bool timed = capture_now(&now);
+    if (!timed) {
+        ctx->scope.timing_unavailable = 1;
+        ctx->scope.observation_failure = 1;
+    }
+    c30e_cctv_capture_status rc = gpu_emit_event(
+        ctx, s,
+        disposition == C30E_GPU_DISPOSITION_CONSUMED
+            ? C30E_GPU_CONSUMED : C30E_GPU_DISCARDED,
+        timed ? now : 0);
+    if (rc != C30E_CCTV_CAPTURE_OK) {
+        s->token = 0;
+        s->state = GPU_CMD_UNRESOLVED;
+        ctx->gpu_unresolved++;
+        return rc;
+    }
+    s->state = disposition == C30E_GPU_DISPOSITION_CONSUMED
+                   ? GPU_CMD_SETTLED_CONSUMED : GPU_CMD_SETTLED_DISCARDED;
+    ctx->gpu_settled++;
+    gpu_closure_recompute(ctx);
+    return C30E_CCTV_CAPTURE_OK;
+}
+
+c30e_cctv_capture_status c30e_cctv_capture_get_gpu_scope(
+    const c30e_cctv_capture *ctx, c30e_cctv_gpu_scope *out) {
+    if (!ctx || !out) return C30E_CCTV_CAPTURE_INVALID_STATE;
+    memset(out, 0, sizeof(*out));
+    if (is_disabled(ctx)) return C30E_CCTV_CAPTURE_DISABLED;
+    out->version = 1;
+    out->admitted = ctx->gpu_admitted;
+    out->observation_failure = ctx->gpu_observation_failure;
+    out->cap_per_forward = ctx->gpu_cap;
+    out->device_id = ctx->gpu_device_id;
+    out->queue_id = ctx->gpu_queue_id;
+    out->forwards_admitted = (uint16_t)ctx->forward_count;
+    memcpy(out->admission_closed, ctx->gpu_admission_closed,
+           sizeof(out->admission_closed));
+    memcpy(out->closure, ctx->gpu_closure, sizeof(out->closure));
+    memcpy(out->commands_admitted, ctx->gpu_forward_commands,
+           sizeof(out->commands_admitted));
+    out->gpu_events_emitted = ctx->gpu_events;
+    out->commands_settled = ctx->gpu_settled;
+    out->commands_closed_unpublished = ctx->gpu_closed_unpublished;
+    out->commands_unresolved = ctx->gpu_unresolved;
+    out->commands_mixed = ctx->gpu_mixed;
+    out->commands_incomplete = ctx->gpu_incomplete;
+    out->settlement_refusals = ctx->gpu_settlement_refusals;
+    out->admission_refusals = ctx->gpu_admission_refusals;
+    out->timing_partial = ctx->gpu_timing_partial;
+    return C30E_CCTV_CAPTURE_OK;
+}
+
 c30e_cctv_capture_status c30e_cctv_capture_forward_begin(
     c30e_cctv_capture *ctx, uint32_t rows, c30e_phase phase,
     c30e_cctv_capture_handle *out) {
@@ -1206,6 +1682,10 @@ static c30e_cctv_capture_status finish_envelope(
         ctx->scope.scope_closed = 1;
         ctx->scope.disposition = C30E_CAPTURE_SCOPE_OBSERVATION_FAILURE;
     }
+    /* E2.3c1-M0: parent closure reconciles pending GPU commands into
+     * honest incomplete metadata; no consumption or discard is fabricated
+     * (§0.3). A no-op scan for contexts without GPU admissions. */
+    gpu_reconcile_orphans(ctx);
     return rc;
 }
 
@@ -1239,6 +1719,31 @@ c30e_cctv_capture_status c30e_cctv_capture_envelope_end(
 c30e_cctv_capture_status c30e_cctv_capture_envelope_abort(
     c30e_cctv_capture *ctx, c30e_cctv_capture_handle handle) {
     (void)ctx; (void)handle; return C30E_CCTV_CAPTURE_DISABLED;
+}
+c30e_cctv_capture_status c30e_cctv_capture_gpu_profile_admit(
+    c30e_cctv_capture *ctx, uint32_t cap_per_forward,
+    uint32_t device_id, uint32_t queue_id) {
+    (void)ctx; (void)cap_per_forward; (void)device_id; (void)queue_id;
+    return C30E_CCTV_CAPTURE_DISABLED;
+}
+c30e_cctv_capture_status c30e_cctv_capture_gpu_command_result(
+    c30e_cctv_capture *ctx, c30e_cctv_capture_handle parent,
+    const c30e_cctv_gpu_command_facts *facts, uint64_t *out_token) {
+    (void)ctx; (void)parent; (void)facts;
+    if (out_token) *out_token = 0;
+    return C30E_CCTV_CAPTURE_DISABLED;
+}
+c30e_cctv_capture_status c30e_cctv_capture_gpu_command_disposition(
+    c30e_cctv_capture *ctx, uint64_t token, uint64_t resolved_units,
+    uint8_t disposition) {
+    (void)ctx; (void)token; (void)resolved_units; (void)disposition;
+    return C30E_CCTV_CAPTURE_DISABLED;
+}
+c30e_cctv_capture_status c30e_cctv_capture_get_gpu_scope(
+    const c30e_cctv_capture *ctx, c30e_cctv_gpu_scope *out) {
+    if (out) memset(out, 0, sizeof(*out));
+    (void)ctx;
+    return C30E_CCTV_CAPTURE_DISABLED;
 }
 #endif
 

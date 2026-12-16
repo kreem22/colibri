@@ -35,6 +35,121 @@ conservation); frozen adapter/recorder/validator headers.
 
 ---
 
+## 0. E2.3c1-M0 binding review corrections (superseding)
+
+The independent architecture review accepted the architectural direction
+subject to the following binding corrections. They are decisions, not
+proposals, and supersede any conflicting detail below (explicitly flagged in
+§2.2, §3.3 and §3.4). The M0 implementation and qualification recorded in
+handover §38 reflect exactly these corrections.
+
+**0.1 Event budget and profile.** Authorize an additive GPU observation
+profile with no more than 16 admitted commands per forward and two admitted
+forwards per selected request. Retain the actual ENCODE boundary as a
+distinct event, followed by COMMIT, observed COMPLETED, PUBLISHED and
+eventual CONSUMED or DISCARDED — but only where those facts actually exist.
+Reserve a maximum of five events per admitted command: 2 × 16 × 5 = 160 GPU
+events. Preserve the existing 805-event CPU allocation. Total planned
+allocation is 965 of 1,023 usable slots, leaving 58 unallocated. Represent
+GPU scope closure in bounded external metadata only — do not invent a
+closure event or overload an existing event family. The 16-command cap is a
+mathematical admission bound independent of total workload multiplicity.
+Corrected full-coverage estimates: 2,048 ring slots cannot accommodate this
+document's own estimated GPU-only demand of ~4,704 events, so the earlier
+"ring amendment (1,024→2,048) is the only path to full coverage" statement
+is withdrawn; full coverage remains out of scope at any ring size considered
+here. The accepted CPU profile does not impose a 64-row prefill limit: 64 is
+the backend chunk limit (`coli_iq2_multi_outcome` batch ≤ 64 and the Qwen
+64-row chunking), not a forward-size limit. Actual workload multiplicity is
+bound separately during caller installation (M2), not assumed here.
+
+**0.2 Typed GPU constructors.** Implement the smallest additive adapter
+extension necessary for synchronous GPU command result and disposition
+recording (realized by M0). Preserve the existing CPU API, default
+behaviour, statuses, lifecycle guarantees and accepted evidence semantics.
+GPU observation requires explicit opt-in profile admission
+(`c30e_cctv_capture_gpu_profile_admit`); existing CPU contexts remain
+unaffected. Validate all command facts before emission — submission,
+observed and effective terminal states, publication, refusal reason,
+identity, timing availability and parent ownership. Use explicit translation
+between E1 and CCTV enums; do not assume their numeric values are identical
+(e.g. `ColiIq2Refusal::TEST_INJECTED = 6` versus schema
+`C30E_GPU_REFUSAL_TEST_INJECTED = 7`; `ColiIq2Refusal::UNKNOWN = 0` versus
+`C30E_GPU_REFUSAL_NONE = 0` — an E1 unknown refusal translates to schema
+NONE only when submission is SUBMITTED, otherwise the outcome is explicitly
+incomplete). Unknown or unsupported outcomes remain unavailable or explicitly
+incomplete; an unknown terminal is never translated into an observed error or
+a successful completion.
+
+**0.3 Admission versus settlement.** Separate admission closure from
+settlement closure. When the command cap is reached, refuse new commands
+while preserving the reserved terminal capacity and permitting already-
+admitted commands to record their subsequent consumption or discard.
+Prevent duplicate settlement, stale-token settlement, wrong-context
+settlement and settlement against an unrelated forward or parent. If parent
+closure or request cancellation leaves unresolved commands, record honest
+incomplete metadata; do not fabricate consumption or discard.
+
+**0.4 Multi-dispatch command semantics.** A MULTI command can publish
+several output slices. Define command-level disposition only after
+reconciling all published output units. Emit CONSUMED only when the complete
+published output is consumed, and DISCARDED only when the complete published
+output is discarded. Mixed or unresolved dispositions are represented
+honestly through bounded metadata, with command-level disposition explicitly
+unavailable where necessary. Do not emit both CONSUMED and DISCARDED as
+direct command-level facts for the same command — the frozen validator
+prohibits this combination (`C30E_V_GPU_RULE_TERMINAL_EXCL` →
+`C30E_V_FK_GPU_LIFECYCLE_CONFLICT`, an ERROR finding). Do not infer CPU
+recomputation merely from GPU refusal, error or discard; actual fallback
+execution belongs to subsequent caller-side observation (M2).
+
+**0.5 Clock authority.** Use checked `CLOCK_MONOTONIC` host-nanosecond
+timestamps consistently with the accepted adapter (`capture_now`). The
+current backend `mnow()` uses `mach_absolute_time()` converted through the
+Mach timebase; its origin must not be assumed interchangeable with the
+adapter clock. The future backend trace contract (M1) is specified
+accordingly: backend-supplied values are bounded typed facts and, where
+durations are needed, checked monotonic deltas within the single backend
+clock (deltas are origin-independent); absolute host-stage placement is
+performed by the adapter's checked clock or by an explicitly qualified
+conversion — never by silently mixing origins. The Metal backend is not
+modified in this assignment. Distinguish actual observation timestamps
+(payload host-stage fields at the observed boundaries) from recorder
+reservation timestamps (header `timestamp_ns` stamped by the recorder at
+reserve/commit). GPU device execution interval, the SCHEDULED state and
+unqualified clock correlations remain unavailable.
+
+**0.6 Standalone qualification.** Implement focused model-free adapter
+fixtures (M0: scenarios t35–t45 of
+`tests/test_c30e_cctv_capture_fixtures.c`) covering: successful GPU command
+lifecycle; refused and failed command paths; unknown and malformed facts;
+multiple output slices and mixed dispositions; the exact 16-command cap and
+two-forward capacity; admission closure with pending legitimate settlements;
+duplicate and stale disposition rejection; parent and request cancellation;
+identity and ownership; loss accounting and privacy; runtime-OFF
+noninterference; and frozen validator compatibility using independent
+expectations. Preserve all 34 accepted CPU adapter fixture groups and their
+existing normal and fail-fast ASan/UBSan qualification. Verify the 965-event
+bound and the 64 MiB aggregate resource ceiling using actual allocation
+evidence (adapter allocation counters, `aggregate_allocation_bound`,
+drained `event_count`), not assumptions. Do not claim whole-request
+completeness, device execution duration, critical-path eligibility or valid
+recoverable-time estimates.
+
+**0.7 Authorized scope (M0).** Only the capture adapter
+(`c/c30e_cctv_capture.c/.h`), additive adapter-owned interfaces, focused
+standalone fixtures (`tests/test_c30e_cctv_capture_fixtures.c`), the test
+runner, the Metal contract (this document), scoped evidence and the handover
+may change. No recorder, validator, schema, `backend_metal.mm`, Qwen
+production call site, Makefile or inference-kernel changes. No model
+launches, Metal execution or optimization. Commit all manifest-listed
+evidence, including ignored log files where required; verify the manifest
+against an isolated extraction of the committed Git tree. Push and verify
+remote HEAD equals local HEAD. Do not self-accept. Stop for independent
+review before M1.
+
+---
+
 ## 1. Actual execution-boundary inventory
 
 ### 1.1 The three synchronous IQ2_XXS backend paths
@@ -280,6 +395,15 @@ pointers). The proposal extends that pattern without touching it:
 
 ### 2.2 Smallest proposed adapter extension (separately reviewed; additive only)
 
+> **Superseded in detail by §0.1–§0.3 (binding):** the implemented M0
+> extension retains the actual ENCODE boundary as a distinct event
+> (up to five events per admitted command: ENCODE?, COMMIT, COMPLETED|ERROR?,
+> PUBLISHED?, CONSUMED|DISCARDED), represents GPU scope closure in bounded
+> external metadata only (no closure records), requires explicit opt-in
+> profile admission, validates every fact before emission, and separates
+> admission closure from settlement closure. The two-constructor shape and
+> the additive/no-CPU-impact constraints below remain binding.
+
 The frozen adapter has no production GPU event constructor; the recorder
 schema already carries `c30e_cctv_gpu_event` (c30e_cctv_observer.h:215–228)
 with the full state enum (`C30E_GPU_ENCODE/COMMIT/SCHEDULED/COMPLETED/
@@ -475,6 +599,12 @@ pattern.)
 
 ### 3.3 Sufficiency proof: the 218 unallocated slots are NOT sufficient for full coverage
 
+> **Corrected by §0.1 (binding):** the earlier claim that "a separately
+> reviewed ring amendment (1,024→2,048) is the only path to full coverage"
+> is withdrawn — 2,048 ring slots cannot accommodate this section's own
+> estimated GPU-only demand of ~4,704 events. Full coverage remains out of
+> scope; the insufficiency conclusion below stands and is strengthened.
+
 Worst-case full-coverage GPU event demand per request (two forwards):
 
 - Default decode (no trunk IQ2): 640 commands × 4 = **2,560** events.
@@ -492,6 +622,16 @@ ring amendment (1,024→2,048) is the only path to full coverage and is
 **not** proposed as the default (it changes an accepted architectural bound).
 
 ### 3.4 Proposed bounded Metal observation profile (smallest sufficient)
+
+> **Superseded by §0.1 (binding):** the authorized profile reserves a
+> maximum of FIVE events per admitted command (ENCODE?, COMMIT,
+> COMPLETED|ERROR?, PUBLISHED?, CONSUMED|DISCARDED) — 2 × 16 × 5 = 160 GPU
+> events; with the preserved 805-event CPU plan the total is 965 of 1,023
+> usable slots, leaving 58 unallocated (not the 130/88 figures below).
+> GPU scope closure is bounded external metadata only — there are no GPU
+> closure events. The cap is a mathematical admission bound independent of
+> workload multiplicity; actual workload multiplicity is bound at M2 caller
+> installation.
 
 **Admission.** GPU sub-scope opens only inside the accepted detailed window:
 context active, request selected+admitted, within the two admitted forwards,

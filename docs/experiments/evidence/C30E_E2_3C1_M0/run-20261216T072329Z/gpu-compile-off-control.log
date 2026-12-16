@@ -1,0 +1,3 @@
+COMMAND: bounded 60 /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m0.KUobnF/gpu_compile_off_probe
+gpu compile-off: DISABLED stubs, zeroed scope, no recorder linkage
+exit_status=0

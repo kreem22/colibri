@@ -251,6 +251,157 @@ int c30e_cctv_capture_is_compile_enabled(void);
 int c30e_cctv_capture_is_runtime_enabled(void);
 uint64_t c30e_cctv_capture_usable_ring_capacity(uint32_t ring_capacity);
 
+/*
+ * E2.3c1-M0: additive synchronous GPU command observation sub-scope
+ * (contract §0/§2.2). Every GPU constructor requires explicit opt-in
+ * profile admission (c30e_cctv_capture_gpu_profile_admit). A context
+ * that never admits keeps the accepted CPU-only behaviour unchanged;
+ * the accepted CPU API, statuses, lifecycle guarantees and evidence
+ * semantics are not altered by this extension. GPU scope closure is
+ * represented in bounded external metadata only (c30e_cctv_gpu_scope);
+ * no closure event is invented and no existing event family is
+ * overloaded. Command facts use CCTV-native enum domains; callers
+ * translate backend-private (E1) enums through an explicit translation
+ * table and never assume numeric equality across the two ABIs.
+ */
+
+/* Allowlisted GPU command kinds. */
+enum {
+    C30E_GPU_COMMAND_GEMV  = 1u,
+    C30E_GPU_COMMAND_GEMM  = 2u,
+    C30E_GPU_COMMAND_MULTI = 3u
+};
+
+/* Typed command-fact domains (CCTV-native). */
+enum {
+    C30E_GPU_SUBMISSION_UNKNOWN       = 0u,
+    C30E_GPU_SUBMISSION_NOT_SUBMITTED = 1u,
+    C30E_GPU_SUBMISSION_SUBMITTED     = 2u
+};
+enum {
+    C30E_GPU_TERMINAL_UNKNOWN   = 0u,
+    C30E_GPU_TERMINAL_COMPLETED = 1u,
+    C30E_GPU_TERMINAL_ERROR     = 2u,
+    C30E_GPU_TERMINAL_OTHER     = 3u
+};
+enum {
+    C30E_GPU_PUBLICATION_UNKNOWN       = 0u,
+    C30E_GPU_PUBLICATION_PUBLISHED     = 1u,
+    C30E_GPU_PUBLICATION_NOT_PUBLISHED = 2u
+};
+enum {
+    C30E_GPU_DISPOSITION_CONSUMED  = 1u,
+    C30E_GPU_DISPOSITION_DISCARDED = 2u
+};
+
+/* Per-forward admission closure (metadata only). */
+enum {
+    C30E_GPU_ADMISSION_OPEN = 0u,
+    C30E_GPU_ADMISSION_CAP  = 1u
+};
+
+/* Per-forward settlement closure (metadata only; no closure events). */
+enum {
+    C30E_GPU_CLOSURE_OPEN                = 0u,
+    C30E_GPU_CLOSURE_COMPLETE            = 1u,
+    C30E_GPU_CLOSURE_INCOMPLETE          = 2u,
+    C30E_GPU_CLOSURE_OBSERVATION_FAILURE = 3u
+};
+
+#define C30E_GPU_CAP_MAX   16u
+#define C30E_GPU_EVENTS_MAX 160u  /* 2 forwards x 16 commands x 5 events */
+
+typedef struct {
+    uint8_t kind;               /* C30E_GPU_COMMAND_* (allowlisted) */
+    uint8_t submission;         /* C30E_GPU_SUBMISSION_* */
+    uint8_t observed_terminal;  /* C30E_GPU_TERMINAL_* */
+    uint8_t effective_terminal; /* C30E_GPU_TERMINAL_* */
+    uint8_t publication;        /* C30E_GPU_PUBLICATION_* */
+    uint8_t refusal;            /* c30e_gpu_refusal domain (0..7) */
+    uint8_t injected;           /* fixture-only: effective error after observed completed */
+    uint8_t encoded;            /* 1 = an actual ENCODE boundary completed */
+    uint8_t reserved[3];
+    uint32_t layer;             /* 0..39, cross-checked against the parent envelope */
+    uint32_t dispatch_count;    /* 1..512 */
+    uint32_t grid_x, grid_y, grid_z;
+    uint32_t threadgroup_x, threadgroup_y, threadgroup_z;
+    uint64_t covered_units;
+    /* Observed host-stage timestamps in the checked adapter clock domain
+     * (or explicitly qualified backend deltas — contract §0.5). Zero means
+     * explicitly unavailable, never a zero duration. */
+    uint64_t host_encode_ns, host_commit_ns, host_completed_ns;
+} c30e_cctv_gpu_command_facts;
+
+typedef struct {
+    uint32_t version;                     /* 1 */
+    uint8_t admitted;                     /* explicit opt-in performed */
+    uint8_t observation_failure;          /* GPU-side emission loss occurred */
+    uint8_t cap_per_forward;              /* 1..16 when admitted */
+    uint8_t reserved0;
+    uint32_t device_id;                   /* profile-bound logical identity, nonzero */
+    uint32_t queue_id;                    /* profile-bound logical identity, nonzero */
+    uint16_t forwards_admitted;           /* 0..2 */
+    uint8_t admission_closed[2];          /* C30E_GPU_ADMISSION_* per forward */
+    uint8_t closure[2];                   /* C30E_GPU_CLOSURE_* per forward */
+    uint32_t commands_admitted[2];
+    uint32_t gpu_events_emitted;          /* <= C30E_GPU_EVENTS_MAX */
+    uint32_t commands_settled;
+    uint32_t commands_closed_unpublished;
+    uint32_t commands_unresolved;
+    uint32_t commands_mixed;
+    uint32_t commands_incomplete;
+    uint32_t settlement_refusals;
+    uint32_t admission_refusals;
+    uint32_t timing_partial;
+    uint32_t reserved1;
+} c30e_cctv_gpu_scope;
+
+/* Explicit GPU profile admission: once per active context, after begin()
+ * and before the first GPU command. cap_per_forward is the mathematical
+ * admission bound (1..C30E_GPU_CAP_MAX), independent of workload
+ * multiplicity. device_id/queue_id are run-local logical identities
+ * (nonzero) bound by the installation profile; they never expose hardware
+ * UUIDs or addresses. A refusal makes no recorder call and fabricates no
+ * loss. Contexts that never admit keep the accepted CPU-only behaviour. */
+c30e_cctv_capture_status c30e_cctv_capture_gpu_profile_admit(
+    c30e_cctv_capture *ctx, uint32_t cap_per_forward,
+    uint32_t device_id, uint32_t queue_id);
+
+/* Record the backend-observed chain of one synchronous command
+ * (ENCODE? -> COMMIT -> COMPLETED|ERROR? -> PUBLISHED?) or a single
+ * REFUSED record under an open parent envelope. All facts are validated
+ * before emission; at most four events are emitted (the fifth, the
+ * settlement, comes from c30e_cctv_capture_gpu_command_disposition).
+ * Unknown or unsupported outcomes remain unavailable or explicitly
+ * incomplete; an unknown terminal never becomes an observed error or a
+ * successful completion. *out_token receives the adapter-owned command
+ * token (nonzero) for every admitted command; it names a settlement
+ * obligation only for a published command, and disposition refuses every
+ * other token state. Cap closure refuses new commands but never blocks
+ * settlement of already-admitted commands. */
+c30e_cctv_capture_status c30e_cctv_capture_gpu_command_result(
+    c30e_cctv_capture *ctx, c30e_cctv_capture_handle parent,
+    const c30e_cctv_gpu_command_facts *facts, uint64_t *out_token);
+
+/* Record the caller-observed settlement of one admitted command at the
+ * actual consumption/discard boundary. CONSUMED is emitted only when the
+ * complete published output is consumed; DISCARDED only when the complete
+ * published output is discarded. A partial reconciliation accumulates in
+ * bounded metadata without a command-level event; a mixed reconciliation
+ * marks the command-level disposition explicitly unavailable (CONSUMED
+ * and DISCARDED are never both emitted for one command). Duplicate,
+ * stale, wrong-context, wrong-forward and overshooting settlements are
+ * refused without recorder calls and counted. */
+c30e_cctv_capture_status c30e_cctv_capture_gpu_command_disposition(
+    c30e_cctv_capture *ctx, uint64_t token, uint64_t resolved_units,
+    uint8_t disposition);
+
+/* Read-only bounded copy of the GPU sub-scope metadata. Available in any
+ * non-disabled state until context destroy; never exposes mutable context
+ * or recorder storage. */
+c30e_cctv_capture_status c30e_cctv_capture_get_gpu_scope(
+    const c30e_cctv_capture *ctx, c30e_cctv_gpu_scope *out);
+
 #ifdef C30E_CCTV_CAPTURE_TEST
 enum {
     C30E_CCTV_CAPTURE_TEST_FAIL_INIT       = 1u << 0,
