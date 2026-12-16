@@ -972,6 +972,24 @@ c30e_cctv_capture_status c30e_cctv_capture_forward_begin(
      * cancellation) remains the authoritative disposition. */
     if (ctx->detailed_closed)
         return C30E_CCTV_CAPTURE_UNSUPPORTED;
+    /* E2.3c1-A-R3 R2-F01: typed admission precondition. The bounded
+     * profile reserves exactly three request lifecycle records across the
+     * request. Pre-forward lifecycle emissions run in accepted legacy
+     * mode and are unbounded; if they already exceed that reservation the
+     * reserved capacity is compromised and the profile can be neither
+     * admitted nor continued: admitting would trap the legitimate request
+     * terminal behind the post-admission lifecycle cap (four-emission
+     * counterexample) or starve the plan's terminal records under ring
+     * pressure (1,022-emission near-full-ring counterexample). Pre-forward
+     * ring consumption equals the lifecycle emission count — the only
+     * pre-forward emission source — so at most three also guarantees the
+     * 1,023-slot plan fits with the 3/726/76/218 reservation intact. The
+     * refusal is an explicit admission refusal: it emits nothing, makes no
+     * recorder call, fabricates no observation loss, leaves the scope
+     * unopened and keeps the context in accepted legacy lifecycle-only
+     * mode, where the legitimate request terminal remains emittable. */
+    if (ctx->lifecycle_emissions > LIFECYCLE_RESERVATION)
+        return C30E_CCTV_CAPTURE_UNSUPPORTED;
     if (ctx->forward_count >= 2) {
         ctx->detailed_closed = 1;
         ctx->scope.scope_closed = 1;

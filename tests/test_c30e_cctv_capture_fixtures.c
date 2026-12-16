@@ -4351,6 +4351,212 @@ static int t32_failure_semantics_consistency(void) {
     return 0;
 }
 
+/* ---- E2.3c1-A-R3 t33: pre-admission lifecycle reservation (R2-F01) --
+ * The bounded computational profile can be neither admitted nor continued
+ * when earlier lifecycle emissions have compromised its reserved capacity.
+ * Focused regressions for the two independently reproduced counterexamples
+ * and the surrounding guarantees:
+ *   A. excess lifecycle emissions before first-forward admission are
+ *      refused explicitly, without fabricated recorder loss, while the
+ *      legitimate request terminal remains emittable in legacy mode;
+ *   B. a near-full ring before attempted typed admission is refused
+ *      explicitly, without fabricated recorder loss;
+ *   C. the legitimate request terminal capacity is preserved across a
+ *      valid maximum two-forward execution;
+ *   D. valid maximum two-forward execution and cancellation remain
+ *      unchanged under the admission precondition;
+ *   E. accepted legacy lifecycle-only behavior (no admitted forward) is
+ *      unchanged.
+ * The bounded-profile qualification remains bound to the approved
+ * 1,024/1,023 profile; smaller-ring typed runs (t24, t29 control 5) are
+ * explicit degraded-mode semantics and are never presented as qualified
+ * instances of the approved bounded profile. */
+static int t33_pre_admission_lifecycle_reservation(void) {
+    /* Scenario A: excess lifecycle emissions before admission. */
+    c30e_cctv_capture_config cfg;
+    enabled_config(&cfg, 1024);
+    c30e_cctv_capture_test_reset();
+    c30e_cctv_capture *ctx = NULL;
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK(ctx != NULL, "excess-lifecycle context allocated");
+    CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK, "begin");
+    for (int i = 0; i < 4; i++)
+        CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx,
+                                                   C30E_TASK_COMPLETED),
+                 C30E_CCTV_CAPTURE_OK, "pre-forward lifecycle accepted");
+    c30e_cctv_capture_handle f = {0};
+    CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 1, C30E_PHASE_DECODE,
+                                             &f),
+             C30E_CCTV_CAPTURE_UNSUPPORTED,
+             "typed admission refused on compromised reservation");
+    CHECK_EQ(f.token, 0, "no handle fabricated by the refusal");
+    CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 1, C30E_PHASE_DECODE,
+                                             &f),
+             C30E_CCTV_CAPTURE_UNSUPPORTED,
+             "the profile can be neither admitted nor continued");
+    /* The legitimate request terminal remains emittable: the context
+     * stays in accepted legacy lifecycle-only mode. */
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_COMPLETED),
+             C30E_CCTV_CAPTURE_OK,
+             "legitimate request terminal remains emittable");
+    c30e_cctv_evidence *ev = NULL;
+    CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "finalize excess-lifecycle run");
+    CHECK_EQ(ev->event_count, 5, "only the accepted legacy records emitted");
+    CHECK_EQ(ev->emission_loss, 0, "refusal fabricates no emission loss");
+    CHECK_EQ(ev->sink_overflow, 0, "no sink overflow");
+    CHECK_EQ(ev->scope.unexpected_loss, 0, "refusal is not unexpected loss");
+    CHECK_EQ(ev->scope.observation_failure, 0,
+             "refusal is not an observation failure");
+    CHECK_EQ(ev->scope.scope_opened, 0, "the detailed window never opened");
+    CHECK_EQ(ev->scope.selected_forward_count, 0, "no forward selected");
+    CHECK_EQ(ev->quality_status, C30E_CCTV_CAPTURE_OK,
+             "capture quality undegraded");
+    CHECK_EQ(ev->final_stats.attempted, 5, "attempted accounting");
+    CHECK_EQ(ev->final_stats.lost, 0, "no records lost");
+    CHECK(verify_equations(&ev->final_stats) == 0, "equations balance");
+    c30e_cctv_capture_evidence_release(ev);
+    (void)c30e_cctv_capture_context_destroy(&ctx);
+
+    /* Scenario B: near-full ring before attempted typed admission. */
+    c30e_cctv_capture_test_reset();
+    ctx = NULL;
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK(ctx != NULL, "near-full-ring context allocated");
+    CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK, "begin");
+    for (int i = 0; i < 1022; i++)
+        CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx,
+                                                   C30E_TASK_COMPLETED),
+                 C30E_CCTV_CAPTURE_OK, "near-full-ring lifecycle accepted");
+    CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 1, C30E_PHASE_DECODE,
+                                             &f),
+             C30E_CCTV_CAPTURE_UNSUPPORTED,
+             "typed admission refused on the near-full ring");
+    CHECK_EQ(f.token, 0, "no handle fabricated by the refusal");
+    CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "finalize near-full-ring run");
+    CHECK_EQ(ev->event_count, 1022, "all accepted records drained");
+    CHECK_EQ(ev->emission_loss, 0, "refusal fabricates no emission loss");
+    CHECK_EQ(ev->sink_overflow, 0, "no sink overflow");
+    CHECK_EQ(ev->scope.unexpected_loss, 0, "refusal is not unexpected loss");
+    CHECK_EQ(ev->scope.observation_failure, 0,
+             "refusal is not an observation failure");
+    CHECK_EQ(ev->scope.scope_opened, 0, "the detailed window never opened");
+    CHECK_EQ(ev->quality_status, C30E_CCTV_CAPTURE_OK,
+             "capture quality undegraded");
+    CHECK_EQ(ev->final_stats.lost, 0, "no records lost");
+    CHECK(verify_equations(&ev->final_stats) == 0, "equations balance");
+    c30e_cctv_capture_evidence_release(ev);
+    (void)c30e_cctv_capture_context_destroy(&ctx);
+
+    /* Scenario C: legitimate request terminal capacity across a valid
+     * maximum two-forward execution (2 pre-forward + 1 terminal = the
+     * reserved three records; the post-admission cap then holds). */
+    c30e_cctv_capture_test_reset();
+    ctx = NULL;
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK(ctx != NULL, "terminal-capacity context allocated");
+    CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK, "begin");
+    static scen_plan plan;
+    scen_reset(&plan);
+    plan.identity_task_id = c30e_cctv_capture_get_identity(ctx)->task_id;
+    CHECK(scen_lifecycle_open(ctx, &plan) == 0, "lifecycle open");
+    c30e_cctv_capture_handle c1 = {0}, c2 = {0};
+    CHECK(scen_full_forward(ctx, &plan, 32, C30E_PHASE_PREFILL, &c1) == 0,
+          "first full forward");
+    CHECK(scen_full_forward(ctx, &plan, 1, C30E_PHASE_DECODE, &c2) == 0,
+          "second full forward");
+    CHECK(scen_lifecycle_terminal(ctx, &plan) == 0,
+          "legitimate request terminal emittable within the reservation");
+    CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx, C30E_TASK_COMPLETED),
+             C30E_CCTV_CAPTURE_UNSUPPORTED,
+             "the post-admission cap holds at the reservation");
+    CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "finalize terminal-capacity run");
+    CHECK_EQ(ev->event_count, 729, "726 computational + 3 lifecycle");
+    CHECK_EQ(ev->emission_loss, 0, "no emission loss");
+    CHECK_EQ(ev->quality_status, C30E_CCTV_CAPTURE_OK, "clean quality");
+    CHECK_EQ(ev->scope.selected_forward_count, 2, "two forwards selected");
+    CHECK_EQ(ev->scope.disposition, C30E_CAPTURE_SCOPE_CLOSED,
+             "clean structural closure");
+    CHECK(verify_equations(&ev->final_stats) == 0, "equations balance");
+    c30e_cctv_capture_evidence_release(ev);
+    (void)c30e_cctv_capture_context_destroy(&ctx);
+
+    /* Scenario D: valid cancellation under the admission precondition. */
+    c30e_cctv_capture_test_reset();
+    ctx = NULL;
+    c30e_cctv_capture_context_init(&ctx, &cfg);
+    CHECK(ctx != NULL, "cancellation context allocated");
+    CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK, "begin");
+    scen_reset(&plan);
+    plan.identity_task_id = c30e_cctv_capture_get_identity(ctx)->task_id;
+    CHECK(scen_lifecycle_open(ctx, &plan) == 0, "lifecycle open");
+    CHECK(scen_full_forward(ctx, &plan, 32, C30E_PHASE_PREFILL, &c1) == 0,
+          "first full forward");
+    CHECK_EQ(c30e_cctv_capture_forward_begin(ctx, 1, C30E_PHASE_DECODE,
+                                             &c2),
+             C30E_CCTV_CAPTURE_OK, "second forward admitted");
+    c30e_cctv_capture_handle cl = {0}, ca = {0};
+    CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, c2, C30E_CAPTURE_LAYER,
+                                              3, &cl),
+             C30E_CCTV_CAPTURE_OK, "open layer");
+    CHECK_EQ(c30e_cctv_capture_envelope_begin(ctx, cl,
+                                              C30E_CAPTURE_ATTENTION, 3,
+                                              &ca),
+             C30E_CCTV_CAPTURE_OK, "open operation");
+    CHECK_EQ(c30e_cctv_capture_envelope_abort(ctx, c2),
+             C30E_CCTV_CAPTURE_OK, "cancellation under the precondition");
+    CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "finalize cancellation run");
+    /* 2 lifecycle + 363 first forward + (3 begins + 3 cancelled) */
+    CHECK_EQ(ev->event_count, 371, "cancellation terminals drained");
+    CHECK_EQ(ev->emission_loss, 0, "no emission loss");
+    CHECK_EQ(ev->scope.unexpected_loss, 0, "cancellation is not loss");
+    CHECK_EQ(ev->scope.disposition,
+             C30E_CAPTURE_SCOPE_OBSERVATION_FAILURE,
+             "cancellation closure explicit");
+    int b = 0, e = 0, c = 0, k = 0;
+    task_state_census(ev, ca.token, &b, &e, &c, &k);
+    CHECK_EQ(k, 1, "open operation cancelled once");
+    CHECK_EQ(c, 0, "no fabricated completion");
+    task_state_census(ev, c1.token, &b, &e, &c, &k);
+    CHECK_EQ(c, 1, "completed forward keeps its completion");
+    CHECK(verify_equations(&ev->final_stats) == 0, "equations balance");
+    c30e_cctv_capture_evidence_release(ev);
+    (void)c30e_cctv_capture_context_destroy(&ctx);
+
+    /* Scenario E: accepted legacy lifecycle-only behavior unchanged. */
+    c30e_cctv_capture_test_reset();
+    {
+        c30e_cctv_capture_config legacy_cfg;
+        enabled_config(&legacy_cfg, 64);
+        ctx = NULL;
+        c30e_cctv_capture_context_init(&ctx, &legacy_cfg);
+        CHECK(ctx != NULL, "legacy context allocated");
+        CHECK_EQ(c30e_cctv_capture_begin(ctx), C30E_CCTV_CAPTURE_OK,
+                 "begin");
+        for (int i = 0; i < 10; i++)
+            CHECK_EQ(c30e_cctv_capture_emit_task_state(ctx,
+                                                       C30E_TASK_COMPLETED),
+                     C30E_CCTV_CAPTURE_OK,
+                     "legacy lifecycle-only emissions unchanged");
+        CHECK_EQ(c30e_cctv_capture_finalize(ctx, &ev),
+                 C30E_CCTV_CAPTURE_OK, "finalize legacy run");
+        CHECK_EQ(ev->event_count, 10, "legacy records drained");
+        CHECK_EQ(ev->emission_loss, 0, "no loss invented");
+        CHECK_EQ(ev->quality_status, C30E_CCTV_CAPTURE_OK,
+                 "clean quality");
+        CHECK_EQ(ev->scope.scope_opened, 0, "no typed profile engaged");
+        CHECK(verify_equations(&ev->final_stats) == 0,
+              "equations balance");
+        c30e_cctv_capture_evidence_release(ev);
+        (void)c30e_cctv_capture_context_destroy(&ctx);
+    }
+    c30e_cctv_capture_test_reset();
+    return 0;
+}
+
 int main(void) {
     fprintf(stderr, "E2.3b1-R1 capture adapter fixtures (real recorder)\n");
     RUN_FIXTURE(t01_successful_lifecycle);
@@ -4385,6 +4591,7 @@ int main(void) {
     RUN_FIXTURE(t30_two_forward_validator_qualification);
     RUN_FIXTURE(t31_reserved_terminal_capacity);
     RUN_FIXTURE(t32_failure_semantics_consistency);
+    RUN_FIXTURE(t33_pre_admission_lifecycle_reservation);
     fprintf(stderr, "\n%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

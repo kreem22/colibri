@@ -1,18 +1,18 @@
 #!/bin/sh
-# E2.3c1-A-R2 protected-path verification.
+# E2.3c1-A-R3 protected-path verification.
 #
 # Confirms that no path outside the assignment's authorized scope differs
 # from the assignment baseline. Protected components (recorder, validator,
 # Qwen production source, Metal backend, Makefile, inference kernels, frozen
-# E1, existing user binaries and historical evidence — including the E2.3c1-A
-# and E2.3c1-A-R1 evidence directories) must be byte-identical to the
-# baseline. Usage: check_c30e_protected_paths.sh <baseline-rev>
+# E1, existing user binaries and historical evidence — including the E2.3c1-A,
+# E2.3c1-A-R1 and E2.3c1-A-R2 evidence directories) must be byte-identical
+# to the baseline. Usage: check_c30e_protected_paths.sh <baseline-rev>
 set -eu
 BASELINE=${1:?usage: $0 <baseline-rev>}
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 
-# Authorized scope (E2.3c1-A-R2 assignment: capture adapter, standalone
+# Authorized scope (E2.3c1-A-R3 assignment: capture adapter, standalone
 # fixtures, qualification runner, scoped evidence, contract corrections and
 # handover). Everything else is protected.
 changed=$(git diff --name-only "$BASELINE" HEAD)
@@ -31,9 +31,10 @@ for path in $changed; do
     tests/test_c30e_cctv_capture_resource.c|\
     tests/test_c30e_cctv_capture_r1_baseline_ownership.c|\
     tests/test_c30e_cctv_capture_r2_baseline_cleanup.c|\
+    tests/test_c30e_cctv_capture_r3_baseline_reservation.c|\
     tests/run_c30e_cctv_capture_fixtures.sh|\
     tests/check_c30e_protected_paths.sh|\
-    docs/experiments/evidence/C30E_E2_3C1_A_R2/*|\
+    docs/experiments/evidence/C30E_E2_3C1_A_R3/*|\
     docs/experiments/C30E_E2_3C1_COMPUTATIONAL_CAMERA_CONTRACT_R1.md|\
     docs/sessions/COLIBRI_SESSION_HANDOVER.md)
         ;;
