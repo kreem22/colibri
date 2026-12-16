@@ -1,0 +1,3 @@
+COMMAND: sh tests/check_c30e_protected_paths_m1.sh df50a963e0c5f2c75793ce013acc0c2bb5b681b8
+protected-paths: baseline df50a963e0c5f2c75793ce013acc0c2bb5b681b8 unchanged (no committed differences)
+exit_status=0

@@ -447,6 +447,96 @@ stops for independent review.
 
 ---
 
+## 0M1. E2.3c1-M1 — Backend observation ABI implementation record (superseding)
+
+Independent acceptance of M0 through M0R3 is granted within the bounded
+standalone qualification scope (handover §42). The E2.3c1-M1 backend
+observation ABI was implemented exactly within the §5 M1 boundary and the
+§0.5 binding clock decision; this section records the implementation
+decisions and supersedes any conflicting detail below (explicitly flagged
+in §2.1/§4.1, which proposed the backend `mnow()` origin for trace
+timestamps — the §0.5 decision and this record supersede it). No adapter,
+recorder, validator, schema, E1 result header, Qwen source, Makefile or
+kernel change; no model launch, inference execution or actual Metal
+dispatch; M2/M3 not begun.
+
+**0M1.1 Private trace ABI.** `c/c30e_e1_iq2_gpu_trace.h` introduces the
+private plain-C `ColiIq2GpuTrace` ABI: a bounded fixed-size structure of
+typed facts only — version, command kind (GEMV/GEMM/MULTI), submission,
+observed/effective terminal, publication, refusal and injection domains
+mirroring the frozen E1 `ColiIq2Result` enums (explicit translation to the
+CCTV schema domains remains the caller's responsibility), the actual
+dispatch multiplicity, the checked per-dispatch geometry, the covered
+output units in E1 unit semantics, and the three host-stage timestamps.
+No pointers, GPU addresses, model data or raw Metal handles enter the ABI.
+The header builds on the frozen E1 result header and never includes or
+references the CCTV adapter; backend code does not import or invoke the
+adapter.
+
+**0M1.2 Traced variants and preserved symbols.** Optional traced variants
+(`coli_iq2_gemv_outcome_traced`, `coli_iq2_gemm_outcome_traced`,
+`coli_iq2_multi_outcome_traced`) carry the identical arguments plus the
+trace pointer. The existing accepted symbols keep their exact signatures
+and delegate with `trace=NULL`; `ColiIq2Result` and its ABI remain
+byte-identical (verified against the baseline: the E1 result header and
+`backend_metal.h` are unchanged, and the baseline object defines exactly
+the three accepted outcome symbols while the corrected object defines them
+plus the three traced variants). A NULL trace incurs zero additional clock
+reads and zero observation overhead.
+
+**0M1.3 Boundary placement.** Trace facts are recorded only at the actual
+§1.2 execution boundaries: fresh state initialization on entry (no stale
+facts across early returns or successive calls); admission/refusal (the
+init state is the admission-refused state; every refusal assignment is
+mirrored); the checked workload facts after validation (actual dispatch
+multiplicity, checked per-dispatch geometry — uniform across MULTI
+dispatches — and covered output units); successful encoding (after
+`endEncoding`); the actual command-buffer commit (together with the
+SUBMITTED flag, in both the production path and the lifetime-test
+submission helper); the observed terminal after the existing completion
+wait (mirroring the E1 classification exactly — the observed terminal
+comes from the actual command-buffer status, never from the effective
+result; completion is never manufactured from an effective outcome); the
+effective terminal outcome and the fixture-only injection flag; and the
+actual output publication (only after the successful output copy).
+Requested work is never reported as successfully published work.
+
+**0M1.4 Clock domain (§0.5 binding decision).** Host-stage timestamps are
+checked `CLOCK_MONOTONIC` host-nanosecond observations — the same clock
+domain as the adapter's checked observation clock — read only when the
+trace pointer is non-NULL, with the same checked validation as the
+adapter (a failed or out-of-range read leaves the timestamp explicitly
+unavailable, 0, never fabricated). The backend `mnow()` (`mach_absolute_time`
+timebase) origin is not used for trace timestamps and is not interchangeable
+with the adapter clock. No GPU device execution interval, SCHEDULED state
+or unqualified clock correlation is reported; `gpu_execution_ns` remains
+unconsumed by the camera.
+
+**0M1.5 Noninterference.** No new synchronization, waits, callbacks,
+allocations, file writes or Metal commands. Leases
+(`SlabLeaseScope`/`lease_bag_submit`/owner-hold), the completion wait,
+publication ordering, numerical behaviour, CPU fallback semantics and all
+existing E1 behaviour are preserved; the existing lifetime-test terminal
+gate and injection semantics are preserved unchanged (the traced helper
+records the same facts as the production path).
+
+**0M1.6 Qualification (compile-only).** The M1 stage is compile-only:
+production and lifetime-test configurations of `backend_metal.mm` compile
+cleanly (zero new warnings; defined-symbol checks); plain-C and
+Objective-C++ ABI compatibility checks pin the frozen E1 layout, the
+bounded trace layout and the consistent declarations across the boundary;
+the source-placement verifier checks the trace markers at the §1.2
+boundaries with negative controls for a missing marker, a misplaced marker
+and a missing fresh-state init (each mutation must fail the verifier); the
+55 accepted adapter fixture groups are preserved and pass; the
+protected-path check verifies the authorized scope against the assignment
+baseline. No backend executable is linked or run; no Metal device,
+dispatch or model launch is performed. Critical-path and recoverable-time
+eligibility remain UNKNOWN. This executor does not self-accept; the record
+stops for independent review. M2/M3 are not begun.
+
+---
+
 ## 1. Actual execution-boundary inventory
 
 ### 1.1 The three synchronous IQ2_XXS backend paths

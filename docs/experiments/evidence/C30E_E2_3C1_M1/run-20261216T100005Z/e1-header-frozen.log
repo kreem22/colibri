@@ -1,0 +1,9 @@
+COMMAND: sh -c 
+    git diff --quiet df50a963e0c5f2c75793ce013acc0c2bb5b681b8 -- c/c30e_e1_iq2_result.h \
+        || { echo "E1 result header differs from baseline"; exit 1; }
+    git diff --quiet df50a963e0c5f2c75793ce013acc0c2bb5b681b8 -- c/backend_metal.h \
+        || { echo "backend_metal.h differs from baseline"; exit 1; }
+    echo "frozen E1 result header and backend_metal.h byte-identical to baseline"
+
+frozen E1 result header and backend_metal.h byte-identical to baseline
+exit_status=0

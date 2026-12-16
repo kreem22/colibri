@@ -4,6 +4,9 @@
 #import <Foundation/Foundation.h>
 #include "backend_metal.h"
 #include "c30e_e1_iq2_result.h"
+/* E2.3c1-M1: private IQ2 GPU observation trace ABI (bounded typed facts;
+ * the backend never imports or invokes the CCTV adapter). */
+#include "c30e_e1_iq2_gpu_trace.h"
 #include "ggml_grids.h"
 #include <cstring>
 #include <vector>
@@ -12,6 +15,7 @@
 #include <condition_variable>
 #include <memory>
 #include <chrono>
+#include <time.h>   /* E2.3c1-M1: checked CLOCK_MONOTONIC trace observations */
 #include <unordered_map>
 
 // ---- shader: general quantized GEMV, one threadgroup per output element (o,si) ----
@@ -1151,6 +1155,87 @@ static void lease_bag_submit(id<MTLCommandBuffer> cb, SlabLeaseBag *bag
   }];
 }
 
+/* ---- E2.3c1-M1: private IQ2 GPU observation trace helpers --------------
+ * Bounded typed facts at the actual execution boundaries (contract §1.2,
+ * §2.1). Every helper is a no-op for a NULL trace: the accepted symbols
+ * delegate with trace=NULL and incur zero additional clock reads, zero
+ * observation overhead and no behavior change (contract §4). Clock domain
+ * (§0.5 binding clock decision): checked CLOCK_MONOTONIC host-nanosecond
+ * observations — the same clock domain as the adapter's checked
+ * observation clock — read only under a non-NULL trace. The backend mnow()
+ * (mach_absolute_time timebase) origin is NOT interchangeable with this
+ * clock and is never used for trace timestamps. A missing or failed
+ * observation leaves the timestamp explicitly unavailable (0), never
+ * fabricated. No GPU device execution interval, SCHEDULED state or
+ * unqualified clock correlation is reported; no new synchronization,
+ * waits, callbacks, allocations, file writes or Metal commands. */
+static bool iq2_trace_now(uint64_t *out) {
+  struct timespec ts;
+  if (!out || clock_gettime(CLOCK_MONOTONIC, &ts) != 0 ||
+      ts.tv_sec < 0 || ts.tv_nsec < 0 || ts.tv_nsec >= 1000000000L ||
+      (uint64_t)ts.tv_sec > (UINT64_MAX - (uint64_t)ts.tv_nsec) /
+                               1000000000ULL)
+    return false;
+  *out = (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
+  return true;
+}
+static void iq2_trace_init(ColiIq2GpuTrace *trace, uint32_t kind) {
+  if (!trace) return;
+  memset(trace, 0, sizeof(*trace));
+  trace->version = C30E_E1_IQ2_GPU_TRACE_VERSION;
+  trace->kind = kind;
+  trace->submission = (uint32_t)COLI_IQ2_NOT_SUBMITTED;
+  trace->observed_terminal = (uint32_t)COLI_IQ2_TERMINAL_UNKNOWN;
+  trace->effective_terminal = (uint32_t)COLI_IQ2_TERMINAL_UNKNOWN;
+  trace->publication = (uint32_t)COLI_IQ2_PUBLICATION_UNKNOWN;
+  trace->refusal = (uint32_t)COLI_IQ2_REFUSAL_ADMISSION;
+}
+static void iq2_trace_refusal(ColiIq2GpuTrace *trace, ColiIq2Refusal refusal) {
+  if (trace) trace->refusal = (uint32_t)refusal;
+}
+/* Checked workload facts from the submitted workload (M1 obligation 4):
+ * actual dispatch multiplicity, checked per-dispatch geometry and covered
+ * output units (E1 unit semantics). These describe the checked workload;
+ * submission/publication carry the actual execution outcome — requested
+ * work is never reported as successfully published work. */
+static void iq2_trace_workload(ColiIq2GpuTrace *trace, uint32_t dispatch_count,
+                               uint32_t grid_x, uint32_t grid_y,
+                               uint32_t grid_z, uint32_t tg_x, uint32_t tg_y,
+                               uint32_t tg_z, uint64_t covered_units) {
+  if (!trace) return;
+  trace->dispatch_count = dispatch_count;
+  trace->grid_x = grid_x; trace->grid_y = grid_y; trace->grid_z = grid_z;
+  trace->threadgroup_x = tg_x; trace->threadgroup_y = tg_y;
+  trace->threadgroup_z = tg_z;
+  trace->covered_units = covered_units;
+}
+static void iq2_trace_stamp(ColiIq2GpuTrace *trace, uint64_t *field) {
+  if (!trace || !field) return;
+  uint64_t ns = 0;
+  if (iq2_trace_now(&ns)) *field = ns;  /* failure: explicitly unavailable */
+}
+static void iq2_trace_submitted(ColiIq2GpuTrace *trace) {
+  if (!trace) return;
+  trace->submission = (uint32_t)COLI_IQ2_SUBMITTED;
+  iq2_trace_stamp(trace, &trace->host_commit_ns);
+}
+/* Observed/effective terminal facts mirror the E1 result classification
+ * exactly (iq2_result_terminal): the observed terminal comes from the
+ * actual command-buffer status, never from the effective result; a
+ * completion is never manufactured from an effective outcome. */
+static void iq2_trace_terminal(ColiIq2GpuTrace *trace,
+                               const ColiIq2Result *result) {
+  if (!trace || !result) return;
+  trace->observed_terminal = (uint32_t)result->observed_terminal;
+  trace->effective_terminal = (uint32_t)result->effective_terminal;
+  trace->injected = result->injected ? 1u : 0u;
+  trace->publication = (uint32_t)result->publication;
+  iq2_trace_stamp(trace, &trace->host_completed_ns);
+}
+static void iq2_trace_published(ColiIq2GpuTrace *trace) {
+  if (trace) trace->publication = (uint32_t)COLI_IQ2_PUBLISHED;
+}
+
 #ifdef COLI_METAL_LIFETIME_TEST
 extern "C" void coli_metal_test_iq2_terminal_arm(unsigned nth) {
   std::lock_guard<std::mutex> lk(g_iq2_terminal_test_mtx);
@@ -1204,10 +1289,14 @@ static MTLCommandBufferStatus iq2_terminal_test_status(id<MTLCommandBuffer> cb,
 }
 static MTLCommandBufferStatus iq2_terminal_test_submit(id<MTLCommandBuffer> cb,
                                                        SlabLeaseBag *bag, id<MTLSharedEvent> gate,
-                                                       ColiIq2Result *result) {
+                                                       ColiIq2Result *result,
+                                                       ColiIq2GpuTrace *trace) {
   lease_bag_submit(cb, bag, gate != nil);
   [cb commit];
   result->submission = COLI_IQ2_SUBMITTED;
+  /* Actual commit boundary (M1): the lifetime-test submission helper
+   * records the same trace facts as the production path. */
+  iq2_trace_submitted(trace);
   iq2_terminal_test_wait(cb, gate);
   [cb waitUntilCompleted];
   return iq2_terminal_test_status(cb, gate);
@@ -2688,6 +2777,20 @@ extern "C" int coli_iq2_gemv_outcome(ColiMetalTensor **tp, float *y,
                                                 const void *weights, int I, int O,
                                                 ColiMetalIq2Timing *timing,
                                                 ColiIq2Result *result) {
+  /* Accepted symbol: delegates with a NULL trace — zero additional clock
+   * reads, behavior identical to the accepted ABI (contract §4). */
+  return coli_iq2_gemv_outcome_traced(tp, y, xq, dx, weights, I, O, timing,
+                                      result, NULL);
+}
+extern "C" int coli_iq2_gemv_outcome_traced(ColiMetalTensor **tp, float *y,
+                                                      const int8_t *xq, const float *dx,
+                                                      const void *weights, int I, int O,
+                                                      ColiMetalIq2Timing *timing,
+                                                      ColiIq2Result *result,
+                                                      ColiIq2GpuTrace *trace) {
+  /* Fresh trace state on every call (contract §1.2 / M1): no stale facts
+   * across early returns or successive calls. */
+  iq2_trace_init(trace, C30E_E1_TRACE_KIND_GEMV);
   if (!result) return 0;
   *result = {COLI_IQ2_NOT_SUBMITTED, COLI_IQ2_TERMINAL_UNKNOWN,
              COLI_IQ2_TERMINAL_UNKNOWN, COLI_IQ2_PUBLICATION_UNKNOWN,
@@ -2697,18 +2800,25 @@ extern "C" int coli_iq2_gemv_outcome(ColiMetalTensor **tp, float *y,
   if (timing) memset(timing,0,sizeof *timing);
   const double total_start=timing?mnow():0.0;
   result->refusal = COLI_IQ2_REFUSAL_ARGUMENT;
+  iq2_trace_refusal(trace, COLI_IQ2_REFUSAL_ARGUMENT);
   if (!g_dev || !g_iq2_xxs || !g_iq2_width_ok || !y || !xq || !dx || !weights ||
       I<=0 || O<=0 || (I%256)!=0)
     return 0;
   SlabLeaseScope lease_scope;
   const size_t row_bytes=(size_t)(I/256)*66u;
   if ((size_t)O>SIZE_MAX/row_bytes || (size_t)O>SIZE_MAX/sizeof(float)) return 0;
+  /* Checked workload facts from the submitted workload (M1 obligation 4):
+   * actual dispatch multiplicity, checked per-dispatch geometry and
+   * covered output units (E1 unit semantics). */
+  iq2_trace_workload(trace, 1u, (uint32_t)(((size_t)O+3)/4), 1u, 1u,
+                     128u, 1u, 1u, (uint64_t)O);
   const size_t wbytes=(size_t)O*row_bytes;
   ColiMetalTensor *t=tp?*tp:nullptr;
   uint64_t wa=0;
   const double resolve_start=timing?mnow():0.0;
   id<MTLBuffer> wb=resolve(weights,wbytes,&wa);
   result->refusal = COLI_IQ2_REFUSAL_RESOLVE;
+  iq2_trace_refusal(trace, COLI_IQ2_REFUSAL_RESOLVE);
   if (timing) timing->weight_resolve_ns=(uint64_t)((mnow()-resolve_start)*1e9);
   size_t woff=0;
   if (wb) {
@@ -2719,6 +2829,7 @@ extern "C" int coli_iq2_gemv_outcome(ColiMetalTensor **tp, float *y,
        if (g_test_fail_iq2_after && --g_test_fail_iq2_after==0) {
          ++g_test_iq2_dispatch_failures;
          result->refusal = COLI_IQ2_REFUSAL_TEST_INJECTED;
+         iq2_trace_refusal(trace, COLI_IQ2_REFUSAL_TEST_INJECTED);
          return 0;
       }
     }
@@ -2732,7 +2843,7 @@ extern "C" int coli_iq2_gemv_outcome(ColiMetalTensor **tp, float *y,
       const double weight_copy_start=timing?mnow():0.0;
       id<MTLBuffer> copy=[g_dev newBufferWithBytes:weights length:wbytes options:g_res_opts];
       if (timing) timing->weight_copy_ns=(uint64_t)((mnow()-weight_copy_start)*1e9);
-       if (!copy) { result->refusal=COLI_IQ2_REFUSAL_RESOURCE; return 0; }
+       if (!copy) { result->refusal=COLI_IQ2_REFUSAL_RESOURCE; iq2_trace_refusal(trace, COLI_IQ2_REFUSAL_RESOURCE); return 0; }
       t=new ColiMetalTensor();
       t->w=copy; t->s=nil; t->b=nil; t->fmt=16; t->scalar_fmt=0; t->affine=0;
       t->I=(size_t)I; t->O=(size_t)O; t->group_size=0; t->wbytes=wbytes;
@@ -2744,6 +2855,7 @@ extern "C" int coli_iq2_gemv_outcome(ColiMetalTensor **tp, float *y,
   test_pause_before_commit();
   std::lock_guard<std::mutex> lk(g_iq2_mtx);
   result->refusal = COLI_IQ2_REFUSAL_RESOURCE;
+  iq2_trace_refusal(trace, COLI_IQ2_REFUSAL_RESOURCE);
   const size_t dx_bytes=(size_t)(I/32)*sizeof(float), y_bytes=(size_t)O*sizeof(float);
   const double allocation_start=timing?mnow():0.0;
   g_iq2_xq=ensure(g_iq2_xq,&g_iq2_xq_cap,(size_t)I);
@@ -2763,6 +2875,7 @@ extern "C" int coli_iq2_gemv_outcome(ColiMetalTensor **tp, float *y,
 #endif
   id<MTLComputeCommandEncoder> e=cb?[cb computeCommandEncoder]:nil;
   result->refusal = COLI_IQ2_REFUSAL_ENCODE;
+  iq2_trace_refusal(trace, COLI_IQ2_REFUSAL_ENCODE);
   if (!e) return 0;
   [e useResource:wb usage:MTLResourceUsageRead];
   [e useResource:g_iq2_grid usage:MTLResourceUsageRead];
@@ -2774,16 +2887,22 @@ extern "C" int coli_iq2_gemv_outcome(ColiMetalTensor **tp, float *y,
   [e setBytes:&ui length:sizeof ui atIndex:6]; [e setBytes:&uo length:sizeof uo atIndex:7];
   [e dispatchThreadgroups:MTLSizeMake(((size_t)O+3)/4,1,1) threadsPerThreadgroup:MTLSizeMake(128,1,1)];
   [e endEncoding];
+  if (trace) iq2_trace_stamp(trace, &trace->host_encode_ns);
 #ifdef COLI_METAL_LIFETIME_TEST
-  MTLCommandBufferStatus status = iq2_terminal_test_submit(cb, &lease_scope.bag, gate, result);
+  MTLCommandBufferStatus status = iq2_terminal_test_submit(cb, &lease_scope.bag, gate, result, trace);
 #else
   lease_bag_submit(cb,&lease_scope.bag); [cb commit];
   result->submission = COLI_IQ2_SUBMITTED;
+  iq2_trace_submitted(trace);   /* actual commit boundary (§1.2 step 9) */
   [cb waitUntilCompleted];
   MTLCommandBufferStatus status = cb.status;
 #endif
   iq2_result_terminal(result, cb.status, status);
+  /* Observed/effective terminal facts mirror the E1 classification
+   * exactly; the post-wait boundary is stamped here. */
+  iq2_trace_terminal(trace, result);
   result->refusal = COLI_IQ2_REFUSAL_UNKNOWN;
+  iq2_trace_refusal(trace, COLI_IQ2_REFUSAL_UNKNOWN);
   if (timing) {
     timing->encode_submit_wait_ns=(uint64_t)((mnow()-submit_start)*1e9);
     if (cb.status==MTLCommandBufferStatusCompleted)
@@ -2797,6 +2916,7 @@ extern "C" int coli_iq2_gemv_outcome(ColiMetalTensor **tp, float *y,
   const double output_copy_start=timing?mnow():0.0;
   memcpy(y,[g_iq2_y contents],y_bytes);
   result->publication = COLI_IQ2_PUBLISHED;
+  iq2_trace_published(trace);   /* actual output publication (§1.2 step 12) */
   if (timing) {
     timing->output_copy_ns=(uint64_t)((mnow()-output_copy_start)*1e9);
     timing->total_ns=(uint64_t)((mnow()-total_start)*1e9);
@@ -2822,6 +2942,19 @@ extern "C" int coli_iq2_gemm_outcome(ColiMetalTensor **tp, float *y,
                                        const int8_t *xq, const float *dx,
                                        const void *weights, int batch, int I, int O,
                                        ColiIq2Result *result) {
+  /* Accepted symbol: delegates with a NULL trace — zero additional clock
+   * reads, behavior identical to the accepted ABI (contract §4). */
+  return coli_iq2_gemm_outcome_traced(tp, y, xq, dx, weights, batch, I, O,
+                                      result, NULL);
+}
+extern "C" int coli_iq2_gemm_outcome_traced(ColiMetalTensor **tp, float *y,
+                                                      const int8_t *xq, const float *dx,
+                                                      const void *weights, int batch, int I, int O,
+                                                      ColiIq2Result *result,
+                                                      ColiIq2GpuTrace *trace) {
+  /* Fresh trace state on every call (contract §1.2 / M1): no stale facts
+   * across early returns or successive calls. */
+  iq2_trace_init(trace, C30E_E1_TRACE_KIND_GEMM);
   if (!result) return 0;
   *result = {COLI_IQ2_NOT_SUBMITTED, COLI_IQ2_TERMINAL_UNKNOWN,
              COLI_IQ2_TERMINAL_UNKNOWN, COLI_IQ2_PUBLICATION_UNKNOWN,
@@ -2829,6 +2962,7 @@ extern "C" int coli_iq2_gemm_outcome(ColiMetalTensor **tp, float *y,
   BackendCallGuard call;
   if (!call.active) return 0;
   result->refusal = COLI_IQ2_REFUSAL_ARGUMENT;
+  iq2_trace_refusal(trace, COLI_IQ2_REFUSAL_ARGUMENT);
   if (!g_dev || !g_iq2_xxs || !g_iq2_gemm || !g_iq2_width_ok || !y || !xq || !dx ||
       !weights || batch<=0 || batch>64 || I<=0 || O<=0 || (I%256)!=0)
     return 0;
@@ -2840,9 +2974,15 @@ extern "C" int coli_iq2_gemm_outcome(ColiMetalTensor **tp, float *y,
       (size_t)batch>SIZE_MAX/(size_t)O ||
       (size_t)batch>SIZE_MAX/((size_t)(I/32)*sizeof(float)) ||
       (size_t)batch>SIZE_MAX/((size_t)O*sizeof(float))) return 0;
+  /* Checked workload facts from the submitted workload (M1 obligation 4):
+   * actual dispatch multiplicity, checked per-dispatch geometry and
+   * covered output units (E1 unit semantics). */
+  iq2_trace_workload(trace, 1u, (uint32_t)(((size_t)O+3)/4), (uint32_t)batch,
+                     1u, 128u, 1u, 1u, (uint64_t)batch*(uint64_t)O);
   uint64_t wa=0;
   id<MTLBuffer> wb=resolve(weights,wbytes,&wa);
   result->refusal = COLI_IQ2_REFUSAL_RESOLVE;
+  iq2_trace_refusal(trace, COLI_IQ2_REFUSAL_RESOLVE);
   size_t woff=0;
   if (wb) { woff=(size_t)(wa-(uint64_t)[wb gpuAddress]); test_pause_before_commit(); }
   if (!wb) {
@@ -2852,7 +2992,7 @@ extern "C" int coli_iq2_gemm_outcome(ColiMetalTensor **tp, float *y,
       return 0;
     if (!t) {
       id<MTLBuffer> copy=[g_dev newBufferWithBytes:weights length:wbytes options:g_res_opts];
-      if (!copy) { result->refusal=COLI_IQ2_REFUSAL_RESOURCE; return 0; }
+      if (!copy) { result->refusal=COLI_IQ2_REFUSAL_RESOURCE; iq2_trace_refusal(trace, COLI_IQ2_REFUSAL_RESOURCE); return 0; }
       t=new ColiMetalTensor();
       t->w=copy; t->s=nil; t->b=nil; t->fmt=16; t->scalar_fmt=0; t->affine=0;
       t->I=(size_t)I; t->O=(size_t)O; t->group_size=0; t->wbytes=wbytes;
@@ -2864,6 +3004,7 @@ extern "C" int coli_iq2_gemm_outcome(ColiMetalTensor **tp, float *y,
   const size_t dx_bytes=(size_t)(I/32)*sizeof(float);
   std::lock_guard<std::mutex> lk(g_iq2_mtx);
   result->refusal = COLI_IQ2_REFUSAL_RESOURCE;
+  iq2_trace_refusal(trace, COLI_IQ2_REFUSAL_RESOURCE);
   const size_t xq_need=(size_t)batch*(size_t)I;
   const size_t dx_need=(size_t)batch*dx_bytes;
   const size_t y_need=(size_t)batch*(size_t)O*sizeof(float);
@@ -2880,6 +3021,7 @@ extern "C" int coli_iq2_gemm_outcome(ColiMetalTensor **tp, float *y,
 #endif
   id<MTLComputeCommandEncoder> e=cb?[cb computeCommandEncoder]:nil;
   result->refusal = COLI_IQ2_REFUSAL_ENCODE;
+  iq2_trace_refusal(trace, COLI_IQ2_REFUSAL_ENCODE);
   if (!e) return 0;
   [e useResource:wb usage:MTLResourceUsageRead];
   [e useResource:g_iq2_grid usage:MTLResourceUsageRead];
@@ -2893,16 +3035,22 @@ extern "C" int coli_iq2_gemm_outcome(ColiMetalTensor **tp, float *y,
   [e dispatchThreadgroups:MTLSizeMake(((size_t)O+3)/4,(size_t)batch,1)
       threadsPerThreadgroup:MTLSizeMake(128,1,1)];
   [e endEncoding];
+  if (trace) iq2_trace_stamp(trace, &trace->host_encode_ns);
 #ifdef COLI_METAL_LIFETIME_TEST
-  MTLCommandBufferStatus status = iq2_terminal_test_submit(cb, &lease_scope.bag, gate, result);
+  MTLCommandBufferStatus status = iq2_terminal_test_submit(cb, &lease_scope.bag, gate, result, trace);
 #else
   lease_bag_submit(cb,&lease_scope.bag); [cb commit];
   result->submission = COLI_IQ2_SUBMITTED;
+  iq2_trace_submitted(trace);   /* actual commit boundary (§1.2 step 9) */
   [cb waitUntilCompleted];
   MTLCommandBufferStatus status = cb.status;
 #endif
   iq2_result_terminal(result, cb.status, status);
+  /* Observed/effective terminal facts mirror the E1 classification
+   * exactly; the post-wait boundary is stamped here. */
+  iq2_trace_terminal(trace, result);
   result->refusal = COLI_IQ2_REFUSAL_UNKNOWN;
+  iq2_trace_refusal(trace, COLI_IQ2_REFUSAL_UNKNOWN);
   if (status!=MTLCommandBufferStatusCompleted) {
     fprintf(stderr,"[metal] IQ2_XXS batched GEMV failed: %s\n",
             cb.error?[[cb.error localizedDescription] UTF8String]:"command buffer error");
@@ -2910,6 +3058,7 @@ extern "C" int coli_iq2_gemm_outcome(ColiMetalTensor **tp, float *y,
   }
   memcpy(y,[g_iq2_y contents],y_need);
   result->publication = COLI_IQ2_PUBLISHED;
+  iq2_trace_published(trace);   /* actual output publication (§1.2 step 12) */
   return 1;
 }
 extern "C" int coli_metal_iq2_xxs_gemm(ColiMetalTensor **tp, float *y,
@@ -2926,6 +3075,18 @@ extern "C" int coli_metal_iq2_xxs_gemm(ColiMetalTensor **tp, float *y,
 extern "C" int coli_iq2_multi_outcome(const int8_t *xq, const float *dx, int batch,
                                          const void *const *weights, float *const *out,
                                          int count, int I, int O, ColiIq2Result *result) {
+  /* Accepted symbol: delegates with a NULL trace — zero additional clock
+   * reads, behavior identical to the accepted ABI (contract §4). */
+  return coli_iq2_multi_outcome_traced(xq, dx, batch, weights, out, count, I, O,
+                                       result, NULL);
+}
+extern "C" int coli_iq2_multi_outcome_traced(const int8_t *xq, const float *dx, int batch,
+                                                    const void *const *weights, float *const *out,
+                                                    int count, int I, int O, ColiIq2Result *result,
+                                                    ColiIq2GpuTrace *trace) {
+  /* Fresh trace state on every call (contract §1.2 / M1): no stale facts
+   * across early returns or successive calls. */
+  iq2_trace_init(trace, C30E_E1_TRACE_KIND_MULTI);
   if (!result) return 0;
   *result = {COLI_IQ2_NOT_SUBMITTED, COLI_IQ2_TERMINAL_UNKNOWN,
              COLI_IQ2_TERMINAL_UNKNOWN, COLI_IQ2_PUBLICATION_UNKNOWN,
@@ -2933,6 +3094,7 @@ extern "C" int coli_iq2_multi_outcome(const int8_t *xq, const float *dx, int bat
   BackendCallGuard call;
   if (!call.active) return 0;
   result->refusal = COLI_IQ2_REFUSAL_ARGUMENT;
+  iq2_trace_refusal(trace, COLI_IQ2_REFUSAL_ARGUMENT);
   if (!g_dev || !g_iq2_xxs || !g_iq2_gemm || !g_iq2_width_ok || !xq || !dx ||
       !weights || !out || count<=0 || count>512 || batch<=0 || batch>64 ||
       I<=0 || O<=0 || (I%256)!=0)
@@ -2957,6 +3119,12 @@ extern "C" int coli_iq2_multi_outcome(const int8_t *xq, const float *dx, int bat
       if (a < b+one && b < a+one) return 0;
     }
   }
+  /* Checked workload facts from the submitted workload (M1 obligation 4):
+   * actual dispatch multiplicity (count), uniform checked per-dispatch
+   * geometry and covered output units (E1 unit semantics). */
+  iq2_trace_workload(trace, (uint32_t)count, (uint32_t)(((size_t)O+3)/4),
+                     (uint32_t)batch, 1u, 128u, 1u, 1u,
+                     (uint64_t)count*(uint64_t)batch*(uint64_t)O);
   // Resolve every weight BEFORE encoding: a single unresolved pointer makes the
   // whole call a CPU fallback, never a silently partial GPU result.
   std::vector<id<MTLBuffer>> wb((size_t)count);
@@ -2966,6 +3134,7 @@ extern "C" int coli_iq2_multi_outcome(const int8_t *xq, const float *dx, int bat
     uint64_t wa=0;
     wb[(size_t)i]=resolve(weights[i],wbytes,&wa);
     result->refusal = COLI_IQ2_REFUSAL_RESOLVE;
+    iq2_trace_refusal(trace, COLI_IQ2_REFUSAL_RESOLVE);
     if (!wb[(size_t)i]) return 0;
     woff[(size_t)i]=(size_t)(wa-(uint64_t)[wb[(size_t)i] gpuAddress]);
   }
@@ -2976,6 +3145,7 @@ extern "C" int coli_iq2_multi_outcome(const int8_t *xq, const float *dx, int bat
     if (g_test_fail_iq2_multi_after && --g_test_fail_iq2_multi_after==0) {
       ++g_test_iq2_dispatch_failures;
       result->refusal = COLI_IQ2_REFUSAL_TEST_INJECTED;
+      iq2_trace_refusal(trace, COLI_IQ2_REFUSAL_TEST_INJECTED);
       return 0;
     }
   }
@@ -2983,6 +3153,7 @@ extern "C" int coli_iq2_multi_outcome(const int8_t *xq, const float *dx, int bat
   const size_t dx_bytes=(size_t)(I/32)*sizeof(float);
   std::lock_guard<std::mutex> lk(g_iq2_mtx);
   result->refusal = COLI_IQ2_REFUSAL_RESOURCE;
+  iq2_trace_refusal(trace, COLI_IQ2_REFUSAL_RESOURCE);
   g_iq2_xq=ensure(g_iq2_xq,&g_iq2_xq_cap,(size_t)batch*(size_t)I);
   g_iq2_dx=ensure(g_iq2_dx,&g_iq2_dx_cap,(size_t)batch*dx_bytes);
   g_iq2_ymulti=ensure(g_iq2_ymulti,&g_iq2_ymulti_cap,y_need);
@@ -2996,6 +3167,7 @@ extern "C" int coli_iq2_multi_outcome(const int8_t *xq, const float *dx, int bat
 #endif
   id<MTLComputeCommandEncoder> e=cb?[cb computeCommandEncoder]:nil;
   result->refusal = COLI_IQ2_REFUSAL_ENCODE;
+  iq2_trace_refusal(trace, COLI_IQ2_REFUSAL_ENCODE);
   if (!e) return 0;
   [e useResource:g_iq2_grid usage:MTLResourceUsageRead];
   [e useResource:g_iq2_signs usage:MTLResourceUsageRead];
@@ -3015,16 +3187,22 @@ extern "C" int coli_iq2_multi_outcome(const int8_t *xq, const float *dx, int bat
         threadsPerThreadgroup:MTLSizeMake(128,1,1)];
   }
   [e endEncoding];
+  if (trace) iq2_trace_stamp(trace, &trace->host_encode_ns);
 #ifdef COLI_METAL_LIFETIME_TEST
-  MTLCommandBufferStatus status = iq2_terminal_test_submit(cb, &lease_scope.bag, gate, result);
+  MTLCommandBufferStatus status = iq2_terminal_test_submit(cb, &lease_scope.bag, gate, result, trace);
 #else
   lease_bag_submit(cb,&lease_scope.bag); [cb commit];
   result->submission = COLI_IQ2_SUBMITTED;
+  iq2_trace_submitted(trace);   /* actual commit boundary (§1.2 step 9) */
   [cb waitUntilCompleted];
   MTLCommandBufferStatus status = cb.status;
 #endif
   iq2_result_terminal(result, cb.status, status);
+  /* Observed/effective terminal facts mirror the E1 classification
+   * exactly; the post-wait boundary is stamped here. */
+  iq2_trace_terminal(trace, result);
   result->refusal = COLI_IQ2_REFUSAL_UNKNOWN;
+  iq2_trace_refusal(trace, COLI_IQ2_REFUSAL_UNKNOWN);
   if (status!=MTLCommandBufferStatusCompleted) {
     fprintf(stderr,"[metal] IQ2_XXS multi GEMV failed: %s\n",
             cb.error?[[cb.error localizedDescription] UTF8String]:"command buffer error");
@@ -3033,6 +3211,7 @@ extern "C" int coli_iq2_multi_outcome(const int8_t *xq, const float *dx, int bat
   const char *src=(const char *)[g_iq2_ymulti contents];
   for (int i=0;i<count;i++) memcpy(out[i],src+(size_t)i*one,one);
   result->publication = COLI_IQ2_PUBLISHED;
+  iq2_trace_published(trace);   /* actual output publication (§1.2 step 12) */
   return 1;
 }
 extern "C" int coli_metal_iq2_xxs_multi(const int8_t *xq, const float *dx, int batch,

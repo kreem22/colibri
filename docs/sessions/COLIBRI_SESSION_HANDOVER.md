@@ -4282,3 +4282,163 @@ were verified equal at
 `2f9f4ebcc2ee791b7e1cd536f02a2d8810aeba5c`. This record commit itself is
 pushed and re-verified so the remote HEAD equals the final local SHA.
 Next safe action: stop for independent review (§41.6). Do not begin M1.
+
+## 42. E2.3c1-M1 — Metal backend observation ABI (compile-only)
+
+### 42.1 Continuity and baseline verification
+
+Assignment baseline verified before changes: branch `feature-C30E-CCTV`;
+local HEAD and `fork/feature-C30E-CCTV` both
+`df50a963e0c5f2c75793ce013acc0c2bb5b681b8` (the verified E2.3c1-M0R3 push
+record). Handover §§37–41 and the amended Metal camera installation
+contract (especially the superseding decisions §0–§0R3 and the §5 M1
+implementation boundary) were read. The worktree held only unrelated
+pre-existing untracked artifacts.
+
+### 42.2 Independent M0 acceptance record
+
+Per the independent review decision communicated with the E2.3c1-M1
+assignment, independent acceptance of M0 through M0R3 is granted within
+the bounded standalone qualification scope: the reviewer verified all 34
+(M0R) and 20 (M0R2) and 18 (M0R3) committed evidence hashes respectively,
+independently reran all 50 (M0R2) and 55 (M0R3) fixture groups successfully,
+and the M0–M0R3 defect corrections are accepted. The acceptance scope
+limits are unchanged: standalone model-free qualification; GPU device
+execution intervals, SCHEDULED state and unqualified clock correlations
+remain UNAVAILABLE; live Metal qualification (M5) remains separately
+authorized and not started. This record documents an independently
+communicated reviewer decision; this executor does not self-accept.
+
+### 42.3 Contract amendment
+
+`docs/experiments/C30E_E2_3C1_M_METAL_CAMERA_INSTALLATION_CONTRACT.md`
+now carries §0M1 (the M1 backend observation ABI implementation record,
+superseding any conflicting detail below — explicitly the §2.1/§4.1
+proposal of the backend `mnow()` origin for trace timestamps, which the §0.5
+binding clock decision supersedes): 0M1.1 the private plain-C
+`ColiIq2GpuTrace` ABI (bounded typed facts only — no pointers, GPU
+addresses, model data or raw Metal handles; E1 domain mirrors with the
+explicit E1↔CCTV translation left to the caller; never references the CCTV
+adapter); 0M1.2 traced variants with the existing symbols delegating at
+`trace=NULL` and `ColiIq2Result` byte-identical; 0M1.3 boundary placement
+at the actual §1.2 execution boundaries (fresh state per call; admission/
+refusal; checked workload facts; successful encoding; actual commit; the
+observed terminal after the existing wait; the effective terminal and
+fixture-only injection flag; actual publication — requested work never
+reported as successfully published work); 0M1.4 the checked
+CLOCK_MONOTONIC host-nanosecond clock domain (§0.5 binding decision; never
+the `mnow()` mach origin; missing observations explicitly unavailable);
+0M1.5 noninterference (no new synchronization/waits/callbacks/allocations/
+file writes/Metal commands; leases, fallback, publication ordering,
+numerics and E1 behavior preserved); 0M1.6 compile-only qualification.
+
+### 42.4 Implementation (authorized scope only)
+
+- `c/c30e_e1_iq2_gpu_trace.h` (new): the private plain-C trace ABI —
+  `ColiIq2GpuTrace` (version, kind, submission, observed/effective
+  terminal, publication, refusal, injected, dispatch multiplicity, checked
+  per-dispatch geometry, covered output units in E1 semantics, and the
+  three checked host-stage timestamps) plus the three traced-variant
+  declarations. Builds on the frozen E1 result header; never includes or
+  references the CCTV adapter.
+- `c/backend_metal.mm`: the three synchronous IQ2_XXS outcome paths gained
+  optional traced variants (`coli_iq2_gemv_outcome_traced`,
+  `coli_iq2_gemm_outcome_traced`, `coli_iq2_multi_outcome_traced`); the
+  accepted symbols keep their exact signatures and delegate with
+  `trace=NULL`. Trace facts are recorded only at the actual boundaries:
+  fresh state on entry (before the first early return); every refusal
+  assignment mirrored; the checked workload facts (actual dispatch
+  multiplicity — GEMV/GEMM 1, MULTI count — checked per-dispatch geometry,
+  uniform across MULTI dispatches, and covered output units: GEMV O, GEMM
+  batch*O, MULTI count*batch*O); the encode stamp after `endEncoding`; the
+  commit stamp with the SUBMITTED flag in both the production path and the
+  lifetime-test submission helper (`iq2_terminal_test_submit` carries the
+  trace and records the same facts); the terminal mirror after
+  `iq2_result_terminal` (observed terminal from the actual command-buffer
+  status, never from the effective result; the fixture-only injection flag
+  preserved); and the publication mirror only after the successful output
+  copy. Clock: one checked `CLOCK_MONOTONIC` host-nanosecond reader
+  (`iq2_trace_now`, the same validated conversion as the adapter's
+  `capture_now`), read only under a non-NULL trace; a failed/out-of-range
+  read leaves the timestamp explicitly unavailable (0). The backend
+  `mnow()` profiling path is untouched and is never used for trace
+  timestamps.
+- `c/backend_metal.h`: authorized but NOT modified (byte-identical to the
+  baseline — no backend public surface change was necessary).
+
+Noninterference: a NULL trace incurs zero additional clock reads and zero
+observation overhead; no new synchronization, waits, callbacks, allocations,
+file writes or Metal commands; leases, the completion wait, publication
+ordering, numerical behavior, CPU fallback semantics, the lifetime-test
+terminal gate/injection semantics and all existing E1 behavior are
+preserved. The diff is additive observation only (185 insertions, 6
+modified lines — the three signature lines, two copy-failure refusal lines
+and three lifetime-helper call sites); zero new compiler warnings against
+the baseline in both configurations.
+
+### 42.5 Qualification (compile-only; no backend execution)
+
+`sh c/tests/run_c30e_cctv_m1.sh` — exit status 0; 18/18 steps exit 0:
+
+- compile-only production configuration (`clang++ -x objective-c++
+  -std=gnu++17 -fobjc-arc -O3 -DCOLI_METAL`) + defined-symbol check (the
+  3 accepted outcome symbols + 3 traced variants);
+- compile-only lifetime-test configuration (`-DCOLI_METAL_LIFETIME_TEST`)
+  + defined-symbol check;
+- frozen-E1 structure: the E1 result header and `backend_metal.h` are
+  byte-identical to the baseline;
+- existing-symbol compatibility against an isolated `git archive` baseline
+  extraction compiled in the same configuration: the baseline object
+  defines exactly the 3 accepted symbols; the corrected object defines
+  them plus the 3 traced variants (purely additive);
+- plain-C and Objective-C++ ABI compatibility checks (compile-only
+  translation units pinning the frozen E1 layout — `ColiIq2Result` 24
+  bytes with the accepted field offsets and domain values including
+  `COLI_IQ2_REFUSAL_TEST_INJECTED == 6` — and the bounded 96-byte trace
+  layout with every field offset, plus consistent declarations of all six
+  symbols across the C/ObjC++ boundary);
+- source-placement verification (`c/tools/verify_c30e_m1_trace_placement.py`):
+  fresh init before the first early return; every refusal mirrored; the
+  workload stamp between the ARGUMENT mirror and the first resolve; the
+  encode stamp after `endEncoding`; the commit stamp after the SUBMITTED
+  flag (production and lifetime helper); the terminal mirror after the E1
+  classification; the publication mirror after the PUBLISHED flag; the
+  NULL-trace delegation wrappers; the lifetime helper's trace parameter and
+  commit stamp; clock discipline (one `clock_gettime`, inside the guarded
+  helper only); and backend/trace-header adapter isolation — with three
+  negative controls (missing commit marker, misplaced encode stamp, missing
+  fresh-state init), each mutation REQUIRED to fail the verifier (all
+  detected);
+- the 55 accepted adapter fixture groups: 55/55 pass (the adapter,
+  recorder, validator and schema are untouched by this stage);
+- protected-path check against the assignment baseline (pre-commit: no
+  committed differences; post-commit: recorded in §42.8).
+
+### 42.6 Evidence
+
+`docs/experiments/evidence/C30E_E2_3C1_M1/run-20261216T100005Z/` (25
+files): committed manifest `SHA256SUMS` (23 entries, SHA-256
+`0907f1a46e765f265859190eb7e3b4b9459fab65efcd089f92da8667beb0f053`),
+verified `shasum -a 256 -c` → all entries OK. `bindings.txt` records the
+base revision `df50a963…`, the M1 assignment baseline, the SHA-256 of the
+changed/authorized sources (backend `.mm`/`.h`, trace header, frozen E1
+result header, adapter/recorder/validator sources, ABI test, placement
+verifier, fixtures, runner, checker, contract) and every campaign object/
+executable. `baseline-binding.txt` binds the isolated baseline extraction.
+The recorder/validator/adapter hashes are identical to the accepted
+baseline (`8b8cafdd…`, `124ab1ce…`, `81519ffc…`).
+
+### 42.7 Status, limitations and next safe action
+
+This is a compile-only backend observation stage: no backend executable
+was linked or run, no Metal device, dispatch, model launch, inference
+execution or optimization was performed, and the 965-event allocation and
+64 MiB ceiling are preserved (untouched adapter). GPU device execution
+intervals, the SCHEDULED state and unqualified clock correlations remain
+UNAVAILABLE. The trace ABI is qualified at the compile/declaration/
+placement level; live Metal qualification (M5) and the Qwen caller
+installation (M2) remain separate, not-started stages; the M3 build-gate
+amendment remains a protected-file proposal requiring separate
+authorization. Critical-path and recoverable-time eligibility remain
+UNKNOWN. This executor does not self-accept. Next safe action: stop for
+independent review. Do not begin M2 or M3.

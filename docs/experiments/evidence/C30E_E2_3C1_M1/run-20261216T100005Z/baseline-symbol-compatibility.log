@@ -1,0 +1,16 @@
+COMMAND: sh -c 
+    base="/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m1.mnkOci/backend_base.o"
+    fixed="/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m1.mnkOci/backend_prod.o"
+    for sym in _coli_iq2_gemv_outcome _coli_iq2_gemm_outcome _coli_iq2_multi_outcome; do
+        nm "$base" | grep -q " T ${sym}$" || { echo "baseline missing $sym"; exit 1; }
+        nm "$fixed" | grep -q " T ${sym}$" || { echo "corrected missing $sym"; exit 1; }
+    done
+    for sym in _coli_iq2_gemv_outcome_traced _coli_iq2_gemm_outcome_traced \
+               _coli_iq2_multi_outcome_traced; do
+        nm "$base" | grep -q " T ${sym}$" && { echo "baseline unexpectedly has $sym"; exit 1; }
+        nm "$fixed" | grep -q " T ${sym}$" || { echo "corrected missing $sym"; exit 1; }
+    done
+    echo "existing symbols preserved; traced variants purely additive vs baseline"
+
+existing symbols preserved; traced variants purely additive vs baseline
+exit_status=0

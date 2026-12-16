@@ -1,0 +1,5 @@
+COMMAND: python3 c/tools/verify_c30e_m1_trace_placement.py /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m1.mnkOci/mut_missing.c
+EXPECTATION: nonzero exit (mutation detected)
+PLACEMENT FAIL (1 violations):
+  [R5] coli_iq2_gemv_outcome: commit stamp does not follow SUBMITTED flag
+exit_status=1 (mutation detected)
