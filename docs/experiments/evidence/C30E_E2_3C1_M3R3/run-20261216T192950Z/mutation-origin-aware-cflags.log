@@ -1,0 +1,32 @@
+COMMAND: gate_mutation_control origin-aware-cflags check-missing 
+import sys
+p = sys.argv[1]; s = open(p).read()
+old = "c30e_ext_cflags = $(if $(filter command line environment%,$(origin CFLAGS)),$(CFLAGS),)"
+assert old in s
+open(p, "w").write(s.replace(old, "REMOVED-EXT-CFLAGS", 1))
+CHECK protected-set-defined: PASS
+CHECK protected-subsets-defined: PASS
+CHECK exact-name-normalization: PASS
+CHECK exact-name-extraction: PASS
+CHECK def-names-helper: PASS
+CHECK undef-names-helper: PASS
+CHECK origin-aware-cflags: FAIL [check-missing] the origin-aware external CFLAGS contribution is missing
+CHECK origin-aware-qw6-cflags: PASS
+CHECK authority-channels-origin-aware: PASS
+CHECK check5-exact-name-validation: PASS
+CHECK check6-origin-aware-authority: PASS
+CHECK check5-message-preserved: PASS
+CHECK check6-message-preserved: PASS
+CHECK origin-carrier-cctv-cflags: PASS
+CHECK origin-carrier-qw6-cflags: PASS
+CHECK coli-metal-consistency: PASS
+CHECK internal-qpack-def-preserved: PASS
+CHECK internal-coli-metal-def-preserved: PASS
+CHECK m3-final-check-1-preserved: PASS
+CHECK m3-final-check-2-preserved: PASS
+CHECK no-bare-operand-prefix-list: PASS
+CHECK no-accel-prefix-channel-exclusion: PASS
+CHECK no-bare-d-u-rejection: PASS
+M3R3 BUILD-GATE PLACEMENT: FAIL (1 checks failed)
+mutation mutation-origin-aware-cflags: detected (origin-aware-cflags [check-missing])
+exit_status=0

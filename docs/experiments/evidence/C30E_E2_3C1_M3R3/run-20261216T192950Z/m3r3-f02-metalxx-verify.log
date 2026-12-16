@@ -1,0 +1,14 @@
+COMMAND: bounded 120 sh -c b1=$(grep "/backend_metal.o" "$1/objects-before-metalxx.txt" | cut -d" " -f1); \
+     b2=$(grep "/backend_metal.o" "$1/objects-after-metalxx.txt" | cut -d" " -f1); \
+     e1=$(grep "/qwen36$" "$1/objects-before-metalxx.txt" | cut -d" " -f1); \
+     e2=$(grep "/qwen36$" "$1/objects-after-metalxx.txt" | cut -d" " -f1); \
+     printf "backend_before=%s\nbackend_after=%s\nexe_before=%s\nexe_after=%s\n" "$b1" "$b2" "$e1" "$e2"; \
+     [ -n "$b1" ] && [ "$b1" != "$b2" ] || exit 1; \
+     [ -n "$e1" ] && [ "$e1" != "$e2" ] || exit 1; \
+     grep -q -- "-O2" "$2/c/.metal-backend-build-config" || exit 1; \
+     grep -q -- "METALXX=.*-O2" "$2/c/.c30e-cctv-build-config" || exit 1 _ /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r3.vvGcLX /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r3.vvGcLX/fix_tree
+backend_before=e4c77e3e2421d9736ead5a329d488bed7e8ffc19674361eb16482a9ccb9a65d1
+backend_after=ea7cddba7747a75ca286645e56560f135ad6d52dec2196b7e28c296888b9f4ad
+exe_before=4945ff4877535272224f2ba111c507c5eece153ececf15d1ee0fa07e5b8dcbf1
+exe_after=377004930195569409f945c0ddbade7031dd39c29d52c098da1964bbfc3332a0
+exit_status=0

@@ -46,13 +46,63 @@ C30E_CCTV_ENABLED ?= 0
 # so all three compile definitions must come from the authorized Make
 # variables, never from an externally supplied flag channel.
 C30E_CCTV_METAL_ENABLED ?= 0
-ifneq ($(filter -DC30E_CCTV_ENABLED%,$(CFLAGS) $(EXTRA_CFLAGS)),)
+# E2.3c1-M3R3 (external definition authority closure): the protected
+# definition set and EXACT macro-name validation. The historical checks below
+# matched definition tokens by PREFIX ($(filter -DNAME% ...)), which (a)
+# rejected distinct legitimate macro names that merely share a protected
+# prefix (COLI_METAL_REVIEW vs COLI_METAL) and (b) could not see an externally
+# supplied definition whose name a literal quote separated from the -D option.
+# The validation below extracts the ACTUAL macro name from every -D/-U operand
+# (ordinary joined, separated and quoted forms normalize to joined tokens) and
+# compares it EXACTLY against the protected set. It is GNU-Make filter/subst
+# token validation only — no shell parser, no ad hoc prefix filters, no
+# unbounded command-security framework.
+C30E_PROTECTED_DEFS = C30E_CCTV_ENABLED C30E_CCTV_METAL_ENABLED C30E_CCTV_CAPTURE_TEST C30E_CCTV_TEST_HOOKS C30E_CCTV_INTEGRATION_TEST COLI_METAL_LIFETIME_TEST COLI_METAL COLI_CUDA COLI_VULKAN COLI_XDNA QWEN36_QPACK
+C30E_CAMERA_DEFS = C30E_CCTV_ENABLED C30E_CCTV_METAL_ENABLED
+C30E_FIXTURE_DEFS = C30E_CCTV_CAPTURE_TEST C30E_CCTV_TEST_HOOKS C30E_CCTV_INTEGRATION_TEST COLI_METAL_LIFETIME_TEST
+C30E_ACCEL_QPACK_DEFS = COLI_METAL COLI_CUDA COLI_VULKAN COLI_XDNA QWEN36_QPACK
+# Normalize a flag-channel value: strip literal quotes, collapse whitespace
+# runs, and collapse the ordinary separated -D/-U form into the joined form, so
+# every documented syntax (-DNAME, -DNAME=value, -D NAME, -D NAME=value,
+# -UNAME, -U NAME and their ordinary quoted equivalents) reduces to a joined
+# -D/-U token. A bare operand that is not controlled by -D/-U is not a
+# definition operand and is never treated as one.
+c30e_norm = $(subst -U ,-U,$(subst -D ,-D,$(strip $(foreach w,$(subst ",,$(subst ',,$(1))),$(w) ))))
+# The macro name controlled by one joined -D/-U token: the operand up to the
+# first '=' (empty for a bare -D/-U with no operand).
+c30e_tokname = $(word 1,$(subst =, ,$(if $(filter -D%,$(1)),$(patsubst -D%,%,$(1)),$(patsubst -U%,%,$(1)))))
+# Macro names DEFINED (-D) / UNDEFINED (-U) in a value, restricted to subset $(2).
+c30e_def_names = $(filter $(2),$(foreach T,$(1),$(if $(filter -D%,$(T)),$(call c30e_tokname,$(T)),)))
+c30e_undef_names = $(filter $(2),$(foreach T,$(1),$(if $(filter -U%,$(T)),$(call c30e_tokname,$(T)),)))
+# External-definition authority. CFLAGS and QWEN36_CFLAGS also carry the
+# internally generated profile definitions (-DCOLI_METAL via METAL=1,
+# -DQWEN36_QPACK via METAL=1), so a value-prefix check over them cannot tell an
+# authorized internal definition from an external injection. They are therefore
+# validated ONLY when the channel is externally assigned (command line /
+# environment): a command-line/environment assignment suppresses the makefile
+# `+=`, so an externally assigned channel carries NO internal definition and its
+# whole value is external. A file-built channel keeps the authorized internal
+# definitions and receives external flags through the separately validated
+# EXTRA_CFLAGS / EXTRA_LDFLAGS channels. (Parse order: the early gates below run
+# before the internal `CFLAGS += -DCOLI_METAL`, so they never see it.)
+c30e_ext_cflags = $(if $(filter command line environment%,$(origin CFLAGS)),$(CFLAGS),)
+c30e_ext_qw6_cflags = $(if $(filter command line environment%,$(origin QWEN36_CFLAGS)),$(QWEN36_CFLAGS),)
+# The externally suppliable channels of the production qwen36 recipe for the
+# definition-authority checks: the purely external channels plus the external
+# contribution of the dual-carrier channels. The internal camera carrier
+# QWEN36_CCTV_CFLAGS is excluded (it is Make-controlled; its origin is checked
+# separately and it carries only the authorized camera definitions).
+c30e_authority_channels = $(CC) $(EXTRA_CFLAGS) $(LDFLAGS) $(EXTRA_LDFLAGS) $(METALXX) $(QWEN36_LDFLAGS) $(QWEN36_CCTV_LDFLAGS) $(call c30e_ext_cflags) $(call c30e_ext_qw6_cflags)
+# The normalized authority-channel value (quote/whitespace/separated-form
+# collapsed) used by the definition-authority checks (5) and (6).
+c30e_norm_authority = $(call c30e_norm,$(c30e_authority_channels))
+ifneq ($(call c30e_def_names,$(CFLAGS) $(EXTRA_CFLAGS),C30E_CCTV_ENABLED),)
 $(error C30E_CCTV_ENABLED must be controlled by the Make variable, not an externally supplied compile definition)
 endif
-ifneq ($(filter -DC30E_CCTV_METAL_ENABLED%,$(CFLAGS) $(EXTRA_CFLAGS)),)
+ifneq ($(call c30e_def_names,$(CFLAGS) $(EXTRA_CFLAGS),C30E_CCTV_METAL_ENABLED),)
 $(error C30E_CCTV_METAL_ENABLED must be controlled by the Make variable, not an externally supplied compile definition)
 endif
-ifneq ($(filter -DC30E_CCTV_CAPTURE_TEST% -DC30E_CCTV_TEST_HOOKS% -DC30E_CCTV_INTEGRATION_TEST% -DCOLI_METAL_LIFETIME_TEST%,$(CFLAGS) $(EXTRA_CFLAGS)),)
+ifneq ($(call c30e_def_names,$(CFLAGS) $(EXTRA_CFLAGS),$(C30E_FIXTURE_DEFS)),)
 $(error production builds may not supply CCTV test-hook compile definitions)
 endif
 ifneq ($(C30E_CCTV_ENABLED),0)
@@ -88,7 +138,7 @@ endif
 # METAL=1 supplies -DCOLI_METAL internally (after this gate); an externally
 # supplied accelerated/qpack compile definition is still refused in every
 # CCTV configuration, including the Metal camera profile.
-ifneq ($(filter -DCOLI_CUDA% -DCOLI_METAL% -DCOLI_VULKAN% -DCOLI_XDNA% -DQWEN36_QPACK%,$(CFLAGS) $(EXTRA_CFLAGS)),)
+ifneq ($(call c30e_def_names,$(CFLAGS) $(EXTRA_CFLAGS),$(C30E_ACCEL_QPACK_DEFS)),)
 $(error C30E_CCTV_ENABLED=1 does not support externally supplied accelerated backend or qpack compile flags; METAL=1 supplies COLI_METAL internally)
 endif
 ifneq ($(filter -DC30E_CCTV_CAPTURE_TEST -DC30E_CCTV_TEST_HOOKS -DC30E_CCTV_INTEGRATION_TEST,$(CFLAGS) $(EXTRA_CFLAGS)),)
@@ -1581,10 +1631,10 @@ endif
 # their single legitimate internal carrier (QWEN36_CCTV_CFLAGS above).
 # Legitimate internal additions (-DCOLI_METAL via METAL=1, -DQWEN36_QPACK via
 # the Metal qpack support) are not in either refused list.
-ifneq ($(filter -DC30E_CCTV_CAPTURE_TEST% -DC30E_CCTV_TEST_HOOKS% -DC30E_CCTV_INTEGRATION_TEST% -DCOLI_METAL_LIFETIME_TEST%,$(CC) $(CFLAGS) $(EXTRA_CFLAGS) $(LDFLAGS) $(EXTRA_LDFLAGS) $(METALXX) $(QWEN36_CFLAGS) $(QWEN36_CCTV_CFLAGS) $(QWEN36_LDFLAGS) $(QWEN36_CCTV_LDFLAGS)),)
+ifneq ($(call c30e_def_names,$(CC) $(CFLAGS) $(EXTRA_CFLAGS) $(LDFLAGS) $(EXTRA_LDFLAGS) $(METALXX) $(QWEN36_CFLAGS) $(QWEN36_CCTV_CFLAGS) $(QWEN36_LDFLAGS) $(QWEN36_CCTV_LDFLAGS),$(C30E_FIXTURE_DEFS)),)
 $(error production qwen36 build: fixture-only compile definitions (C30E_CCTV_CAPTURE_TEST/C30E_CCTV_TEST_HOOKS/C30E_CCTV_INTEGRATION_TEST/COLI_METAL_LIFETIME_TEST) may not be supplied through any flag channel)
 endif
-ifneq ($(filter -DC30E_CCTV_ENABLED% -DC30E_CCTV_METAL_ENABLED%,$(CC) $(CFLAGS) $(EXTRA_CFLAGS) $(LDFLAGS) $(EXTRA_LDFLAGS) $(METALXX) $(QWEN36_CFLAGS) $(QWEN36_LDFLAGS) $(QWEN36_CCTV_LDFLAGS)),)
+ifneq ($(call c30e_def_names,$(CC) $(CFLAGS) $(EXTRA_CFLAGS) $(LDFLAGS) $(EXTRA_LDFLAGS) $(METALXX) $(QWEN36_CFLAGS) $(QWEN36_LDFLAGS) $(QWEN36_CCTV_LDFLAGS),$(C30E_CAMERA_DEFS)),)
 $(error production qwen36 build: C30E_CCTV_ENABLED/C30E_CCTV_METAL_ENABLED compile definitions must be controlled by the Make variables, not an externally supplied flag channel (QWEN36_CCTV_CFLAGS override included))
 endif
 # E2.3c1-M3R1 (M3-F01): compile-definition authority, extended. The two
@@ -1641,36 +1691,44 @@ endif
 # QWEN36_CCTV_CFLAGS. Isolated fixture test targets compile their own
 # fixture definitions recipe-internally and are unaffected.
 #
-# (5) Equivalent forms — OPERAND-validated (E2.3c1-M3R2, M3-F01 residual).
-# Literal quotes are stripped from every external channel (the internal
-# carrier is excluded — its value is computed internally and protected by
-# check (3)), so quoted forms collapse into token forms. Validation targets
-# the definition/undefinition OPERAND, not the mere presence of a bare -D/-U
-# option, so a legitimate separated non-camera definition (-D REVIEW_FLAG=1)
-# stays permitted. Rejected here on every external channel: the protected
-# camera and fixture definitions in joined form; every -U undefinition of a
+# (5) Equivalent forms — EXACT-macro-name validated (E2.3c1-M3R3 root-cause
+# correction; supersedes the E2.3c1-M3R2 prefix-pattern operand check). The
+# authority channels are quote/whitespace normalized and the separated -D/-U
+# form is collapsed to the joined form, then the ACTUAL macro name of every
+# -D / -U operand is extracted and compared EXACTLY against the protected set.
+# A distinct legitimate macro name that merely shares a protected prefix
+# (COLI_METAL_REVIEW vs COLI_METAL) is NOT rejected, and a token that is not a
+# -D/-U operand is never treated as one. Rejected here on every external
+# channel (the internal carrier excluded; CFLAGS/QWEN36_CFLAGS contribute their
+# external value only — see c30e_ext_cflags): a -D of a protected camera or
+# fixture definition in any ordinary form, and EVERY -U undefinition of any
 # protected camera/fixture/accelerator/qpack definition (the internally
-# generated profile definitions are joined -D, never -U, so -U forms are
-# never legitimate); and the separated/quoted OPERAND form of every protected
-# definition (a bare operand token — the internally generated joined
-# -DCOLI_METAL / -DQWEN36_QPACK never match a bare operand pattern, because
-# such a token begins with "-D").
-ifneq ($(filter -DC30E_CCTV_ENABLED% -DC30E_CCTV_METAL_ENABLED% -UC30E_CCTV_ENABLED% -UC30E_CCTV_METAL_ENABLED% -DC30E_CCTV_CAPTURE_TEST% -DC30E_CCTV_TEST_HOOKS% -DC30E_CCTV_INTEGRATION_TEST% -DCOLI_METAL_LIFETIME_TEST% -UCOLI_METAL% -UCOLI_CUDA% -UCOLI_VULKAN% -UCOLI_XDNA% -UQWEN36_QPACK% C30E_CCTV_ENABLED% C30E_CCTV_METAL_ENABLED% C30E_CCTV_CAPTURE_TEST% C30E_CCTV_TEST_HOOKS% C30E_CCTV_INTEGRATION_TEST% COLI_METAL_LIFETIME_TEST% COLI_METAL% COLI_CUDA% COLI_VULKAN% COLI_XDNA% QWEN36_QPACK%,$(subst ",,$(subst ',,$(CC) $(CFLAGS) $(EXTRA_CFLAGS) $(LDFLAGS) $(EXTRA_LDFLAGS) $(METALXX) $(QWEN36_CFLAGS) $(QWEN36_LDFLAGS) $(QWEN36_CCTV_LDFLAGS)))),)
+# generated profile definitions are joined -D, never -U, so -U forms are never
+# legitimate). -D of the accelerator/qpack definitions is check (6)'s role.
+ifneq ($(call c30e_def_names,$(c30e_norm_authority),$(C30E_CAMERA_DEFS) $(C30E_FIXTURE_DEFS))$(call c30e_undef_names,$(c30e_norm_authority),$(C30E_PROTECTED_DEFS)),)
 $(error production qwen36 build: unauthorized compiler definition forms (separated -D/-U operands, quoted, or undefinition of protected camera/fixture/accelerator/qpack definitions) may not be supplied through any flag channel)
 endif
 #
-# (6) Accelerator/qpack definition authority (E2.3c1-M3R2, M3-F01 residual).
-# -DCOLI_METAL and -DQWEN36_QPACK are internally profile-driven (added by
-# METAL=1 in CFLAGS / QWEN36_CFLAGS); -DCOLI_CUDA/-DCOLI_VULKAN/-DCOLI_XDNA
-# are internally profile-driven by their backend switches. They are never
-# supplied legitimately on a purely external channel, so every externally
-# suppliable channel EXCEPT the channels that carry the internal profile
-# definitions (CFLAGS, QWEN36_CFLAGS) and the internal camera carrier is
-# checked, quote-normalized, for the joined forms. This rejects a quoted or
-# joined externally injected accelerator/qpack definition (e.g.
-# EXTRA_CFLAGS='-D"COLI_METAL"' on a CPU-camera profile) while preserving the
-# internally generated authorized definitions.
-ifneq ($(filter -DCOLI_METAL% -DCOLI_CUDA% -DCOLI_VULKAN% -DCOLI_XDNA% -DQWEN36_QPACK%,$(subst ",,$(subst ',,$(CC) $(EXTRA_CFLAGS) $(LDFLAGS) $(EXTRA_LDFLAGS) $(METALXX) $(QWEN36_LDFLAGS) $(QWEN36_CCTV_LDFLAGS)))),)
+# (6) Accelerator/qpack definition authority — EXTERNAL-origin aware
+# (E2.3c1-M3R3 root-cause correction; supersedes the E2.3c1-M3R2 channel
+# exclusion). -DCOLI_METAL and -DQWEN36_QPACK are internally profile-driven
+# (added by METAL=1 in CFLAGS / QWEN36_CFLAGS); -DCOLI_CUDA/-DCOLI_VULKAN/
+# -DCOLI_XDNA are internally profile-driven by their backend switches. They are
+# never supplied legitimately on an external channel. The E2.3c1-M3R2 check
+# excluded CFLAGS and QWEN36_CFLAGS wholesale because those channels ALSO carry
+# the internal profile definitions — but a command-line/environment CFLAGS
+# carries NO internal definition (the makefile += is suppressed), so its whole
+# value is external and was left unchecked (the M3R3 external-authority
+# finding). The authority channels below are origin-aware: the purely external
+# channels are always checked, and CFLAGS / QWEN36_CFLAGS contribute their
+# value ONLY when externally assigned (c30e_ext_cflags / c30e_ext_qw6_cflags).
+# The value is normalized and the ACTUAL macro name is compared EXACTLY against
+# the accelerator/qpack set, so a quoted, separated or joined externally
+# injected accelerator/qpack definition (e.g. CFLAGS='-D"COLI_METAL"' or
+# EXTRA_CFLAGS='-D"COLI_METAL"' on a CPU-camera profile) is rejected while the
+# internally generated authorized definitions on a file-built channel are
+# preserved.
+ifneq ($(call c30e_def_names,$(c30e_norm_authority),$(C30E_ACCEL_QPACK_DEFS)),)
 $(error production qwen36 build: accelerator/qpack compile definitions (COLI_METAL/COLI_CUDA/COLI_VULKAN/COLI_XDNA/QWEN36_QPACK) are internally profile-driven and may not be supplied externally through any flag channel)
 endif
 # E2.3c1-M3: the configuration fingerprint binds the new Metal camera profile

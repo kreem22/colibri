@@ -1,0 +1,32 @@
+COMMAND: gate_mutation_control check5-exact-name-validation check-missing 
+import sys
+p = sys.argv[1]; s = open(p).read()
+old = "c30e_def_names,$(c30e_norm_authority),$(C30E_CAMERA_DEFS) $(C30E_FIXTURE_DEFS))$(call c30e_undef_names,$(c30e_norm_authority),$(C30E_PROTECTED_DEFS))"
+assert old in s
+open(p, "w").write(s.replace(old, "REMOVED-CHECK5", 1))
+CHECK protected-set-defined: PASS
+CHECK protected-subsets-defined: PASS
+CHECK exact-name-normalization: PASS
+CHECK exact-name-extraction: PASS
+CHECK def-names-helper: PASS
+CHECK undef-names-helper: PASS
+CHECK origin-aware-cflags: PASS
+CHECK origin-aware-qw6-cflags: PASS
+CHECK authority-channels-origin-aware: PASS
+CHECK check5-exact-name-validation: FAIL [check-missing] check (5) does not use exact-macro-name validation over the authority channels
+CHECK check6-origin-aware-authority: PASS
+CHECK check5-message-preserved: PASS
+CHECK check6-message-preserved: PASS
+CHECK origin-carrier-cctv-cflags: PASS
+CHECK origin-carrier-qw6-cflags: PASS
+CHECK coli-metal-consistency: PASS
+CHECK internal-qpack-def-preserved: PASS
+CHECK internal-coli-metal-def-preserved: PASS
+CHECK m3-final-check-1-preserved: PASS
+CHECK m3-final-check-2-preserved: PASS
+CHECK no-bare-operand-prefix-list: PASS
+CHECK no-accel-prefix-channel-exclusion: PASS
+CHECK no-bare-d-u-rejection: PASS
+M3R3 BUILD-GATE PLACEMENT: FAIL (1 checks failed)
+mutation mutation-check5-exact-name-validation: detected (check5-exact-name-validation [check-missing])
+exit_status=0

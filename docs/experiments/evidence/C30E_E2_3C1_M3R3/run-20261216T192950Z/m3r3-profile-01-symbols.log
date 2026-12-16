@@ -1,0 +1,5 @@
+COMMAND: bounded 120 sh -c b="$1"; c=$(nm "$b" | grep -c c30e_cctv_ || true); g=$(nm "$b" | grep -c q36_cctv_gpu || true); \
+     t=$(nm "$b" | grep -c outcome_traced || true); printf "cctv=%s gpu_caller=%s traced=%s\n" "$c" "$g" "$t"; \
+     [ "$c" -eq 0 ] && [ "$g" -eq 0 ] && [ "$t" -eq 0 ] _ /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r3.vvGcLX/fix_tree/c/qwen36
+cctv=0 gpu_caller=0 traced=0
+exit_status=0

@@ -1,0 +1,2 @@
+COMMAND: bounded 120 sh -c grep -q "up to date" "$1" && ! grep -q "^clang" "$1" _ docs/experiments/evidence/C30E_E2_3C1_M3R3/run-20261216T192950Z/matrix-build-t4-11.log
+exit_status=0

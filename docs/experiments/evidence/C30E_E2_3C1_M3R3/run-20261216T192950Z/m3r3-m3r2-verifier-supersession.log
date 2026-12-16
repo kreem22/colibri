@@ -1,0 +1,21 @@
+COMMAND: bounded 120 sh -c out=$(python3 c/tools/verify_c30e_m3r2_build_gate.py c/Makefile 2>&1); \
+     printf "%s\n" "$out"; \
+     failed=$(printf "%s\n" "$out" | grep "^CHECK .*: FAIL" | sed "s/:.*//" | sort); \
+     expected=$(printf "CHECK accelerator-qpack-external-channels\nCHECK equivalent-forms-operand-patterns"); \
+     [ "$failed" = "$expected" ] || { echo "SUPERSESSION-UNEXPECTED: $failed"; exit 1; }; \
+     echo "M3R2 verifier supersession confined to the two implementation-specific checks (documented)" _
+CHECK equivalent-forms-operand-check: PASS
+CHECK equivalent-forms-operand-patterns: FAIL [check-missing] the separated/quoted bare-operand patterns for the protected definitions are missing
+CHECK accelerator-qpack-external-check: PASS
+CHECK accelerator-qpack-external-channels: FAIL [check-missing] the accelerator/qpack check does not target the purely external channels (CFLAGS/QWEN36_CFLAGS excluded)
+CHECK origin-carrier-cctv-cflags: PASS
+CHECK origin-carrier-qw6-cflags: PASS
+CHECK coli-metal-consistency: PASS
+CHECK internal-qpack-def-preserved: PASS
+CHECK internal-coli-metal-def-preserved: PASS
+CHECK m3-final-check-1-preserved: PASS
+CHECK m3-final-check-2-preserved: PASS
+CHECK no-bare-d-u-rejection: PASS
+M3R2 BUILD-GATE PLACEMENT: FAIL (2 checks failed)
+M3R2 verifier supersession confined to the two implementation-specific checks (documented)
+exit_status=0

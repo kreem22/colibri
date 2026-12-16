@@ -1,0 +1,26 @@
+COMMAND: bounded 120 sh -c out=$(python3 c/tools/verify_c30e_m3r1_build_gate.py c/Makefile 2>&1); \
+     printf "%s\n" "$out"; \
+     failed=$(printf "%s\n" "$out" | grep "^CHECK .*: FAIL" | sed "s/:.*//" | sort); \
+     expected=$(printf "CHECK equivalent-forms-check\nCHECK equivalent-forms-patterns\nCHECK equivalent-forms-quote-normalization"); \
+     [ "$failed" = "$expected" ] || { echo "SUPERSESSION-UNEXPECTED: $failed"; exit 1; }; \
+     echo "M3R1 verifier supersession confined to the three equivalent-forms checks (documented)" _
+CHECK origin-carrier-cctv-cflags: PASS
+CHECK origin-carrier-cctv-cflags-msg: PASS
+CHECK origin-carrier-qw6-cflags: PASS
+CHECK origin-carrier-qw6-cflags-msg: PASS
+CHECK coli-metal-consistency: PASS
+CHECK coli-metal-consistency-guard: PASS
+CHECK equivalent-forms-check: FAIL [check-missing] the equivalent-forms (separated/quoted/-U) rejection check is missing
+CHECK equivalent-forms-patterns: FAIL [check-missing] the equivalent-forms filter patterns are missing
+CHECK equivalent-forms-quote-normalization: FAIL [check-missing] the quote-normalized external channel expansion is missing
+CHECK m3-final-check-1-preserved: PASS
+CHECK m3-final-check-2-preserved: PASS
+CHECK backend-config-stamp: PASS
+CHECK backend-config-force-target: PASS
+CHECK backend-object-force-dep: PASS
+CHECK backend-stamp-success-write: PASS
+CHECK no-override-on-carriers: PASS
+CHECK no-override-qw6-cflags: PASS
+M3R1 BUILD-GATE PLACEMENT: FAIL (3 checks failed)
+M3R1 verifier supersession confined to the three equivalent-forms checks (documented)
+exit_status=0

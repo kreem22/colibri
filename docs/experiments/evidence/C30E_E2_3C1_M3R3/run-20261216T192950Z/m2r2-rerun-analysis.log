@@ -1,0 +1,6 @@
+COMMAND: python3 /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r3.vvGcLX/analyze_m2r2_rerun.py docs/experiments/evidence/C30E_E2_3C1_M3R3/run-20261216T192950Z/m2r2-rerun
+M2R2-RERUN-ANALYSIS: PASS
+  qualification steps passed: 272
+  scoped checker: FAILED as expected (M2R2 scope predates M3/M3R1/M3R2/M3R3)
+  reported authorized changes: 1179 paths (c/Makefile + committed M3/M3R1/M3R2/M3R3 files)
+exit_status=0

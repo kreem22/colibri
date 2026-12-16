@@ -1,0 +1,2 @@
+COMMAND: mtx_build t2-04 METAL=1
+exit_status=0

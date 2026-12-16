@@ -1,0 +1,3 @@
+COMMAND: sh tests/check_c30e_protected_paths_m3r3.sh aadb34b23794f135ad8345738cac2489d961298b
+protected-paths: baseline aadb34b23794f135ad8345738cac2489d961298b unchanged outside the authorized scope
+exit_status=0

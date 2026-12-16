@@ -1,0 +1,2 @@
+COMMAND: clang -std=c11 -Wall -Wextra -Werror -Ic -DC30E_CCTV_ENABLED=1 -DC30E_CCTV_CAPTURE_TEST -DC30E_CCTV_TEST_HOOKS -o /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m2r2.WA8PaG/adapter_fixtures c/c30e_cctv_observer.c c/c30e_cctv_capture.c c/c30e_cctv_validator.c tests/test_c30e_cctv_capture_fixtures.c -lpthread
+exit_status=0

@@ -1,0 +1,117 @@
+COMMAND: bounded 600 /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m2r2.WA8PaG/adapter_fixtures
+E2.3b1-R1 capture adapter fixtures (real recorder)
+  allocation-bound=1090192 recorder-limit=1048576 recorder-manifest=32912 sink=32256 context=8864 evidence=496
+  PASS: t01_successful_lifecycle
+  PASS: t02_foreign_recorder_ownership
+  PASS: t03_emission_loss_and_commit_failure
+  collect-cost N=64 comparisons_bound=2016 elapsed_ns=11000 (actual recorder-to-sink transfer)
+  collect-cost N=256 comparisons_bound=32640 elapsed_ns=183000 (actual recorder-to-sink transfer)
+  collect-cost N=1023 comparisons_bound=522753 elapsed_ns=2514000 (actual recorder-to-sink transfer)
+  PASS: t04_sink_capacity_and_cost
+  PASS: t05_abandonment
+  PASS: t06_validator_independence_and_missing_control
+  PASS: t07_identity_uniqueness
+  PASS: t08_identity_exhaustion
+  PASS: t09_registration_admission_failure
+  PASS: t10_failure_matrix
+  PASS: t11_runtime_off_disabled
+  PASS: t12_cleanup_dependency_closure
+  PASS: t13_failure_path_evidence_consistency
+  PASS: t14_ownership_transfer
+  PASS: t15_typed_computational_envelopes
+  PASS: t16_typed_scope_and_clock_failure
+  PASS: t17_max_two_forward_hierarchy
+  PASS: t18_nested_identity_exhaustion
+  PASS: t19_illegal_nesting_and_handles
+  PASS: t20_repeated_and_post_cancel_completion
+  PASS: t21_unsupported_topology_and_profile
+  PASS: t22_third_forward_exclusion
+  PASS: t23_capacity_reservation_plan
+  PASS: t24_ring_pressure_and_unexpected_loss
+  PASS: t25_clock_failure_and_elapsed_arithmetic
+  PASS: t26_cancellation_every_depth
+  PASS: t27_scope_closure_boundary
+  PASS: t28_runtime_off_typed_and_invariants
+  PASS: t29_validator_typed_footage_qualification
+  PASS: t30_two_forward_validator_qualification
+  PASS: t31_reserved_terminal_capacity
+  PASS: t32_failure_semantics_consistency
+  PASS: t33_pre_admission_lifecycle_reservation
+  PASS: t34_lifecycle_transition_matrix
+  PASS: t35_gpu_profile_admission
+  PASS: t36_gpu_command_lifecycle
+  PASS: t37_gpu_refusal_error_malformed
+  PASS: t38_gpu_multi_reconciliation
+  PASS: t39_gpu_cap_and_two_forward
+  PASS: t40_gpu_admission_vs_settlement
+  PASS: t41_gpu_parent_and_request_cancellation
+  PASS: t42_gpu_identity_ownership_privacy
+  PASS: t43_gpu_loss_accounting
+  classification=DESCRIPTIVE_INCOMPLETE findings=29
+    REGISTRATION_EVIDENCE_ABSENT severity=0 basis=1 detail=0
+    INDEPENDENT_CORROBORATION_ABSENT severity=0 basis=2 detail=0
+    RESERVATION_TIME_NOT_OPERATION severity=0 basis=2 detail=602471415908000
+    TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 detail=0
+    TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 detail=0
+    TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 detail=0
+    TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 detail=0
+    TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 detail=0
+    TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 detail=0
+    TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 detail=0
+    TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 detail=0
+    TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 detail=0
+    TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 detail=0
+    TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 detail=0
+    TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 detail=0
+    TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 detail=0
+    TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 detail=0
+    TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 detail=0
+    TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 detail=0
+    TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 detail=0
+    TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 detail=0
+    SEQUENCE_GAP severity=1 basis=2 detail=1
+    EXPECTED_MISSING severity=1 basis=1 detail=0
+    CONSERVATION_BALANCED severity=0 basis=1 detail=1
+  classification=INDETERMINATE findings=29
+    REGISTRATION_EVIDENCE_ABSENT severity=0 basis=1 detail=0
+    INDEPENDENT_CORROBORATION_ABSENT severity=0 basis=2 detail=0
+    RESERVATION_TIME_NOT_OPERATION severity=0 basis=2 detail=602471415908000
+    TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 detail=0
+    TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 detail=0
+    TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 detail=0
+    TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 detail=0
+    TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 detail=0
+    TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 detail=0
+    TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 detail=0
+    TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 detail=0
+    TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 detail=0
+    TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 detail=0
+    TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 detail=0
+    TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 detail=0
+    TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 detail=0
+    TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 detail=0
+    TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 detail=0
+    TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 detail=0
+    TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 detail=0
+    TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 detail=0
+    TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 detail=0
+    EXPECTED_CONFLICT severity=1 basis=1 detail=4
+    CONSERVATION_BALANCED severity=0 basis=1 detail=1
+  PASS: t44_gpu_validator_compatibility
+  M0 capacity: allocation_sites=3 aggregate_bound=1581712 bytes (ceiling 67108864)
+  PASS: t45_gpu_capacity_965_plan
+  PASS: t46_gpu_fact_validation_matrix
+  PASS: t47_gpu_multi_slice_reconciliation
+  M0R2 colliding command numbers: cmdA=1 cmdB=1 capture-identity-equal=0
+  M0R stale-token settlement status=11
+  PASS: t48_gpu_context_bound_tokens
+  PASS: t49_gpu_scope_closure_authority
+  PASS: t50_gpu_capacity_admission
+  PASS: t51_gpu_exact_slice_accounting
+  PASS: t52_gpu_final_scope_closure
+  PASS: t53_gpu_fixture_only_isolation
+  PASS: t54_gpu_exact_context_identity
+  PASS: t55_gpu_exact_settlement_closure
+
+55 passed, 0 failed
+exit_status=0

@@ -1,0 +1,2 @@
+COMMAND: clang -c -std=gnu11 -Xclang -fopenmp -I/opt/homebrew/opt/libomp/include -Ic -O1 -DC30E_CCTV_METAL_ENABLED=1 -DCOLI_METAL -Wno-deprecated-declarations -Wno-deprecated-pragma c/qwen36.c -o /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m2r2.WA8PaG/qwen36_profile_only.o
+exit_status=0

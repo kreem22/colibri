@@ -1,0 +1,3 @@
+COMMAND: bounded 60 env DYLD_LIBRARY_PATH=/opt/homebrew/opt/libomp/lib /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m2r2.WA8PaG/probe_baseline f03b
+f03b DEFECT REPRODUCED: a new operation beginning settles the live publication DISCARDED before any backend outcome or proven abandonment
+exit_status=0

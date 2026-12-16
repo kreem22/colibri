@@ -1,0 +1,4 @@
+COMMAND: make -n -C /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r3.vvGcLX/fix_tree/c qwen36 C30E_CCTV_ENABLED=1 EXTRA_CFLAGS=-DC30E_CCTV_ENABLED_EXTRA=1
+EXPECTED EFFECTIVE FLAG: -DC30E_CCTV_ENABLED_EXTRA=1
+exit_status=0
+permitted-with-correct-flag

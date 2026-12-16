@@ -1,0 +1,2 @@
+COMMAND: sh -c ! nm "/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m2r2.WA8PaG/qwen36_profile_only.o" | grep -q q36_cctv_gpu
+exit_status=0

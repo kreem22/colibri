@@ -1,0 +1,6 @@
+COMMAND: bounded 120 sh -c cd "$1" && make -n qwen36 METAL=1 C30E_CCTV_ENABLED=1 C30E_CCTV_METAL_ENABLED=1 \
+        EXTRA_CFLAGS="-D COLI_METAL_REVIEW=1" > "$2/repro-B.txt" 2>&1; \
+     grep -q "unauthorized compiler definition forms" "$2/repro-B.txt" && \
+     echo "legitimate distinct COLI_METAL_REVIEW WRONGLY rejected by the baseline prefix pattern (defect reproduced)" _ /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r3.vvGcLX/base_tree/c /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r3.vvGcLX
+legitimate distinct COLI_METAL_REVIEW WRONGLY rejected by the baseline prefix pattern (defect reproduced)
+exit_status=0

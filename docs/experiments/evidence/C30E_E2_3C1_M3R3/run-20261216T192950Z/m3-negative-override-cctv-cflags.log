@@ -1,0 +1,5 @@
+COMMAND: make -n -C /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r3.vvGcLX/neg_tree/c qwen36 QWEN36_CCTV_CFLAGS=-DC30E_CCTV_ENABLED=1 -DC30E_CCTV_CAPTURE_TEST C30E_CCTV_ENABLED=1
+EXPECTED REJECTION TOKEN: fixture-only compile definitions
+Makefile:1635: *** production qwen36 build: fixture-only compile definitions (C30E_CCTV_CAPTURE_TEST/C30E_CCTV_TEST_HOOKS/C30E_CCTV_INTEGRATION_TEST/COLI_METAL_LIFETIME_TEST) may not be supplied through any flag channel.  Stop.
+exit_status=2
+rejection-token-present
