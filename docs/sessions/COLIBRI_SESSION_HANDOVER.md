@@ -3049,3 +3049,21 @@ Critical-path and recoverable-time eligibility remain UNKNOWN.
 
 This executor does not self-accept; independent review remains required.
 Next safe action: stop for independent review. Do not proceed to E2.3c1-M.
+
+### 35.6 Verified push record (Q-R1)
+
+The E2.3c1-Q-R1 closure was pushed to `fork/feature-C30E-CCTV`. The
+correction commit is `79704c6fb8eb9786335eb4a1e8cfab60ed6324f6` (camera
+eligibility correction, helper-level evidence classification, mutation
+controls, Q-R1 evidence and handover §35). The post-commit protected-path
+check against the Q-R1 assignment baseline
+`cc8cf10b31643d755ae6217fe54d6c0de317f837` passed (exit 0): every committed
+change is within the authorized scope (`c/qwen36.c` eligibility correction,
+the focused integration fixtures, the scoped qualification runner,
+`tests/check_c30e_protected_paths.sh`, the scoped Q-R1 evidence directory and
+the handover). The accepted adapter, recorder, validator, Metal backend,
+Makefile, inference kernels, frozen E1, existing production binaries and all
+historical evidence (including the `C30E_E2_3C1_Q` evidence directory) are
+byte-identical to the baseline. This record commit itself is pushed and
+re-verified so the remote HEAD equals the final local SHA. Next safe action:
+stop for independent review (§35.5). Do not proceed to E2.3c1-M.
