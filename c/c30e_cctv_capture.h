@@ -468,45 +468,46 @@ c30e_cctv_capture_status c30e_cctv_capture_gpu_command_result(
     c30e_cctv_gpu_token *out_token);
 
 /* Record the caller-observed settlement of one admitted command at the
- * actual consumption/discard boundary. E2.3c1-M0R2 (obligation 1): this
- * aggregate interface is restricted to unambiguous complete single-output
- * commands (dispatch multiplicity 1); it is refused for multi-slice
- * commands, which require exact slice settlement, so callers can never
- * bypass exact slice accounting by mixing identified and unidentified
- * settlements. CONSUMED is emitted only when the complete published
- * output is consumed; DISCARDED only when the complete published output
- * is discarded. A partial reconciliation accumulates in bounded metadata
- * without a command-level event; a mixed reconciliation accumulates
- * without terminating reconciliation early and, once every published
- * output unit is reconciled, marks the command-level disposition
- * explicitly unavailable (CONSUMED and DISCARDED are never both emitted
- * for one command). Duplicate, stale, wrong-context, wrong-forward and
- * overshooting settlements are refused without recorder calls and
- * counted. The token is the complete-identity typed representation
- * compared exactly at settlement. */
+ * actual consumption/discard boundary. E2.3c1-M0R3: aggregate settlement
+ * is ATOMIC, COMPLETE and unambiguous for a single-output command — the
+ * quantity must equal the complete published total exactly, in one
+ * disposition. Partial, excessive and repeated quantities are refused
+ * before any settlement state is modified (only the refusal counter
+ * changes), so a rejected operation emits nothing, leaves the accounting
+ * intact, and a subsequent legitimate complete settlement succeeds.
+ * MULTI commands settle through exact slice identities (including the
+ * multiplicity-one case), so aggregate and identified settlement can
+ * never be mixed; command-level settlement requires exact conservation
+ * (the reconciled total must equal the published total exactly, never
+ * merely reach or exceed it). The token is the complete-identity typed
+ * representation compared exactly at settlement. */
 c30e_cctv_capture_status c30e_cctv_capture_gpu_command_disposition(
     c30e_cctv_capture *ctx, const c30e_cctv_gpu_token *token,
     uint64_t resolved_units, uint8_t disposition);
 
-/* E2.3c1-M0R (M0-F02), completed by E2.3c1-M0R2 (obligation 1): exact
- * slice-identity settlement of one published command. Each published
- * output slice is identified by its 1-based dispatch ordinal
+/* E2.3c1-M0R (M0-F02), completed by E2.3c1-M0R2 (obligation 1) and
+ * E2.3c1-M0R3: exact slice-identity settlement of one published MULTI
+ * command — including the multiplicity-one case. Each published output
+ * slice is identified by its 1-based dispatch ordinal
  * (1..dispatch_count of the command facts) and carries exactly the
  * per-slice units derived from the command's uniform output geometry at
  * the publication boundary; a slice settles AT MOST ONCE with exactly
  * those units, which distinguishes a repeated settlement of one slice
  * (refused) from the settlement of a different slice (accepted), and an
  * incorrect per-slice quantity is refused WITHOUT modifying the slice
- * bitmap or the reconciliation counters. Every declared slice identity
- * must receive exactly one complete disposition before the command-level
- * settlement fact may be emitted; mixed dispositions never terminate
- * reconciliation early. The command-level CONSUMED/DISCARDED fact follows
- * the complete homogeneous-reconciliation rule, and an incomplete, mixed
- * or unresolved command-level disposition remains explicitly unavailable.
- * Refusals (unknown/stale/settled token, domain misuse, duplicate slice,
- * incorrect quantity) emit nothing, change no other command's disposition
- * and are counted where they are settlement obligations. This is the
- * exact settlement interface for production multi-slice (MULTI) commands. */
+ * bitmap or the reconciliation counters. Legitimate incremental
+ * reconciliation across distinct identified slices is preserved, and
+ * mixed dispositions never terminate reconciliation early; the
+ * command-level CONSUMED/DISCARDED fact follows only from exact
+ * conservation (the reconciled total must equal the published total
+ * exactly, never merely reach or exceed it) with a homogeneous
+ * reconciliation, and an incomplete, mixed or unresolved command-level
+ * disposition remains explicitly unavailable. Single-output commands
+ * settle through the atomic complete aggregate interface instead, so
+ * aggregate and identified settlement can never be mixed. Refusals
+ * (unknown/stale/settled token, domain misuse, duplicate slice, incorrect
+ * quantity) emit nothing, change no other command's disposition and are
+ * counted where they are settlement obligations. */
 c30e_cctv_capture_status c30e_cctv_capture_gpu_command_settle_slice(
     c30e_cctv_capture *ctx, const c30e_cctv_gpu_token *token,
     uint32_t slice_id, uint64_t resolved_units, uint8_t disposition);

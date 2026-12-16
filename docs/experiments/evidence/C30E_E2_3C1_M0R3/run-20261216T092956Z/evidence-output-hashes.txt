@@ -1,0 +1,17 @@
+2412a546ba2a469b2a6c9af7848b6d1d08f4c1d6f5fbdaf2c02ac141c52396ba  ./adapter-normal-build.log
+38ce2b3658847f1fa970b7714940590919be9a4ce0be3d6a1751c436b31c9388  ./adapter-normal-fixtures.log
+5d54337b5dcfcc7b028fbe02bae6c2b28c54434d0db1b565af9e07c745baa2a6  ./adapter-san-build.log
+0f3df41e7818e340d5a12481f5f9fcf63201b2a94313ded3017b42455932d2e1  ./adapter-san-fixtures.log
+a107203b16f753c59a1eb0e9456018bb431038dbaaaa33824dbfd3993cf6f0ce  ./baseline-binding.txt
+1ea305cc81d6dc52868f7d647cacb829b0b32bb9af9340a5a0c636006952b636  ./bindings.txt
+8ac122595110b0f258fa9b8c2418c6913d77d1278f0706cd799442c07a1a9836  ./compile-off-build.log
+853f6fa4262ae4cd964f6de7bd00fbf66acd75ecc5163051b5e0678170b02d36  ./compile-off-control.log
+6244ee33ed27381be7d626ff4eb82242dbf39c390240fabdb7bb46ae6373db75  ./gpu-compile-off-build.log
+5fd6b47dc524c617d6a3facbd00229f892c779fe11a1f6a19cdfe67fd0de6660  ./gpu-compile-off-control.log
+4e4f6786d980c2ce400cb213cca56496d4ca35b709ee69f2614db4cb4149bdcb  ./probe-r4-baseline-build.log
+b6c52d8bb42cdd849227ef83aa25e9da5a00882681530f7dbb267e729a43f675  ./probe-r4-baseline-detect.log
+9e594960b7aca0ecba4321aaab3417aee19e8669ea31399bcf963c639d53bc59  ./probe-r4-corrected-build.log
+b34099d880857f5ca2ccd322a2f76bdbd56b8f386b602ea106a23b51bbc31b39  ./probe-r4-corrected-pass.log
+e887c0664c8a155aa4204c9502aeb3d0aa7b825b63d456b5dd9ee13917bd2edf  ./protected-paths-check.log
+088110b04ded7a9f892de45fd34523a4dd23a4fe7a0fca19d363d877833d8b8b  ./resource-preflight.txt
+f67500f400afed8155129175629f9b251711aa948c8afb2362b61b431a8f184c  ./status.tsv

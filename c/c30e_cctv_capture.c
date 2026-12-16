@@ -1422,13 +1422,23 @@ static bool gpu_validate_command_facts(const c30e_cctv_gpu_command_facts *f,
 }
 
 /* Complete the reconciliation of one published command; called only when
- * every published output unit is reconciled. A mixed reconciliation marks
- * the command-level disposition explicitly unavailable (no event; the
- * frozen validator's TERMINAL_EXCL prohibition is never violated); a
- * homogeneous reconciliation emits the single command-level settlement
- * fact at the actual caller boundary. */
+ * every published output unit is reconciled. E2.3c1-M0R3: command-level
+ * settlement requires EXACT conservation — the reconciled total must equal
+ * the published total exactly, never merely reach or exceed it; the guard
+ * is unreachable under the exact per-interface rules and makes the
+ * conservation requirement explicit. A mixed reconciliation marks the
+ * command-level disposition explicitly unavailable (no event; the frozen
+ * validator's TERMINAL_EXCL prohibition is never violated); a homogeneous
+ * reconciliation emits the single command-level settlement fact at the
+ * actual caller boundary. */
 static c30e_cctv_capture_status gpu_settle_finalize(
     c30e_cctv_capture *ctx, gpu_command_slot *s) {
+    if (s->consumed_units + s->discarded_units != s->published_units) {
+        /* Exact conservation violation: never settle by reaching or
+         * exceeding the published total; no state change, no emission. */
+        ctx->gpu_settlement_refusals++;
+        return C30E_CCTV_CAPTURE_UNSUPPORTED;
+    }
     if (s->consumed_units && s->discarded_units) {
         s->state = GPU_CMD_SETTLED_UNAVAILABLE;
         ctx->gpu_mixed++;
@@ -1749,32 +1759,35 @@ c30e_cctv_capture_status c30e_cctv_capture_gpu_command_disposition(
         return found ? C30E_CCTV_CAPTURE_UNSUPPORTED
                      : C30E_CCTV_CAPTURE_INVALID_STATE;
     }
-    /* E2.3c1-M0R2 (obligation 1): the aggregate interface is restricted to
-     * unambiguous complete single-output commands (dispatch multiplicity
-     * 1). Multi-slice commands require exact slice settlement, so callers
-     * can never bypass exact slice accounting by mixing identified and
-     * unidentified settlements. The refusal changes no bitmap or counter
-     * other than the settlement-refusal count and emits nothing. */
-    if (s->facts.dispatch_count != 1u) {
+    /* E2.3c1-M0R3: the aggregate interface belongs to single-output
+     * commands only. MULTI settlement uses exact slice identities,
+     * including the multiplicity-one case, so callers can never bypass
+     * exact slice accounting by mixing identified and unidentified
+     * settlements. The refusal changes no bitmap or counter other than
+     * the settlement-refusal count and emits nothing. */
+    if (s->facts.kind == C30E_GPU_COMMAND_MULTI) {
         ctx->gpu_settlement_refusals++;
         return C30E_CCTV_CAPTURE_UNSUPPORTED;
     }
-    uint64_t reconciled = s->consumed_units + s->discarded_units;
-    if (resolved_units > s->published_units - reconciled) {
+    /* E2.3c1-M0R3: aggregate settlement is atomic, complete and
+     * unambiguous for a single-output command — the quantity must equal
+     * the complete published total exactly. Partial, excessive and
+     * repeated quantities are refused BEFORE any settlement state is
+     * modified (only the refusal counter changes), so a rejected
+     * operation leaves the accounting intact and a subsequent legitimate
+     * complete settlement succeeds. */
+    if (resolved_units != s->published_units) {
         ctx->gpu_settlement_refusals++;
         return C30E_CCTV_CAPTURE_UNSUPPORTED;
     }
-    /* E2.3c1-M0R (M0-F02): every legitimate disposition accumulates; a
-     * mixed disposition never terminates reconciliation early. The
-     * command-level CONSUMED/DISCARDED fact follows only from a complete
-     * homogeneous reconciliation (§0.4; the frozen validator prohibits
-     * emitting both for one command). */
+    /* The single complete disposition records the command-level
+     * settlement fact at the actual caller boundary (a single aggregate
+     * disposition is homogeneous by construction; the frozen validator's
+     * TERMINAL_EXCL prohibition is never violated). */
     if (disposition == C30E_GPU_DISPOSITION_CONSUMED)
         s->consumed_units += resolved_units;
     else
         s->discarded_units += resolved_units;
-    if (s->consumed_units + s->discarded_units < s->published_units)
-        return C30E_CCTV_CAPTURE_OK;   /* partial: accumulate, no event */
     return gpu_settle_finalize(ctx, s);
 }
 
@@ -1818,6 +1831,16 @@ c30e_cctv_capture_status c30e_cctv_capture_gpu_command_settle_slice(
         return found ? C30E_CCTV_CAPTURE_UNSUPPORTED
                      : C30E_CCTV_CAPTURE_INVALID_STATE;
     }
+    /* E2.3c1-M0R3: identified (slice) settlement belongs to MULTI
+     * commands, including the multiplicity-one case. Single-output
+     * commands settle through the atomic complete aggregate interface;
+     * mixing aggregate and identified settlement is prevented in both
+     * directions. The refusal changes no bitmap or counter other than
+     * the settlement-refusal count and emits nothing. */
+    if (s->facts.kind != C30E_GPU_COMMAND_MULTI) {
+        ctx->gpu_settlement_refusals++;
+        return C30E_CCTV_CAPTURE_UNSUPPORTED;
+    }
     /* E2.3c1-M0R (M0-F02): the slice identity is bounded by the command's
      * own dispatch multiplicity; above-multiplicity slices are invalid
      * arguments, not refused settlement obligations. */
@@ -1850,6 +1873,11 @@ c30e_cctv_capture_status c30e_cctv_capture_gpu_command_settle_slice(
         s->consumed_units += resolved_units;
     else
         s->discarded_units += resolved_units;
+    /* E2.3c1-M0R3: legitimate incremental reconciliation across distinct
+     * identified slices is preserved; the command-level fact follows only
+     * from exact conservation (gpu_settle_finalize requires the reconciled
+     * total to equal the published total exactly — never merely reaching
+     * or exceeding it). */
     if (s->consumed_units + s->discarded_units < s->published_units)
         return C30E_CCTV_CAPTURE_OK;   /* partial: accumulate, no event */
     return gpu_settle_finalize(ctx, s);

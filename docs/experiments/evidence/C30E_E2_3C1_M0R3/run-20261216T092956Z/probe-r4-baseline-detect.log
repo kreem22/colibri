@@ -1,0 +1,7 @@
+COMMAND: bounded 60 /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m0r3.OujxeE/probe_r4_baseline
+EXPECTATION: nonzero exit (defect reproduced on baseline)
+A: partial aggregates rc=0/0 settled=1 (must refuse both, settle nothing)
+A: complete settlement after refusals rc=2 (must be OK)
+B: aggregate50 rc=0 slice100 rc=0 settled=2 (must refuse both legs, settle nothing)
+B: complete settlement after refusals rc=2 (must be OK)
+exit_status=1 (defect reproduced on baseline)

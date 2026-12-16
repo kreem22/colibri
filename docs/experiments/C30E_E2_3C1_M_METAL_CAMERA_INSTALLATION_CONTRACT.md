@@ -378,6 +378,75 @@ self-accept; the record stops for independent review before M1.
 
 ---
 
+## 0R3. E2.3c1-M0R3 final exact settlement closure (superseding)
+
+An independent review verified all 20 committed M0R2 evidence hashes and
+independently passed all 54 fixture groups under normal and fail-fast
+ASan/UBSan builds. One residual settlement loophole was independently
+reproduced on a GEMV command publishing 100 units: (A) aggregate
+CONSUMED(50) followed by another aggregate CONSUMED(50) incorrectly
+settled the command; (B) aggregate CONSUMED(50) followed by identified
+slice 1 CONSUMED(100) incorrectly settled the command despite reconciling
+150 of 100 published units. The M0R3 corrections below are decisions, not
+proposals, and supersede any conflicting detail in §0, §0R, §0RR or below.
+The correction is minimal and does not expand the architecture. No
+recorder, validator, schema, Metal backend, Makefile, Qwen production
+source or inference-kernel change; no model launch, Metal execution,
+optimization or M1 implementation. The 805 CPU + 160 GPU = 965-event
+allocation, the 64 MiB ceiling, all accepted CPU adapter semantics, the
+GPU scope and terminal reservations, the frozen recorder/validator
+contracts and all historical evidence are preserved.
+
+**0R3.1 Atomic complete aggregate settlement.** Aggregate settlement is
+atomic, complete and unambiguous for a single-output command: the quantity
+must equal the complete published total exactly, in one disposition.
+Partial, excessive and repeated quantities are refused before any
+settlement state is modified (only the refusal counter changes), so a
+rejected operation emits nothing, leaves the accounting intact, and a
+subsequent legitimate complete settlement succeeds. The defective partial
+aggregate accumulation is no longer available and no fixture encodes it as
+an expected success.
+
+**0R3.2 Exact slice identities for MULTI, including multiplicity one.**
+MULTI settlement uses exact slice identities in every case, including the
+multiplicity-one case; the aggregate interface is refused for MULTI
+commands. Single-output commands settle through the atomic complete
+aggregate interface; the slice interface is refused for them. Mixing
+aggregate and identified settlement is prevented in both directions.
+
+**0R3.3 Exact conservation at command-level settlement.** Command-level
+settlement requires exact conservation: the reconciled total must equal
+the published total exactly, never merely reach or exceed it
+(`gpu_settle_finalize` enforces the equality and refuses otherwise without
+emitting). Legitimate incremental reconciliation across distinct
+identified slices, mixed-disposition semantics (complete mixed
+reconciliation remains explicitly unavailable), unresolved closure and
+exact context identity are preserved.
+
+**0R3.4 Reconciled fixtures and documentation.** Earlier fixtures and API
+documentation are reconciled with these rules while preserving their
+substantive obligations: multi-slice commands settle through exact slice
+identities (mixed reconciliation across slices; multiplicity-one exact
+slice case), single-output commands settle through one atomic complete
+aggregate disposition, and refusal/count expectations are updated to the
+corrected semantics. The focused regression t55 reproduces both independent
+findings against the corrected tree and verifies rejection, intact
+accounting (except refusal counters), emission-free refusals and the
+success of the subsequent legitimate complete settlement. Baseline
+detection uses one dual-tree probe (the typed-token API is present in both
+trees): it must fail on the isolated baseline extraction (findings A and
+B reproduced) and pass on the corrected tree.
+
+**0R3.5 Qualification and preservation (M0R3).** All existing and new
+fixtures run under strict normal and fail-fast ASan/UBSan builds;
+compile-OFF, runtime-OFF, frozen-validator compatibility and
+resource qualification are preserved. The campaign is
+`sh c/tests/run_c30e_cctv_m0r3.sh`. Critical-path and recoverable-time
+eligibility remain UNKNOWN. This executor does not self-accept; the record
+stops for independent review.
+
+---
+
 ## 1. Actual execution-boundary inventory
 
 ### 1.1 The three synchronous IQ2_XXS backend paths

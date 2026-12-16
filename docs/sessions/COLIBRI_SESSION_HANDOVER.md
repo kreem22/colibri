@@ -4107,3 +4107,140 @@ were verified equal at
 `ab95fb679e232d9de159a6793b8787d73019b82c`. This record commit itself is
 pushed and re-verified so the remote HEAD equals the final local SHA.
 Next safe action: stop for independent review (§40.6). Do not begin M1.
+
+## 41. E2.3c1-M0R3 — Final exact settlement closure
+
+### 41.1 Continuity and baseline verification
+
+Assignment baseline verified before changes: branch `feature-C30E-CCTV`;
+local HEAD and `fork/feature-C30E-CCTV` both
+`691e7844d08a13d899f6a22d1f478416e5922454` (the verified E2.3c1-M0R2 push
+record). Handover §40 and the amended Metal camera installation contract
+(§0RR binding corrections) were read. The independent review verified all
+20 committed M0R2 evidence hashes and independently passed all 54 fixture
+groups under normal and fail-fast ASan/UBSan builds. One residual
+settlement loophole was independently reproduced on a GEMV command
+publishing 100 units: (A) aggregate CONSUMED(50) followed by another
+aggregate CONSUMED(50) incorrectly settled the command; (B) aggregate
+CONSUMED(50) followed by identified slice 1 CONSUMED(100) incorrectly
+settled the command despite reconciling 150 of 100 published units. Only
+this settlement loophole was closed; the correction is minimal and does
+not expand the architecture. The worktree held only unrelated
+pre-existing untracked artifacts.
+
+### 41.2 Contract amendment
+
+`docs/experiments/C30E_E2_3C1_M_METAL_CAMERA_INSTALLATION_CONTRACT.md`
+now carries §0R3 (the M0R3 final exact settlement closure corrections,
+superseding any conflicting detail in §0/§0R/§0RR or below): 0R3.1 atomic
+complete aggregate settlement for single-output commands (quantity must
+equal the complete published total exactly in one disposition; partial,
+excessive and repeated quantities refused before any settlement state is
+modified); 0R3.2 exact slice identities for MULTI settlement including the
+multiplicity-one case (aggregate refused for MULTI; slice interface
+refused for single-output commands; mixing prevented in both directions);
+0R3.3 exact conservation at command-level settlement (the reconciled total
+must equal the published total exactly, never merely reach or exceed it;
+incremental reconciliation across distinct identified slices,
+mixed-disposition semantics, unresolved closure and exact context identity
+preserved); 0R3.4 reconciled fixtures and documentation; 0R3.5
+qualification and preservation.
+
+### 41.3 Adapter implementation (minimal; accepted CPU paths unchanged)
+
+`c/c30e_cctv_capture.c/.h`:
+
+- `gpu_command_disposition` (aggregate): restricted to single-output
+  commands (refused for MULTI, including multiplicity one); settlement is
+  atomic and complete — `resolved_units` must equal the published total
+  exactly; partial, excessive and repeated quantities are refused before
+  any settlement state is modified (only the refusal counter changes), so
+  a rejected operation emits nothing, leaves the accounting intact, and a
+  subsequent legitimate complete settlement succeeds. The defective
+  partial-aggregate accumulation no longer exists.
+- `gpu_command_settle_slice` (identified): restricted to MULTI commands
+  (refused for single-output commands); exact per-slice identities,
+  incremental reconciliation across distinct slices and mixed-disposition
+  accumulation preserved.
+- `gpu_settle_finalize`: command-level settlement now requires exact
+  conservation — the reconciled total must equal the published total
+  exactly; the equality guard refuses otherwise without emitting or
+  changing state (unreachable under the exact per-interface rules; the
+  guard makes the conservation requirement explicit).
+- API documentation for both settlement interfaces reconciled.
+
+The 805 CPU + 160 GPU = 965-event allocation, the 64 MiB aggregate
+ceiling, all accepted CPU adapter semantics, the GPU scope and terminal
+reservations, the frozen recorder/validator contracts and all historical
+evidence are preserved.
+
+### 41.4 Regressions and baseline detection demonstration
+
+The focused regression t55 reproduces both independent findings against
+the corrected tree: (A) two partial aggregate CONSUMED(50) calls are
+refused, settle nothing, emit nothing, leave the accounting intact except
+the refusal counters, and the subsequent legitimate complete settlement
+succeeds; an excessive quantity is refused identically; (B) mixing is
+prevented in both directions — slice settlement on a single-output command
+is refused and the legitimate aggregate settlement succeeds, aggregate
+settlement on a MULTI command (including multiplicity one) is refused and
+the exact slice settlement succeeds; legitimate incremental reconciliation
+across distinct identified slices and mixed-disposition unavailability are
+preserved.
+
+Earlier fixtures are reconciled with the corrected rules while preserving
+their substantive obligations: t38's mixed reconciliation now runs across
+distinct identified slices (2 × 50), its quantity/duplicate obligations
+run through the exact slice interface, and its multiplicity-one command
+settles through the exact slice case; t47's single-output part now
+demonstrates the atomic complete aggregate (partial quantities refused,
+accounting intact, subsequent complete settlement succeeds); no fixture
+encodes the defective partial aggregate behavior as an expected success.
+All other fixtures already used complete single-call aggregate settlements
+or exact slice settlements and are unchanged.
+
+Baseline detection uses one dual-tree probe (the typed-token settlement
+API is present in both trees): built against an isolated `git archive`
+extraction of the assignment baseline it MUST fail — the recorded symptoms
+are exactly the reviewer's (A: partial aggregates accepted rc=0/0 with the
+command settled; B: aggregate50 and slice100 both accepted with the
+command settled at 150/100) — and built against the corrected tree it
+MUST pass (both findings refused; legitimate settlements succeed).
+
+### 41.5 Campaign and evidence
+
+Command (repository root):
+
+    sh c/tests/run_c30e_cctv_m0r3.sh
+
+Exit status 0; 13/13 steps exit 0 (`status.tsv`). Evidence
+`docs/experiments/evidence/C30E_E2_3C1_M0R3/run-20261216T092956Z/` (20
+files): committed manifest `SHA256SUMS` (18 entries, SHA-256
+`c6f4e640cc6690a76f96472817b717bcf929299f9c9ad1f297c74679559fdf46`),
+independently rechecked `shasum -a 256 -c` → all entries OK.
+`bindings.txt` records base revision `691e7844…`, the M0R3 assignment
+baseline, the SHA-256 of the changed adapter/fixture/runner/checker/
+contract sources, the recorder/validator sources (hash-identical to the
+accepted baseline: observer `8b8cafdd…`, validator `124ab1ce…`) and every
+campaign executable. `baseline-binding.txt` binds the isolated baseline
+extraction. Qualification results: 55/55 fixture groups pass under the
+strict normal build and under the fail-fast ASan+UBSan build; frozen
+validator compatibility (t44) passes with independent expectations;
+allocation-bound verification (t45) drains exactly 965 events (160 GPU +
+805 CPU) with aggregate bound 1,581,712 bytes within the 67,108,864-byte
+(64 MiB) ceiling; compile-OFF controls (accepted fixture + GPU stub probe)
+and runtime-OFF noninterference pass. The pre-commit protected-path check
+reports no committed differences; the post-commit check is recorded in
+§41.7.
+
+### 41.6 Status, limitations and next safe action
+
+This is standalone, model-free qualification: the GPU facts are synthetic
+scenario inputs; no Metal device, backend call, model launch, service
+execution or inference was involved or is claimed. No M1 implementation
+was started. GPU device execution intervals, the SCHEDULED state and
+unqualified clock correlations remain UNAVAILABLE. Command-level
+disposition for mixed reconciliation remains explicitly unavailable by
+design (bounded metadata only). Critical-path and recoverable-time
+eligibility remain UNKNOWN. This executor does not self-accept. Next safe
+action: stop for independent review. Do not begin M1.

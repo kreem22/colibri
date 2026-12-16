@@ -1,0 +1,7 @@
+COMMAND: bounded 60 /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m0r3.OujxeE/probe_r4_corrected
+A: partial aggregates rc=2/2 settled=0 (must refuse both, settle nothing)
+A: complete settlement after refusals rc=0 (must be OK)
+B: aggregate50 rc=2 slice100 rc=2 settled=1 (must refuse both legs, settle nothing)
+B: complete settlement after refusals rc=0 (must be OK)
+PROBE R4 OK
+exit_status=0

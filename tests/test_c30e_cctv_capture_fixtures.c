@@ -5475,33 +5475,42 @@ static int t38_gpu_multi_reconciliation(void) {
         CHECK_EQ(c30e_cctv_capture_gpu_command_settle_slice(
                      e.ctx, &t1, k, 10, C30E_GPU_DISPOSITION_CONSUMED),
                  C30E_CCTV_CAPTURE_OK, "slice");
-    /* Command 2: mixed reconciliation — command-level disposition
-     * explicitly unavailable; neither CONSUMED nor DISCARDED emitted. */
+    /* Command 2: mixed reconciliation across distinct identified slices
+     * — command-level disposition explicitly unavailable; neither
+     * CONSUMED nor DISCARDED emitted. E2.3c1-M0R3: MULTI settlement uses
+     * exact slice identities; mixed dispositions remain legitimate
+     * across slices (the aggregate partial path encoded the defective
+     * behavior and is no longer an expected success). */
     gpu_facts_happy(&f, C30E_GPU_COMMAND_MULTI, 100);
+    f.dispatch_count = 2;
     CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &t2),
              C30E_CCTV_CAPTURE_OK, "multi command 2");
-    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
-                 e.ctx, &t2, 50, C30E_GPU_DISPOSITION_CONSUMED),
-             C30E_CCTV_CAPTURE_OK, "mixed first half");
-    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
-                 e.ctx, &t2, 50, C30E_GPU_DISPOSITION_DISCARDED),
-             C30E_CCTV_CAPTURE_OK, "mixed second half");
-    /* Command 3: overshoot refusal. */
+    CHECK_EQ(c30e_cctv_capture_gpu_command_settle_slice(
+                 e.ctx, &t2, 1, 50, C30E_GPU_DISPOSITION_CONSUMED),
+             C30E_CCTV_CAPTURE_OK, "mixed slice 1 consumed");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_settle_slice(
+                 e.ctx, &t2, 2, 50, C30E_GPU_DISPOSITION_DISCARDED),
+             C30E_CCTV_CAPTURE_OK, "mixed slice 2 discarded");
+    /* Command 3: incorrect per-slice quantity refused (accounting
+     * intact), corrected settlement, complete homogeneous reconciliation
+     * and duplicate-slice refusal (E2.3c1-M0R3: exact slice identities;
+     * the aggregate interface is refused for MULTI commands). */
     gpu_facts_happy(&f, C30E_GPU_COMMAND_MULTI, 100);
+    f.dispatch_count = 2;
     CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &t3),
              C30E_CCTV_CAPTURE_OK, "multi command 3");
-    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
-                 e.ctx, &t3, 60, C30E_GPU_DISPOSITION_CONSUMED),
-             C30E_CCTV_CAPTURE_OK, "overshoot partial");
-    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
-                 e.ctx, &t3, 60, C30E_GPU_DISPOSITION_CONSUMED),
-             C30E_CCTV_CAPTURE_UNSUPPORTED, "overshoot refused");
-    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
-                 e.ctx, &t3, 40, C30E_GPU_DISPOSITION_CONSUMED),
-             C30E_CCTV_CAPTURE_OK, "overshoot corrected settle");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_settle_slice(
+                 e.ctx, &t3, 1, 60, C30E_GPU_DISPOSITION_CONSUMED),
+             C30E_CCTV_CAPTURE_UNSUPPORTED, "incorrect quantity refused");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_settle_slice(
+                 e.ctx, &t3, 1, 50, C30E_GPU_DISPOSITION_CONSUMED),
+             C30E_CCTV_CAPTURE_OK, "corrected slice 1 settle");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_settle_slice(
+                 e.ctx, &t3, 2, 50, C30E_GPU_DISPOSITION_CONSUMED),
+             C30E_CCTV_CAPTURE_OK, "slice 2 complete settle");
     /* Duplicate settlement refusal. */
-    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
-                 e.ctx, &t3, 1, C30E_GPU_DISPOSITION_CONSUMED),
+    CHECK_EQ(c30e_cctv_capture_gpu_command_settle_slice(
+                 e.ctx, &t3, 1, 50, C30E_GPU_DISPOSITION_CONSUMED),
              C30E_CCTV_CAPTURE_UNSUPPORTED, "duplicate refused");
     /* Domain misuse. */
     CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(e.ctx, &t3, 0,
@@ -5520,12 +5529,15 @@ static int t38_gpu_multi_reconciliation(void) {
     CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(e.ctx, &unknown_tok, 1,
                  C30E_GPU_DISPOSITION_CONSUMED),
              C30E_CCTV_CAPTURE_INVALID_STATE, "unknown token refused");
-    /* Command 4: complete DISCARDED (host_consumed stays unavailable). */
+    /* Command 4: complete DISCARDED via the multiplicity-one exact slice
+     * case (E2.3c1-M0R3 obligation 2: MULTI settlement uses exact slice
+     * identities including multiplicity one); host_consumed stays
+     * unavailable. */
     gpu_facts_happy(&f, C30E_GPU_COMMAND_MULTI, 50);
     CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &t4),
              C30E_CCTV_CAPTURE_OK, "multi command 4");
-    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
-                 e.ctx, &t4, 50, C30E_GPU_DISPOSITION_DISCARDED),
+    CHECK_EQ(c30e_cctv_capture_gpu_command_settle_slice(
+                 e.ctx, &t4, 1, 50, C30E_GPU_DISPOSITION_DISCARDED),
              C30E_CCTV_CAPTURE_OK, "complete discard");
     {
         c30e_cctv_gpu_scope s;
@@ -5534,7 +5546,7 @@ static int t38_gpu_multi_reconciliation(void) {
         CHECK_EQ(s.commands_settled, 3u, "three command-level settlements");
         CHECK_EQ(s.commands_mixed, 1u, "one mixed unavailable");
         CHECK_EQ(s.settlement_refusals, 4u,
-                 "mode+overshoot+duplicate+unknown");
+                 "mode+quantity+duplicate+unknown");
         /* E2.3c1-M0R (M0-F04): settlement closure never claims COMPLETE
          * while command admission remains open (cap 16, four commands). */
         CHECK_EQ(s.closure[0], C30E_GPU_CLOSURE_OPEN,
@@ -6678,22 +6690,33 @@ static int t47_gpu_multi_slice_reconciliation(void) {
              C30E_CCTV_CAPTURE_OK, "scope cmd4");
     CHECK_EQ(s.commands_settled, 3u, "complete coverage settled");
 
-    /* Part 5: the aggregate interface remains for unambiguous complete
-     * single-output commands (dispatch multiplicity 1). */
+    /* Part 5: the aggregate interface is atomic and complete for
+     * single-output commands (E2.3c1-M0R3 obligation 1): a partial
+     * quantity is refused before any settlement state change (the
+     * defective partial-aggregate accumulation is no longer an expected
+     * success), the accounting stays intact, and the subsequent
+     * legitimate complete settlement succeeds. */
     gpu_facts_happy(&f, C30E_GPU_COMMAND_GEMV, 100);
     CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &t5),
              C30E_CCTV_CAPTURE_OK, "single-output command 5");
     CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
                  e.ctx, &t5, 60, C30E_GPU_DISPOSITION_CONSUMED),
-             C30E_CCTV_CAPTURE_OK, "single-output partial");
+             C30E_CCTV_CAPTURE_UNSUPPORTED, "partial aggregate refused");
+    CHECK_EQ(c30e_cctv_capture_get_gpu_scope(e.ctx, &s),
+             C30E_CCTV_CAPTURE_OK, "scope partial-refusal");
+    CHECK_EQ(s.commands_settled, 3u, "refusal changed no settlement");
     CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
                  e.ctx, &t5, 40, C30E_GPU_DISPOSITION_CONSUMED),
-             C30E_CCTV_CAPTURE_OK, "single-output complete");
+             C30E_CCTV_CAPTURE_UNSUPPORTED, "second partial refused");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
+                 e.ctx, &t5, 100, C30E_GPU_DISPOSITION_CONSUMED),
+             C30E_CCTV_CAPTURE_OK, "complete aggregate after refusals");
     CHECK_EQ(c30e_cctv_capture_get_gpu_scope(e.ctx, &s),
              C30E_CCTV_CAPTURE_OK, "scope final");
     CHECK_EQ(s.commands_settled, 4u, "four command-level settlements");
     CHECK_EQ(s.commands_mixed, 1u, "one mixed unavailable");
-    CHECK_EQ(s.settlement_refusals, 4u, "bypass+quantity+duplicate refusals");
+    CHECK_EQ(s.settlement_refusals, 6u,
+             "bypass+quantity+duplicate+partial-aggregate refusals");
 
     CHECK_EQ(gpu_close_request(e.ctx, &e), 0, "close request");
     c30e_cctv_evidence *ev = NULL;
@@ -7622,6 +7645,174 @@ static int t54_gpu_exact_context_identity(void) {
     return 0;
 }
 
+/* E2.3c1-M0R3: the final exact settlement closure regression. Both
+ * independently reproduced findings are reproduced against the corrected
+ * tree: (A) two partial aggregate CONSUMED(50) calls must not settle a
+ * 100-unit single-output command; (B) aggregate CONSUMED(50) followed by
+ * identified slice 1 CONSUMED(100) must not settle despite reconciling
+ * 150 of 100 published units. Rejected operations emit nothing and leave
+ * the accounting intact except the refusal counters; a subsequent
+ * legitimate complete settlement succeeds. */
+static int t55_gpu_exact_settlement_closure(void) {
+    gpu_env e;
+    CHECK(gpu_env_open(&e, 16) == 0, "environment");
+    c30e_cctv_gpu_command_facts f;
+    c30e_cctv_gpu_token t1, t2, t3, t4, t5;
+    memset(&t1, 0, sizeof(t1)); memset(&t2, 0, sizeof(t2));
+    memset(&t3, 0, sizeof(t3)); memset(&t4, 0, sizeof(t4));
+    memset(&t5, 0, sizeof(t5));
+    c30e_cctv_gpu_scope s;
+
+    /* Finding A: partial aggregate quantities are refused before any
+     * settlement state is modified; the accounting stays intact and the
+     * subsequent legitimate complete settlement succeeds. */
+    gpu_facts_happy(&f, C30E_GPU_COMMAND_GEMV, 100);
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &t1),
+             C30E_CCTV_CAPTURE_OK, "gemv command");
+    CHECK_EQ(c30e_cctv_capture_get_gpu_scope(e.ctx, &s),
+             C30E_CCTV_CAPTURE_OK, "scope A0");
+    CHECK_EQ(s.gpu_events_emitted, 4u, "chain emitted");
+    CHECK_EQ(s.commands_settled, 0u, "nothing settled");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
+                 e.ctx, &t1, 50, C30E_GPU_DISPOSITION_CONSUMED),
+             C30E_CCTV_CAPTURE_UNSUPPORTED, "partial aggregate refused");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
+                 e.ctx, &t1, 50, C30E_GPU_DISPOSITION_CONSUMED),
+             C30E_CCTV_CAPTURE_UNSUPPORTED, "repeated partial refused");
+    CHECK_EQ(c30e_cctv_capture_get_gpu_scope(e.ctx, &s),
+             C30E_CCTV_CAPTURE_OK, "scope A1");
+    CHECK_EQ(s.commands_settled, 0u, "refusals settled nothing");
+    CHECK_EQ(s.gpu_events_emitted, 4u, "refusals emitted nothing");
+    CHECK_EQ(s.settlement_refusals, 2u, "refusals counted");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
+                 e.ctx, &t1, 100, C30E_GPU_DISPOSITION_CONSUMED),
+             C30E_CCTV_CAPTURE_OK, "complete settlement after refusals");
+    CHECK_EQ(c30e_cctv_capture_get_gpu_scope(e.ctx, &s),
+             C30E_CCTV_CAPTURE_OK, "scope A2");
+    CHECK_EQ(s.commands_settled, 1u, "settled once");
+    CHECK_EQ(s.gpu_events_emitted, 5u, "settlement emitted");
+
+    /* An excessive quantity is refused before any state change; the
+     * subsequent legitimate complete settlement still succeeds. */
+    gpu_facts_happy(&f, C30E_GPU_COMMAND_GEMV, 100);
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &t2),
+             C30E_CCTV_CAPTURE_OK, "gemv command 2");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
+                 e.ctx, &t2, 150, C30E_GPU_DISPOSITION_CONSUMED),
+             C30E_CCTV_CAPTURE_UNSUPPORTED, "excessive quantity refused");
+    CHECK_EQ(c30e_cctv_capture_get_gpu_scope(e.ctx, &s),
+             C30E_CCTV_CAPTURE_OK, "scope excessive");
+    CHECK_EQ(s.commands_settled, 1u, "excessive refusal settled nothing");
+    CHECK_EQ(s.settlement_refusals, 3u, "excessive refusal counted");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
+                 e.ctx, &t2, 100, C30E_GPU_DISPOSITION_CONSUMED),
+             C30E_CCTV_CAPTURE_OK, "complete after excessive refusal");
+    CHECK_EQ(c30e_cctv_capture_get_gpu_scope(e.ctx, &s),
+             C30E_CCTV_CAPTURE_OK, "scope B0");
+    CHECK_EQ(s.commands_settled, 2u, "two settled");
+
+    /* Finding B: mixing is prevented in both directions. Identified
+     * (slice) settlement is refused for a single-output command; the
+     * accounting stays intact and the legitimate aggregate settlement
+     * succeeds. */
+    gpu_facts_happy(&f, C30E_GPU_COMMAND_GEMV, 100);
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &t3),
+             C30E_CCTV_CAPTURE_OK, "gemv command 3");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_settle_slice(
+                 e.ctx, &t3, 1, 100, C30E_GPU_DISPOSITION_CONSUMED),
+             C30E_CCTV_CAPTURE_UNSUPPORTED,
+             "slice settlement refused for single-output command");
+    CHECK_EQ(c30e_cctv_capture_get_gpu_scope(e.ctx, &s),
+             C30E_CCTV_CAPTURE_OK, "scope slice-refusal");
+    CHECK_EQ(s.commands_settled, 2u, "slice refusal settled nothing");
+    CHECK_EQ(s.settlement_refusals, 4u, "slice refusal counted");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
+                 e.ctx, &t3, 100, C30E_GPU_DISPOSITION_CONSUMED),
+             C30E_CCTV_CAPTURE_OK, "aggregate complete after slice refusal");
+    CHECK_EQ(c30e_cctv_capture_get_gpu_scope(e.ctx, &s),
+             C30E_CCTV_CAPTURE_OK, "scope C0");
+    CHECK_EQ(s.commands_settled, 3u, "three settled");
+
+    /* Aggregate settlement is refused for a MULTI command, including the
+     * multiplicity-one case; the exact slice settlement succeeds. */
+    gpu_facts_happy(&f, C30E_GPU_COMMAND_MULTI, 100);
+    f.dispatch_count = 1;
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &t4),
+             C30E_CCTV_CAPTURE_OK, "multiplicity-one MULTI command");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_disposition(
+                 e.ctx, &t4, 100, C30E_GPU_DISPOSITION_CONSUMED),
+             C30E_CCTV_CAPTURE_UNSUPPORTED,
+             "aggregate refused for MULTI command");
+    CHECK_EQ(c30e_cctv_capture_get_gpu_scope(e.ctx, &s),
+             C30E_CCTV_CAPTURE_OK, "scope multi-aggregate");
+    CHECK_EQ(s.commands_settled, 3u, "aggregate refusal settled nothing");
+    CHECK_EQ(s.settlement_refusals, 5u, "aggregate refusal counted");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_settle_slice(
+                 e.ctx, &t4, 1, 100, C30E_GPU_DISPOSITION_CONSUMED),
+             C30E_CCTV_CAPTURE_OK, "multiplicity-one slice settles");
+    CHECK_EQ(c30e_cctv_capture_get_gpu_scope(e.ctx, &s),
+             C30E_CCTV_CAPTURE_OK, "scope D0");
+    CHECK_EQ(s.commands_settled, 4u, "four settled");
+
+    /* Legitimate incremental reconciliation across distinct identified
+     * slices and mixed-disposition semantics are preserved. */
+    gpu_facts_happy(&f, C30E_GPU_COMMAND_MULTI, 100);
+    f.dispatch_count = 2;
+    CHECK_EQ(c30e_cctv_capture_gpu_command_result(e.ctx, e.moe, &f, &t5),
+             C30E_CCTV_CAPTURE_OK, "two-slice command");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_settle_slice(
+                 e.ctx, &t5, 1, 50, C30E_GPU_DISPOSITION_CONSUMED),
+             C30E_CCTV_CAPTURE_OK, "slice 1 incremental");
+    CHECK_EQ(c30e_cctv_capture_get_gpu_scope(e.ctx, &s),
+             C30E_CCTV_CAPTURE_OK, "scope incremental");
+    CHECK_EQ(s.commands_settled, 4u, "incremental slice: no fact yet");
+    CHECK_EQ(c30e_cctv_capture_gpu_command_settle_slice(
+                 e.ctx, &t5, 2, 50, C30E_GPU_DISPOSITION_DISCARDED),
+             C30E_CCTV_CAPTURE_OK, "slice 2 mixed complete");
+    CHECK_EQ(c30e_cctv_capture_get_gpu_scope(e.ctx, &s),
+             C30E_CCTV_CAPTURE_OK, "scope final");
+    CHECK_EQ(s.commands_settled, 4u, "mixed: no command-level fact");
+    CHECK_EQ(s.commands_mixed, 1u, "mixed unavailable preserved");
+    CHECK_EQ(s.settlement_refusals, 5u, "all refusals counted");
+
+    CHECK_EQ(gpu_close_request(e.ctx, &e), 0, "close request");
+    c30e_cctv_evidence *ev = NULL;
+    CHECK_EQ(c30e_cctv_capture_finalize(e.ctx, &ev), C30E_CCTV_CAPTURE_OK,
+             "finalize");
+    (void)c30e_cctv_capture_context_destroy(&e.ctx);
+    /* 5 commands x 4 chain + 4 CONSUMED settlements (the mixed command
+     * emits none) = 24 GPU events. */
+    CHECK_EQ(gpu_footage_count(ev), 24u, "GPU event count");
+    CHECK_EQ(ev->event_count, 36u, "footage size");
+    size_t consumed = 0, discarded = 0, errors = 0;
+    uint64_t consumed_ids[8];
+    size_t n_consumed = 0;
+    for (size_t i = 0; i < ev->event_count; i++) {
+        if (ev->events[i].hdr.event_family != C30E_EV_GPU) continue;
+        const c30e_cctv_gpu_event *g = &ev->events[i].gpu;
+        if (g->gpu_state == C30E_GPU_CONSUMED) {
+            CHECK(g->host_consumed_ns != 0, "consumption instant present");
+            if (n_consumed < 8) consumed_ids[n_consumed] = g->command_id;
+            n_consumed++;
+            consumed++;
+        }
+        if (g->gpu_state == C30E_GPU_DISCARDED) discarded++;
+        if (g->gpu_state == C30E_GPU_ERROR) errors++;
+    }
+    CHECK_EQ(consumed, 4u, "four CONSUMED facts");
+    CHECK_EQ(discarded, 0u, "no DISCARDED fact (mixed unavailable)");
+    CHECK_EQ(errors, 0u, "no error facts");
+    CHECK(n_consumed == 4 && consumed_ids[0] == 1u && consumed_ids[1] == 2u &&
+          consumed_ids[2] == 3u && consumed_ids[3] == 4u,
+          "settlement facts belong to commands 1-4");
+    CHECK_EQ(ev->emission_loss, 0u, "no loss");
+    CHECK_EQ(ev->quality_status, C30E_CCTV_CAPTURE_OK, "quality");
+    CHECK(verify_equations(&ev->final_stats) == 0, "equations balance");
+    c30e_cctv_capture_evidence_release(ev);
+    c30e_cctv_capture_test_reset();
+    return 0;
+}
+
 int main(void) {
     fprintf(stderr, "E2.3b1-R1 capture adapter fixtures (real recorder)\n");
     RUN_FIXTURE(t01_successful_lifecycle);
@@ -7678,6 +7869,7 @@ int main(void) {
     RUN_FIXTURE(t52_gpu_final_scope_closure);
     RUN_FIXTURE(t53_gpu_fixture_only_isolation);
     RUN_FIXTURE(t54_gpu_exact_context_identity);
+    RUN_FIXTURE(t55_gpu_exact_settlement_closure);
     fprintf(stderr, "\n%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }
