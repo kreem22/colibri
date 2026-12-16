@@ -1,0 +1,9 @@
+COMMAND: callsite_mutation_control op-attention op-attention-mispositioned 
+import sys; p=sys.argv[1]; s=open(p).read()
+old="            q36_cctv_op_enter(i, 1);   /* typed camera: Attention envelope at the actual call boundary */\n#endif\n            attention(m, l, i, nrm, S, pos_base, tmp);"
+new="#endif\n            attention(m, l, i, nrm, S, pos_base, tmp);\n            q36_cctv_op_enter(i, 1);   /* MISPOSITIONED for control */"
+assert s.count(old)==1
+open(p,"w").write(s.replace(old,new))
+callsite-mutation callsite-mutation-op-attention: expected CHECK op-attention [op-attention-mispositioned]
+callsite-mutation callsite-mutation-op-attention: detected for intended reason (CHECK op-attention [op-attention-mispositioned], verifier exit=1)
+exit_status=0

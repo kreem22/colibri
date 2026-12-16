@@ -1,0 +1,8 @@
+COMMAND: callsite_mutation_control verify-boundary verify-boundary-missing 
+import sys; p=sys.argv[1]; s=open(p).read()
+old="    q36_cctv_verify_boundary(&m->c, S);\n"
+assert s.count(old)==1
+open(p,"w").write(s.replace(old,""))
+callsite-mutation callsite-mutation-verify-boundary: expected CHECK verify-boundary [verify-boundary-missing]
+callsite-mutation callsite-mutation-verify-boundary: detected for intended reason (CHECK verify-boundary [verify-boundary-missing], verifier exit=1)
+exit_status=0

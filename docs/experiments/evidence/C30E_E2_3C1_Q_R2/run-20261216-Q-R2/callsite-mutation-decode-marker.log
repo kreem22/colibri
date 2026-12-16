@@ -1,0 +1,8 @@
+COMMAND: callsite_mutation_control decode-marker decode-marker-missing 
+import sys; p=sys.argv[1]; s=open(p).read()
+old="        q36_cctv_phase_set(Q36_CCTV_PHASE_DECODE);\n"
+assert s.count(old)==1
+open(p,"w").write(s.replace(old,""))
+callsite-mutation callsite-mutation-decode-marker: expected CHECK decode-marker [decode-marker-missing]
+callsite-mutation callsite-mutation-decode-marker: detected for intended reason (CHECK decode-marker [decode-marker-missing], verifier exit=1)
+exit_status=0

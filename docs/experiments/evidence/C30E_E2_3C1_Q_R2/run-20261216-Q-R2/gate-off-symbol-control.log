@@ -1,0 +1,2 @@
+COMMAND: sh -c nm "$1" > "$2" && ! grep -q c30e_cctv_ "$2" sh /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//qwen36_cctv_q.4KngFI/c/qwen36 docs/experiments/evidence/C30E_E2_3C1_Q_R2/run-20261216-Q-R2/gate-off.nm.txt
+exit_status=0

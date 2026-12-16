@@ -1,0 +1,17 @@
+COMMAND: python3 c/tests/check_qwen36_cctv_call_sites.py c/qwen36.c
+CHECK forward-enter: PASS
+CHECK forward-leave: PASS
+CHECK cancel-stopped: PASS
+CHECK cancel-failed: PASS
+CHECK layer-enter: PASS
+CHECK op-attention: PASS
+CHECK op-deltanet: PASS
+CHECK moe-boundary: PASS
+CHECK layer-leave: PASS
+CHECK prefill-marker: PASS
+CHECK prefill-rows: PASS
+CHECK full-restore-exclusion: PASS
+CHECK decode-marker: PASS
+CHECK verify-boundary: PASS
+SOURCE PLACEMENT: PASS (14/14 checks passed)
+exit_status=0

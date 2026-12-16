@@ -1,0 +1,8 @@
+COMMAND: callsite_mutation_control op-deltanet op-deltanet-missing 
+import sys; p=sys.argv[1]; s=open(p).read()
+old="            q36_cctv_op_enter(i, 0);   /* typed camera: DeltaNet envelope at the actual call boundary */\n"
+assert s.count(old)==1
+open(p,"w").write(s.replace(old,""))
+callsite-mutation callsite-mutation-op-deltanet: expected CHECK op-deltanet [op-deltanet-missing]
+callsite-mutation callsite-mutation-op-deltanet: detected for intended reason (CHECK op-deltanet [op-deltanet-missing], verifier exit=1)
+exit_status=0

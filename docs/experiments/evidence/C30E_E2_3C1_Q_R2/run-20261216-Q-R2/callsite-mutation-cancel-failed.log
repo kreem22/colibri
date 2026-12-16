@@ -1,0 +1,8 @@
+COMMAND: callsite_mutation_control cancel-failed cancel-failed-missing 
+import sys; p=sys.argv[1]; s=open(p).read()
+old="            q36_cctv_forward_cancel();   /* typed camera: a failed layer pass cancels the open forward */\n"
+assert s.count(old)==1
+open(p,"w").write(s.replace(old,""))
+callsite-mutation callsite-mutation-cancel-failed: expected CHECK cancel-failed [cancel-failed-missing]
+callsite-mutation callsite-mutation-cancel-failed: detected for intended reason (CHECK cancel-failed [cancel-failed-missing], verifier exit=1)
+exit_status=0

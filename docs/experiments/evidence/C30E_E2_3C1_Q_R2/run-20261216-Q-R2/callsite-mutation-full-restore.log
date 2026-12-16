@@ -1,0 +1,9 @@
+COMMAND: callsite_mutation_control full-restore-exclusion full-restore-prefill-fabricated 
+import sys; p=sys.argv[1]; s=open(p).read()
+old="    if (reuse == np) {   /* full disk resume: nothing left to prefill */\n        lo = pc_logit;"
+new="    if (reuse == np) {   /* full disk resume: nothing left to prefill */\n        q36_cctv_phase_set(Q36_CCTV_PHASE_PREFILL);\n        lo = pc_logit;"
+assert s.count(old)==1
+open(p,"w").write(s.replace(old,new))
+callsite-mutation callsite-mutation-full-restore-exclusion: expected CHECK full-restore-exclusion [full-restore-prefill-fabricated]
+callsite-mutation callsite-mutation-full-restore-exclusion: detected for intended reason (CHECK full-restore-exclusion [full-restore-prefill-fabricated], verifier exit=1)
+exit_status=0

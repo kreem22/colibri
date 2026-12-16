@@ -1,0 +1,8 @@
+COMMAND: callsite_mutation_control cancel-stopped cancel-stopped-missing 
+import sys; p=sys.argv[1]; s=open(p).read()
+old="        q36_cctv_forward_cancel();   /* typed camera: the aborted forward cancels its open subtree */\n"
+assert s.count(old)==1
+open(p,"w").write(s.replace(old,""))
+callsite-mutation callsite-mutation-cancel-stopped: expected CHECK cancel-stopped [cancel-stopped-missing]
+callsite-mutation callsite-mutation-cancel-stopped: detected for intended reason (CHECK cancel-stopped [cancel-stopped-missing], verifier exit=1)
+exit_status=0

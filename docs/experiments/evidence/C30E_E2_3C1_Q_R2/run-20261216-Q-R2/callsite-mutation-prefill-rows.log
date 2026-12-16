@@ -1,0 +1,9 @@
+COMMAND: callsite_mutation_control prefill-rows prefill-rows-mismatch 
+import sys; p=sys.argv[1]; s=open(p).read()
+old="step_ex_control(m, ids + reuse, np - reuse, reuse, 1,"
+new="step_ex_control(m, ids + reuse, np, reuse, 1,"
+assert s.count(old)==1
+open(p,"w").write(s.replace(old,new))
+callsite-mutation callsite-mutation-prefill-rows: expected CHECK prefill-rows [prefill-rows-mismatch]
+callsite-mutation callsite-mutation-prefill-rows: detected for intended reason (CHECK prefill-rows [prefill-rows-mismatch], verifier exit=1)
+exit_status=0

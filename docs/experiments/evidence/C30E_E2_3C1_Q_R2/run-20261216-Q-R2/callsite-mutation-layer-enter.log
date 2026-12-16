@@ -1,0 +1,8 @@
+COMMAND: callsite_mutation_control layer-enter layer-enter-missing 
+import sys; p=sys.argv[1]; s=open(p).read()
+old="        q36_cctv_layer_enter(i);   /* typed camera: layer envelope (no-op when not observing) */\n"
+assert s.count(old)==1
+open(p,"w").write(s.replace(old,""))
+callsite-mutation callsite-mutation-layer-enter: expected CHECK layer-enter [layer-enter-missing]
+callsite-mutation callsite-mutation-layer-enter: detected for intended reason (CHECK layer-enter [layer-enter-missing], verifier exit=1)
+exit_status=0

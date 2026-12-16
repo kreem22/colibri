@@ -1,0 +1,8 @@
+COMMAND: callsite_mutation_control moe-boundary moe-boundary-missing 
+import sys; p=sys.argv[1]; s=open(p).read()
+old="        q36_cctv_moe_enter(i);   /* typed camera: whole-MoE envelope at the actual call boundary */\n"
+assert s.count(old)==1
+open(p,"w").write(s.replace(old,""))
+callsite-mutation callsite-mutation-moe-boundary: expected CHECK moe-boundary [moe-boundary-missing]
+callsite-mutation callsite-mutation-moe-boundary: detected for intended reason (CHECK moe-boundary [moe-boundary-missing], verifier exit=1)
+exit_status=0
