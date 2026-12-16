@@ -1,0 +1,26 @@
+COMMAND: gate_mutation_control backend-config-stamp check-missing 
+import sys
+p = sys.argv[1]; s = open(p).read()
+old = "METAL_BACKEND_CONFIG_OLD := $(shell cat .metal-backend-build-config 2>/dev/null)"
+assert old in s
+open(p, "w").write(s.replace(old, "REMOVED-BACKEND-STAMP", 1))
+CHECK origin-carrier-cctv-cflags: PASS
+CHECK origin-carrier-cctv-cflags-msg: PASS
+CHECK origin-carrier-qw6-cflags: PASS
+CHECK origin-carrier-qw6-cflags-msg: PASS
+CHECK coli-metal-consistency: PASS
+CHECK coli-metal-consistency-guard: PASS
+CHECK equivalent-forms-check: PASS
+CHECK equivalent-forms-patterns: PASS
+CHECK equivalent-forms-quote-normalization: PASS
+CHECK m3-final-check-1-preserved: PASS
+CHECK m3-final-check-2-preserved: PASS
+CHECK backend-config-stamp: FAIL [check-missing] the backend METALXX configuration stamp comparison is missing
+CHECK backend-config-force-target: PASS
+CHECK backend-object-force-dep: PASS
+CHECK backend-stamp-success-write: PASS
+CHECK no-override-on-carriers: PASS
+CHECK no-override-qw6-cflags: PASS
+M3R1 BUILD-GATE PLACEMENT: FAIL (1 checks failed)
+mutation mutation-backend-config-stamp: detected (backend-config-stamp [check-missing])
+exit_status=0

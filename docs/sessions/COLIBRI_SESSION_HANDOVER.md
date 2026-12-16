@@ -5371,3 +5371,166 @@ pushed and re-verified so the remote HEAD equals the final local SHA.
 Next safe action: stop for independent review (§46.4). Do not begin M4 or
 M5. M4/M5: NOT STARTED. Critical-path eligibility: UNKNOWN.
 Recoverable-time eligibility: UNKNOWN.
+
+## 47. E2.3c1-M3R1 — Build Authority and Artifact Integrity Closure
+
+### 47.1 Continuity, baseline verification and the independent M3 review
+
+Assignment E2.3c1-M3R1 baseline verified before changes: branch
+`feature-C30E-CCTV`; local HEAD, the `fork/feature-C30E-CCTV` tracking
+reference and the actual remote branch HEAD (`git ls-remote fork
+refs/heads/feature-C30E-CCTV`) were ALL equal to the expected baseline
+`456439cb41ccdd5d04c5f24d31ccf34c3ae66f66` ("Record verified E2.3c1-M3
+push"). Handover §§37–46, the amended Metal camera installation contract
+(including all binding superseding decisions §0–§0M3) and the committed M3
+implementation/qualification evidence were read. M0–M0R3, M1 and M2–M2R2
+independent acceptance is unchanged.
+
+The independent M3 review verified the remote revision, the evidence manifest
+SHA-256 and 384-entry inventory, the committed Makefile source binding, the
+selected committed evidence files, the recorded qualification campaign and
+the actual production Makefile recipe expansion through independent dry-run
+probes. M3 acceptance is WITHHELD for two residual findings within the
+original M3 requirements (M3-F01 compile-definition authority, M3-F02 object
+configuration integrity). This assignment closes those findings only and did
+not reopen the accepted camera architecture. The worktree held only unrelated
+pre-existing untracked artifacts at start.
+
+### 47.2 Baseline reproduction of the two findings (c/Makefile only)
+
+All four controls were reproduced against the committed baseline Makefile in
+an isolated disposable tree (dry-run recipe inspection + one real backend
+build for the F02 probe). These are build-authority/integrity negative
+controls, NOT claims of successful unauthorized production linking or
+observed runtime failure:
+
+- M3-F01(A) injection: `make -n qwen36 METAL=1
+  QWEN36_CCTV_CFLAGS="-DC30E_CCTV_ENABLED=1 -DC30E_CCTV_METAL_ENABLED=1"`
+  permitted the production compiler recipe to carry BOTH camera definitions
+  while `C30E_CCTV_ENABLED`/`C30E_CCTV_METAL_ENABLED` remained 0; the
+  fingerprint recorded the disabled profile.
+- M3-F01(B) removal: with the camera variables enabled,
+  `QWEN36_CCTV_CFLAGS=` permitted the recipe to omit BOTH mandatory camera
+  definitions while the fingerprint still recorded
+  `C30E_CCTV_ENABLED=1|C30E_CCTV_METAL_ENABLED=1`.
+- M3-F01(C) separated `-D`: `METALXX="… -D COLI_METAL_LIFETIME_TEST"` was
+  accepted by the token filter (the separated `-D <def>` form), placing a
+  fixture-only definition into the backend compile.
+- M3-F02: after a successful Metal camera build (`-O3`), a same-tree dry run
+  with `METALXX` changed to `-O2` scheduled the qwen36 relink (1) WITHOUT
+  scheduling `backend_metal.o` recompilation (0) — a successful configuration
+  record could describe compiler inputs different from those that produced
+  the linked backend object.
+
+### 47.3 Corrections (c/Makefile — the only authorized production file)
+
+`c/qwen36.c`, the capture adapter, recorder, validator, schema, frozen E1
+interfaces, the M1 backend ABI (`backend_metal.mm`,
+`c30e_e1_iq2_gpu_trace.h`), the qpack sources, the computational kernels,
+the other engines and all historical evidence are byte-identical to the
+baseline. No new runtime behavior, no new synchronization, no model launch,
+no actual Metal execution, no optimization. Built inference executables were
+compiled and inspected but NEVER launched.
+
+- **M3-F01 compile-definition authority.** The two accepted M3 final-expansion
+  checks are preserved byte-identical (they fire first for the accepted M3
+  negative-control tokens). Added: (3) carrier authority — `QWEN36_CCTV_CFLAGS`
+  and `QWEN36_CFLAGS` are Make-controlled; a command-line or
+  environment-overridden assignment to either is rejected before any recipe
+  runs (origin-based detection; an in-makefile `override` directive would mask
+  the signal because origin then reports "override"), so external assignments
+  cannot inject, remove, contradict or undefine the mandatory camera
+  definitions; (4) profile consistency — a `METAL=1` build must carry
+  `-DCOLI_METAL` in the effective qwen36 flags (a command-line `CFLAGS=`
+  override silently drops the internal `+=` addition, which would compile out
+  the camera predicate while the fingerprint records the profile); (5)
+  equivalent forms — literal quotes are stripped from every external channel
+  (the internal carrier excluded), the bare `-D`/`-U` tokens catch every
+  separated form, the `-U` patterns catch undefinition of the mandatory
+  definitions, and the joined/quoted fixture-only patterns catch those on the
+  external channels. Legitimate non-camera flags, isolated fixture compilation,
+  accepted test infrastructure, the Qwen-target-private scope, ordinary Metal
+  qpack support and the accepted active-qpack runtime exclusion are preserved.
+- **M3-F02 object configuration integrity.** The backend object's effective
+  compiler configuration is `METALXX`. A dedicated `.metal-backend-build-config`
+  stamp (written ONLY when `backend_metal.o` is successfully rebuilt — the same
+  success semantics as the CCTV fingerprint), a parse-time comparison and a
+  `.PHONY` force target make `backend_metal.o` depend on
+  `$(METAL_BACKEND_CONFIG_FORCE)`. A changed `METALXX` invalidates and rebuilds
+  the backend object; an identical configuration remains an incremental no-op;
+  shared Metal backend reuse is preserved when the effective configuration is
+  genuinely identical. The M1 trace / frozen E1 header dependencies are
+  preserved; the qpack/CCTV objects remain covered by `.build-config` (CC/CFLAGS)
+  and the CCTV force (inspected, unchanged). Engines relink when the backend
+  object rebuilds (it is their prerequisite). `backend_metal.mm`, its ABI and
+  every kernel are untouched; no global forced recompilation, no build-system
+  redesign.
+
+### 47.4 M3R1 qualification (compile/link-only; nothing launched)
+
+Campaign `sh c/tests/run_c30e_cctv_m3r1.sh`, evidence
+`docs/experiments/evidence/C30E_E2_3C1_M3R1/run-20261216T163146Z/` (378
+files; committed manifest `SHA256SUMS` SHA-256
+`d40443c27fdf01ea62835fbb8d318249c4c78152a3e2cf015db2d37e49a9fec5`;
+verified `shasum -a 256 -c` → 376/376 OK, 0 failed). 80 campaign steps
+recorded; every M3R1 qualification step exited 0; the M2R2 re-run campaign's
+raw exit (1) is the expected scoped-checker outcome analyzed below.
+
+- **Baseline reproduction:** controls A/B/C and the F02 dry-run probe
+  reproduced against the committed baseline Makefile (F02 asymmetry: backend
+  recompiles scheduled 0, qwen36 relinks scheduled 1).
+- **Corrected negative controls (regressions 1–6):** 12 controls — carrier
+  injection, carrier removal, contradictory definition, separated `-D` via
+  METALXX/CC, quoted `-D`, `-U` camera/`COLI_METAL`/separated `-U`, fixture-only
+  joined, `QWEN36_CFLAGS` carrier override, `CFLAGS=` COLI_METAL removal — each
+  rejected BEFORE compilation/linking with the intended reason recorded.
+- **M3-F02 controls (regressions 7–9), OBJECT hashes before/after:** METALXX
+  `-O3→-O2` rebuilds the backend object (hash e4c77e…→ea7cdd…) and relinks;
+  reverting to `-O3` rebuilds it back (deterministic); `EXTRA_CFLAGS=-O1`
+  rebuilds the qpack + CCTV objects (hashes change) while the backend object
+  (METALXX unchanged) is untouched; an identical configuration is a no-op
+  ("up to date", hashes unchanged).
+- **Failed-enabled-link preservation (regression 10):** a deliberately missing
+  link library fails the enabled Metal camera link; the prior valid executable
+  and the successful configuration record are preserved; recovery rebuild
+  succeeds.
+- **Four profiles** compiled and symbol-inspected (never launched): ordinary
+  CPU, CPU camera, ordinary Metal, Metal camera — per-configuration symbol
+  counts and the actual expanded production recipe recorded.
+- **Preservation re-runs:** the M3 configuration transition matrix (the four
+  camera-configuration sequences), M3 symbol/link-input verification, the M1
+  header dependency control (trace-header touch → backend recompile + relink)
+  and the failed-link preservation control, in a dedicated disposable tree;
+  and the accepted M2R2 offline regression campaign re-run UNMODIFIED
+  (evidence redirected into this bundle): 272/272 qualification steps pass;
+  its M2R2-scoped protected-path checker predates the M3/M3R1 authorizations
+  and reports exactly the authorized scope changes (c/Makefile + the committed
+  M3 files); the analysis asserts precisely that. The M3R1 protected-path
+  checker covers the M3R1 scope and passed.
+- **Placement verifier:** new `c/tools/verify_c30e_m3r1_build_gate.py`
+  (17 checks) + the preserved M3 verifier, with 9 negative mutation controls
+  on disposable copies (each detected with the exact CHECK id + token).
+- **Classification:** dry-run recipe qualification; actual compile/link
+  qualification (compiled, never launched); model-free synthetic integration
+  qualification (the re-run M2R2 fixtures — synthetic backend traces, NOT
+  actual inference); actual device execution: DEFERRED (M4/M5, separately
+  assigned). The runtime camera opt-in remains separate (`C30E_CCTV_METAL=1`).
+
+### 47.5 Status, limitations and next safe action
+
+Production changes are confined to `c/Makefile`. No adapter, recorder,
+validator, schema, E1 result header, E1 headers/accounting, M1 backend
+observation ABI, `backend_metal.mm`, kernel, qwen36.c, other-engine or
+historical-evidence change. No new allocations or synchronization; no
+optimization; no model launch; no service launch; no actual Metal execution.
+The 805 CPU + 160 GPU = 965-event allocation, the 16-command per-forward GPU
+cap, the 64 MiB ceiling, the exact context-bound settlement identity and the
+single-producer invariant are preserved. The documented Vulkan baseline compile
+limitation is preserved (not fixed). The reproduced findings are
+build-authority/integrity negative controls, not observed production inference
+failures. Actual inference/device execution qualification remains DEFERRED;
+trunk IQ2 projection coverage remains excluded (T=0 declared). GPU device
+execution intervals, the SCHEDULED state and unqualified clock correlations
+remain UNAVAILABLE. Critical-path and recoverable-time eligibility remain
+UNKNOWN. This executor does not self-accept. Next safe action: stop for
+independent review. Do not begin M4 or M5. M4/M5: NOT STARTED.

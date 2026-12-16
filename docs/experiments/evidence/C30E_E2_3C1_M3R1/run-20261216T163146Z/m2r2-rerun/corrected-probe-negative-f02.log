@@ -1,0 +1,4 @@
+COMMAND: bounded 60 env DYLD_LIBRARY_PATH=/opt/homebrew/opt/libomp/lib /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m2r2.7xsBqV/probe_corrected f02
+EXPECTATION: nonzero exit (detection)
+F02 defect absent (gemv=0 multi=0)
+exit_status=1 (detected)

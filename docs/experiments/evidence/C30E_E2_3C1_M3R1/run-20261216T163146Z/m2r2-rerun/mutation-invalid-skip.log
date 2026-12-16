@@ -1,0 +1,21 @@
+COMMAND: callsite_mutation_control c/tools/verify_c30e_m2r1_caller_placement.py match-exact-invalid-skip invalid-skip-missing 
+import sys
+p = sys.argv[1]; s = open(p).read()
+old = """            if (p->slice_invalid & (1u << s)) continue;
+            if (p->slice_begin[s] != begin || p->slice_end[s] != begin + bytes)"""
+new = """            if (p->slice_begin[s] != begin || p->slice_end[s] != begin + bytes)"""
+assert old in s
+open(p, "w").write(s.replace(old, new, 1))
+mutation callsite-mutation-match-exact-invalid-skip: applying to disposable copy
+CHECK backend-ok-reconciled: PASS
+CHECK accel-exclusion-admit: PASS
+CHECK early-refusal-translation: PASS
+CHECK scratch-authoritative: PASS
+CHECK begin-reclaim-only: PASS
+CHECK disposition-core: PASS
+CHECK region-bound-honest: PASS
+CHECK silent-truncation-absent: PASS
+CHECK match-exact-invalid-skip: FAIL [invalid-skip-missing] the exact consumer match does not skip invalidated slices
+M2R1 SOURCE PLACEMENT: FAIL (8/9 checks passed)
+mutation callsite-mutation-match-exact-invalid-skip: detected (match-exact-invalid-skip [invalid-skip-missing])
+exit_status=0

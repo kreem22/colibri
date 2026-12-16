@@ -1,0 +1,26 @@
+COMMAND: gate_mutation_control equivalent-forms-check check-missing 
+import sys
+p = sys.argv[1]; s = open(p).read()
+old = "unauthorized compiler definition forms (separated -D/-U, quoted, or undefinition of mandatory/fixture definitions) may not be supplied through any flag channel"
+assert old in s
+open(p, "w").write(s.replace(old, "REMOVED-EQUIV-FORMS", 1))
+CHECK origin-carrier-cctv-cflags: PASS
+CHECK origin-carrier-cctv-cflags-msg: PASS
+CHECK origin-carrier-qw6-cflags: PASS
+CHECK origin-carrier-qw6-cflags-msg: PASS
+CHECK coli-metal-consistency: PASS
+CHECK coli-metal-consistency-guard: PASS
+CHECK equivalent-forms-check: FAIL [check-missing] the equivalent-forms (separated/quoted/-U) rejection check is missing
+CHECK equivalent-forms-patterns: PASS
+CHECK equivalent-forms-quote-normalization: PASS
+CHECK m3-final-check-1-preserved: PASS
+CHECK m3-final-check-2-preserved: PASS
+CHECK backend-config-stamp: PASS
+CHECK backend-config-force-target: PASS
+CHECK backend-object-force-dep: PASS
+CHECK backend-stamp-success-write: PASS
+CHECK no-override-on-carriers: PASS
+CHECK no-override-qw6-cflags: PASS
+M3R1 BUILD-GATE PLACEMENT: FAIL (1 checks failed)
+mutation mutation-equivalent-forms-check: detected (equivalent-forms-check [check-missing])
+exit_status=0

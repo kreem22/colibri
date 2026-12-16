@@ -1,0 +1,28 @@
+COMMAND: callsite_mutation_control c/tools/verify_c30e_m2_caller_placement.py eligibility accelerated-exclusion-missing 
+import sys
+p = sys.argv[1]; s = open(p).read()
+old = """    if (q36_cctv_metal_iq2_requested() && !g_q36_cctv_gpu_admitted) return 0;
+"""
+assert old in s
+open(p, "w").write(s.replace(old, "", 1))
+mutation callsite-mutation-eligibility: applying to disposable copy
+CHECK gate: PASS
+CHECK translation: PASS
+CHECK trace-request: PASS
+CHECK gemv-boundary: PASS
+CHECK try-act-boundary: PASS
+CHECK try2-act-boundary: PASS
+CHECK multi-boundary: PASS
+CHECK accept-hook: PASS
+CHECK scratch-hook: PASS
+CHECK begin-hook: PASS
+CHECK forward-enter: PASS
+CHECK forward-leave: PASS
+CHECK forward-cancel: PASS
+CHECK eligibility: FAIL [accelerated-exclusion-missing] the accelerated-request CPU-only exclusion is absent
+CHECK admission: PASS
+CHECK request-finish: PASS
+CHECK layer-binding: PASS
+SOURCE PLACEMENT: FAIL (16/17 checks passed)
+mutation callsite-mutation-eligibility: detected (eligibility [accelerated-exclusion-missing])
+exit_status=0

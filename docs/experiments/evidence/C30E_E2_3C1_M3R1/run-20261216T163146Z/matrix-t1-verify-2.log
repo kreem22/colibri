@@ -1,0 +1,2 @@
+COMMAND: mtx_compare t1-02 t1-03 changed
+exit_status=0

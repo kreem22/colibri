@@ -1,0 +1,12 @@
+COMMAND: bounded 120 sh -c cd "$1" && make -n qwen36 METAL=1 QWEN36_CCTV_CFLAGS="-DC30E_CCTV_ENABLED=1 -DC30E_CCTV_METAL_ENABLED=1" \
+        > "$2/repro-A.txt" 2>&1; \
+     line=$(grep -m1 " qwen36.c " "$2/repro-A.txt"); \
+     printf "%s\n" "$line" | grep -o "\-DC30E_CCTV_ENABLED=1" | head -1; \
+     printf "%s\n" "$line" | grep -o "\-DC30E_CCTV_METAL_ENABLED=1" | head -1; \
+     stamp=$(grep -m1 "printf" "$2/repro-A.txt" | grep -o "C30E_CCTV_ENABLED=[01]|C30E_CCTV_METAL_ENABLED=[01]"); \
+     printf "fingerprint_records=%s\n" "$stamp"; \
+     [ -n "$line" ] _ /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r1.4jTCQj/base_tree/c /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r1.4jTCQj
+-DC30E_CCTV_ENABLED=1
+-DC30E_CCTV_METAL_ENABLED=1
+fingerprint_records=C30E_CCTV_ENABLED=0|C30E_CCTV_METAL_ENABLED=0
+exit_status=0

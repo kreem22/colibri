@@ -1,0 +1,8 @@
+COMMAND: bounded 120 sh -c b0=$(grep "/backend_metal.o" "$1/objects-before-metalxx.txt" | cut -d" " -f1); \
+     cur=$(shasum -a 256 "$2/c/backend_metal.o" | cut -d" " -f1); \
+     printf "backend_orig_O3=%s\nbackend_reverted=%s\n" "$b0" "$cur"; \
+     [ "$b0" = "$cur" ] || exit 1; \
+     grep -q -- "-O3" "$2/c/.metal-backend-build-config" || exit 1 _ /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r1.4jTCQj /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r1.4jTCQj/fix_tree
+backend_orig_O3=e4c77e3e2421d9736ead5a329d488bed7e8ffc19674361eb16482a9ccb9a65d1
+backend_reverted=e4c77e3e2421d9736ead5a329d488bed7e8ffc19674361eb16482a9ccb9a65d1
+exit_status=0

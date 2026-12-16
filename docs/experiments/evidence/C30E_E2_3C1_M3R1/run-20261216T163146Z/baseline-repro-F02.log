@@ -1,0 +1,10 @@
+COMMAND: bounded 900 sh -c cd "$1" && make qwen36 METAL=1 C30E_CCTV_ENABLED=1 C30E_CCTV_METAL_ENABLED=1 > "$2/f02-build.log" 2>&1 && \
+     shasum -a 256 backend_metal.o > "$2/f02-backend-before.txt" && \
+     make -n qwen36 METAL=1 C30E_CCTV_ENABLED=1 C30E_CCTV_METAL_ENABLED=1 \
+        METALXX="clang++ -x objective-c++ -std=gnu++17 -fobjc-arc -O2" > "$2/f02-dry.txt" 2>&1; \
+     b=$(grep -c "backend_metal.mm -o backend_metal.o" "$2/f02-dry.txt"); \
+     q=$(grep -c " qwen36.c " "$2/f02-dry.txt"); \
+     printf "backend_recompiles_scheduled=%s qwen36_relinks_scheduled=%s\n" "$b" "$q"; \
+     [ "$b" -eq 0 ] && [ "$q" -ge 1 ] _ /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r1.4jTCQj/base_tree/c /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r1.4jTCQj
+backend_recompiles_scheduled=0 qwen36_relinks_scheduled=1
+exit_status=0

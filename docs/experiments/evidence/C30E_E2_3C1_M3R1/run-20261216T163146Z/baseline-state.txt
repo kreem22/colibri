@@ -1,0 +1,5 @@
+branch=feature-C30E-CCTV
+local_head=456439cb41ccdd5d04c5f24d31ccf34c3ae66f66
+tracking_ref=456439cb41ccdd5d04c5f24d31ccf34c3ae66f66
+expected_m3r1_baseline=456439cb41ccdd5d04c5f24d31ccf34c3ae66f66
+exit_status=0

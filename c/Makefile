@@ -1236,8 +1236,26 @@ dsv4-cuda-loader-test: tests/test_dsv4_decode_cuda.c backend_loader_dsv4.c backe
 # E2.3c1-M3: the M1 private trace header and the frozen E1 result header are
 # real inputs of backend_metal.mm (both #included); a stale backend object
 # must never silently satisfy a production link after either changes.
-backend_metal.o: backend_metal.mm backend_metal.h affine_quant.h c30e_e1_iq2_gpu_trace.h c30e_e1_iq2_result.h
-	$(METALXX) -c backend_metal.mm -o $@
+# E2.3c1-M3R1 (M3-F02): the backend object's effective compiler configuration
+# is METALXX, which the shared .build-config stamp does not carry. A changed
+# METALXX must invalidate the backend object so a successful configuration
+# record can never describe compiler inputs different from those that
+# produced the linked backend object. The stamp is written only when the
+# backend object is successfully rebuilt (the same success semantics as the
+# CCTV fingerprint); an identical backend configuration remains an
+# incremental no-op, and shared Metal backend reuse is preserved whenever
+# the effective configuration is genuinely identical.
+METAL_BACKEND_CONFIG     := $(METALXX)
+METAL_BACKEND_CONFIG_OLD := $(shell cat .metal-backend-build-config 2>/dev/null)
+METAL_BACKEND_CONFIG_FORCE =
+ifneq "$(METAL_BACKEND_CONFIG)" "$(METAL_BACKEND_CONFIG_OLD)"
+.PHONY: backend-metal-config-changed
+backend-metal-config-changed:
+METAL_BACKEND_CONFIG_FORCE = backend-metal-config-changed
+endif
+
+backend_metal.o: backend_metal.mm backend_metal.h affine_quant.h c30e_e1_iq2_gpu_trace.h c30e_e1_iq2_result.h $(METAL_BACKEND_CONFIG_FORCE)
+	$(METALXX) -c backend_metal.mm -o $@ && printf '%s\n' '$(subst ','\'',$(METAL_BACKEND_CONFIG))' > .metal-backend-build-config
 
 metal-test: tests/test_backend_metal.mm backend_metal.mm backend_metal.h affine_quant.h
 	$(METALXX) tests/test_backend_metal.mm backend_metal.mm -framework Metal -framework Foundation -o backend_metal_test
@@ -1568,6 +1586,52 @@ $(error production qwen36 build: fixture-only compile definitions (C30E_CCTV_CAP
 endif
 ifneq ($(filter -DC30E_CCTV_ENABLED% -DC30E_CCTV_METAL_ENABLED%,$(CC) $(CFLAGS) $(EXTRA_CFLAGS) $(LDFLAGS) $(EXTRA_LDFLAGS) $(METALXX) $(QWEN36_CFLAGS) $(QWEN36_LDFLAGS) $(QWEN36_CCTV_LDFLAGS)),)
 $(error production qwen36 build: C30E_CCTV_ENABLED/C30E_CCTV_METAL_ENABLED compile definitions must be controlled by the Make variables, not an externally supplied flag channel (QWEN36_CCTV_CFLAGS override included))
+endif
+# E2.3c1-M3R1 (M3-F01): compile-definition authority, extended. The two
+# checks above stay byte-identical (they fire first for the accepted M3
+# negative-control tokens). The checks below close the residual findings:
+# externally supplied assignments must not inject, remove, contradict or
+# undefine mandatory camera definitions, and equivalent joined, separated,
+# quoted and undefinition forms are rejected on every externally suppliable
+# channel.
+#
+# (3) Carrier authority: QWEN36_CCTV_CFLAGS (the sole internal carrier of
+# the production camera definitions) and QWEN36_CFLAGS (which carries the
+# profile-driven COLI_METAL/QWEN36_QPACK definitions) are Make-controlled.
+# A command-line or environment-overridden assignment to either is an
+# unauthorized override attempt and is rejected before any recipe runs.
+# Origin-based detection is used instead of an in-makefile `override`
+# directive because `override` masks the detection signal (origin reports
+# "override"); with no attempt the internal assignment applies as usual, so
+# the authorized Make variables exclusively control the production camera
+# definitions.
+ifneq ($(filter command line environment%,$(origin QWEN36_CCTV_CFLAGS)),)
+$(error production qwen36 build: QWEN36_CCTV_CFLAGS is Make-controlled and may not be supplied externally; mandatory camera definitions must not be injected, removed, contradicted or undefined through it)
+endif
+ifneq ($(filter command line environment%,$(origin QWEN36_CFLAGS)),)
+$(error production qwen36 build: QWEN36_CFLAGS is Make-controlled and may not be supplied externally; the profile-driven COLI_METAL/QWEN36_QPACK compile definitions are not externally overridable)
+endif
+#
+# (4) Profile consistency: a METAL=1 build must actually carry -DCOLI_METAL
+# in the effective qwen36 flags. A command-line CFLAGS= override silently
+# drops the internal `CFLAGS += -DCOLI_METAL` addition (a makefile += cannot
+# modify a command-line variable), so the camera predicate would compile out
+# while the configuration fingerprint still records the enabled profile.
+ifeq ($(METAL),1)
+ifeq (,$(filter -DCOLI_METAL,$(QWEN36_CFLAGS)))
+$(error production qwen36 build: METAL=1 requires the COLI_METAL compile definition in the effective qwen36 flags; an externally overridden CFLAGS drops it (the internal += addition cannot apply to a command-line CFLAGS) — use EXTRA_CFLAGS for additional flags)
+endif
+endif
+#
+# (5) Equivalent forms: literal quotes are stripped from every external
+# channel (the internal carrier is excluded — its value is computed
+# internally and protected by check (3)), so quoted forms collapse into the
+# token forms; the bare -D/-U tokens catch every separated form; the -U
+# patterns catch undefinition of the mandatory camera/COLI_METAL
+# definitions; the joined/quoted fixture-only patterns catch those on the
+# external channels.
+ifneq ($(filter -D -U -DC30E_CCTV_ENABLED% -DC30E_CCTV_METAL_ENABLED% -UC30E_CCTV_ENABLED% -UC30E_CCTV_METAL_ENABLED% -UCOLI_METAL% -DC30E_CCTV_CAPTURE_TEST% -DC30E_CCTV_TEST_HOOKS% -DC30E_CCTV_INTEGRATION_TEST% -DCOLI_METAL_LIFETIME_TEST%,$(subst ",,$(subst ',,$(CC) $(CFLAGS) $(EXTRA_CFLAGS) $(LDFLAGS) $(EXTRA_LDFLAGS) $(METALXX) $(QWEN36_CFLAGS) $(QWEN36_LDFLAGS) $(QWEN36_CCTV_LDFLAGS)))),)
+$(error production qwen36 build: unauthorized compiler definition forms (separated -D/-U, quoted, or undefinition of mandatory/fixture definitions) may not be supplied through any flag channel)
 endif
 # E2.3c1-M3: the configuration fingerprint binds the new Metal camera profile
 # (the explicit opt-in variable, the METAL platform switch and its compiler)

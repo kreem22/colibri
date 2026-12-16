@@ -1,0 +1,3 @@
+tree=/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r1.4jTCQj/neg_tree (negative-control tree; working-tree c/Makefile)
+f558e6dee31099cd20aa54b1d2f92bb4a1cb0b2b0d5e468ed3c9b7a83258ce7c  /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3r1.4jTCQj/neg_tree/c/Makefile
+exit_status=0
