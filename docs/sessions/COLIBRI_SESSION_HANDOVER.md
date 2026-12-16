@@ -2664,3 +2664,19 @@ by design (the typed-admission precondition is the guarantee boundary);
 the validator's qualification scopes are unchanged (R1-F02 scope). This
 executor does not self-accept; independent review remains required. Next
 safe action: stop for independent review. Do not proceed to E2.3c1-Q.
+
+### 33.7 Verified push record (R4)
+
+The R4 closure was pushed to `fork/feature-C30E-CCTV`; after the push,
+local HEAD and `fork/feature-C30E-CCTV` were verified equal at
+`10e8a3762ef12b313c0270ac13dc7e0278b2193a` (correction `1a800ddc…` +
+evidence/handover closure `10e8a376…`). The post-commit protected-path
+check against the R4 assignment baseline
+`813687de78e4d269ae93ce29e372b7e61a8e6b66` confirms every committed change
+is within the authorized scope (capture adapter, standalone fixtures
+including the R4 reproduction program, qualification runner, scoped R4
+evidence and handover); the recorder, validator, Qwen production source,
+Metal backend, Makefile, inference kernels, frozen E1, existing user
+binaries and all historical evidence are unchanged. This record commit
+itself is pushed and re-verified so the remote HEAD equals the final local
+SHA. Next safe action: stop for independent review (§33.6).
