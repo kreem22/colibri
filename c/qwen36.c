@@ -9016,6 +9016,156 @@ static inline int q36_chunk_control(void) {
     return g_q36_ctl && (g_q36_ctl->result = g_q36_ctl->poll(g_q36_ctl->ctx)) != 0;
 }
 
+#if defined(C30E_CCTV_ENABLED) && C30E_CCTV_ENABLED
+/*
+ * E2.3c1-Q typed computational camera state (logical + CPU profile).
+ *
+ * The frozen typed adapter API is consumed at the actual computational
+ * boundaries: the main-trunk forward (step_ex_control), the layer iteration
+ * (layers_forward_control) and the attention/DeltaNet/MoE call boundaries.
+ * All state is engine-serving-thread, fixed-size and behind the single
+ * compile/runtime capture gate; when the camera is not engaged every helper
+ * is a static-flag check that changes nothing and never reaches the recorder.
+ *
+ * Observation scope: at most the first two eligible actual main-trunk forward
+ * invocations of the one selected ordinary single-slot CPU-only request (one
+ * batched prefill with actual processed rows, then ordinary single-row decode
+ * forwards), on the supported 40-layer interleaved topology
+ * (is_attn[i] = i % 4 == 3). Phase comes from the explicit caller marker,
+ * never from row count: a one-row prefill remains prefill. Unsupported
+ * invocations close the detailed window before their computation is recorded.
+ * Capture failures never alter inference execution.
+ */
+enum { Q36_CCTV_PHASE_NONE = 0, Q36_CCTV_PHASE_PREFILL = 1,
+       Q36_CCTV_PHASE_DECODE = 2 };
+
+/* Request lifecycle state shared with the lifecycle functions below (the
+ * accepted one-shot selection, admission and outcome live there; the camera
+ * reads the same state and adds the typed computational observation state). */
+enum { Q36_CCTV_NOT_ADMITTED, Q36_CCTV_NORMAL, Q36_CCTV_CANCELLED,
+       Q36_CCTV_STOPPED, Q36_CCTV_START_FAILED };
+static c30e_cctv_capture *g_q36_cctv_context;
+static int g_q36_cctv_selected;
+static int g_q36_cctv_admitted;
+static int g_q36_cctv_outcome;
+
+/* Typed camera state. */
+static int g_q36_cctv_phase;            /* caller-set phase marker */
+static int g_q36_cctv_typed_active;     /* the typed profile is engaged */
+static int g_q36_cctv_observing;        /* a forward envelope is open and observed */
+static c30e_cctv_capture_handle g_q36_cctv_fwd;
+static c30e_cctv_capture_handle g_q36_cctv_layer;
+static c30e_cctv_capture_handle g_q36_cctv_op;
+static c30e_cctv_capture_handle g_q36_cctv_moe;
+static int g_q36_cctv_fwd_open;
+static int g_q36_cctv_forwards;         /* admitted computational forwards */
+static int g_q36_cctv_topo_checked;
+static int g_q36_cctv_topo_ok;
+
+/* The supported topology binding: 40 layers, interleaved attention
+ * is_attn[i] = (i % 4 == 3), DeltaNet elsewhere, no LFM3 short-convolution
+ * variant. Static per process (one model per engine), cached after the first
+ * check. Configurations outside the binding are explicitly excluded rather
+ * than silently substituted. */
+static int q36_cctv_topology_ok(const Cfg *c) {
+    if (g_q36_cctv_topo_checked) return g_q36_cctv_topo_ok;
+    g_q36_cctv_topo_checked = 1;
+    g_q36_cctv_topo_ok = c->n_layers == 40 && !c->lfm3 && c->is_attn != NULL;
+    for (int i = 0; g_q36_cctv_topo_ok && i < 40; i++)
+        if (c->is_attn[i] != (uint8_t)((i % 4) == 3)) g_q36_cctv_topo_ok = 0;
+    return g_q36_cctv_topo_ok;
+}
+
+/* Layer envelope: one per layer iteration, begun at the layer boundary and
+ * completed at its end. A refused begin stops further observation for this
+ * forward (the adapter recorded the failure explicitly); it never alters the
+ * layer computation. */
+static void q36_cctv_layer_enter(int layer) {
+    if (!g_q36_cctv_observing) return;
+    c30e_cctv_capture_status rc = c30e_cctv_capture_envelope_begin(
+        g_q36_cctv_context, g_q36_cctv_fwd, C30E_CAPTURE_LAYER, layer,
+        &g_q36_cctv_layer);
+    if (rc != C30E_CCTV_CAPTURE_OK) {
+        g_q36_cctv_layer = (c30e_cctv_capture_handle){0};
+        g_q36_cctv_observing = 0;
+    }
+}
+
+/* Operation envelope: exactly one per layer, Attention on the bound topology's
+ * Attention layers and DeltaNet on the remaining layers (the actual source
+ * predicate, c->is_attn[layer], is passed by the caller). */
+static void q36_cctv_op_enter(int layer, int attention) {
+    if (!g_q36_cctv_observing || !g_q36_cctv_layer.token) return;
+    c30e_cctv_capture_status rc = c30e_cctv_capture_envelope_begin(
+        g_q36_cctv_context, g_q36_cctv_layer,
+        attention ? C30E_CAPTURE_ATTENTION : C30E_CAPTURE_DELTANET, layer,
+        &g_q36_cctv_op);
+    if (rc != C30E_CCTV_CAPTURE_OK) {
+        g_q36_cctv_op = (c30e_cctv_capture_handle){0};
+        g_q36_cctv_observing = 0;
+    }
+}
+
+static void q36_cctv_op_leave(void) {
+    if (!g_q36_cctv_op.token) return;
+    c30e_cctv_capture_status rc = c30e_cctv_capture_envelope_end(
+        g_q36_cctv_context, g_q36_cctv_op);
+    g_q36_cctv_op = (c30e_cctv_capture_handle){0};
+    if (rc != C30E_CCTV_CAPTURE_OK) g_q36_cctv_observing = 0;
+}
+
+/* Whole-MoE envelope: one per layer, wrapping the actual moe() call. Inner
+ * MoE cameras, worker-level cameras and C30d scalar emission are not part of
+ * this installation. */
+static void q36_cctv_moe_enter(int layer) {
+    if (!g_q36_cctv_observing || !g_q36_cctv_layer.token) return;
+    c30e_cctv_capture_status rc = c30e_cctv_capture_envelope_begin(
+        g_q36_cctv_context, g_q36_cctv_layer, C30E_CAPTURE_MOE, layer,
+        &g_q36_cctv_moe);
+    if (rc != C30E_CCTV_CAPTURE_OK) {
+        g_q36_cctv_moe = (c30e_cctv_capture_handle){0};
+        g_q36_cctv_observing = 0;
+    }
+}
+
+static void q36_cctv_moe_leave(void) {
+    if (!g_q36_cctv_moe.token) return;
+    c30e_cctv_capture_status rc = c30e_cctv_capture_envelope_end(
+        g_q36_cctv_context, g_q36_cctv_moe);
+    g_q36_cctv_moe = (c30e_cctv_capture_handle){0};
+    if (rc != C30E_CCTV_CAPTURE_OK) g_q36_cctv_observing = 0;
+}
+
+static void q36_cctv_layer_leave(void) {
+    if (!g_q36_cctv_layer.token) return;
+    c30e_cctv_capture_status rc = c30e_cctv_capture_envelope_end(
+        g_q36_cctv_context, g_q36_cctv_layer);
+    g_q36_cctv_layer = (c30e_cctv_capture_handle){0};
+    if (rc != C30E_CCTV_CAPTURE_OK) g_q36_cctv_observing = 0;
+}
+
+/* Forward terminal semantics: a completed forward completes (END+COMPLETED,
+ * strictly LIFO); an aborted/failed forward cancels its open subtree
+ * innermost-first and never fabricates a completion. */
+static void q36_cctv_forward_leave(void) {
+    if (!g_q36_cctv_fwd_open) return;
+    (void)c30e_cctv_capture_envelope_end(g_q36_cctv_context,
+                                         g_q36_cctv_fwd);
+    g_q36_cctv_fwd = (c30e_cctv_capture_handle){0};
+    g_q36_cctv_fwd_open = 0;
+    g_q36_cctv_observing = 0;
+}
+
+static void q36_cctv_forward_cancel(void) {
+    if (!g_q36_cctv_fwd_open) return;
+    (void)c30e_cctv_capture_envelope_abort(g_q36_cctv_context,
+                                           g_q36_cctv_fwd);
+    g_q36_cctv_fwd = (c30e_cctv_capture_handle){0};
+    g_q36_cctv_fwd_open = 0;
+    g_q36_cctv_observing = 0;
+}
+#endif /* C30E_CCTV_ENABLED */
+
 static int layers_forward_control(Model *m, float *x, int S, int pos_base,
                                   int layer_begin, int layer_end,
                                   int allow_prefetch, FILE *lf, Q36StepControl *control) {
@@ -9029,17 +9179,32 @@ static int layers_forward_control(Model *m, float *x, int S, int pos_base,
 #endif
     for (int i = layer_begin; i < layer_end; i++) {
         if (control && (control->result = control->poll(control->ctx))) break;
+#if defined(C30E_CCTV_ENABLED) && C30E_CCTV_ENABLED
+        q36_cctv_layer_enter(i);   /* typed camera: layer envelope (no-op when not observing) */
+#endif
         Layer *l = &m->L[i];
         for (int s = 0; s < S; s++) rmsnorm_row(nrm + (int64_t)s*D, x + (int64_t)s*D, l->in_ln, D, c->eps);
         double _t0 = tm_now();
         if (c->is_attn[i]) {
+#if defined(C30E_CCTV_ENABLED) && C30E_CCTV_ENABLED
+            q36_cctv_op_enter(i, 1);   /* typed camera: Attention envelope at the actual call boundary */
+#endif
             attention(m, l, i, nrm, S, pos_base, tmp);
+#if defined(C30E_CCTV_ENABLED) && C30E_CCTV_ENABLED
+            q36_cctv_op_leave();
+#endif
             tm_add(S, 1, tm_now()-_t0);
         } else if (c->lfm3) {
             shortconv(m, l, i, nrm, S, tmp);
             tm_add(S, 0, tm_now()-_t0);
         } else {
+#if defined(C30E_CCTV_ENABLED) && C30E_CCTV_ENABLED
+            q36_cctv_op_enter(i, 0);   /* typed camera: DeltaNet envelope at the actual call boundary */
+#endif
             deltanet(m, l, i, nrm, S, pos_base, tmp);
+#if defined(C30E_CCTV_ENABLED) && C30E_CCTV_ENABLED
+            q36_cctv_op_leave();
+#endif
             tm_add(S, 0, tm_now()-_t0);
         }
         if (lf) fwrite(tmp + (int64_t)dump_row*D, sizeof(float), D, lf);   /* sublayer output */
@@ -9064,7 +9229,13 @@ static int layers_forward_control(Model *m, float *x, int S, int pos_base,
         }
 #endif
         _t0 = tm_now();
+#if defined(C30E_CCTV_ENABLED) && C30E_CCTV_ENABLED
+        q36_cctv_moe_enter(i);   /* typed camera: whole-MoE envelope at the actual call boundary */
+#endif
         moe(m, l, i, nrm, S, tmp);
+#if defined(C30E_CCTV_ENABLED) && C30E_CCTV_ENABLED
+        q36_cctv_moe_leave();
+#endif
         tm_add(S, 2, tm_now()-_t0);
         if (c->muse) for (int s = 0; s < S; s++) rmsnorm_scaled(tmp + (int64_t)s*D, tmp + (int64_t)s*D, l->post_fn, D, c->post_eps);
         if (c->lfm3) for (int s = 0; s < S; s++) rmsnorm_row(tmp + (int64_t)s*D, tmp + (int64_t)s*D, l->post_ffn, D, c->eps);
@@ -9084,6 +9255,9 @@ static int layers_forward_control(Model *m, float *x, int S, int pos_base,
             pilot_prefetch(m, i + 2, x, S);
         if (allow_prefetch && g_pilot >= 3 && S <= 8 && i + 3 < c->n_layers)
             pilot_prefetch(m, i + 3, x, S);
+#if defined(C30E_CCTV_ENABLED) && C30E_CCTV_ENABLED
+        q36_cctv_layer_leave();   /* typed camera: layer envelope completes at the layer boundary */
+#endif
     }
     /* The last layer also has a boundary, before logits and prefix recording. */
     if (control && !control->result) control->result = control->poll(control->ctx);
@@ -9255,6 +9429,92 @@ static int q36_cuda_tier_drafts(Model *m) {
 #ifdef COLI_CUDA
 #include "qwen36_mtp_cuda.h"   /* Q36_MTP: the head on the CUDA chain's device */
 #endif
+
+#if defined(C30E_CCTV_ENABLED) && C30E_CCTV_ENABLED
+/*
+ * E2.3c1-Q typed camera forward-boundary entry (after the chain and MTP
+ * includes so the eligibility predicates read the actual source state).
+ *
+ * The forward envelope wraps the actual main-trunk forward invocation
+ * (step_ex_control) with the caller's explicit phase marker; the phase is
+ * never inferred from row count. Eligibility uses the actual source
+ * predicates (single-slot, CPU-only, no MTP, no speculative rowwise rows,
+ * supported topology) and prefers conservative exclusion whenever
+ * eligibility cannot be established. Unsupported invocations close the
+ * detailed window before their computation is recorded; the frozen API
+ * expresses the speculative-verify boundary through its documented
+ * unsupported-phase closure, recording nothing.
+ */
+static int q36_cctv_backend_ok(void) {
+#ifdef COLI_VULKAN
+    if (g_vk_chain) return 0;     /* accelerated backend: excluded */
+#endif
+#ifdef COLI_CUDA
+    if (g_cuda_chain) return 0;   /* accelerated backend: excluded */
+#endif
+    if (g_q36_mtp.on) return 0;   /* MTP draft work: excluded */
+    return 1;
+}
+
+static int q36_cctv_forward_eligible(const Cfg *c) {
+    if (!g_q36_cctv_selected || !g_q36_cctv_admitted) return 0;
+    if (!g_q36_cctv_context) return 0;   /* admission failed; no context */
+    if (g_q36_rowwise) return 0;            /* speculative verify rows */
+    if (g_q36_mux_slots != 1) return 0;     /* multiplexed execution */
+    if (!q36_cctv_backend_ok()) return 0;   /* accelerated backend / MTP */
+    if (!q36_cctv_topology_ok(c)) return 0; /* unsupported model topology */
+    return 1;
+}
+
+static void q36_cctv_phase_set(int phase) { g_q36_cctv_phase = phase; }
+
+/* Begin the forward envelope for an actual eligible main-trunk invocation.
+ * The caller's phase marker is consumed unconditionally. A refusal (profile
+ * limit, unsupported invocation) or any capture failure stops observation;
+ * inference continues under its existing behavior. */
+static void q36_cctv_forward_enter(const Cfg *c, int rows) {
+    int phase = g_q36_cctv_phase;
+    g_q36_cctv_phase = Q36_CCTV_PHASE_NONE;
+    if (phase == Q36_CCTV_PHASE_NONE) return;
+    if (!q36_cctv_forward_eligible(c)) return;
+    c30e_phase ap = phase == Q36_CCTV_PHASE_PREFILL ? C30E_PHASE_PREFILL
+                                                    : C30E_PHASE_DECODE;
+    c30e_cctv_capture_status rc = c30e_cctv_capture_forward_begin(
+        g_q36_cctv_context, (uint32_t)rows, ap, &g_q36_cctv_fwd);
+    if (rc != C30E_CCTV_CAPTURE_OK) {
+        g_q36_cctv_fwd = (c30e_cctv_capture_handle){0};
+        g_q36_cctv_fwd_open = 0;
+        g_q36_cctv_observing = 0;
+        return;
+    }
+    g_q36_cctv_fwd_open = 1;
+    g_q36_cctv_observing = 1;
+    g_q36_cctv_typed_active = 1;
+    g_q36_cctv_forwards++;
+}
+
+/* An actual speculative-verify forward occurred while the typed camera was
+ * eligible: express the boundary to the frozen adapter so the detailed window
+ * closes before the unsupported computation proceeds. The adapter records
+ * nothing for the unsupported phase. When the camera was never eligible or
+ * the window is already closed this is a no-op. */
+static void q36_cctv_verify_boundary(const Cfg *c, int rows) {
+    if (!g_q36_cctv_selected || !g_q36_cctv_admitted) return;
+    if (!g_q36_cctv_context) return;
+    if (!q36_cctv_backend_ok()) return;
+    if (g_q36_mux_slots != 1) return;
+    if (!q36_cctv_topology_ok(c)) return;
+    c30e_cctv_capture_handle h = {0};
+    c30e_cctv_capture_status rc = c30e_cctv_capture_forward_begin(
+        g_q36_cctv_context, (uint32_t)rows, C30E_PHASE_VERIFY, &h);
+    if (rc == C30E_CCTV_CAPTURE_OK) {
+        /* Unreachable under the frozen API (VERIFY always closes the window
+         * before observation); defensive cancellation so no envelope can be
+         * stranded by an interface change. */
+        (void)c30e_cctv_capture_envelope_abort(g_q36_cctv_context, h);
+    }
+}
+#endif /* C30E_CCTV_ENABLED */
 
 /* The forward: ids[0..S) at pos_base through every layer, the final norm and
  * lm_head on the last `nlogits` rows (one for a step, every row of a speculative
@@ -9433,6 +9693,13 @@ static float *step_ex_control(Model *m, const int *ids, int S, int pos_base, int
                               Q36StepControl *control) {
     Cfg *c = &m->c; int D = c->hidden;
     if (control) control->result = 0;
+#if defined(C30E_CCTV_ENABLED) && C30E_CCTV_ENABLED
+    /* Typed camera: the actual main-trunk forward boundary. The caller's
+     * explicit phase marker (never a row-count inference) plus the real
+     * source eligibility predicates decide observation; a no-op when the
+     * camera is not engaged. Capture failures never alter inference. */
+    q36_cctv_forward_enter(c, S);
+#endif
     if (m->resident_mode && m->first_step) m->resident_collecting = 1;
     /* Per-layer residual dump (last token) for torch-free cosine debugging.
      * Set DUMP_LAYERS=<path> to write n_layers * D raw float32 rows. */
@@ -9532,6 +9799,9 @@ static float *step_ex_control(Model *m, const int *ids, int S, int pos_base, int
         /* Some layers (or a chain's first chunks) may have advanced, others not. Neither
          * the previous prefix nor a partially processed prompt describes this state. */
         q36_prefill_abort(m);
+#if defined(C30E_CCTV_ENABLED) && C30E_CCTV_ENABLED
+        q36_cctv_forward_cancel();   /* typed camera: the aborted forward cancels its open subtree */
+#endif
         free(x);
         if (lf) fclose(lf);
         return NULL;
@@ -9541,6 +9811,9 @@ static float *step_ex_control(Model *m, const int *ids, int S, int pos_base, int
         if (layers_forward_control(m, x, S, pos_base, chain_n,
                                    c->n_layers, 1, lf, control)) {
             q36_prefill_abort(m);
+#if defined(C30E_CCTV_ENABLED) && C30E_CCTV_ENABLED
+            q36_cctv_forward_cancel();   /* typed camera: a failed layer pass cancels the open forward */
+#endif
             free(x);
             if (lf) fclose(lf);
             return NULL;
@@ -9623,6 +9896,9 @@ static float *step_ex_control(Model *m, const int *ids, int S, int pos_base, int
     }
 #endif
     if (tm_on()) { tm_add(S, 5, tm_now()-_th); if (S==1) g_tm_dec_tokens++; else g_tm_pre_tokens += S; }
+#if defined(C30E_CCTV_ENABLED) && C30E_CCTV_ENABLED
+    q36_cctv_forward_leave();   /* typed camera: the forward completes at its computational boundary */
+#endif
     free(x); free(last);
     if (lf) fclose(lf);
     if (m->resident_collecting) {
@@ -11063,7 +11339,16 @@ static float *q36_spec_step(Model *m, Q36Spec *sp, int tok, int pos, int more) {
         sp->forwards++;
         sp->ordinary_forwards++;
         double t0 = now_s();
+#if defined(C30E_CCTV_ENABLED) && C30E_CCTV_ENABLED
+        /* Typed camera: an ordinary single-row decode step. The phase marker
+         * is set at the actual call boundary and consumed by the forward
+         * entry; the phase is never inferred from the row count. */
+        q36_cctv_phase_set(Q36_CCTV_PHASE_DECODE);
+#endif
         float *logit = step(m, &tok, 1, pos);
+#if defined(C30E_CCTV_ENABLED) && C30E_CCTV_ENABLED
+        q36_cctv_phase_set(Q36_CCTV_PHASE_NONE);
+#endif
         spec_gate_forward(&sp->gate, 1, now_s() - t0);
         return logit;
     }
@@ -11073,6 +11358,12 @@ static float *q36_spec_step(Model *m, Q36Spec *sp, int tok, int pos, int more) {
     double t0 = t_verify ? t_verify : now_s();
     double verify_start = now_s();
     q36_perf_phase(Q36_PERF_VERIFY);
+#if defined(C30E_CCTV_ENABLED) && C30E_CCTV_ENABLED
+    /* Typed camera: an actual speculative-verify forward. Express the
+     * boundary to the frozen adapter so the detailed window closes before
+     * the unsupported computation proceeds; nothing is recorded for it. */
+    q36_cctv_verify_boundary(&m->c, S);
+#endif
     float *logit = step_ex(m, sp->ids, S, pos, S);
     sp->verify_s += now_s() - verify_start;
     sp->verify_rows += (uint64_t)S;
@@ -11483,13 +11774,11 @@ static struct { unsigned char *patches; unsigned long long bytes; int grid_h, gr
 #if defined(C30E_CCTV_ENABLED) && C30E_CCTV_ENABLED
 /* Restricted E2.3b2 profile: one selected ordinary text SUBMIT per process.
  * The persistent context slot is deliberate: unresolved ownership must never
- * disappear with a request-stack frame. Evidence is process-owned until exit. */
-enum { Q36_CCTV_NOT_ADMITTED, Q36_CCTV_NORMAL, Q36_CCTV_CANCELLED,
-       Q36_CCTV_STOPPED, Q36_CCTV_START_FAILED };
+ * disappear with a request-stack frame. Evidence is process-owned until exit.
+ * The request lifecycle state (outcome enum, context, selection, admission)
+ * and the typed computational camera state live above, before the forward
+ * boundaries that consume them. */
 static int g_q36_cctv_opportunity = 1;
-static int g_q36_cctv_selected;
-static int g_q36_cctv_admitted;
-static int g_q36_cctv_outcome;
 #ifdef C30E_CCTV_INTEGRATION_TEST
 static int g_q36_cctv_test_persistent_cleanup;
 #endif
@@ -11501,7 +11790,6 @@ static c30e_cctv_capture_status g_q36_cctv_destroy_status =
     C30E_CCTV_CAPTURE_DISABLED;
 static c30e_cctv_capture_status g_q36_cctv_quality_status =
     C30E_CCTV_CAPTURE_DISABLED;
-static c30e_cctv_capture *g_q36_cctv_context;
 static c30e_cctv_evidence *g_q36_cctv_evidence;
 static c30e_cctv_capture_identity g_q36_cctv_identity;
 static int g_q36_cctv_identity_set;
@@ -11577,14 +11865,38 @@ static void q36_cctv_finish_selected(void) {
     } else if (g_q36_cctv_context) {
         if (c30e_cctv_capture_get_state(g_q36_cctv_context) ==
             C30E_CCTV_CAPTURE_STATE_ACTIVE) {
-            (void)c30e_cctv_capture_emit_task_state(g_q36_cctv_context,
-                                                     C30E_TASK_END);
-            g_q36_cctv_final_status =
-                g_q36_cctv_outcome == Q36_CCTV_CANCELLED
-                    ? c30e_cctv_capture_abandon(g_q36_cctv_context,
-                                                 &g_q36_cctv_evidence)
-                    : c30e_cctv_capture_finalize(g_q36_cctv_context,
-                                                  &g_q36_cctv_evidence);
+            if (g_q36_cctv_typed_active) {
+                /* E2.3c1-Q typed profile: close or cancel all open
+                 * computational envelopes BEFORE the request terminal, then
+                 * emit the dedicated terminal the typed adapter requires
+                 * (COMPLETED for the normal/stopped outcomes, CANCELLED for
+                 * a cancelled request). The inference outcome itself is
+                 * never rewritten; capture failures have already been
+                 * recorded explicitly by the adapter and change nothing
+                 * here beyond the honest terminal. */
+                q36_cctv_forward_cancel();
+                (void)c30e_cctv_capture_emit_task_state(
+                    g_q36_cctv_context,
+                    g_q36_cctv_outcome == Q36_CCTV_CANCELLED
+                        ? C30E_TASK_CANCELLED : C30E_TASK_COMPLETED);
+                g_q36_cctv_final_status =
+                    g_q36_cctv_outcome == Q36_CCTV_CANCELLED
+                        ? c30e_cctv_capture_abandon(g_q36_cctv_context,
+                                                     &g_q36_cctv_evidence)
+                        : c30e_cctv_capture_finalize(g_q36_cctv_context,
+                                                      &g_q36_cctv_evidence);
+            } else {
+                /* Accepted lifecycle-only profile outside the typed
+                 * computational scope: unchanged END terminal. */
+                (void)c30e_cctv_capture_emit_task_state(g_q36_cctv_context,
+                                                         C30E_TASK_END);
+                g_q36_cctv_final_status =
+                    g_q36_cctv_outcome == Q36_CCTV_CANCELLED
+                        ? c30e_cctv_capture_abandon(g_q36_cctv_context,
+                                                     &g_q36_cctv_evidence)
+                        : c30e_cctv_capture_finalize(g_q36_cctv_context,
+                                                      &g_q36_cctv_evidence);
+            }
             if (g_q36_cctv_evidence)
                 g_q36_cctv_quality_status =
                     g_q36_cctv_evidence->quality_status;
@@ -11650,6 +11962,50 @@ const c30e_cctv_evidence *q36_cctv_test_evidence(void) {
 c30e_cctv_capture_status q36_cctv_test_emit(c30e_task_state state) {
     return c30e_cctv_capture_emit_task_state(g_q36_cctv_context, state);
 }
+/*
+ * E2.3c1-Q test-only entry points: they drive the exact production typed
+ * camera functions at the computational boundaries, model-free (the fixture
+ * supplies a Cfg describing the supported or an unsupported topology). They
+ * add no production interface; the production call sites invoke the same
+ * functions directly.
+ */
+void q36_cctv_test_phase_set(int phase) { q36_cctv_phase_set(phase); }
+void q36_cctv_test_forward_enter(const Cfg *c, int rows) {
+    q36_cctv_forward_enter(c, rows);
+}
+void q36_cctv_test_forward_leave(void) { q36_cctv_forward_leave(); }
+void q36_cctv_test_forward_cancel(void) { q36_cctv_forward_cancel(); }
+int q36_cctv_test_layer_enter(int layer) {
+    q36_cctv_layer_enter(layer);
+    return g_q36_cctv_observing;
+}
+int q36_cctv_test_op_enter(int layer, int attention) {
+    q36_cctv_op_enter(layer, attention);
+    return g_q36_cctv_observing && g_q36_cctv_op.token != 0;
+}
+void q36_cctv_test_op_leave(void) { q36_cctv_op_leave(); }
+int q36_cctv_test_moe_enter(int layer) {
+    q36_cctv_moe_enter(layer);
+    return g_q36_cctv_observing && g_q36_cctv_moe.token != 0;
+}
+void q36_cctv_test_moe_leave(void) { q36_cctv_moe_leave(); }
+int q36_cctv_test_layer_leave(void) {
+    q36_cctv_layer_leave();
+    return g_q36_cctv_observing;
+}
+void q36_cctv_test_verify_boundary(const Cfg *c, int rows) {
+    q36_cctv_verify_boundary(c, rows);
+}
+int q36_cctv_test_typed_active(void) { return g_q36_cctv_typed_active; }
+int q36_cctv_test_forwards(void) { return g_q36_cctv_forwards; }
+int q36_cctv_test_observing(void) { return g_q36_cctv_observing; }
+int q36_cctv_test_fwd_open(void) { return g_q36_cctv_fwd_open; }
+/* The API-returned task identities of the currently open camera envelopes,
+ * for source-derived validator expectations in the fixtures. */
+uint64_t q36_cctv_test_fwd_task(void) { return g_q36_cctv_fwd.token; }
+uint64_t q36_cctv_test_layer_task(void) { return g_q36_cctv_layer.token; }
+uint64_t q36_cctv_test_op_task(void) { return g_q36_cctv_op.token; }
+uint64_t q36_cctv_test_moe_task(void) { return g_q36_cctv_moe.token; }
 #endif
 #endif
 
@@ -12135,8 +12491,19 @@ static int q36_serve_start(Model *m, ServeReq *q, int **ids_out, int *np_out, fl
     g_q36_e1_phase = E1_PHASE_PREFILL;
     g_q36_prefill_timing = &prefill_timing;
     if (!prefill_control && reuse < np) {
+#if defined(C30E_CCTV_ENABLED) && C30E_CCTV_ENABLED
+        /* Typed camera: the actual prefill invocation with its actual
+         * processed rows (np - reuse). A full cache restore (reuse == np)
+         * never reaches this call, so it cannot fabricate a prefill. The
+         * phase marker is set here, at the real boundary, and consumed by
+         * the forward entry; a one-row prefill remains prefill. */
+        q36_cctv_phase_set(Q36_CCTV_PHASE_PREFILL);
+#endif
         lo = step_ex_control(m, ids + reuse, np - reuse, reuse, 1,
                              interruptible ? &control : NULL);
+#if defined(C30E_CCTV_ENABLED) && C30E_CCTV_ENABLED
+        q36_cctv_phase_set(Q36_CCTV_PHASE_NONE);   /* defensive: the entry consumes the marker */
+#endif
         prefill_control = control.result;
     }
     g_q36_prefill_timing = NULL;
