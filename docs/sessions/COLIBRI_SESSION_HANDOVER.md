@@ -2856,3 +2856,196 @@ Makefile, inference kernels, frozen E1, existing production binaries and all
 historical evidence are unchanged. This record commit itself is pushed and
 re-verified so the remote HEAD equals the final local SHA. Next safe action:
 stop for independent review (§34.6). Do not proceed to E2.3c1-M.
+
+## 35. E2.3c1-Q-R1 — Production camera eligibility and placement qualification
+
+### 35.1 Continuity and baseline verification
+
+Assignment baseline verified before changes: branch `feature-C30E-CCTV`;
+local HEAD and `fork/feature-C30E-CCTV` both
+`cc8cf10b31643d755ae6217fe54d6c0de317f837` (the Q verified-push record).
+§34 and the amended computational camera contract were read; the frozen
+adapter, recorder and validator were not modified (SHA-256 bindings in the
+Q-R1 evidence `bindings.txt` confirm the accepted components are
+byte-identical to the Q revision). The worktree contained only unrelated
+pre-existing untracked artifacts.
+
+### 35.2 Q-F01 resolution — effective model eligibility
+
+Root cause: `q36_cctv_topology_ok()` validated only the layer count, the
+interleaved attention distribution and LFM3 exclusion. The actual
+`moe_ex()` (c/qwen36.c:8090) takes the dense shared-expert path when
+`E == 0 || (c->dense_layer && c->dense_layer[layer])` (c/qwen36.c:8094);
+a dense checkpoint, `topk == 0` or a designated dense (mixed-dense / Flint)
+layer is therefore a different computation than the routed MoE the
+whole-MoE envelope observes. The positive fixture initialized Cfg with zero
+experts, so the Q campaign observed a configuration the camera must not
+claim.
+
+Correction (smallest sufficient, source-derived): `q36_cctv_topology_ok()`
+now also requires `c->n_experts > 0 && c->topk > 0` and refuses any
+configuration with a designated dense layer (`c->dense_layer &&
+c->dense_layer[i]` for any i). The predicate mirrors the actual `moe_ex()`
+routed-path selection exactly; the supported configuration is the actual
+Qwen3.6-35B-A3B binding (docs/qwen36.md: 256 experts, top-8 + 1 shared;
+source default `load_cfg`: `n_experts = 256; topk = 8; dense_layer = NULL`
+absent `mlp_only_layers`). Dense, mixed-dense and alternate configurations
+are conservatively excluded — explicitly refused, never silently observed.
+No adapter change; the cached per-process check is unchanged.
+
+Fixture corrections: the positive topology fixture now initializes the
+actual supported routed configuration (`n_experts = 256`, `topk = 8`,
+`dense_layer = NULL`). Two focused negative controls were added:
+`topology-dense` (`n_experts = 0`, `topk = 0`) and `topology-mixed-dense`
+(one designated dense layer). Both must refuse detailed observation
+(camera never engaged, zero admitted forwards) and preserve the accepted
+lifecycle-only footage (3 records, legacy END terminal unchanged). Both
+pass under the strict normal build and the fail-fast ASan+UBSan build.
+
+### 35.3 Q-F02 resolution — actual call-site qualification
+
+Evidence classification: the typed integration fixtures
+(`c/tests/test_qwen36_cctv_typed.c`) are documented in their header as
+HELPER-LEVEL INTEGRATION qualification. They drive the exact production
+camera functions (the same `q36_cctv_*` functions the production call sites
+invoke) with a supplied Cfg, reproducing the surrounding Qwen control flow
+synthetically; the computational operations between boundaries are
+synthetic, NOT actual inference execution. This classification is accurate
+and was not upgraded beyond the evidence.
+
+Negative placement controls (source-mutation, disposable copies only): four
+mutation controls were added to the qualification runner. Each applies its
+edit to `c/qwen36.c` in a throwaway temporary copy (the working tree is
+never mutated; no build artifact is copied), rebuilds the typed fixture
+against the mutated source and requires the corresponding scenario to FAIL:
+
+1. `mutation-moe-eligibility` — removes the MoE binding from
+   `q36_cctv_topology_ok()`: `topology-dense` must fail
+   (detected: "dense configuration must not be observed").
+2. `mutation-verify-close` — removes the speculative-verify boundary
+   `forward_begin(VERIFY)` call: `verify-close` must fail
+   (detected: "closed window admits no further forward").
+3. `mutation-op-kind` — swaps ATTENTION/DELTANET operation kinds:
+   `validator` must fail (detected: "first forward not observed"; the
+   source-derived validator rejects the wrong kinds).
+4. `mutation-layer-boundary` — skips the layer-7 envelope begin:
+   `two-forward` must fail (detected: "first forward not observed"; the
+   hierarchy/containment checks reject the missing boundary).
+
+All four were detected; each mutation record exits 0 only when its scenario
+fails as required. These controls demonstrate that omitted or incorrectly
+positioned production hooks in the actual source are detected by the
+qualification, within the helper-level scope above.
+
+Eligibility-transition invariant (post-admission ineligible path): the
+ineligible-return path in `q36_cctv_forward_enter()` was inspected for
+leaving an open detailed window across unobserved computation. The
+transition is proven unreachable within the supported production profile
+(proof documented in the `q36_cctv_forward_enter()` source comment):
+
+- The only call sites that carry a phase marker are the `q36_serve_start`
+  prefill (PREFILL marker around the actual `step_ex_control` invocation)
+  and the `q36_spec_step` ordinary single-row decode branch (DECODE marker
+  around `step()`); both always run with `g_q36_rowwise == 0`.
+- Every other eligibility predicate is static for the request: selection,
+  admission and context are fixed at ACCEPT; `g_q36_mux_slots`, the
+  Vulkan/CUDA chains and `g_q36_mtp.on` are fixed at engine initialization;
+  the topology binding is cached and model-static.
+- The only per-call predicate (`g_q36_rowwise`) is 1 solely on the
+  speculative-verify branch, which never sets a phase marker and closes the
+  window through `q36_cctv_verify_boundary()` before its forward. The
+  `C30E_FIRST_DIVERGENCE` diagnostic probe also sets `g_q36_rowwise`, but
+  it is outside the supported production profile (the define is absent from
+  the qualified production build), never carries a phase marker, and its
+  `step_ex` invocation reaches `forward_enter` with phase NONE, returning
+  before the eligibility check.
+- Forward windows open and close within a single `step_ex_control`
+  invocation (enter → leave/cancel); consecutive marker-carrying forwards
+  cannot overlap. Hence an admitted eligible forward implies every later
+  marker-carrying forward is eligible, and the ineligible path cannot span
+  unobserved computation.
+
+No adapter modification and no fabricated phase were needed; the frozen
+adapter expresses the verify boundary through its documented unsupported
+closure.
+
+Retained coverage (unchanged obligations): explicit prefill/decode phase
+selection (phase never inferred from row count); actual processed rows
+after prefix reuse (`np - reuse`); no fabricated prefill on full cache
+restoration (`reuse == np` never reaches the prefill call); layer,
+attention, DeltaNet and whole-MoE boundaries; poll/cancellation and forward
+return paths (abort-before-layer, cancel-between-layers, partial-failure
+scenarios); unsupported-invocation exclusion and permanent detailed-window
+closure (topology-unsupported, excluded-paths, verify-close,
+admission-fail scenarios).
+
+### 35.4 Qualification campaign and evidence (Q-R1)
+
+Command (from the repository root, baseline `cc8cf10b…`):
+
+    C30E_Q_EVIDENCE_DIR="docs/experiments/evidence/C30E_E2_3C1_Q_R1/run-20261216-Q-R1" \
+    Q_ASSIGNMENT_BASELINE="cc8cf10b31643d755ae6217fe54d6c0de317f837" \
+    sh c/tests/run_qwen36_cctv_q.sh
+
+Exit status 0. Evidence
+`docs/experiments/evidence/C30E_E2_3C1_Q_R1/run-20261216-Q-R1/`: 88 runner
+steps, all exit 0 (`status.tsv`); 94-file committed manifest `SHA256SUMS`
+(SHA-256
+`c3f506a8b6c2c5b1976b84fa6cb73af03fedceb06b7ef709d19732ad1d79ec62`),
+independently rechecked `shasum -a 256 -c` → all 94 entries OK.
+
+- Production CPU build gate controls (compiled, never launched): gate-ON
+  `make qwen36 C30E_CCTV_ENABLED=1 METAL=0 CUDA=0 HIP=0 VK=0 XDNA=0` links
+  the adapter objects with no test-hook symbols; gate-OFF
+  `C30E_CCTV_ENABLED=0` links with zero `c30e_cctv_` symbols
+  (compile-OFF noninterference); accelerated-backend and test-hook gate
+  definitions are rejected.
+- The 34 accepted standalone adapter fixture groups: 34/34 under a strict
+  normal build and 34/34 under the fail-fast ASan+UBSan build; the approved
+  805-event planned allocation (t23 capacity reservation) is unchanged and
+  passes.
+- The accepted production lifecycle regressions: all scenarios pass under
+  the normal and fail-fast sanitizer builds (fixture source unchanged).
+- The typed computational camera fixtures: 17/17 scenarios under the normal
+  build and 17/17 under the fail-fast ASan+UBSan build (the 15 accepted
+  Q scenarios preserved unchanged plus the two Q-F01 negative controls).
+- The four Q-F02 mutation controls: all detected (exit 0 as required).
+- Protected-path check against the Q-R1 baseline `cc8cf10b…`: PASS (the
+  pre-commit check reports no committed differences; the post-commit check
+  is recorded in §35.6).
+
+Source/executable bindings (`bindings.txt`, base_revision `cc8cf10b…`):
+working-tree SHA-256 of the corrected sources — `c/qwen36.c`
+`0685f5ace3916b44c02d720a94acc39b172846b13ac9c60a72fe43228cf93b6a`,
+`c/tests/test_qwen36_cctv_typed.c`
+`d459c4d0de189c4fc3e319ac15fcc93508decd4c74f3aef7138c4486128a6934`,
+`c/tests/run_qwen36_cctv_q.sh`
+`316eca173dfb1fa7f830b41e28b653cffbc54dc7555b75d888c5b520d49c7489`,
+`tests/check_c30e_protected_paths.sh`
+`1634118d6c071ca6bf15e3a1b92fdbb7816af75b4e3fcb6aed2e311b6dfa9bab` — were
+re-verified equal to the committed content after the campaign; the accepted
+adapter/recorder/validator sources and all campaign executables are hashed
+in `bindings.txt`. The earlier `C30E_E2_3C1_A`, `-R1`, `-R2`, `-R3`, `-R4`
+and `-Q` evidence directories are unchanged.
+
+### 35.5 Status, limitations and next safe action (Q-R1)
+
+Honest limitations (unchanged in kind, now explicit in the fixture header):
+the typed fixtures are helper-level integration qualification — the
+surrounding Qwen control flow is reproduced synthetically and the
+computational operations between boundaries are synthetic, not actual
+inference execution. The actual production hook placement inside
+`step_ex_control`, `layers_forward_control`, `q36_serve_start` and
+`q36_spec_step` is qualified by source inspection against the inspected
+call-site matrix (§34.2), the production CPU build gate, and the mutation
+controls that prove the qualification detects omitted or misplaced hooks in
+the actual source; the production path itself is not executed model-free
+(weights are required). No stronger claim is made. The approved fixed budget
+(726 computational + 3 lifecycle + 76 reserved C30d + 218 unallocated;
+1,024 physical / 1,023 usable ring slots; 64 MiB aggregate ceiling; one
+producer, one collector, one terminal drain) is unchanged; no per-event
+allocation, new synchronization or schema feature was introduced.
+Critical-path and recoverable-time eligibility remain UNKNOWN.
+
+This executor does not self-accept; independent review remains required.
+Next safe action: stop for independent review. Do not proceed to E2.3c1-M.

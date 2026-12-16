@@ -9062,17 +9062,27 @@ static int g_q36_cctv_forwards;         /* admitted computational forwards */
 static int g_q36_cctv_topo_checked;
 static int g_q36_cctv_topo_ok;
 
-/* The supported topology binding: 40 layers, interleaved attention
- * is_attn[i] = (i % 4 == 3), DeltaNet elsewhere, no LFM3 short-convolution
- * variant. Static per process (one model per engine), cached after the first
- * check. Configurations outside the binding are explicitly excluded rather
- * than silently substituted. */
+/* The supported topology binding: the actual supported Qwen3.6-35B-A3B
+ * computational topology — 40 layers, interleaved attention is_attn[i] =
+ * (i % 4 == 3) with DeltaNet on the other 30, no LFM3 short-convolution
+ * variant, and a routed-MoE block on every layer. The MoE binding is the
+ * computational one the whole-MoE envelope actually observes: moe_ex() takes
+ * the routed path only when n_experts > 0 and the layer is not designated
+ * dense; a dense checkpoint (n_experts == 0), topk == 0 or a designated dense
+ * layer (mixed-dense / Flint) takes the dense shared-expert path, which is a
+ * different computation. Dense, mixed-dense and alternate model
+ * configurations are therefore conservatively excluded rather than silently
+ * observed as MoE. Static per process (one model per engine), cached after
+ * the first check; configurations outside the binding are explicitly refused. */
 static int q36_cctv_topology_ok(const Cfg *c) {
     if (g_q36_cctv_topo_checked) return g_q36_cctv_topo_ok;
     g_q36_cctv_topo_checked = 1;
-    g_q36_cctv_topo_ok = c->n_layers == 40 && !c->lfm3 && c->is_attn != NULL;
-    for (int i = 0; g_q36_cctv_topo_ok && i < 40; i++)
+    g_q36_cctv_topo_ok = c->n_layers == 40 && !c->lfm3 && c->is_attn != NULL &&
+                         c->n_experts > 0 && c->topk > 0;
+    for (int i = 0; g_q36_cctv_topo_ok && i < 40; i++) {
         if (c->is_attn[i] != (uint8_t)((i % 4) == 3)) g_q36_cctv_topo_ok = 0;
+        if (c->dense_layer && c->dense_layer[i]) g_q36_cctv_topo_ok = 0;
+    }
     return g_q36_cctv_topo_ok;
 }
 
@@ -9471,7 +9481,22 @@ static void q36_cctv_phase_set(int phase) { g_q36_cctv_phase = phase; }
 /* Begin the forward envelope for an actual eligible main-trunk invocation.
  * The caller's phase marker is consumed unconditionally. A refusal (profile
  * limit, unsupported invocation) or any capture failure stops observation;
- * inference continues under its existing behavior. */
+ * inference continues under its existing behavior.
+ *
+ * R3-F01/Q-R1 eligibility-transition invariant: once a forward has been
+ * admitted, this ineligible-return path cannot leave an open detailed window
+ * spanning unobserved computation, because eligibility is stable for the
+ * request. The marker-carrying call sites (the q36_serve_start prefill and
+ * the q36_spec_step ordinary-decode branch) always run with g_q36_rowwise==0,
+ * and every eligibility predicate is static for the request: selection,
+ * admission and context are fixed at ACCEPT; g_q36_mux_slots, the Vulkan/CUDA
+ * chains and g_q36_mtp.on are fixed at engine initialization; the topology
+ * binding is cached and model-static. The only per-call predicate
+ * (g_q36_rowwise) is 1 solely on the speculative-verify branch, which never
+ * sets a phase marker and closes the window through q36_cctv_verify_boundary
+ * before its forward. Hence an eligible admitted forward implies every later
+ * marker-carrying forward is eligible, and the window is never left open
+ * across an ineligible computation within the supported production profile. */
 static void q36_cctv_forward_enter(const Cfg *c, int rows) {
     int phase = g_q36_cctv_phase;
     g_q36_cctv_phase = Q36_CCTV_PHASE_NONE;

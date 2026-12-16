@@ -157,7 +157,7 @@ done
 # ---------------------------------------------------------------------------
 # 4. Typed computational camera integration fixtures (new).
 # ---------------------------------------------------------------------------
-TYPED_CASES="off admission-fail prefill-batched prefill-single-row reuse two-forward validator third-forward topology-unsupported excluded-paths verify-close abort-before-layer cancel-between-layers partial-failure privacy-ownership"
+TYPED_CASES="off admission-fail prefill-batched prefill-single-row reuse two-forward validator third-forward topology-unsupported topology-dense topology-mixed-dense excluded-paths verify-close abort-before-layer cancel-between-layers partial-failure privacy-ownership"
 TYPED_CFLAGS="-O1 -Xclang -fopenmp -I$OMP_INC -Ic -DC30E_CCTV_ENABLED=1 -DC30E_CCTV_CAPTURE_TEST -DC30E_CCTV_INTEGRATION_TEST"
 record typed-normal-build clang $TYPED_CFLAGS \
     c/tests/test_qwen36_cctv_typed.c \
@@ -182,6 +182,87 @@ for case_name in $TYPED_CASES; do
         UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
         "$TMP/typed_fixtures_san" "$case_name"
 done
+
+# ---------------------------------------------------------------------------
+# 4b. Negative placement controls (E2.3c1-Q-R1 Q-F02): source-mutation
+# controls on DISPOSABLE copies only. Each mutation removes or mispositions a
+# production camera eligibility/boundary hook; the corresponding fixture
+# scenario MUST then fail (nonzero exit), demonstrating the controls detect
+# missing/misplaced hooks. The working tree is never mutated. mutation_control
+# prints its progress to stdout (captured by record) and returns 0 only when
+# the mutation is detected.
+# ---------------------------------------------------------------------------
+MUT_TMP=$(mktemp -d "${TMPDIR:-/tmp}/qwen36_cctv_q_mut.XXXXXX")
+mutation_control() {
+    # Variable names are prefixed to avoid shadowing the caller's globals in
+    # POSIX sh (function variables are global unless declared local).
+    mut_name=$1; mut_scenario=$2; mut_pyedit=$3
+    mut_dir="$MUT_TMP/$mut_name"
+    mkdir -p "$mut_dir/c/tests"
+    # Minimal source closure (the typed fixture's includes): all c/ sources and
+    # headers plus the fixture. Build artifacts are never copied; the working
+    # tree is never mutated.
+    cp c/*.c c/*.h "$mut_dir/c/"
+    cp c/tests/test_qwen36_cctv_typed.c "$mut_dir/c/tests/"
+    echo "mutation $mut_name: applying to disposable copy, scenario=$mut_scenario"
+    if ! ( cd "$mut_dir" && python3 -c "$mut_pyedit" ); then
+        echo "mutation $mut_name: EDIT FAILED"; return 1
+    fi
+    if ! ( cd "$mut_dir" && clang $TYPED_CFLAGS \
+        c/tests/test_qwen36_cctv_typed.c \
+        c/c30e_cctv_observer.c c/c30e_cctv_capture.c c/c30e_cctv_validator.c \
+        -lpthread -lm -L"$OMP_LIB" -lomp -framework Accelerate \
+        -o typed_mut ); then
+        echo "mutation $mut_name: BUILD FAILED"; return 1
+    fi
+    mut_rc=0
+    ( cd "$mut_dir" && DYLD_LIBRARY_PATH="$OMP_LIB" ./typed_mut \
+        "$mut_scenario" ) || mut_rc=$?
+    if [ "$mut_rc" -eq 0 ]; then
+        echo "mutation $mut_name: NOT DETECTED (scenario passed unexpectedly)"
+        return 1
+    fi
+    echo "mutation $mut_name: detected (scenario exit=$mut_rc as required)"
+    return 0
+}
+record mutation-moe-eligibility mutation_control \
+    moe-eligibility topology-dense '
+p="c/qwen36.c"; s=open(p).read()
+old="c->n_layers == 40 && !c->lfm3 && c->is_attn != NULL &&\n                         c->n_experts > 0 && c->topk > 0;"
+new="c->n_layers == 40 && !c->lfm3 && c->is_attn != NULL;"
+assert old in s
+open(p,"w").write(s.replace(old,new))'
+record mutation-verify-close mutation_control \
+    verify-close verify-close '
+p="c/qwen36.c"; s=open(p).read()
+old="""    c30e_cctv_capture_handle h = {0};
+    c30e_cctv_capture_status rc = c30e_cctv_capture_forward_begin(
+        g_q36_cctv_context, (uint32_t)rows, C30E_PHASE_VERIFY, &h);"""
+new="""    c30e_cctv_capture_handle h = {0};
+    c30e_cctv_capture_status rc = C30E_CCTV_CAPTURE_OK;
+    if (0)"""
+assert old in s
+open(p,"w").write(s.replace(old,new))'
+record mutation-op-kind mutation_control \
+    op-kind validator '
+p="c/qwen36.c"; s=open(p).read()
+old="""        attention ? C30E_CAPTURE_ATTENTION : C30E_CAPTURE_DELTANET, layer,
+        &g_q36_cctv_op);"""
+new="""        attention ? C30E_CAPTURE_DELTANET : C30E_CAPTURE_ATTENTION, layer,
+        &g_q36_cctv_op);"""
+assert old in s
+open(p,"w").write(s.replace(old,new))'
+record mutation-layer-boundary mutation_control \
+    layer-boundary two-forward '
+p="c/qwen36.c"; s=open(p).read()
+old="""static void q36_cctv_layer_enter(int layer) {
+    if (!g_q36_cctv_observing) return;"""
+new="""static void q36_cctv_layer_enter(int layer) {
+    if (!g_q36_cctv_observing) return;
+    if (layer == 7) return;"""
+assert old in s
+open(p,"w").write(s.replace(old,new))'
+rm -rf "$MUT_TMP"
 
 # ---------------------------------------------------------------------------
 # 5. Protected-path verification against the Q assignment baseline.

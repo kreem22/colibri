@@ -2,13 +2,22 @@
  * E2.3c1-Q model-free controls for the typed computational camera installed
  * at the actual Qwen computational boundaries in qwen36.c.
  *
- * These fixtures drive the exact production camera functions (the same
- * functions the production call sites in step_ex_control,
- * layers_forward_control and q36_spec_step invoke) without a model: a Cfg
- * describing the supported (or an unsupported) topology is supplied by the
- * test. Actual production-path execution (the camera functions at the real
- * boundaries) is distinguished here from isolated adapter simulation (the
- * standalone adapter fixture groups, which never link qwen36.c).
+ * EVIDENCE CLASSIFICATION (E2.3c1-Q-R1 Q-F02): these are HELPER-LEVEL
+ * INTEGRATION controls. They drive the exact production camera functions
+ * (the same q36_cctv_* functions the production call sites in
+ * step_ex_control, layers_forward_control and q36_spec_step invoke) without
+ * a model, supplying a Cfg for the supported (or an unsupported) topology.
+ * The surrounding Qwen control flow (phase-marker selection, prefix-reuse
+ * rows, full-restore skip, verify boundary, abort/cancel paths) is
+ * reproduced synthetically here; the computational operations between
+ * boundaries are synthetic, NOT actual inference execution. The actual
+ * production hook placement inside those functions executes as part of real
+ * inference (weights required) and is qualified by source inspection, the
+ * production build (compile/link/symbol controls) and these helper-level
+ * controls — it is not executed model-free (see the handover limitation).
+ * Actual production-path execution is distinguished here from isolated
+ * adapter simulation (the standalone adapter groups, which never link
+ * qwen36.c).
  *
  * Validator expectations are source-derived: the fixture records the emission
  * sequence and containment plan it drives, together with the API-returned
@@ -50,6 +59,12 @@ static void topo_supported(topo_cfg *tc) {
     memset(tc, 0, sizeof(*tc));
     tc->cfg.n_layers = 40;
     tc->cfg.lfm3 = 0;
+    /* The actual supported Qwen3.6-35B-A3B routed-MoE configuration:
+     * 256 experts, top-8 routing (docs/qwen36.md); dense_layer stays NULL
+     * (no mlp_only_layers), so every layer takes the routed moe_ex() path
+     * the whole-MoE envelope observes. */
+    tc->cfg.n_experts = 256;
+    tc->cfg.topk = 8;
     for (int i = 0; i < 40; i++) tc->is_attn[i] = (uint8_t)((i % 4) == 3);
     tc->cfg.is_attn = tc->is_attn;
 }
@@ -541,6 +556,47 @@ int main(int argc, char **argv) {
             return fail(which, "unsupported topology must not be observed");
         if (q36_cctv_test_forwards() || q36_cctv_test_typed_active())
             return fail(which, "unsupported topology engaged the camera");
+        record_emit(id->task_id, C30E_TASK_END);
+        q36_cctv_test_finish(Q36_CCTV_NORMAL);
+        const c30e_cctv_evidence *ev = q36_cctv_test_evidence();
+        if (!ev || ev->event_count != 3)
+            return fail(which, "lifecycle-only footage (3 records)");
+        if (ev->events[2].task.task_state != C30E_TASK_END)
+            return fail(which, "legacy END terminal preserved");
+        return 0;
+    }
+
+    if (!strcmp(which, "topology-dense")) {
+        /* Q-F01 negative control: a dense checkpoint (n_experts == 0) takes
+         * the dense shared-expert path in moe_ex(), not the routed MoE the
+         * whole-MoE envelope observes; it is conservatively excluded. */
+        tc.cfg.n_experts = 0;
+        tc.cfg.topk = 0;
+        if (drive_forward(&tc, 17, Q36_CCTV_PHASE_PREFILL) == 0)
+            return fail(which, "dense configuration must not be observed");
+        if (q36_cctv_test_forwards() || q36_cctv_test_typed_active())
+            return fail(which, "dense configuration engaged the camera");
+        record_emit(id->task_id, C30E_TASK_END);
+        q36_cctv_test_finish(Q36_CCTV_NORMAL);
+        const c30e_cctv_evidence *ev = q36_cctv_test_evidence();
+        if (!ev || ev->event_count != 3)
+            return fail(which, "lifecycle-only footage (3 records)");
+        if (ev->events[2].task.task_state != C30E_TASK_END)
+            return fail(which, "legacy END terminal preserved");
+        return 0;
+    }
+
+    if (!strcmp(which, "topology-mixed-dense")) {
+        /* Q-F01 negative control: a mixed-dense (Flint) configuration with a
+         * designated dense layer takes the dense path on that layer; it is
+         * conservatively excluded rather than observed as MoE. */
+        static uint8_t dense_layer[40];
+        dense_layer[5] = 1;   /* one designated dense layer */
+        tc.cfg.dense_layer = dense_layer;
+        if (drive_forward(&tc, 17, Q36_CCTV_PHASE_PREFILL) == 0)
+            return fail(which, "mixed-dense configuration must not be observed");
+        if (q36_cctv_test_forwards() || q36_cctv_test_typed_active())
+            return fail(which, "mixed-dense configuration engaged the camera");
         record_emit(id->task_id, C30E_TASK_END);
         q36_cctv_test_finish(Q36_CCTV_NORMAL);
         const c30e_cctv_evidence *ev = q36_cctv_test_evidence();
