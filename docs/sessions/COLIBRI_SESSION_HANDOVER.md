@@ -3598,7 +3598,7 @@ independently rechecked `shasum -a 256 -c` → all entries OK.
 SHA-256 of the changed adapter/fixture/runner/checker/contract sources,
 the recorder/validator sources (hash-identical to the accepted baseline)
 and every campaign executable. The pre-commit protected-path check reports
-no committed differences; the post-commit check is recorded in §38.6.
+no committed differences; the post-commit check is recorded in §38.7.
 
 ### 38.6 Status, limitations and next safe action
 
@@ -3614,3 +3614,37 @@ Makefile gate change remains a protected-file proposal requiring separate
 authorization. Critical-path and recoverable-time eligibility remain
 UNKNOWN. This executor does not self-accept. Next safe action: stop for
 independent review. Do not begin M1.
+
+### 38.7 Verified push record (M0)
+
+The E2.3c1-M0 closure was pushed to `fork/feature-C30E-CCTV`. The
+correction commit is
+`d1d88606345995bc02c68ef4273cb05410e1d8ea` (22 files: the additive
+adapter GPU sub-scope `c/c30e_cctv_capture.c/.h`, the 11 focused GPU
+fixture groups in `tests/test_c30e_cctv_capture_fixtures.c` with the 34
+accepted groups preserved, the scoped runner
+`c/tests/run_c30e_cctv_m0.sh`, the scoped protected-path checker, the
+Metal contract §0 corrections, the evidence directory
+`docs/experiments/evidence/C30E_E2_3C1_M0/run-20261216T072329Z/` — all
+13 manifest-listed entries, including the force-staged .log files ignored
+by the repository-wide `*.log` rule — and handover §38).
+
+The post-commit protected-path check against the M0 assignment baseline
+`2db7a6feb82b2ccf78d68f4598545cd2bfba4f33` passed (exit 0): every
+committed change is within the authorized scope. The recorder, validator,
+schema, Metal backend, Makefile, Qwen production source, inference
+kernels, frozen E1, existing production binaries and all historical
+evidence are byte-identical to the baseline (the recorder/validator
+source hashes are recorded in `bindings.txt`).
+
+The evidence manifest was verified against an isolated extraction of the
+committed Git tree (`git archive HEAD` into a temporary directory): all
+13 manifest entries exist and match their recorded hashes, and the
+extracted `SHA256SUMS` is itself
+`5aa5b2e610b8720d75e6a01fd9e68c399c72f30531593d2ee1686719c6e6e9b9`.
+
+After that push, local HEAD and `git ls-remote fork feature-C30E-CCTV`
+were verified equal at `d1d88606345995bc02c68ef4273cb05410e1d8ea`. This
+record commit itself is pushed and re-verified so the remote HEAD equals
+the final local SHA. Next safe action: stop for independent review
+(§38.6). Do not begin M1.
