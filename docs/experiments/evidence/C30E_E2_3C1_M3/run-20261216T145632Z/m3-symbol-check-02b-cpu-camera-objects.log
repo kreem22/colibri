@@ -1,0 +1,5 @@
+COMMAND: bounded 120 sh -c grep -q "^object=qwen36_c30e_cctv_observer.o sha256=" "$1" && \
+     grep -q "^object=qwen36_c30e_cctv_capture.o sha256=" "$1" && \
+     grep -q "^object=backend_metal.o ABSENT" "$1" && \
+     grep -q "^object=qwen36_qpack.o ABSENT" "$1" _ docs/experiments/evidence/C30E_E2_3C1_M3/run-20261216T145632Z/state-02-cpu-camera.txt
+exit_status=0

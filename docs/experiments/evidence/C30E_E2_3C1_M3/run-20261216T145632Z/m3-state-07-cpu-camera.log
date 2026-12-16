@@ -1,0 +1,18 @@
+COMMAND: dump_state docs/experiments/evidence/C30E_E2_3C1_M3/run-20261216T145632Z/state-07-cpu-camera.txt /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3.kp1S3y/tree/c/qwen36
+binary=/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3.kp1S3y/tree/c/qwen36
+601744a6a0f8ef69ad87551f53e9ac2f74def69be0438ecdd4a3176260c62d42  /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3.kp1S3y/tree/c/qwen36
+config_stamp=C30E_CCTV_ENABLED=1|C30E_CCTV_METAL_ENABLED=0|METAL=0|CC=clang|METALXX=clang++ -x objective-c++ -std=gnu++17 -fobjc-arc -O3|CFLAGS=-O3 -Xclang -fopenmp -I/opt/homebrew/opt/libomp/include -Wall -Wextra -Wno-unused-parameter -Wno-misleading-indentation -Wno-unused-function -MMD -MP -DC30E_CCTV_ENABLED=1|LDFLAGS=-lm -L/opt/homebrew/opt/libomp/lib -lomp -framework Accelerate|OBJ=qwen36_c30e_cctv_observer.o qwen36_c30e_cctv_capture.o
+build_config_stamp_sha256=4d60decc34586be05118caeed05df54f1c77807b8d3365031d38078eb981a5f7
+object=qwen36_c30e_cctv_observer.o sha256=983ef229f7458cf5b772277d8a1bfe3d4c4f19463c5851980a4326b4fcf8f4f9
+object=qwen36_c30e_cctv_capture.o sha256=0fa7683f62af50b219c4f0e0af62a13172ed8842abc758892267f50b124b106c
+object=backend_metal.o sha256=e4c77e3e2421d9736ead5a329d488bed7e8ffc19674361eb16482a9ccb9a65d1
+object=qwen36_qpack.o sha256=f9d450f16775bdac57933b935f05f06242da485709d0dc6a5c6284dc64fb6af9
+object=qpack.o sha256=523e9d436f6ca8088058f96f9e01bccc55cb0479b86c10c77609d3ff93e3b0c5
+nm_cctv=50
+nm_q36_cctv_gpu=0
+nm_traced=0
+nm_traced_undefined=0
+nm_qq=0
+nm_validator=0
+nm_test_hooks=0
+exit_status=0

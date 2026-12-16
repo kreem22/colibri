@@ -1,0 +1,18 @@
+COMMAND: dump_state docs/experiments/evidence/C30E_E2_3C1_M3/run-20261216T145632Z/state-12-after-header.txt /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3.kp1S3y/tree/c/qwen36
+binary=/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3.kp1S3y/tree/c/qwen36
+4945ff4877535272224f2ba111c507c5eece153ececf15d1ee0fa07e5b8dcbf1  /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3.kp1S3y/tree/c/qwen36
+config_stamp=C30E_CCTV_ENABLED=1|C30E_CCTV_METAL_ENABLED=1|METAL=1|CC=clang|METALXX=clang++ -x objective-c++ -std=gnu++17 -fobjc-arc -O3|CFLAGS=-O3 -Xclang -fopenmp -I/opt/homebrew/opt/libomp/include -Wall -Wextra -Wno-unused-parameter -Wno-misleading-indentation -Wno-unused-function -MMD -MP -DCOLI_METAL -DQWEN36_QPACK -DC30E_CCTV_ENABLED=1 -DC30E_CCTV_METAL_ENABLED=1|LDFLAGS=-lm -L/opt/homebrew/opt/libomp/lib -lomp -framework Accelerate -framework Metal -framework Foundation -lc++|OBJ=qwen36_c30e_cctv_observer.o qwen36_c30e_cctv_capture.o qwen36_qpack.o qpack.o backend_metal.o
+build_config_stamp_sha256=95c12110fe2ba140dc14e87ae550c417562cdcb51956a80b4adc0c70b353b9e3
+object=qwen36_c30e_cctv_observer.o sha256=983ef229f7458cf5b772277d8a1bfe3d4c4f19463c5851980a4326b4fcf8f4f9
+object=qwen36_c30e_cctv_capture.o sha256=0fa7683f62af50b219c4f0e0af62a13172ed8842abc758892267f50b124b106c
+object=backend_metal.o sha256=e4c77e3e2421d9736ead5a329d488bed7e8ffc19674361eb16482a9ccb9a65d1
+object=qwen36_qpack.o sha256=f9d450f16775bdac57933b935f05f06242da485709d0dc6a5c6284dc64fb6af9
+object=qpack.o sha256=523e9d436f6ca8088058f96f9e01bccc55cb0479b86c10c77609d3ff93e3b0c5
+nm_cctv=50
+nm_q36_cctv_gpu=6
+nm_traced=3
+nm_traced_undefined=0
+nm_qq=13
+nm_validator=0
+nm_test_hooks=0
+exit_status=0

@@ -1,0 +1,5 @@
+COMMAND: make -C /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3.kp1S3y/tree/c qwen36 QWEN36_CFLAGS=-DC30E_CCTV_METAL_ENABLED=1 C30E_CCTV_ENABLED=1
+EXPECTED REJECTION TOKEN: must be controlled by the Make variables, not an externally supplied flag channel
+Makefile:1570: *** production qwen36 build: C30E_CCTV_ENABLED/C30E_CCTV_METAL_ENABLED compile definitions must be controlled by the Make variables, not an externally supplied flag channel (QWEN36_CCTV_CFLAGS override included).  Stop.
+exit_status=2
+rejection-token-present

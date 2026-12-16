@@ -38,10 +38,21 @@ endif
 EXTRA_CFLAGS  ?=
 EXTRA_LDFLAGS ?=
 C30E_CCTV_ENABLED ?= 0
+# E2.3c1-M3: the explicit Metal camera profile gate. C30E_CCTV_METAL_ENABLED=1
+# selects the qualified synchronous IQ2 Metal computational camera build; it
+# requires C30E_CCTV_ENABLED=1 AND METAL=1 and never implicitly enables them.
+# The accepted caller-side predicate (qwen36.c) is
+#   C30E_CCTV_ENABLED && C30E_CCTV_METAL_ENABLED && COLI_METAL
+# so all three compile definitions must come from the authorized Make
+# variables, never from an externally supplied flag channel.
+C30E_CCTV_METAL_ENABLED ?= 0
 ifneq ($(filter -DC30E_CCTV_ENABLED%,$(CFLAGS) $(EXTRA_CFLAGS)),)
 $(error C30E_CCTV_ENABLED must be controlled by the Make variable, not an externally supplied compile definition)
 endif
-ifneq ($(filter -DC30E_CCTV_CAPTURE_TEST% -DC30E_CCTV_TEST_HOOKS% -DC30E_CCTV_INTEGRATION_TEST%,$(CFLAGS) $(EXTRA_CFLAGS)),)
+ifneq ($(filter -DC30E_CCTV_METAL_ENABLED%,$(CFLAGS) $(EXTRA_CFLAGS)),)
+$(error C30E_CCTV_METAL_ENABLED must be controlled by the Make variable, not an externally supplied compile definition)
+endif
+ifneq ($(filter -DC30E_CCTV_CAPTURE_TEST% -DC30E_CCTV_TEST_HOOKS% -DC30E_CCTV_INTEGRATION_TEST% -DCOLI_METAL_LIFETIME_TEST%,$(CFLAGS) $(EXTRA_CFLAGS)),)
 $(error production builds may not supply CCTV test-hook compile definitions)
 endif
 ifneq ($(C30E_CCTV_ENABLED),0)
@@ -49,12 +60,36 @@ ifneq ($(C30E_CCTV_ENABLED),1)
 $(error C30E_CCTV_ENABLED must be exactly 0 or 1)
 endif
 endif
-ifeq ($(C30E_CCTV_ENABLED),1)
-ifneq ($(filter 1,$(CUDA) $(CUDA_DLL) $(HIP) $(HIP_DLL) $(METAL) $(VK) $(XDNA)),)
-$(error C30E_CCTV_ENABLED=1 is qualified only for the CPU-only qwen36 target; disable CUDA/HIP/Metal/Vulkan/XDNA)
+ifneq ($(C30E_CCTV_METAL_ENABLED),0)
+ifneq ($(C30E_CCTV_METAL_ENABLED),1)
+$(error C30E_CCTV_METAL_ENABLED must be exactly 0 or 1)
 endif
+endif
+ifeq ($(C30E_CCTV_METAL_ENABLED),1)
+ifneq ($(C30E_CCTV_ENABLED),1)
+$(error C30E_CCTV_METAL_ENABLED=1 requires C30E_CCTV_ENABLED=1 (the Metal camera profile is a subset of the CCTV build; no option is implicitly enabled))
+endif
+ifneq ($(METAL),1)
+$(error C30E_CCTV_METAL_ENABLED=1 requires METAL=1 (the Metal camera profile needs the real Apple-GPU backend; no option is implicitly enabled))
+endif
+ifneq ($(filter 1,$(CUDA) $(CUDA_DLL) $(HIP) $(HIP_DLL) $(VK) $(XDNA)),)
+$(error C30E_CCTV_METAL_ENABLED=1 is qualified only for the synchronous IQ2 Metal camera profile; disable CUDA/HIP/Vulkan/XDNA)
+endif
+endif
+ifeq ($(C30E_CCTV_ENABLED),1)
+ifneq ($(filter 1,$(CUDA) $(CUDA_DLL) $(HIP) $(HIP_DLL) $(VK) $(XDNA)),)
+$(error C30E_CCTV_ENABLED=1 is qualified only for the CPU-only or explicit Metal-camera qwen36 target; disable CUDA/HIP/Vulkan/XDNA)
+endif
+ifeq ($(METAL),1)
+ifneq ($(C30E_CCTV_METAL_ENABLED),1)
+$(error C30E_CCTV_ENABLED=1 with METAL=1 requires the explicit C30E_CCTV_METAL_ENABLED=1 Metal camera profile (make qwen36 METAL=1 C30E_CCTV_ENABLED=1 C30E_CCTV_METAL_ENABLED=1))
+endif
+endif
+# METAL=1 supplies -DCOLI_METAL internally (after this gate); an externally
+# supplied accelerated/qpack compile definition is still refused in every
+# CCTV configuration, including the Metal camera profile.
 ifneq ($(filter -DCOLI_CUDA% -DCOLI_METAL% -DCOLI_VULKAN% -DCOLI_XDNA% -DQWEN36_QPACK%,$(CFLAGS) $(EXTRA_CFLAGS)),)
-$(error C30E_CCTV_ENABLED=1 does not support accelerated backend or qpack compile flags)
+$(error C30E_CCTV_ENABLED=1 does not support externally supplied accelerated backend or qpack compile flags; METAL=1 supplies COLI_METAL internally)
 endif
 ifneq ($(filter -DC30E_CCTV_CAPTURE_TEST -DC30E_CCTV_TEST_HOOKS -DC30E_CCTV_INTEGRATION_TEST,$(CFLAGS) $(EXTRA_CFLAGS)),)
 $(error C30E_CCTV_ENABLED=1 does not support production CCTV test-hook definitions)
@@ -1198,7 +1233,10 @@ cuda-dsv4-dg-dll: backend_cuda_dsv4.cu backend_cuda_dsv4.h dsv4.def $(DEEPGEMM_S
 dsv4-cuda-loader-test: tests/test_dsv4_decode_cuda.c backend_loader_dsv4.c backend_cuda_dsv4.h
 	$(CC) $(CFLAGS) tests/test_dsv4_decode_cuda.c backend_loader_dsv4.c -o dsv4_decode_loader_test$(EXE)
 	./dsv4_decode_loader_test$(EXE)
-backend_metal.o: backend_metal.mm backend_metal.h affine_quant.h
+# E2.3c1-M3: the M1 private trace header and the frozen E1 result header are
+# real inputs of backend_metal.mm (both #included); a stale backend object
+# must never silently satisfy a production link after either changes.
+backend_metal.o: backend_metal.mm backend_metal.h affine_quant.h c30e_e1_iq2_gpu_trace.h c30e_e1_iq2_result.h
 	$(METALXX) -c backend_metal.mm -o $@
 
 metal-test: tests/test_backend_metal.mm backend_metal.mm backend_metal.h affine_quant.h
@@ -1442,6 +1480,21 @@ endif
 olmoe$(EXE): olmoe.c $(CHAIN_CUDA_OBJ) $(VK_OBJ) $(VK_SPV) .build-config
 	$(CC) $(CFLAGS) olmoe.c $(CHAIN_CUDA_OBJ) $(VK_OBJ) -o olmoe$(EXE) $(LDFLAGS)
 
+# ENGINES WITHOUT A CUDA BACKEND (#783). kimi_k3.c contains no COLI_CUDA code
+# at all — its GPU path is Vulkan. But CUDA=1 appends -DCOLI_CUDA to the
+# global CFLAGS and the cudart libs to LDFLAGS, so `make kimi_k3 CUDA=1` used
+# to compile a define that matches nothing, link a runtime it never calls, and
+# emit no warning: every observable signal said "CUDA build" and the GPUs
+# stayed idle. Strip the flags for these targets and say so once, loudly.
+# E2.3c1-M3: defined here (before the Qwen36 section) so the Qwen CCTV
+# configuration fingerprint below expands these variables correctly at
+# parse time; every recipe reference expands at execution time exactly as
+# before (recursive assignments — no behavior change).
+comma := ,
+NOCUDA_CFLAGS  = $(filter-out -DCOLI_CUDA -DCOLI_ANS,$(CFLAGS))
+NOCUDA_LDFLAGS = $(filter-out -lcudart -lcublasLt -lcublas -lstdc++ -lcuda -L$(CUDA_HOME)/lib64 \
+                   -Wl$(comma)-rpath$(comma)$(CUDA_HOME)/lib64,$(LDFLAGS))
+
 # Qwen3.6-35B-A3B engine (hybrid Gated Attention + Gated DeltaNet + streaming
 # MoE). With CUDA=1 the optional VRAM expert tier (qwen36_tier.c) is compiled
 # in and reuses the shared CUDA backend; without it the engine is CPU-only
@@ -1492,11 +1545,36 @@ QWEN36_CCTV_CFLAGS =
 ifeq ($(C30E_CCTV_ENABLED),1)
 QWEN36_CCTV_OBJ = qwen36_c30e_cctv_observer.o qwen36_c30e_cctv_capture.o
 QWEN36_CCTV_CFLAGS = -DC30E_CCTV_ENABLED=1
+# E2.3c1-M3: the Metal camera compile definition is Qwen-target-private and
+# is carried ONLY here (never in the shared CFLAGS or any other engine build);
+# the gate above guarantees CCTV=1 && METAL=1 && the explicit opt-in.
+ifeq ($(C30E_CCTV_METAL_ENABLED),1)
+QWEN36_CCTV_CFLAGS += -DC30E_CCTV_METAL_ENABLED=1
+endif
 ifneq ($(LINUX),)
 QWEN36_CCTV_LDFLAGS = -luuid
 endif
 endif
-C30E_CCTV_CONFIG = C30E_CCTV_ENABLED=$(C30E_CCTV_ENABLED)|CC=$(CC)|CFLAGS=$(strip $(QWEN36_CFLAGS) $(QWEN36_CCTV_CFLAGS))|LDFLAGS=$(strip $(QWEN36_LDFLAGS) $(QWEN36_CCTV_LDFLAGS))
+# E2.3c1-M3 compile-definition authority, final expansion check: the
+# production qwen36 recipe expands the channels below, and a command-line
+# variable assignment overrides any Makefile assignment, so every externally
+# suppliable channel is checked for (a) fixture-only definitions that must
+# never enter production and (b) the Make-controlled CCTV definitions outside
+# their single legitimate internal carrier (QWEN36_CCTV_CFLAGS above).
+# Legitimate internal additions (-DCOLI_METAL via METAL=1, -DQWEN36_QPACK via
+# the Metal qpack support) are not in either refused list.
+ifneq ($(filter -DC30E_CCTV_CAPTURE_TEST% -DC30E_CCTV_TEST_HOOKS% -DC30E_CCTV_INTEGRATION_TEST% -DCOLI_METAL_LIFETIME_TEST%,$(CC) $(CFLAGS) $(EXTRA_CFLAGS) $(LDFLAGS) $(EXTRA_LDFLAGS) $(METALXX) $(QWEN36_CFLAGS) $(QWEN36_CCTV_CFLAGS) $(QWEN36_LDFLAGS) $(QWEN36_CCTV_LDFLAGS)),)
+$(error production qwen36 build: fixture-only compile definitions (C30E_CCTV_CAPTURE_TEST/C30E_CCTV_TEST_HOOKS/C30E_CCTV_INTEGRATION_TEST/COLI_METAL_LIFETIME_TEST) may not be supplied through any flag channel)
+endif
+ifneq ($(filter -DC30E_CCTV_ENABLED% -DC30E_CCTV_METAL_ENABLED%,$(CC) $(CFLAGS) $(EXTRA_CFLAGS) $(LDFLAGS) $(EXTRA_LDFLAGS) $(METALXX) $(QWEN36_CFLAGS) $(QWEN36_LDFLAGS) $(QWEN36_CCTV_LDFLAGS)),)
+$(error production qwen36 build: C30E_CCTV_ENABLED/C30E_CCTV_METAL_ENABLED compile definitions must be controlled by the Make variables, not an externally supplied flag channel (QWEN36_CCTV_CFLAGS override included))
+endif
+# E2.3c1-M3: the configuration fingerprint binds the new Metal camera profile
+# (the explicit opt-in variable, the METAL platform switch and its compiler)
+# plus the actual target-private objects and link inputs, so switching any
+# relevant setting rebuilds/relinks and no stale production artifact can
+# silently satisfy a link.
+C30E_CCTV_CONFIG = C30E_CCTV_ENABLED=$(C30E_CCTV_ENABLED)|C30E_CCTV_METAL_ENABLED=$(C30E_CCTV_METAL_ENABLED)|METAL=$(METAL)|CC=$(CC)|METALXX=$(METALXX)|CFLAGS=$(strip $(QWEN36_CFLAGS) $(QWEN36_CCTV_CFLAGS))|LDFLAGS=$(strip $(QWEN36_LDFLAGS) $(QWEN36_CCTV_LDFLAGS))|OBJ=$(strip $(QWEN36_CCTV_OBJ) $(QWEN36_QPACK_OBJ) $(QWEN36_TIER_OBJ) $(METAL_OBJ))
 C30E_CCTV_CONFIG_OLD := $(shell cat .c30e-cctv-build-config 2>/dev/null)
 C30E_CCTV_CONFIG_FORCE =
 ifneq "$(C30E_CCTV_CONFIG)" "$(C30E_CCTV_CONFIG_OLD)"
@@ -1527,7 +1605,12 @@ qpack.o: qpack.c .build-config
 	$(CC) $(QWEN36_CFLAGS) -c qpack.c -o $@
 # Rebuild when CUDA_DLL changes; otherwise an existing CPU-only executable can
 # be reported as up to date despite selecting the Windows CUDA DLL tier.
-qwen36$(EXE): qwen36.c $(QWEN36_TIER_OBJ) $(QWEN36_QPACK_OBJ) $(QWEN36_CCTV_OBJ) $(CUDA_OBJ) $(METAL_OBJ) $(VK_OBJ) $(VK_SPV) .build-config $(C30E_CCTV_CONFIG_FORCE)
+# E2.3c1-M3: qwen36.c is compiled inside this recipe, so the headers it
+# #includes (the E1 accounting header, the CCTV adapter header under the CCTV
+# gate, and the frozen E1 result / M1 trace headers under COLI_METAL and the
+# Metal camera predicate) are real prerequisites: a relevant header change
+# must trigger the recompile/relink, never a silent reuse of stale objects.
+qwen36$(EXE): qwen36.c c30e_e1_iq2_accounting.h c30e_cctv_capture.h c30e_e1_iq2_result.h c30e_e1_iq2_gpu_trace.h $(QWEN36_TIER_OBJ) $(QWEN36_QPACK_OBJ) $(QWEN36_CCTV_OBJ) $(CUDA_OBJ) $(METAL_OBJ) $(VK_OBJ) $(VK_SPV) .build-config $(C30E_CCTV_CONFIG_FORCE)
 	$(QWEN36_CCTV_LINK_PREPARE) $(CC) $(QWEN36_CFLAGS) $(QWEN36_CCTV_CFLAGS) qwen36.c $(QWEN36_TIER_OBJ) $(QWEN36_QPACK_OBJ) $(QWEN36_CCTV_OBJ) $(CUDA_OBJ) $(METAL_OBJ) $(VK_OBJ) -o $(QWEN36_CCTV_LINK_OUTPUT) $(strip $(QWEN36_LDFLAGS) $(QWEN36_CCTV_LDFLAGS)) $(QWEN36_CCTV_LINK_COMMIT) && printf '%s\n' '$(subst ','\'',$(C30E_CCTV_CONFIG))' > .c30e-cctv-build-config
 
 # Qwen-Image-2.1 text-to-image (docs/qwen-image.md). It reads the diffusers
@@ -2004,18 +2087,6 @@ inkling: inkling$(EXE)
 endif
 inkling$(EXE): inkling.c $(INK_CUDA_OBJ) $(METAL_OBJ) $(VK_OBJ) $(VK_SPV) .build-config
 	$(CC) $(CFLAGS) inkling.c $(INK_CUDA_OBJ) $(METAL_OBJ) $(VK_OBJ) -o inkling$(EXE) $(LDFLAGS)
-
-# ENGINES WITHOUT A CUDA BACKEND (#783).
-# kimi_k3.c contains no COLI_CUDA code at all — its GPU path is Vulkan. But
-# CUDA=1 appends -DCOLI_CUDA to the global CFLAGS and the cudart libs to
-# LDFLAGS, so `make kimi_k3 CUDA=1` used to compile a define that matches
-# nothing, link a runtime it never calls, and emit no warning: every
-# observable signal said "CUDA build" and the GPUs stayed idle. Strip the
-# flags for these targets and say so once, loudly.
-comma := ,
-NOCUDA_CFLAGS  = $(filter-out -DCOLI_CUDA -DCOLI_ANS,$(CFLAGS))
-NOCUDA_LDFLAGS = $(filter-out -lcudart -lcublasLt -lcublas -lstdc++ -lcuda -L$(CUDA_HOME)/lib64 \
-                   -Wl$(comma)-rpath$(comma)$(CUDA_HOME)/lib64,$(LDFLAGS))
 
 # GLM-5.3-Flash: routed experts stream from the int4-gs64 container.
 # METAL=1 accelerates resident matrices and routed MoE; CPU remains fallback.

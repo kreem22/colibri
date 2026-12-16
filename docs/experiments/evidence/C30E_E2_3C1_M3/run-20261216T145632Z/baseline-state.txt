@@ -1,0 +1,42 @@
+branch=feature-C30E-CCTV
+local_head=85681d0f5e18a60ff7011ef5b0cb7ebfe3e5cf38
+tracking_ref=85681d0f5e18a60ff7011ef5b0cb7ebfe3e5cf38
+expected_m3_baseline=85681d0f5e18a60ff7011ef5b0cb7ebfe3e5cf38
+worktree_status_porcelain=
+   M c/Makefile
+   M docs/experiments/C30E_E2_3C1_M_METAL_CAMERA_INSTALLATION_CONTRACT.md
+  ?? .meta-store/
+  ?? brewer-src.zip
+  ?? build_err.txt
+  ?? c/.c30e-build/
+  ?? c/.c30e-validator-build/
+  ?? c/qwen36.c30d
+  ?? c/qwen36.c30e
+  ?? c/qwen36.c30e-base
+  ?? c/tests/run_c30e_cctv_m3.sh
+  ?? c/tools/verify_c30e_m3_build_gate.py
+  ?? docs/experiments/C30E_E2_1_STANDALONE_ACCEPTANCE.md
+  ?? docs/experiments/C30E_E2_2A_SEMANTIC_CONTRACT.md
+  ?? docs/experiments/C30E_E2_2E_CONSERVATION_COMPLETENESS_VALIDATOR.md
+  ?? docs/experiments/C30E_E2_2_STANDALONE_VALIDATION_PLAN.md
+  ?? docs/experiments/C30E_E2_3C1_M2_ASSIGNMENT.md
+  ?? docs/experiments/C30E_E2_3C1_M3_ASSIGNMENT.md
+  ?? docs/experiments/C30E_E2_3C1_M3_WORKING.md
+  ?? docs/experiments/C30E_E2_3C1_M4_ASSIGNMENT.md
+  ?? docs/experiments/C30E_INDEPENDENT_INVESTIGATION_REPORT.md
+  ?? docs/experiments/evidence/C30E_E2_3B2_I1/run-20261214-i1-first/
+  ?? docs/experiments/evidence/C30E_E2_3B2_I1/run-20261214-i1-r1/
+  ?? docs/experiments/evidence/C30E_E2_3B2_I1/run-20261214-i1-r3-final/
+  ?? docs/experiments/evidence/C30E_E2_3B2_I1/run-20261214-i1-r3-verified/
+  ?? docs/experiments/evidence/C30E_E2_3B2_I1/run-20261214-i1-r3/
+  ?? docs/experiments/evidence/C30E_E2_3C1_M3/
+  ?? docs/plans/assets/
+  ?? logs/
+  ?? researchLogs/logs/c30d-baseline-20261201T065800Z/
+  ?? researchLogs/logs/c30d-qualification-20261201T071335Z/
+  ?? researchLogs/logs/c30d-runtime-20261202/
+  ?? researchLogs/logs/c30d-runtime-r2-20261202/
+  ?? researchLogs/logs/real-agent/
+  ?? test_c30e_cctv_fixtures
+  ?? tests/check_c30e_protected_paths_m3.sh
+exit_status=0

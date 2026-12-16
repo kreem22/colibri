@@ -1118,6 +1118,171 @@ M3/M4/M5: NOT STARTED.
 
 ---
 
+## 0M3. E2.3c1-M3 — Metal Camera Production Build Gate (superseding)
+
+The M2–M2R2 record was independently ACCEPTED within the model-free
+implementation, caller integration, production-source placement and
+offline evidence qualification scope (remote revision independently
+verified; 277/277 committed evidence hashes verified; the recorded
+273-step campaign intact; all three publication-registration residuals
+closed; protected-path preservation verified). Actual inference/device
+execution remains DEFERRED.
+
+This assignment (E2.3c1-M3) authorizes the §5 M3 build-gate amendment with
+separate authorization for the protected file: `c/Makefile` is the ONLY
+authorized production file. It does NOT reopen the accepted architecture:
+`c/qwen36.c` (with its accepted compile-time camera predicate
+`C30E_CCTV_ENABLED && C30E_CCTV_METAL_ENABLED && COLI_METAL`), the capture
+adapter, recorder, validator, schema, frozen E1 result header, E1
+headers/accounting, the M1 backend observation ABI (`backend_metal.mm`,
+`c30e_e1_iq2_gpu_trace.h`), the inference kernels, the other engines and
+all historical evidence stay byte-identical. No new runtime behavior, no
+new synchronization, no model launch, no service launch, no actual Metal
+execution, no optimization. The built inference executables are compiled
+and inspected but NEVER launched in this assignment.
+
+**0M3.1 Build-gate amendment (binding).** The Makefile gate is amended so
+an explicitly selected, production-built Qwen3.6 Metal computational camera
+exists, without changing inference behavior, camera architecture, backend
+selection or the existing default build:
+
+- New Make-controlled variable `C30E_CCTV_METAL_ENABLED ?= 0`, required to
+  be exactly 0 or 1 (the existing `C30E_CCTV_ENABLED` validation pattern).
+- The authorized Metal camera build requires all three explicit settings:
+  `make qwen36 METAL=1 C30E_CCTV_ENABLED=1 C30E_CCTV_METAL_ENABLED=1`. No
+  option is implicitly enabled.
+- Configuration matrix (all combinations not listed fail explicitly BEFORE
+  compilation or linking):
+  - METAL=0 CCTV=0 CAMERA=0: existing ordinary CPU build (unchanged);
+  - METAL=0 CCTV=1 CAMERA=0: existing accepted CPU camera build (unchanged);
+  - METAL=1 CCTV=0 CAMERA=0: existing ordinary Metal build (unchanged,
+    including compiled qpack support);
+  - METAL=1 CCTV=1 CAMERA=1: the new qualified Metal camera build;
+  - Metal camera enabled without CCTV → explicit error; Metal camera
+    enabled without METAL → explicit error; CCTV enabled with Metal but
+    without the explicit Metal camera profile → explicit error;
+    CUDA/CUDA_DLL/HIP/HIP_DLL/Vulkan/XDNA remain excluded from every
+    qualified camera profile.
+- The existing macOS restriction for METAL=1 is preserved unchanged.
+- The amendment reconciles with the accepted qwen36.c compile-time
+  predicate above: all three compile definitions come from the authorized
+  Make variables; qwen36.c was NOT modified to accommodate Makefile
+  configuration errors.
+
+**0M3.2 Compile-definition authority (binding).** The new camera compile
+definition `-DC30E_CCTV_METAL_ENABLED=1` is carried ONLY by the
+Qwen-target-private `QWEN36_CCTV_CFLAGS` (never by the shared CFLAGS or any
+other engine build or the shared backend). The existing protection against
+externally supplied CCTV compile definitions is preserved and extended to
+reject unauthorized direct injection of the new Metal camera definition
+(including attempts to bypass the caller-side profile predicate): every
+externally suppliable flag channel the production qwen36 recipe expands
+(CFLAGS, EXTRA_CFLAGS, LDFLAGS, EXTRA_LDFLAGS, CC, METALXX, QWEN36_CFLAGS,
+QWEN36_CCTV_CFLAGS, QWEN36_LDFLAGS, QWEN36_CCTV_LDFLAGS) is checked — for
+fixture-only definitions (C30E_CCTV_CAPTURE_TEST, C30E_CCTV_TEST_HOOKS,
+C30E_CCTV_INTEGRATION_TEST, COLI_METAL_LIFETIME_TEST) on every channel, and
+for the Make-controlled definitions (C30E_CCTV_ENABLED,
+C30E_CCTV_METAL_ENABLED) outside their single legitimate internal carrier.
+Production never contains the test-hook definitions or any synthetic
+backend substitution; legitimate explicitly isolated test targets and
+direct fixture compilation are preserved unchanged (the lifecycle test
+target's own fixture definitions are recipe-internal and unaffected).
+
+**0M3.3 Qpack compatibility (binding).** The ordinary METAL=1 Qwen build
+compiles its qpack support (qwen36_qpack.o + qpack.o, -DQWEN36_QPACK);
+this ordinary capability is preserved — qpack was NOT removed to obtain a
+successful camera build. Compiled qpack support is NOT evidence of active
+qpack computation: qpack is ACTIVATED only at runtime by the
+QWEN36_QPACK container (the `qq_active()` selection fact). The accepted
+M2R1 caller eligibility logic (`q36_cctv_backend_ok` →
+`q36_cctv_accel_profile_active`, including `qq_active()`) excludes an
+ACTIVE qpack container; the build-gate amendment does not change that
+caller-side logic, so an active qpack request can never qualify as the
+supported synchronous IQ2 Metal camera profile (profile admission records
+the explicit accelerated-profile exclusion). The qualified build
+configuration compiles the reconciled eligibility predicate with qpack
+support compiled in (compile-only controls), and the M2R1 eligibility
+fixtures/verifier are re-run in the M3 campaign. No build-semantics
+conflict with this binding was found; no inference change was necessary.
+
+**0M3.4 Object and link integrity (binding).** The qualified Metal camera
+build wires the accepted target-private adapter and recorder objects
+(existing `QWEN36_CCTV_OBJ`) and links the real, accepted M1
+`backend_metal.o`; it never links synthetic Metal backend stubs,
+fixture-only adapters, offline validator objects or test-hook-bearing
+objects. The M1 private trace and frozen E1 result headers are now real
+prerequisites: `backend_metal.o` depends on `c30e_e1_iq2_gpu_trace.h` and
+`c30e_e1_iq2_result.h` (both #included by `backend_metal.mm`), and the
+`qwen36` link depends on the headers `qwen36.c` includes (the E1 accounting
+header, the CCTV adapter header, the frozen E1 result header and the M1
+trace header), so a stale object cannot silently satisfy a production link
+after a relevant configuration or header change. The accepted
+temporary-executable and atomic-replacement behavior for enabled CCTV
+links is preserved: a deliberately failed enabled link does not overwrite
+a previously valid executable or falsely advance the successful
+configuration record. `backend_metal.mm`, its ABI and every computational
+kernel are untouched.
+
+**0M3.5 Configuration fingerprint (binding).** The accepted Qwen CCTV
+configuration fingerprint (`.c30e-cctv-build-config`) is extended to bind
+the new Metal camera profile: `C30E_CCTV_METAL_ENABLED`, `METAL`, the
+actual compilers (CC, METALXX), the compile definitions (the actual
+QWEN36_CFLAGS + QWEN36_CCTV_CFLAGS expansion), the link inputs and the
+target-private/backend object lists. A latent parse-time ordering defect
+in the accepted fingerprint comparison was found and fixed: the
+`NOCUDA_CFLAGS`/`NOCUDA_LDFLAGS` definitions now precede the Qwen section
+so the fingerprint expands correctly at parse time (they are recursive
+assignments; every recipe reference expands at execution time exactly as
+before — no build behavior change beyond the corrected comparison). Real
+rebuild/relink behavior is demonstrated for the required transitions in
+the SAME disposable build tree without `make clean` (ordinary CPU → CPU
+camera → ordinary CPU; ordinary Metal → Metal camera → ordinary Metal; CPU
+camera → Metal camera → CPU camera; Metal camera → identical Metal camera
+settings with appropriate no-op incremental behavior), and a relevant M1
+header change triggers the recompilation/relink. Build artifacts are never
+regenerated or committed into the real source tree.
+
+**0M3.6 Qualification (binding).** Real compile/link qualification was
+performed on the available macOS development environment for all four
+valid configurations (compiled and symbol-inspected, never launched):
+per-configuration executable and object symbol tables, effective compile
+definitions and real link inputs; the focused negative build-gate controls
+(invalid variable values, missing prerequisites, missing explicit opt-in,
+unsupported accelerator combinations, unauthorized compile-definition
+injection on every checked channel, fixture-only definition injection),
+each demonstrating the intended rejection reason; the failed-link
+preservation control; and the build-gate placement verifier with its
+negative mutation controls on disposable copies. The accepted M2R2 offline
+qualification campaign was preserved and re-run UNMODIFIED on the M3 tree
+(with its evidence redirected into the M3 bundle); its assignment-scoped
+protected-path checker predates the M3 authorization for `c/Makefile` and
+therefore reports exactly the authorized change, while the M3
+protected-path checker covers the M3 scope. The documented Vulkan baseline
+compile limitation is preserved (not fixed in M3).
+
+Qualification classification is honest and bounded: build configuration
+qualification; real compile/link qualification (compiled, never launched);
+model-free synthetic integration qualification (the re-run M2R2 campaign's
+fixtures — helper-level integration with synthetic backend traces, NOT
+actual inference execution); actual device execution: DEFERRED (M4/M5,
+separately assigned).
+
+**0M3.7 Runtime opt-in separation.** The runtime camera opt-in remains
+separate: `C30E_CCTV_METAL=1`. A production binary containing the camera
+does not by itself prove that the runtime camera is enabled, that Metal
+submitted work, or that any actual inference was observed.
+
+**0M3.8 Limitations.** GPU device execution intervals, the SCHEDULED state
+and unqualified clock correlations remain UNAVAILABLE (§2.6 unchanged);
+the T=0 trunk declaration is unchanged; the 805 CPU + 160 GPU = 965-event
+allocation, the 16-command per-forward GPU cap, the 64 MiB ceiling, the
+exact context-bound settlement identity and the single-producer invariant
+are unchanged. Critical-path and recoverable-time eligibility remain
+UNKNOWN. This executor does not self-accept; the record stops for
+independent review. M4/M5: NOT STARTED.
+
+---
+
 ## 1. Actual execution-boundary inventory
 
 ### 1.1 The three synchronous IQ2_XXS backend paths
@@ -1798,6 +1963,9 @@ protected files. Sequential order is required (no parallel source change).
   classification.
 
 ### M3 — Build-gate amendment (protected file; separate authorization required)
+
+*Implemented as E2.3c1-M3 under the separate authorization recorded in §0M3
+(the binding record; this section remains the original proposal).*
 
 - **Files:** `c/Makefile` (PROTECTED — proposal only in this assignment).
 - **Dependency:** M0–M2 design accepted.

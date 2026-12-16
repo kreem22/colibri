@@ -1,0 +1,2 @@
+COMMAND: expect_counts docs/experiments/evidence/C30E_E2_3C1_M3/run-20261216T145632Z/state-05-metal-camera.txt nm_cctv>=1 nm_q36_cctv_gpu>=1 nm_traced>=1 nm_qq>=1 nm_traced_undefined=0 nm_validator=0 nm_test_hooks=0
+exit_status=0

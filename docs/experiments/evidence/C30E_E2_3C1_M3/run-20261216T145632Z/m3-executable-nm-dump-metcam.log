@@ -1,0 +1,2 @@
+COMMAND: bounded 120 sh -c nm "$1/c/qwen36" > "$2/metal-camera-executable-symbols.nm.txt" _ /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3.kp1S3y/tree /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3.kp1S3y
+exit_status=0

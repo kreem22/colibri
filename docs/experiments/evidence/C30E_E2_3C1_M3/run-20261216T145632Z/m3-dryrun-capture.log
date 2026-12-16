@@ -1,0 +1,11 @@
+COMMAND: bounded 120 sh -c cd "$2" && make -n -B qwen36 METAL=1 C30E_CCTV_ENABLED=1 C30E_CCTV_METAL_ENABLED=1 \
+        > "$1/dryrun.txt" 2>&1 && \
+     grep -m1 " qwen36.c " "$1/dryrun.txt" > "$1/link-command.txt" && \
+     awk "{ci=0; for(i=1;i<=NF;i++){ if(\$i==\"clang\") ci=i; \
+          if(\$i==\"qwen36.c\"){ if(ci){ for(j=ci+1;j<i;j++) printf \"%s \", \$j; printf \"\n\"; exit } } }}" \
+        "$1/link-command.txt" > "$1/caller-flags.txt"; \
+     sz=$(wc -c < "$1/caller-flags.txt" 2>/dev/null || echo 0); \
+     printf "caller_flags_bytes=%s\n" "$sz"; \
+     [ "$sz" -gt 50 ] _ /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3.kp1S3y /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3.kp1S3y/tree/c
+caller_flags_bytes=     229
+exit_status=0

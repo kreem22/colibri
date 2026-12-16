@@ -1,0 +1,7 @@
+COMMAND: bounded 120 sh -c s1=$(grep "^config_stamp=" "$1" | cut -d= -f2-); \
+     s2=$(grep "^config_stamp=" "$2" | cut -d= -f2-); \
+     [ "$s1" = "$s2" ] || exit 1; \
+     h1=$(sed -n "s/^\([0-9a-f]\{64\}\) .*/\1/p" "$1" | head -1); \
+     h2=$(sed -n "s/^\([0-9a-f]\{64\}\) .*/\1/p" "$2" | head -1); \
+     [ -n "$h1" ] && [ "$h1" = "$h2" ] _ docs/experiments/evidence/C30E_E2_3C1_M3/run-20261216T145632Z/state-10-metal-camera.txt docs/experiments/evidence/C30E_E2_3C1_M3/run-20261216T145632Z/state-11-metal-camera.txt
+exit_status=0

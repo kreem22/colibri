@@ -1,0 +1,5 @@
+COMMAND: bounded 120 sh -c grep -n "qq_active" c/qwen36.c | head -4 > "$1/qpack-source-facts.txt"; \
+     grep -n "qq_active" c/qwen36_qpack.h >> "$1/qpack-source-facts.txt"; \
+     git diff --quiet "$2" -- c/qwen36.c && echo "qwen36.c byte-identical to baseline" \
+         >> "$1/qpack-source-facts.txt" _ /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3.kp1S3y 85681d0f5e18a60ff7011ef5b0cb7ebfe3e5cf38
+exit_status=0

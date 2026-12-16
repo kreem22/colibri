@@ -1,0 +1,7 @@
+COMMAND: bounded 120 sh -c cctv=$(grep "^nm_cctv=" "$1" | cut -d= -f2); gpu=$(grep "^nm_q36_cctv_gpu=" "$1" | cut -d= -f2); \
+     tr=$(grep "^nm_traced=" "$1" | cut -d= -f2); qq=$(grep "^nm_qq=" "$1" | cut -d= -f2); \
+     [ "$cctv" -ge 1 ] && [ "$gpu" -ge 1 ] && [ "$tr" -ge 1 ] && [ "$qq" -ge 1 ] && \
+     grep -q "^object=qwen36_c30e_cctv_observer.o sha256=" "$1" && \
+     grep -q "^object=qwen36_c30e_cctv_capture.o sha256=" "$1" && \
+     grep -q "^object=backend_metal.o sha256=" "$1" _ docs/experiments/evidence/C30E_E2_3C1_M3/run-20261216T145632Z/state-05-metal-camera.txt
+exit_status=0

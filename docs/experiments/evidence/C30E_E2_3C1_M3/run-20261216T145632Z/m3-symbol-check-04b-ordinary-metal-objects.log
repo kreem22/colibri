@@ -1,0 +1,9 @@
+COMMAND: bounded 120 sh -c tr=$(grep "^nm_traced=" "$1" | cut -d= -f2); qq=$(grep "^nm_qq=" "$1" | cut -d= -f2); \
+     [ "$tr" -ge 1 ] && [ "$qq" -ge 1 ] && \
+     grep -q "^object=backend_metal.o sha256=" "$1" && \
+     grep -q "^object=qwen36_qpack.o sha256=" "$1" && \
+     grep -q "^object=qpack.o sha256=" "$1" && \
+     case "$(grep "^config_stamp=" "$1")" in \
+         *qwen36_c30e_cctv*) echo "CCTV objects present in link inputs"; exit 1;; \
+     esac _ docs/experiments/evidence/C30E_E2_3C1_M3/run-20261216T145632Z/state-04-ordinary-metal.txt
+exit_status=0

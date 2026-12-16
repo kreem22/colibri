@@ -1,0 +1,8 @@
+COMMAND: bounded 120 sh -c pre_bin=$(sed -n "s/^\([0-9a-f]\{64\}\) .*/\1/p" "$1" | head -1); \
+     post_bin=$(sed -n "s/^\([0-9a-f]\{64\}\) .*/\1/p" "$2" | head -1); \
+     pre_stamp=$(grep "^config_stamp=" "$1" | cut -d= -f2-); \
+     post_stamp=$(grep "^config_stamp=" "$2" | cut -d= -f2-); \
+     [ -n "$pre_bin" ] && [ "$pre_bin" = "$post_bin" ] || exit 1; \
+     [ "$pre_stamp" = "$post_stamp" ] || exit 1; \
+     [ ! -e "$3/c/qwen36.c30e-cctv-tmp" ] || exit 1 _ docs/experiments/evidence/C30E_E2_3C1_M3/run-20261216T145632Z/state-failed-link-pre.txt docs/experiments/evidence/C30E_E2_3C1_M3/run-20261216T145632Z/state-failed-link-post.txt /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3.kp1S3y/tree
+exit_status=0

@@ -1,0 +1,6 @@
+COMMAND: bounded 120 sh -c h1=$(sed -n "s/^\([0-9a-f]\{64\}\) .*/\1/p" "$1" | head -1); \
+     h2=$(sed -n "s/^\([0-9a-f]\{64\}\) .*/\1/p" "$2" | head -1); \
+     h3=$(sed -n "s/^\([0-9a-f]\{64\}\) .*/\1/p" "$3" | head -1); \
+     [ -n "$h1" ] && [ -n "$h2" ] && [ -n "$h3" ] && \
+     [ "$h1" != "$h2" ] && [ "$h2" != "$h3" ] _ docs/experiments/evidence/C30E_E2_3C1_M3/run-20261216T145632Z/state-01-ordinary-cpu.txt docs/experiments/evidence/C30E_E2_3C1_M3/run-20261216T145632Z/state-02-cpu-camera.txt docs/experiments/evidence/C30E_E2_3C1_M3/run-20261216T145632Z/state-03-ordinary-cpu.txt
+exit_status=0

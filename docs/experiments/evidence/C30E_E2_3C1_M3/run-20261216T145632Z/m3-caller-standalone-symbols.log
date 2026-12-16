@@ -1,0 +1,7 @@
+COMMAND: bounded 120 sh -c nm "$1/qwen36_caller.o" > "$1/caller-symbols.nm.txt"; \
+     u=$(nm "$1/qwen36_caller.o" | grep -c "U _coli_iq2.*outcome_traced" || true); \
+     d=$(nm "$1/qwen36_caller.o" | grep -c "t _q36_cctv_gpu_fold" || true); \
+     printf "traced_undefined=%s caller_fold_defined=%s\n" "$u" "$d"; \
+     [ "$u" -ge 1 ] && [ "$d" -ge 1 ] _ /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3.kp1S3y
+traced_undefined=2 caller_fold_defined=1
+exit_status=0

@@ -1,0 +1,31 @@
+COMMAND: gate_mutation_control no-shared-cflags-camera-def def-misplaced 
+import sys
+p = sys.argv[1]; s = open(p).read()
+old = "CFLAGS   += -DCOLI_METAL\n"
+assert old in s
+open(p, "w").write(s.replace(old, old + "CFLAGS   += -DC30E_CCTV_METAL_ENABLED=1\n", 1))
+CHECK gate-declared: PASS
+CHECK gate-exact-value: PASS
+CHECK requires-cctv: PASS
+CHECK requires-metal: PASS
+CHECK explicit-optin: PASS
+CHECK accel-exclusion: PASS
+CHECK cctv-cpu-gate-preserved: PASS
+CHECK macos-restriction-preserved: PASS
+CHECK metal-camera-def-private: PASS
+CHECK injection-metal-camera-def: PASS
+CHECK injection-lifetime-test: PASS
+CHECK final-expansion-fixture-authority: PASS
+CHECK final-expansion-controlled-authority: PASS
+CHECK final-expansion-channels: PASS
+CHECK fingerprint-binds-profile: PASS
+CHECK fingerprint-binds-objects: PASS
+CHECK backend-m1-header-deps: PASS
+CHECK qwen36-link-header-deps: PASS
+CHECK atomic-link-preserved: PASS
+CHECK cctv-obj-wiring-preserved: PASS
+CHECK no-shared-cflags-camera-def: FAIL [def-misplaced] the camera definition was added to the shared CFLAGS (not Qwen-target-private)
+CHECK no-shared-cflags-cctv-def: PASS
+BUILD-GATE PLACEMENT: FAIL (1 checks failed)
+mutation mutation-no-shared-cflags-camera-def: detected (no-shared-cflags-camera-def [def-misplaced])
+exit_status=0

@@ -1,0 +1,16 @@
+binary=/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3.kp1S3y/tree/c/qwen36
+93cf601214363ed71f41105070c029b6dd7e5e4be0e55b592bd88bf286c4f7ef  /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m3.kp1S3y/tree/c/qwen36
+config_stamp=C30E_CCTV_ENABLED=0|C30E_CCTV_METAL_ENABLED=0|METAL=0|CC=clang|METALXX=clang++ -x objective-c++ -std=gnu++17 -fobjc-arc -O3|CFLAGS=-O3 -Xclang -fopenmp -I/opt/homebrew/opt/libomp/include -Wall -Wextra -Wno-unused-parameter -Wno-misleading-indentation -Wno-unused-function -MMD -MP|LDFLAGS=-lm -L/opt/homebrew/opt/libomp/lib -lomp -framework Accelerate|OBJ=
+build_config_stamp_sha256=4d60decc34586be05118caeed05df54f1c77807b8d3365031d38078eb981a5f7
+object=qwen36_c30e_cctv_observer.o ABSENT
+object=qwen36_c30e_cctv_capture.o ABSENT
+object=backend_metal.o ABSENT
+object=qwen36_qpack.o ABSENT
+object=qpack.o ABSENT
+nm_cctv=0
+nm_q36_cctv_gpu=0
+nm_traced=0
+nm_traced_undefined=0
+nm_qq=0
+nm_validator=0
+nm_test_hooks=0
