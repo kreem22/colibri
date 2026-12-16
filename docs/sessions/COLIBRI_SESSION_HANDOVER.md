@@ -2523,3 +2523,144 @@ Metal backend, Makefile, inference kernels, frozen E1, existing user
 binaries and all historical evidence are unchanged. This record commit
 itself is pushed and re-verified so the remote HEAD equals the final local
 SHA. Next safe action: stop for independent review (§32.6).
+
+## 33. E2.3c1-A-R4 — Lifecycle terminal reservation invariant (R3-F01)
+
+### 33.1 Continuity and baseline verification (R4)
+
+Assignment baseline verified before changes: branch `feature-C30E-CCTV`;
+local HEAD and `fork/feature-C30E-CCTV` both
+`813687de78e4d269ae93ce29e372b7e61a8e6b66` (the R3 verified-push record).
+The worktree contained only unrelated pre-existing untracked artifacts.
+Independent review disposition: R1-F01, R1-F02 and R1-F04 remain accepted
+within their existing qualification scopes and were not reopened; R3 fixed
+the count-based pre-admission guard but did not establish the general
+terminal reservation invariant (residual finding R3-F01), which this
+section closes. The amended computational camera contract remains the
+implementation authority.
+
+### 33.2 Residual finding R3-F01 and reproduced baseline failures
+
+The R2/R3 lifecycle guard counted emissions but did not distinguish
+nonterminal from terminal records. Both independently reported
+counterexamples were reproduced against the unchanged baseline with the new
+standalone program
+`tests/test_c30e_cctv_capture_r4_baseline_terminal_reservation.c` (built
+from the baseline adapter via `git show 813687de…`, mode `baseline`, exit 0
+only if both reproduce; logs `r4-baseline-reproduction.log`):
+
+- CE1: CREATED, BEGIN, duplicate BEGIN before the first forward all
+  accepted (three nonterminal records consume the whole three-record
+  reservation); forward admitted (`admission=0`=OK) and completed; the
+  legitimate request COMPLETED refused.
+- CE2: CREATED, BEGIN before the first forward; forward admitted; duplicate
+  BEGIN accepted during computation; forward completed; the legitimate
+  request COMPLETED refused.
+
+Positive controls with two proper lifecycle records and the corrected
+four-record admission refusal behaved as expected in the reproduction.
+
+### 33.3 Correction: adapter-owned lifecycle state/accounting distinction
+
+Smallest sufficient adapter-local correction: the adapter now distinguishes
+nonterminal from terminal lifecycle records. COMPLETED and CANCELLED are
+the request-terminal outcomes (contract §5.1 terminal dispositions); every
+other allowlisted state is nonterminal. The typed lifecycle reservation is
+two nonterminal slots plus one DEDICATED terminal slot
+(`lifecycle_nonterminal` counter, `lifecycle_terminal` flag):
+
+- `forward_begin` refuses admission when a request terminal was already
+  emitted or earlier nonterminal records exceed the two reserved slots —
+  this covers both counterexamples and the near-full-ring sequence, and
+  after a genuine request terminal no further forward is admitted (the
+  counter never decreases, so the block is permanent for the context).
+- Once the typed profile is engaged, nonterminal emissions are capped at
+  the two reserved slots and can never consume the terminal reservation;
+  the terminal record is emittable exactly once; post-terminal records and
+  repeated terminals are refused.
+- Pre-forward emissions remain accepted legacy behavior (counted, not
+  refused); legacy lifecycle-only behavior outside the typed profile is
+  unchanged (no admitted forward → no typed rules).
+- Every refusal is an explicit misuse rejection (`UNSUPPORTED`): no
+  recorder call, no fabricated `emission_loss`/`unexpected_loss`/
+  `observation_failure`, no window closure; the context stays in legacy
+  mode where the legitimate request terminal remains emittable.
+- The approved budget is preserved: every admitted typed run has at most
+  2 nonterminal + 1 terminal lifecycle records plus ≤ 726 computational
+  events; pre-forward ring consumption equals the accepted lifecycle
+  record count, so admission at N ≤ 2, T = 0 keeps the 1,023-slot plan
+  fitting with the 3/726/76/218 reservation intact.
+
+No schema change; no new infrastructure; recorder, validator, Qwen
+production source, Metal backend, Makefile, inference kernels and
+historical evidence untouched.
+
+### 33.4 Fixture corrections and the bounded lifecycle transition matrix
+
+t31's capacity scenarios used an invalid lifecycle ordering under R3-F01
+(the request terminal emitted between forwards, followed by a second
+forward admission). Per the assignment, the capacity-test intent was
+separated from the misuse control: t31-A now spends the two nonterminal
+records before the first forward and the dedicated terminal after the
+computational plan (805-event capacity plan unchanged, including the
+interleaved nonterminal-misuse and post-terminal-misuse refusals); t31-B
+spends the terminal after every forward admission and before the finalize
+cancellation (723-event occupancy plan unchanged). The invalid ordering
+and the no-forward-after-terminal control are covered by the new matrix.
+
+New fixture `t34_lifecycle_transition_matrix` (group 34 of 34; all 33
+existing groups and their substantive obligations retained) covers the
+bounded transition space: pre-admission counts 0, 1, 2, 3, 4 and
+near-capacity (1,022); valid and duplicate lifecycle states including
+CANCELLED as a terminal outcome; post-admission interleavings with an open
+forward; completion; cancellation (terminal retained through
+cancellation); repeated terminal attempts; post-terminal nonterminal
+records; attempts to admit forwards after terminal emission; legacy
+lifecycle-only behavior; and the canonical maximum two-forward budget row
+(726 + 3, terminal exactly once, clean closure). In every admitted row the
+invariant holds: no accepted typed sequence can consume the legitimate
+terminal reservation incorrectly.
+
+### 33.5 Final qualification campaign and evidence (R4)
+
+Bounded final campaign against correction revision
+`1a800ddc179208acaaf234a71a85d569661840b9` (branch `feature-C30E-CCTV`).
+Evidence `docs/experiments/evidence/C30E_E2_3C1_A_R4/run-20261216-R4/`
+(39 files; committed manifest `SHA256SUMS`, 38 entries, independently
+rechecked `shasum -a 256 -c` → ALL OK; manifest SHA-256
+`2a92b66736ec11f26f5c88dbfd3e5b71e42e6b051c3dbbc5057569c479cc49fa`). All
+32 runner steps exited 0: baseline reproductions (historical revisions),
+R3 reproduction (unchanged), R4 baseline+fixed counterexample
+reproductions (baseline: both counterexamples reproduce, exit 0; fixed:
+CE1 admission refused, CE2 admitted at two proper records with the
+duplicate refused and the terminal emittable, 0 check failures), strict
+normal build+fixtures (34/34), fail-fast ASan+UBSan build+fixtures (34/34),
+compile-OFF control (link-exclusion PASS), runtime-OFF behaviour within
+fixtures, resource and capacity controls, C++ interoperability controls,
+the performance qualification campaign, sanitized performance smoke, and
+the protected-path check against the R4 assignment baseline `813687de…`.
+
+Performance qualification (10 warm-up + 100 measured iterations per
+profile, model-free, Apple M4/Darwin arm64, Apple clang, `-O0`
+qualification build; thresholds retained unchanged): at the 805-event
+qualification profile B1 constructor+emission p95 = 62 µs and B2 terminal
+collection+drain p95 = 522 µs, both ≤ 5 ms (PASS). Context (not targeted):
+max-typed (729) B1/B2 p95 = 114/847 µs; capacity-1,023 B1/B2 p95 =
+74/836 µs; peak resident ≈ 3.6 MB process-wide. Allocation bounds
+unchanged (no struct growth: context remains 848 bytes): default-profile
+aggregate reserved bound 1,573,696 bytes, 64 MiB ceiling holds with wide
+margin.
+
+### 33.6 Status, limitations and next safe action (R4)
+
+Residual finding R3-F01 is closed adapter-locally: the general terminal
+reservation invariant is implemented (dedicated terminal slot, nonterminal
+cap, admission precondition, no admission after terminal), reproduced
+against the baseline, qualified by the bounded transition matrix, and
+committed with source-bound evidence. Remaining limitations are unchanged
+and honest: critical-path and recoverable-time eligibility remain UNKNOWN;
+pre-forward lifecycle emissions remain unbounded accepted legacy behavior
+by design (the typed-admission precondition is the guarantee boundary);
+the validator's qualification scopes are unchanged (R1-F02 scope). This
+executor does not self-accept; independent review remains required. Next
+safe action: stop for independent review. Do not proceed to E2.3c1-Q.

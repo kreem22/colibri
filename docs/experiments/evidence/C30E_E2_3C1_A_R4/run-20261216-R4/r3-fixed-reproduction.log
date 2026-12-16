@@ -1,0 +1,6 @@
+COMMAND: perl -e alarm shift; exec @ARGV 120 /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3b1_r2.okEyvt/r3_repro_fixed fixed
+R2-F01 counterexample reproduction (mode=fixed)
+CE1 (fixed): admission=2
+CE2 (fixed): admission=2 events=1022
+fixed: 0 check failures
+exit_status=0
