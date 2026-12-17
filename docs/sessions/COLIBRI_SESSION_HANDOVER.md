@@ -6657,3 +6657,17 @@ T=0. Live coverage applies only to the operations genuinely executed and
 witnessed. No M5B, C31, optimization or self-acceptance. Next safe action after
 publication: STOP for independent review. Critical-path eligibility: UNKNOWN.
 Recoverable-time eligibility: UNKNOWN.
+
+### 53.7 Isolated-tree and verified push record
+
+Publication commit `260b1b9f73fe91179c592a1b08168442a3b2b9ed`
+("E2.3c1-M5A: qualify real Metal command observation") was pushed to
+`fork/feature-C30E-CCTV`; actual remote HEAD was verified equal to local HEAD.
+A fresh `git archive` extraction of that commit verified all bound source hashes
+and the complete evidence manifest: 400 OK / 0 FAILED (383 manifest entries plus
+17 bound source files). Manifest SHA256 remains
+`78f3bb81837d1a80043508b80ea5cc6b033228ad516bdd3967091f35248d456b`.
+This documentation-only record commit preserves the verified result without
+changing any qualification artifact. Next safe action: STOP for independent
+review. No self-acceptance. No M5B or C31. Critical-path eligibility: UNKNOWN.
+Recoverable-time eligibility: UNKNOWN.

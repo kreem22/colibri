@@ -2,9 +2,9 @@
 
 ## Status
 
-QUALIFICATION EXECUTED — publication/isolated-tree verification and independent
-review remain. No self-acceptance. M5B/C31 are not authorized. Critical-path
-eligibility: UNKNOWN. Recoverable-time eligibility: UNKNOWN.
+EXECUTION AND PUBLICATION COMPLETE for the authorized scope — STOP for
+independent review. No self-acceptance. M5B/C31 are not authorized.
+Critical-path eligibility: UNKNOWN. Recoverable-time eligibility: UNKNOWN.
 
 ## Assignment baseline and accepted scope
 
@@ -139,8 +139,16 @@ manifest. Manifest SHA256:
   all passed. No protected production source, accepted tool or historical
   evidence was modified. M5B/C31 were not started.
 
-Isolated committed-tree and publication records are appended after the actual
-commit/push; they are not presumed here.
+## Isolated committed-tree and publication record
+
+Publication commit `260b1b9f73fe91179c592a1b08168442a3b2b9ed`
+("E2.3c1-M5A: qualify real Metal command observation") was pushed to
+`fork/feature-C30E-CCTV`; actual remote HEAD was verified equal to that local
+SHA. A fresh `git archive` extraction of the same commit passed the scoped
+verifier with 400 OK / 0 FAILED: every bound source hash and all 383 manifest
+entries matched from the isolated tree. The subsequent documentation-only
+record commit contains this verification record and handover §53.7; no
+qualification artifact changes after the verified evidence commit.
 
 ## Verification checklist
 
@@ -154,6 +162,6 @@ commit/push; they are not presumed here.
 - [x] Relevant accepted regressions once, with explicit reuse justification.
 - [x] Protected-path verification and historical-evidence preservation.
 - [x] One scoped evidence directory and verified SHA256 manifest.
-- [ ] Isolated committed-tree extraction verification.
-- [ ] Contract §0M5A and handover append; authorized commit/push/remote check.
-- [ ] STOP for independent review; no self-acceptance.
+- [x] Isolated committed-tree extraction verification.
+- [x] Contract §0M5A and handover append; authorized commit/push/remote check.
+- [x] STOP for independent review; no self-acceptance.
