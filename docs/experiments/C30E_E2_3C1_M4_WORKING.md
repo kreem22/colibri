@@ -458,9 +458,24 @@ Obligation entries:
       authored; validation run-20261217T063908Z GREEN and FINAL evidence
       run-20261217T064820Z GREEN (post-amendment; 317 records / 0 failures
       / manifest 322 OK / bindings hash the amended contract).
-- [ ] Contract §0M4 amendment DONE; handover §51 (51.1–51.7) DONE; commit;
-      push; verify remote HEAD; append §51.8 push record (record commit).
+- [x] Contract §0M4 amendment DONE; handover §51 (51.1–51.8) DONE; phase
+      commit 62a54515 pushed; local HEAD == tracking == remote verified;
+      §51.8 push record + final status committed with the record commit.
 - STOP for independent review. Do NOT self-accept. Do NOT begin M5/C31.
+
+## Final status and push record (M4)
+- M4 executable obligations: COMPLETE. Both campaign runs green (validation
+  run-20261217T063908Z; final evidence run-20261217T064820Z — 317/317 steps,
+  0 failures, manifest 322 OK / 0 FAILED, bindings hash the amended contract,
+  protected paths PASSED against baseline 248c3901).
+- Phase commit 62a5451511f0d1aae095f774d291094afbb6a61f pushed; local HEAD,
+  the fork/feature-C30E-CCTV tracking reference and git ls-remote verified
+  equal.
+- The record commit (this final status + handover §51.8) is pushed and
+  re-verified so the remote HEAD equals the final local SHA.
+- This executor does not self-accept. STOP for independent review. Do not
+  begin M5. M5: NOT STARTED. Critical-path eligibility: UNKNOWN.
+  Recoverable-time eligibility: UNKNOWN.
 
 ## Limitations preserved (binding)
 GPU device execution intervals + clock error UNAVAILABLE; SCHEDULED state

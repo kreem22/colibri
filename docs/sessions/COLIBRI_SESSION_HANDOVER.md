@@ -6361,3 +6361,21 @@ conceals unavailable/unqualified mandatory dimensions; critical-path
 eligibility UNKNOWN; recoverable-time eligibility UNKNOWN; actual Metal
 execution DEFERRED (M5). This executor does NOT self-accept. Next safe
 action: stop for independent review. Do not begin M5. M5: NOT STARTED.
+
+### 51.8 Verified push record (M4)
+
+The M4 phase commit
+`62a5451511f0d1aae095f774d291094afbb6a61f` ("E2.3c1-M4: integrated Metal
+camera qualification (additive fixtures + campaign runner + contract §0M4)")
+contains the additive fixture extension, the campaign runner, the scoped
+protected-path checker, the contract §0M4 amendment, the finalized working
+checkpoint document, this handover §51 (51.1–51.7) and both M4 evidence runs
+(validation run-20261217T063908Z preserved unmodified; final evidence
+run-20261217T064820Z whose bindings hash the amended contract). After that
+push, local HEAD, the `fork/feature-C30E-CCTV` tracking reference and
+`git ls-remote fork refs/heads/feature-C30E-CCTV` were verified equal at
+`62a5451511f0d1aae095f774d291094afbb6a61f`. This record commit itself is
+pushed and re-verified so the remote HEAD equals the final local SHA. Next
+safe action: stop for independent review (§51.7). Do not begin M5.
+M5: NOT STARTED. Critical-path eligibility: UNKNOWN. Recoverable-time
+eligibility: UNKNOWN.
