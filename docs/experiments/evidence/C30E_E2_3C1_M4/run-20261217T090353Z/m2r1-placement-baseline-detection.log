@@ -1,0 +1,13 @@
+COMMAND: python3 c/tools/verify_c30e_m2r1_caller_placement.py /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m4.wy1FUA/qwen36_vulkan_base.c
+EXPECTATION: nonzero exit (detection)
+CHECK backend-ok-reconciled: FAIL [reconciled-helper-missing] q36_cctv_backend_ok does not consult the pure reconciliation helper q36_cctv_accel_profile_active
+CHECK accel-exclusion-admit: FAIL [accelerated-profile-exclusion-missing] profile admission does not record the ACCELERATED_PROFILE exclusion
+CHECK early-refusal-translation: FAIL [caller-multiplicity-missing] the fold does not establish the attempted MULTI multiplicity from the actual caller's output count
+CHECK scratch-authoritative: FAIL [authoritative-missing] the scratch hook does not invoke the interval settlement as the authoritative overwrite boundary
+CHECK begin-reclaim-only: FAIL [reclaim-only-missing] the begin hook does not invoke the interval settlement in reclaim-only mode (a bare begin must never settle complete discard)
+CHECK disposition-core: FAIL [verifier-error] ValueError: function signature not found: static void q36_cctv_gpu_interval_settlement(const float *const *outputs,
+CHECK region-bound-honest: FAIL [verifier-error] ValueError: function signature not found: static void q36_cctv_gpu_interval_settlement(const float *const *outputs,
+CHECK silent-truncation-absent: FAIL [silent-truncation-present] the old silent region-count truncation is still present
+CHECK match-exact-invalid-skip: FAIL [invalid-skip-missing] the exact consumer match does not skip invalidated slices
+M2R1 SOURCE PLACEMENT: FAIL (0/9 checks passed)
+exit_status=1 (detected)

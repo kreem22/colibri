@@ -1,0 +1,2 @@
+COMMAND: clang++ -x objective-c++ -std=gnu++17 -fobjc-arc -O3 -Wno-deprecated-declarations -DCOLI_METAL -c c/backend_metal.mm -o /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m4.wy1FUA/backend_prod.o
+exit_status=0

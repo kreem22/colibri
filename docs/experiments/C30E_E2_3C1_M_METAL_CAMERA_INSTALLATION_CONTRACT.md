@@ -1860,11 +1860,19 @@ local counters.
 
 **0M4.2 Integrated command lifecycle and failure matrix (binding).** The
 integrated chain is qualified for: GEMV published+consumed (m4-integrated-gemv:
-ENCODE->COMMIT->COMPLETED->PUBLISHED->CONSUMED); MULTI with multiplicity one
-and multiple slices with command-level settlement (m4-integrated-multi: two
-MULTI commands with count=2 sharing one batched activation, noncontiguous
-destination pairs, settlement via q36_e1_v2_accept plus one command-level
-CONSUMED); the ACTUAL production refusal taxonomy (m4-integrated-refused: all
+ENCODE->COMMIT->COMPLETED->PUBLISHED->CONSUMED); MULTI command-level
+settlement, with the qualification tiers explicitly distinguished (M4R1
+reconciliation — the prior wording overclaimed integrated coverage of
+multiplicity one): the integrated validator-qualified tier is
+m4-integrated-multi — TWO MULTI commands, EACH driven with TWO
+slices/dispatches (count=2 per command) sharing one batched activation,
+noncontiguous destination pairs, per-slice exact identified-slice
+reconciliation via q36_e1_v2_accept emitting one command-level CONSUMED per
+command; MULTI multiplicity one (single-slice) is covered at the CALLER tier
+by the preserved multi-one-slice scenario (with multi-many-slices and
+multi-mixed), re-run unchanged in the M4 campaign with in-process independent
+cross-checks; these caller scenarios assert in-process facts and are NOT
+frozen-validator-qualified; the ACTUAL production refusal taxonomy (m4-integrated-refused: all
 five refusal categories ADMISSION/ARGUMENT/RESOLVE/RESOURCE/ENCODE driven
 through the actual production wrapper; the fixture attests the accepted
 CPU-fallback completion contract — the caller-side completion witness after
@@ -1928,7 +1936,13 @@ Critical-path and recoverable-time eligibility remain UNKNOWN.
 (m4-negative-mutations) run EXCLUSIVELY on disposable in-process copies of
 captured evidence against the FROZEN validator: the unmutated control qualifies
 COMPLETE_FOR_PROFILE, and mutations M0–M8 are each detected with the intended
-finding (M0 drop GPU PUBLISHED -> DESCRIPTIVE_INCOMPLETE + GPU_LIFECYCLE_CONFLICT;
+finding (M0 drop GPU PUBLISHED -> the committed fixture asserts EXPECTED_MISSING
+against the independent source-derived plan (non-complete classification, at
+least one non-INFO finding, required finding kind EXPECTED_MISSING); the
+committed normal AND sanitizer evidence both record class=DESCRIPTIVE_INCOMPLETE
+with WARNING-severity TEMPORAL_COVERAGE_MISSING, SEQUENCE_GAP, EXPECTED_MISSING
+and RECONCILIATION_CONTRADICTION — GPU_LIFECYCLE_CONFLICT is NOT recorded by
+the committed evidence and is NOT claimed (M4R1 accuracy correction);
 M1 duplicate GPU COMMIT -> INVALID + DUPLICATE_KEY; M2 reparent to a
 nonexistent task -> INVALID + PARENT_MISSING; M3 fabricated gpu_time_valid with
 zero device interval -> in-process contract audit rejection — the frozen
@@ -2014,6 +2028,157 @@ normal and sanitizer configurations); the final evidence run is re-executed
 after this amendment (the bindings hash the amended contract) into the
 committed evidence directory. This executor does NOT self-accept; the record
 stops for independent review. M5: NOT STARTED.
+
+---
+
+## 0M4R1. E2.3c1-M4R1 — Qualification Record Closure (superseding)
+
+Independent review of E2.3c1-M4 verified the remote revision, the selected
+protected source blobs, the integrated scenario implementations, the 317
+successful campaign status records, the selected evidence hashes and the
+production refusal translation taxonomy, and directed this narrowly bounded
+qualification-record closure (assignment E2.3c1-M4R1). M0–M3R4 are NOT
+reopened and M4 is NOT redesigned. Baseline verified before any change:
+branch `feature-C30E-CCTV`; local HEAD, the `fork/feature-C30E-CCTV`
+tracking reference and the actual remote HEAD (`git ls-remote fork
+refs/heads/feature-C30E-CCTV`) ALL equal
+`361f56687f3021b63e36941890823c6f960e56f2` ("Record verified E2.3c1-M4
+push"). This closure amends ONLY: this contract (the two §0M4 accuracy
+corrections recorded below plus this superseding section), the M4 working
+checkpoint document, the session handover (§52) and ONE new campaign
+evidence directory under `docs/experiments/evidence/C30E_E2_3C1_M4/`. All
+production sources, test sources, scripts, accepted tools, the schema, the
+frozen validator and ALL historical evidence remain byte-identical. No
+executable modification was necessary or authorized; any such necessity
+would STOP the closure and require separate authorization. No actual Metal
+execution, model launch, inference or service execution was performed; no
+performance claim is made.
+
+**0M4R1.1 Production refusal taxonomy — closed (interpretation 2).** The
+independent reviewer selects interpretation 2. The qualified production
+refusal taxonomy is EXACTLY the five caller-producible categories driven
+through the actual production wrapper by `m4-integrated-refused`:
+ADMISSION, ARGUMENT, RESOLVE, RESOURCE, ENCODE. Support (frozen schema and
+production translation, both unmodified):
+
+- The frozen schema enum `c30e_gpu_refusal` (`c/c30e_cctv_observer.h`)
+  reserves NONE=0, ADMISSION=1, ARGUMENT=2, RESOLVE=3, RESOURCE=4,
+  ENCODE=5, UNSUPPORTED=6, TEST_INJECTED=7.
+- `C30E_GPU_REFUSAL_UNSUPPORTED` (6) exists in the frozen schema but has NO
+  production mapping through the qualified Qwen caller: the production
+  translation `q36_cctv_gpu_translate_refusal` (`c/qwen36.c`) maps only
+  ADMISSION/ARGUMENT/RESOLVE/RESOURCE/ENCODE and returns a translation
+  failure (GPU exclusion) for every other value; the symbol appears nowhere
+  else in production or test sources. No artificial producer was added for
+  it, and no sixth production refusal may be fabricated.
+- The E1 backend refusal domain (`ColiIq2Refusal`, `c/c30e_e1_iq2_result.h`;
+  documented in `c/c30e_e1_iq2_gpu_trace.h`) contains no unsupported
+  category: 0 unknown, 1 admission, 2 argument, 3 resolve, 4 resource,
+  5 encode, 6 test-injected [fixture-only].
+- UNKNOWN is not a demonstrated refusal category: E1 `REFUSAL_UNKNOWN`
+  translates to schema NONE — the ABSENCE of a refusal — only where the
+  submission facts support that interpretation (SUBMITTED or
+  SUBMISSION_UNKNOWN), and the translation fails otherwise; it is never a
+  schema refusal category.
+- TEST_INJECTED remains fixture-only: the production fold rejects
+  `trace->injected` and `COLI_IQ2_REFUSAL_TEST_INJECTED` outright
+  (translation failure), and the schema value is reachable only through the
+  build-gated test hooks.
+
+**0M4R1.2 M4-F01 — negative-control record accuracy (corrected).** The
+§0M4.5 description of the M0 drop-PUBLISHED mutation was inaccurate and is
+corrected in place by this amendment. The committed fixture
+(`case_m4_negative_mutations` in `c/tests/test_qwen36_cctv_metal.c`)
+asserts EXPECTED_MISSING against the independent source-derived plan: the
+frozen validator must return a non-COMPLETE_FOR_PROFILE classification with
+at least one non-INFO finding and the required finding kind EXPECTED_MISSING.
+The committed normal AND sanitizer evidence
+(`run-20261217T064820Z/m4-m4-negative-mutations.log` and
+`m4-san-m4-negative-mutations.log`) both record
+`neg-m0-drop-published class=DESCRIPTIVE_INCOMPLETE` with WARNING-severity
+TEMPORAL_COVERAGE_MISSING, SEQUENCE_GAP, EXPECTED_MISSING and
+RECONCILIATION_CONTRADICTION findings. GPU_LIFECYCLE_CONFLICT is NOT
+recorded by the committed evidence in either configuration and is NOT
+claimed. The frozen validator and the mutation fixture were NOT modified to
+match documentation; the documentation was reconciled to the committed
+assertions and recorded findings.
+
+**0M4R1.3 M4-F02 — resource qualification accuracy (corrected).** Two
+distinct measurements are explicitly separated:
+
+- A. Aggregate camera allocation ceiling (the 64 MiB capture allocation
+  bound). Evidence: the accepted adapter capacity fixture's allocation
+  evidence, recorded identically in the committed normal and sanitizer
+  adapter logs (`run-20261217T064820Z/adapter-normal-fixtures.log` and
+  `adapter-san-fixtures.log`: "M0 capacity: allocation_sites=3
+  aggregate_bound=1581712 bytes (ceiling 67108864)"): 3 allocation sites,
+  aggregate bound 1,581,712 bytes against the 67,108,864-byte (64 MiB)
+  ceiling — the bound is far below the ceiling. The capacity scenarios
+  cap-16, two-forward-caps, final-scope-cleanup and
+  observation-failure-stop exit 0 under both configurations.
+- B. Evidence directory storage size — a separate on-disk storage
+  measurement of the evidence bundles themselves (the committed M4 evidence
+  tree is ≈2.8 MiB for 648 files; each run ≈1.4 MiB). It is NOT proof of
+  compliance with the camera allocation ceiling and is never offered as
+  such.
+
+Preserved unchanged: the accepted 965-event allocation plan (805 CPU + 160
+GPU), the 16-command per-forward GPU cap and the single 64 MiB resource
+ceiling. The M4R1 closure run re-verifies A from its own fresh evidence.
+
+**0M4R1.4 M4-F03 — MULTI evidence tier accuracy (reconciled).** The actual
+qualification tiers are recorded without overclaim (§0M4.2 corrected in
+place): the integrated validator-qualified tier is `m4-integrated-multi` —
+TWO MULTI commands, EACH driven with TWO slices/dispatches sharing one
+batched activation, noncontiguous destination pairs, per-slice exact
+identified-slice reconciliation and one command-level CONSUMED per command,
+COMPLETE_FOR_PROFILE under normal and sanitizer builds; MULTI multiplicity
+one (single-slice) is covered at the CALLER tier by the preserved
+`multi-one-slice` scenario (with `multi-many-slices` and `multi-mixed`),
+re-run unchanged with in-process independent cross-checks, NOT
+frozen-validator-qualified. Assignment determination (the original M4
+assignment, read for this closure): the integration-fixture obligation is
+M4.1's "a representative model-free integrated fixture ... [with] valid
+footage and independent expectations"; the M4.2 matrix bullet "MULTI with
+multiplicity one and multiple slices" does NOT expressly mandate a
+frozen-validator-qualified integrated scenario for every MULTI multiplicity
+configuration, and the assignment's frozen-validator obligation (M4.4) is
+scoped to capacity/conservation/identity qualification. One-slice integrated
+validator coverage was therefore NOT expressly mandatory; the residual was
+the documentation overclaim, now reconciled. No implementation work was
+added. If independent review later disagrees with this determination, the
+precise residual obligation would be an integrated validator-qualified
+scenario driving a single-slice MULTI command — new implementation work
+requiring separate authorization; it is NOT silently absorbed here.
+
+**0M4R1.5 Closure evidence run (binding).** The existing M4 campaign runner
+(`c/tests/run_c30e_cctv_m4.sh`) is re-executed UNMODIFIED — no file change;
+only its documented environment interface is used (`M4_ASSIGNMENT_BASELINE`
+set to the M4R1 baseline
+`361f56687f3021b63e36941890823c6f960e56f2`; the evidence directory takes
+the runner's default `run-<UTC stamp>` form under the M4 evidence tree) —
+into ONE new evidence run whose exact directory is recorded in the M4
+working document and handover §52. The run binds: base_revision
+361f5668..., this amended contract (bindings.txt contract hash), and the
+protected-path verification against the M4R1 baseline. Required results,
+verified before publication: every status record exit 0 (317 records, 0
+failures); all five M4 integrated scenarios green under normal AND
+fail-fast ASan/UBSan; the M0 negative-control detection exactly as recorded
+in 0M4R1.2; the allocation evidence exactly as recorded in 0M4R1.3; SHA256
+manifest completeness and integrity (manifest verification all OK, 0
+FAILED, re-verified independently); bindings hashing THIS amended contract;
+protected paths PASSED against
+`361f56687f3021b63e36941890823c6f960e56f2`; and isolated committed-tree
+extraction consistency for the bound sources and the manifest. Historical
+M4 evidence (`run-20261217T063908Z`, `run-20261217T064820Z`) remains
+preserved byte-identical. No repeated campaign without a concrete,
+documented failure requiring investigation.
+
+**0M4R1.6 Status and limits.** Qualification-record closure complete for
+the authorized scope; the executor does NOT self-accept; the record stops
+for independent review. M5: NOT STARTED. Critical-path eligibility:
+UNKNOWN. Recoverable-time eligibility: UNKNOWN. Actual Metal execution
+DEFERRED. All binding limitations of §0M4 remain in force.
 
 ---
 

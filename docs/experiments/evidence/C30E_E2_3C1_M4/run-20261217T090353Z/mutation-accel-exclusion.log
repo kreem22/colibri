@@ -1,0 +1,20 @@
+COMMAND: callsite_mutation_control c/tools/verify_c30e_m2r1_caller_placement.py accel-exclusion-admit accelerated-profile-exclusion-missing 
+import sys
+p = sys.argv[1]; s = open(p).read()
+old = """        g_q36_cctv_gpu_exclusions |= Q36_CCTV_GPU_EXCL_ACCELERATED_PROFILE;
+"""
+assert old in s
+open(p, "w").write(s.replace(old, "", 1))
+mutation callsite-mutation-accel-exclusion-admit: applying to disposable copy
+CHECK backend-ok-reconciled: PASS
+CHECK accel-exclusion-admit: FAIL [accelerated-profile-exclusion-missing] profile admission does not record the ACCELERATED_PROFILE exclusion
+CHECK early-refusal-translation: PASS
+CHECK scratch-authoritative: PASS
+CHECK begin-reclaim-only: PASS
+CHECK disposition-core: PASS
+CHECK region-bound-honest: PASS
+CHECK silent-truncation-absent: PASS
+CHECK match-exact-invalid-skip: PASS
+M2R1 SOURCE PLACEMENT: FAIL (8/9 checks passed)
+mutation callsite-mutation-accel-exclusion-admit: detected (accel-exclusion-admit [accelerated-profile-exclusion-missing])
+exit_status=0

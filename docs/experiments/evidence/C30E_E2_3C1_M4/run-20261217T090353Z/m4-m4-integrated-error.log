@@ -1,0 +1,28 @@
+COMMAND: bounded 60 env DYLD_LIBRARY_PATH=/opt/homebrew/opt/libomp/lib /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m4.wy1FUA/m4_fixtures m4-integrated-error
+[m4] caller folded=1 fold_refusals=0 pending_live=0 unresolved=0 matching_failures=0 translation_failures=0 settlement_refusals=0
+[m4] gpu_scope adm=1 obsfail=0 cap=16 dev=1 queue=1 fwd_adm=1 admcl0=2 admcl1=0 clo0=1 clo1=0 cadm0=1 cadm1=0 gput_ev=3 settled=0 clspub=1 unres=0 mixed=0 incompl=0 settle_ref=0 adm_ref=0 timing_part=0 injected=0
+[m4] ev.scope disp=5 opened=1 closed=1 loss=0 obsfail=0 timing_unavail=0 decl_fwd_limit=2 sel_fwd_count=1
+[m4] ev quality=0 final_snap=1 abandoned=0 emission_loss=0 coll_fail=0 sink_overflow=0 discarded=0 cleanup_failed=0 drained=15 attempts=15 refusals=0 collect_calls=1
+[m4] event_count=15
+[m4] VALIDATOR api=OK(0) class=COMPLETE_FOR_PROFILE(2)
+[m4] dims_eval=63 dims_intr=0 unqual=0 impl_valid=1 completeness=1 indep_corr=0 findings=14 cap=2048 trunc=0
+[m4] find[0] REGISTRATION_EVIDENCE_ABSENT sev=0 basis=1 idx=18446744073709551615 task=0 detail=0
+[m4] find[1] INDEPENDENT_CORROBORATION_ABSENT sev=0 basis=2 idx=18446744073709551615 task=0 detail=0
+[m4] find[2] RESERVATION_TIME_NOT_OPERATION sev=0 basis=2 idx=18446744073709551615 task=0 detail=651166578362000
+[m4] find[3] TEMPORAL_TASK_UNRESOLVED sev=0 basis=2 idx=5 task=7 detail=0
+[m4] find[4] GPU_TIMING_UNAVAILABLE sev=0 basis=2 idx=5 task=7 detail=4
+[m4] find[5] TEMPORAL_TASK_UNRESOLVED sev=0 basis=2 idx=6 task=7 detail=0
+[m4] find[6] GPU_TIMING_UNAVAILABLE sev=0 basis=2 idx=6 task=7 detail=12
+[m4] find[7] TEMPORAL_TASK_UNRESOLVED sev=0 basis=2 idx=7 task=7 detail=0
+[m4] find[8] CONSERVATION_BALANCED sev=0 basis=1 idx=18446744073709551615 task=0 detail=1
+[m4] find[9] CONSERVATION_BALANCED sev=0 basis=1 idx=18446744073709551615 task=0 detail=2
+[m4] find[10] CONSERVATION_BALANCED sev=0 basis=1 idx=18446744073709551615 task=0 detail=3
+[m4] find[11] CONSERVATION_BALANCED sev=0 basis=1 idx=18446744073709551615 task=0 detail=4
+[m4] find[12] RECONCILIATION_BALANCED sev=0 basis=1 idx=18446744073709551615 task=0 detail=15
+[m4] find[13] EVIDENCE_COMPLETE sev=0 basis=0 idx=18446744073709551615 task=0 detail=0
+[m4] acct[0] obs=15 calc=15 disc=0 result=1 excess=0
+[m4] acct[1] obs=15 calc=15 disc=0 result=1 excess=0
+[m4] acct[2] obs=15 calc=15 disc=0 result=1 excess=0
+[m4] acct[3] obs=1 calc=1 disc=0 result=1 excess=0
+[m4] acct[4] obs=0 calc=0 disc=0 result=0 excess=0
+exit_status=0

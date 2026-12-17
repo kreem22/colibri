@@ -1,0 +1,3 @@
+COMMAND: sh tests/check_c30e_protected_paths_m4.sh 361f56687f3021b63e36941890823c6f960e56f2
+protected-paths: baseline 361f56687f3021b63e36941890823c6f960e56f2 unchanged outside the authorized scope
+exit_status=0

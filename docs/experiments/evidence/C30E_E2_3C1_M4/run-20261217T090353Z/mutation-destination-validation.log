@@ -1,0 +1,15 @@
+COMMAND: callsite_mutation_control c/tools/verify_c30e_m2r2_caller_placement.py registration-destination-validated destination-validation-missing 
+import sys
+p = sys.argv[1]; s = open(p).read()
+old = """            if (!outputs || output_count < 1) {"""
+new = """            if (0) {"""
+assert old in s
+open(p, "w").write(s.replace(old, new, 1))
+mutation callsite-mutation-registration-destination-validated: applying to disposable copy
+CHECK submitted-geometry-validated: PASS
+CHECK registration-destination-validated: FAIL [destination-validation-missing] the publication registration does not validate the destination array and count before dereference
+CHECK registration-conversion-validated: PASS
+CHECK unvalidated-conversion-absent: PASS
+M2R2 SOURCE PLACEMENT: FAIL (3/4 checks passed)
+mutation callsite-mutation-registration-destination-validated: detected (registration-destination-validated [destination-validation-missing])
+exit_status=0

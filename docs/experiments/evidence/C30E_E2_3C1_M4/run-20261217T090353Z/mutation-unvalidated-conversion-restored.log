@@ -1,0 +1,15 @@
+COMMAND: callsite_mutation_control c/tools/verify_c30e_m2r2_caller_placement.py unvalidated-conversion-absent unvalidated-conversion-present 
+import sys
+p = sys.argv[1]; s = open(p).read()
+old = """            bytes = (uintptr_t)(slice_u * sizeof(float));"""
+new = """            uintptr_t bytes = (uintptr_t)(slice_u * sizeof(float));"""
+assert old in s
+open(p, "w").write(s.replace(old, new, 1))
+mutation callsite-mutation-unvalidated-conversion-absent: applying to disposable copy
+CHECK submitted-geometry-validated: PASS
+CHECK registration-destination-validated: PASS
+CHECK registration-conversion-validated: PASS
+CHECK unvalidated-conversion-absent: FAIL [unvalidated-conversion-present] the old unvalidated in-loop unit-to-byte conversion is still present
+M2R2 SOURCE PLACEMENT: FAIL (3/4 checks passed)
+mutation callsite-mutation-unvalidated-conversion-absent: detected (unvalidated-conversion-absent [unvalidated-conversion-present])
+exit_status=0
