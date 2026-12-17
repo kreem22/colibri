@@ -6537,3 +6537,27 @@ observation UNAVAILABLE; trunk IQ2 projection coverage T=0 excluded). No
 self-acceptance. Next safe action: STOP for independent review. Do not
 begin M5. M5: NOT STARTED. Critical-path eligibility: UNKNOWN.
 Recoverable-time eligibility: UNKNOWN.
+
+### 52.8 Verified push record (M4R1)
+
+The M4R1 closure commit
+`7a9a0ae73ab0271053d9117e2d64cb068a7e26ed` ("E2.3c1-M4R1:
+qualification-record closure (contract §0M4R1 + §0M4 accuracy corrections +
+unmodified-campaign evidence run)") contains the amended installation
+contract (§0M4.2/§0M4.5 accuracy corrections + superseding §0M4R1), the
+updated M4 working checkpoint document, this handover §52 (52.1–52.7) and
+the new evidence run `run-20261217T090353Z` (324 files; ignored *.log
+files force-staged per the existing convention — no ignore rule modified).
+After that push, local HEAD, the `fork/feature-C30E-CCTV` tracking reference
+and `git ls-remote fork refs/heads/feature-C30E-CCTV` were verified equal at
+`7a9a0ae73ab0271053d9117e2d64cb068a7e26ed`. Post-commit verification: the
+unmodified protected-path checker re-run against the M4R1 baseline
+`361f56687f3021b63e36941890823c6f960e56f2` PASSED (committed range +
+worktree); an isolated committed-tree extraction (`git archive` of the
+closure commit) matched every bound source/tool/document hash in
+bindings.txt and re-verified the evidence manifest (322 OK / 0 FAILED) from
+the extraction. This record commit itself is pushed and re-verified so the
+remote HEAD equals the final local SHA. Next safe action: stop for
+independent review (§52.7). Do not begin M5.
+M5: NOT STARTED. Critical-path eligibility: UNKNOWN. Recoverable-time
+eligibility: UNKNOWN.

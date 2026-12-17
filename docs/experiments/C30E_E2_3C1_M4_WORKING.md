@@ -621,8 +621,14 @@ UNKNOWN. Actual Metal execution DEFERRED. This executor does not self-accept.
   accuracy corrections + superseding §0M4R1), this working document, the
   session handover (§52) and the new evidence directory run-20261217T090353Z.
   No executable modification was necessary; none was made.
-- Push record: recorded in handover §52.8 and appended below after the
-  verified push (record commit).
+- Push record: closure commit
+  `7a9a0ae73ab0271053d9117e2d64cb068a7e26ed` pushed; local HEAD, tracking
+  ref and `git ls-remote fork refs/heads/feature-C30E-CCTV` verified equal
+  at that SHA; post-commit protected-path re-run PASSED against 361f5668;
+  isolated committed-tree extraction matched all bound source/tool/document
+  hashes and re-verified the manifest (322 OK / 0 FAILED) from the
+  extraction. The record commit (handover §52.8 + this push record) is
+  pushed and re-verified so the remote HEAD equals the final local SHA.
 - This executor does not self-accept. STOP for independent review. Do NOT
   begin M5. M5: NOT STARTED. Critical-path eligibility: UNKNOWN.
   Recoverable-time eligibility: UNKNOWN.
