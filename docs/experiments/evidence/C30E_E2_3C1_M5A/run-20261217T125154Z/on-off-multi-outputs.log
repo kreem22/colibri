@@ -1,0 +1,2 @@
+COMMAND: cmp docs/experiments/evidence/C30E_E2_3C1_M5A/run-20261217T125154Z/off-multi/outputs.bin docs/experiments/evidence/C30E_E2_3C1_M5A/run-20261217T125154Z/multi/outputs.bin
+exit_status=0

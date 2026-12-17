@@ -1,0 +1,2 @@
+COMMAND: git diff --exit-code f4ba560ec1432332784aeb029f891318a07c8227 -- docs/experiments/evidence
+exit_status=0

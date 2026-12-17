@@ -1,0 +1,28 @@
+COMMAND: sh -c 
+    set -eu; tmp=$1
+    for obj in "$tmp/backend_metal.o" "$tmp/m5a_live"; do
+        echo "OBJECT=$obj"
+        nm "$obj" | grep " T _coli_iq2_gemv_outcome_traced$"
+        nm "$obj" | grep " T _coli_iq2_multi_outcome_traced$"
+    done
+    [ "$(nm "$tmp/m5a_live" | grep -c " T _coli_iq2_gemv_outcome_traced$")" -eq 1 ]
+    [ "$(nm "$tmp/m5a_live" | grep -c " T _coli_iq2_multi_outcome_traced$")" -eq 1 ]
+    ! nm "$tmp/m5a_live" | grep -q "stub_script\|m4_backend_stub"
+    otool -L "$tmp/m5a_live"
+ _ /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m5a.2aVys8
+OBJECT=/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m5a.2aVys8/backend_metal.o
+000000000000a980 T _coli_iq2_gemv_outcome_traced
+000000000000ca04 T _coli_iq2_multi_outcome_traced
+OBJECT=/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m5a.2aVys8/m5a_live
+000000010007e728 T _coli_iq2_gemv_outcome_traced
+00000001000807ac T _coli_iq2_multi_outcome_traced
+/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m5a.2aVys8/m5a_live:
+	/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1359.40.3)
+	/usr/lib/libc++.1.dylib (compatibility version 1.0.0, current version 2200.32.0)
+	/opt/homebrew/opt/libomp/lib/libomp.dylib (compatibility version 5.0.0, current version 5.0.0)
+	/System/Library/Frameworks/Accelerate.framework/Versions/A/Accelerate (compatibility version 1.0.0, current version 4.0.0)
+	/System/Library/Frameworks/Metal.framework/Versions/A/Metal (compatibility version 1.0.0, current version 383.1.0)
+	/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation (compatibility version 300.0.0, current version 5027.1.8)
+	/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation (compatibility version 150.0.0, current version 5027.1.8)
+	/usr/lib/libobjc.A.dylib (compatibility version 1.0.0, current version 228.0.0)
+exit_status=0

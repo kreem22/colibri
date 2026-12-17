@@ -1,0 +1,137 @@
+COMMAND: bounded 120 env DYLD_LIBRARY_PATH=/opt/homebrew/opt/libomp/lib /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m5a.2aVys8/m5a_live overhead-on
+METAL_INIT host_ns=28925000
+NUMERIC overhead_GEMV_vs_CPU_integer max_abs=6.10351562e-05 max_norm=9.60968626e-08 tolerance=1e-5
+SAMPLE camera=ON index=0 warmup=1 host_operation_ns=2246000
+NUMERIC overhead_GEMV_vs_CPU_integer max_abs=6.10351562e-05 max_norm=9.60968626e-08 tolerance=1e-5
+SAMPLE camera=ON index=1 warmup=1 host_operation_ns=250000
+NUMERIC overhead_GEMV_vs_CPU_integer max_abs=6.10351562e-05 max_norm=9.60968626e-08 tolerance=1e-5
+SAMPLE camera=ON index=2 warmup=0 host_operation_ns=203000
+NUMERIC overhead_GEMV_vs_CPU_integer max_abs=6.10351562e-05 max_norm=9.60968626e-08 tolerance=1e-5
+SAMPLE camera=ON index=3 warmup=0 host_operation_ns=194000
+NUMERIC overhead_GEMV_vs_CPU_integer max_abs=6.10351562e-05 max_norm=9.60968626e-08 tolerance=1e-5
+SAMPLE camera=ON index=4 warmup=0 host_operation_ns=191000
+NUMERIC overhead_GEMV_vs_CPU_integer max_abs=6.10351562e-05 max_norm=9.60968626e-08 tolerance=1e-5
+SAMPLE camera=ON index=5 warmup=0 host_operation_ns=189000
+NUMERIC overhead_GEMV_vs_CPU_integer max_abs=6.10351562e-05 max_norm=9.60968626e-08 tolerance=1e-5
+SAMPLE camera=ON index=6 warmup=0 host_operation_ns=188000
+NUMERIC overhead_GEMV_vs_CPU_integer max_abs=6.10351562e-05 max_norm=9.60968626e-08 tolerance=1e-5
+SAMPLE camera=ON index=7 warmup=0 host_operation_ns=193000
+NUMERIC overhead_GEMV_vs_CPU_integer max_abs=6.10351562e-05 max_norm=9.60968626e-08 tolerance=1e-5
+SAMPLE camera=ON index=8 warmup=0 host_operation_ns=192000
+NUMERIC overhead_GEMV_vs_CPU_integer max_abs=6.10351562e-05 max_norm=9.60968626e-08 tolerance=1e-5
+SAMPLE camera=ON index=9 warmup=0 host_operation_ns=191000
+ALLOCATION aggregate_bound=1581712 aggregate_ceiling=67108864 recorder_limit=1048576 recorder=524432 sink=523776 context=8864 evidence=496
+CAPACITY cpu_plan=805 gpu_plan=160 total_plan=965 physical_ring=1024 usable_ring=1023 command_cap=16 forward_cap=2 commands=10 forwards=1
+VALIDATOR api=OK class=COMPLETE_FOR_PROFILE dims=63 unqualified=0 implemented_valid=1 complete=1 findings=109
+FINDING REGISTRATION_EVIDENCE_ABSENT severity=0 basis=1 index=18446744073709551615 task=0 detail=0
+FINDING INDEPENDENT_CORROBORATION_ABSENT severity=0 basis=2 index=18446744073709551615 task=0 detail=0
+FINDING RESERVATION_TIME_NOT_OPERATION severity=0 basis=2 index=18446744073709551615 task=0 detail=664848158576000
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=5 task=7 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=5 task=7 detail=4
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=6 task=7 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=6 task=7 detail=12
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=7 task=7 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=7 task=7 detail=60
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=8 task=7 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=8 task=7 detail=60
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=9 task=7 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=9 task=7 detail=124
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=10 task=8 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=10 task=8 detail=4
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=11 task=8 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=11 task=8 detail=12
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=12 task=8 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=12 task=8 detail=60
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=13 task=8 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=13 task=8 detail=60
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=14 task=8 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=14 task=8 detail=124
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=15 task=9 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=15 task=9 detail=4
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=16 task=9 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=16 task=9 detail=12
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=17 task=9 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=17 task=9 detail=60
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=18 task=9 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=18 task=9 detail=60
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=19 task=9 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=19 task=9 detail=124
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=20 task=10 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=20 task=10 detail=4
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=21 task=10 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=21 task=10 detail=12
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=22 task=10 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=22 task=10 detail=60
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=23 task=10 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=23 task=10 detail=60
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=24 task=10 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=24 task=10 detail=124
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=25 task=11 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=25 task=11 detail=4
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=26 task=11 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=26 task=11 detail=12
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=27 task=11 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=27 task=11 detail=60
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=28 task=11 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=28 task=11 detail=60
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=29 task=11 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=29 task=11 detail=124
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=30 task=12 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=30 task=12 detail=4
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=31 task=12 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=31 task=12 detail=12
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=32 task=12 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=32 task=12 detail=60
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=33 task=12 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=33 task=12 detail=60
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=34 task=12 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=34 task=12 detail=124
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=35 task=13 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=35 task=13 detail=4
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=36 task=13 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=36 task=13 detail=12
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=37 task=13 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=37 task=13 detail=60
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=38 task=13 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=38 task=13 detail=60
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=39 task=13 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=39 task=13 detail=124
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=40 task=14 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=40 task=14 detail=4
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=41 task=14 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=41 task=14 detail=12
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=42 task=14 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=42 task=14 detail=60
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=43 task=14 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=43 task=14 detail=60
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=44 task=14 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=44 task=14 detail=124
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=45 task=15 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=45 task=15 detail=4
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=46 task=15 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=46 task=15 detail=12
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=47 task=15 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=47 task=15 detail=60
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=48 task=15 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=48 task=15 detail=60
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=49 task=15 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=49 task=15 detail=124
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=50 task=16 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=50 task=16 detail=4
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=51 task=16 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=51 task=16 detail=12
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=52 task=16 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=52 task=16 detail=60
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=53 task=16 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=53 task=16 detail=60
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=54 task=16 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=54 task=16 detail=124
+FINDING CONSERVATION_BALANCED severity=0 basis=1 index=18446744073709551615 task=0 detail=1
+FINDING CONSERVATION_BALANCED severity=0 basis=1 index=18446744073709551615 task=0 detail=2
+FINDING CONSERVATION_BALANCED severity=0 basis=1 index=18446744073709551615 task=0 detail=3
+FINDING CONSERVATION_BALANCED severity=0 basis=1 index=18446744073709551615 task=0 detail=4
+FINDING RECONCILIATION_BALANCED severity=0 basis=1 index=18446744073709551615 task=0 detail=62
+FINDING EVIDENCE_COMPLETE severity=0 basis=0 index=18446744073709551615 task=0 detail=0
+COLLECTION_VALIDATION camera=ON host_ns=1741000
+E1 mode=ON submitted=80 completed=80 published=80 consumed=80 discarded=0 completed_unpublished=0
+exit_status=0

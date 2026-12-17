@@ -1,0 +1,2 @@
+COMMAND: clang -std=c11 -Wall -Wextra -Werror -Ic -c c/tests/test_c30e_e1_iq2_gpu_trace_abi.c -o /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m4.XDlUuH/abi_c.o
+exit_status=0

@@ -1,0 +1,6 @@
+COMMAND: bounded 60 env M5A_OUT=docs/experiments/evidence/C30E_E2_3C1_M5A/run-20261217T125154Z/off-gemv DYLD_LIBRARY_PATH=/opt/homebrew/opt/libomp/lib /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m5a.2aVys8/m5a_live off-gemv
+METAL_INIT host_ns=275654000
+OPERATION kind=GEMV camera=OFF return=1 host_ns=3031000
+NUMERIC GEMV_vs_independent_CPU_integer max_abs=6.10351562e-05 max_norm=9.60968626e-08 tolerance=1e-5
+E1 mode=OFF submitted=8 completed=8 published=8 consumed=8 discarded=0 completed_unpublished=0
+exit_status=0

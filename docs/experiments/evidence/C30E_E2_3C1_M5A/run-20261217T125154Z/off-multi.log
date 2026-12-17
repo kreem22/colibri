@@ -1,0 +1,8 @@
+COMMAND: bounded 60 env M5A_OUT=docs/experiments/evidence/C30E_E2_3C1_M5A/run-20261217T125154Z/off-multi DYLD_LIBRARY_PATH=/opt/homebrew/opt/libomp/lib /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m5a.2aVys8/m5a_live off-multi
+[qwen36] IQ2 expert path: gpu=2
+METAL_INIT host_ns=29348000
+OPERATION kind=MULTI camera=OFF return=1 slices=2 host_ns=2326000
+NUMERIC MULTI_slice0_vs_independent_CPU_integer max_abs=6.10351562e-05 max_norm=9.60968626e-08 tolerance=1e-5
+NUMERIC MULTI_slice1_vs_independent_CPU_integer max_abs=6.10351562e-05 max_norm=7.87063571e-08 tolerance=1e-5
+E1 mode=OFF submitted=16 completed=16 published=16 consumed=16 discarded=0 completed_unpublished=0
+exit_status=0

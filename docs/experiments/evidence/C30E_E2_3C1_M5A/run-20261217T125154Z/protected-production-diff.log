@@ -1,0 +1,2 @@
+COMMAND: git diff --exit-code f4ba560ec1432332784aeb029f891318a07c8227 -- c/qwen36.c c/backend_metal.mm c/backend_metal.h c/Makefile c/c30e_cctv_capture.c c/c30e_cctv_capture.h c/c30e_cctv_observer.c c/c30e_cctv_observer.h c/c30e_cctv_validator.c c/c30e_cctv_validator.h c/c30e_e1_iq2_gpu_trace.h c/c30e_e1_iq2_result.h c/tests/test_qwen36_cctv_metal.c c/tests/run_c30e_cctv_m4.sh
+exit_status=0

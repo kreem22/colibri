@@ -1,0 +1,11 @@
+COMMAND: sh -c 
+    cmp "$1/off-gemv/reference.bin" "$1/gemv/reference.bin" &&
+    cmp "$1/off-multi/reference.bin" "$1/multi/reference.bin" &&
+    sed "s/mode=OFF/mode=CAMERA/" "$1/off-gemv.log" | grep "^E1 " > "$1/off-gemv-e1.txt" &&
+    sed "s/mode=ON/mode=CAMERA/" "$1/gemv.log" | grep "^E1 " > "$1/gemv-e1.txt" &&
+    cmp "$1/off-gemv-e1.txt" "$1/gemv-e1.txt" &&
+    sed "s/mode=OFF/mode=CAMERA/" "$1/off-multi.log" | grep "^E1 " > "$1/off-multi-e1.txt" &&
+    sed "s/mode=ON/mode=CAMERA/" "$1/multi.log" | grep "^E1 " > "$1/multi-e1.txt" &&
+    cmp "$1/off-multi-e1.txt" "$1/multi-e1.txt"
+ _ docs/experiments/evidence/C30E_E2_3C1_M5A/run-20261217T125154Z
+exit_status=0

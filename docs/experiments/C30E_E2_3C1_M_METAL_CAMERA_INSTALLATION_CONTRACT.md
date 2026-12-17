@@ -2182,6 +2182,92 @@ DEFERRED. All binding limitations of §0M4 remain in force.
 
 ---
 
+## 0M5A. E2.3c1-M5A — Real Metal Command Observation (superseding)
+
+Assignment E2.3c1-M5A explicitly authorizes bounded, model-free execution on
+the local Apple Silicon Metal device. Branch `feature-C30E-CCTV`; local HEAD,
+the `fork/feature-C30E-CCTV` tracking reference and actual remote HEAD were all
+verified as `f4ba560ec1432332784aeb029f891318a07c8227` before changes. The
+assignment records M0–M4R1 independently ACCEPTED within their documented
+implementation, build and offline qualification scopes. Those stages are NOT
+reopened. Full model loading/inference and service execution remain forbidden,
+as do M5B, C31, optimization, kernel changes and production timing redesign.
+This executor does not self-accept; M5A stops for independent review.
+
+**0M5A.1 Authorized implementation route (binding).** The only executable
+addition is the qualification-specific harness
+`c/tests/test_qwen36_cctv_m5a_live.c`, its scoped runner/verifier and overhead
+analysis tool. The harness includes the unmodified `qwen36.c` using the accepted
+M4 integration-test boundary route, but links the genuine unmodified
+`backend_metal.mm`; no backend stub may satisfy positive evidence. Page-aligned
+bounded IQ2_XXS weights are registered with `coli_metal_register_checked` and
+unregistered before host free. GEMV drives `q36_iq2_xxs_metal_try`; MULTI drives
+`q36_iq2_xxs_metal_multi_w` with two identified noncontiguous output slices.
+The genuine traced backend supplies every submission, terminal, publication and
+host-stage fact. Caller settlement uses `q36_e1_v2_accept`. The existing typed
+capture adapter, recorder, schema, E1 ABI and frozen validator are unmodified.
+No parallel production camera path, synchronization, callback, clock, wait or
+production observation mechanism is introduced. Protected production changes
+would require a STOP and separate authorization; preflight established that
+none is required.
+
+**0M5A.2 Build, workload and numerical controls (binding).** The intended C
+profile is `-O1 -Xclang -fopenmp` with the accepted camera/test definitions and
+Homebrew libomp; the genuine backend is compiled as Objective-C++17 with ARC,
+`-O3` and `-DCOLI_METAL`. Linkage includes Metal, Foundation, Accelerate, libomp,
+libm, pthread and libc++; object/executable symbol inspection must establish the
+genuine traced GEMV and MULTI definitions and absence of stub satisfaction.
+The deterministic workload is I=256, O=8. Expected outputs are independently
+computed BEFORE Metal execution with the accepted CPU integer IQ2 reference;
+all values must be finite and normalized maximum absolute error must be <=1e-5.
+Positive qualification uses one real GEMV command and one real two-slice MULTI
+command, each in a fresh process and one eligible forward. Runtime OFF and ON
+use the same executable and identical inputs; output/reference bytes, return
+status and E1 submitted/completed/published/consumed accounting are compared.
+A second fresh-process GEMV run checks subsequent-run isolation. Accepted M4R1
+compile-OFF/profile evidence is preserved and requalified once through the
+unmodified campaign runner rather than reinterpreted as live execution.
+
+**0M5A.3 Evidence and resource bounds (binding).** Every positive command must
+demonstrate ENCODE -> COMMIT -> COMPLETED -> PUBLISHED -> CONSUMED through real
+backend facts, numerical publication correctness, exact output settlement,
+clean recorder closure and frozen-validator COMPLETE_FOR_PROFILE against
+source-derived expectations recorded at drive time. Wrapper success alone is
+insufficient. Immutable copied manifest/stats/event records, numerical outputs,
+environment/linkage/source/executable hashes, statuses, findings, allocation
+facts and protected-path checks are bound into ONE scoped M5A evidence directory
+with a verified SHA256 manifest and isolated committed-tree verification.
+Capacity remains 805 CPU + 160 GPU = 965 planned events, 16 GPU commands per
+eligible forward, at most two eligible forwards, 1024 physical / 1023 usable
+ring slots, single-producer ownership, reserved terminal capacity and a single
+64 MiB aggregate camera allocation ceiling. Actual allocation fields, never
+evidence-directory storage size, are authoritative. Per-positive/control
+process timeout is 60 seconds; overhead-process timeout is 120 seconds.
+
+**0M5A.4 Bounded host-overhead observation (binding).** Exactly six equivalent
+OFF/ON process pairs use two warm-up and eight measured GEMV operations per
+process (ten ON commands in one forward, below the 16-command cap). Raw
+host-monotonic wrapper samples, initialization and collection/validation
+durations and variability are retained. Host-visible operation duration is NOT
+GPU kernel duration. The result supports only a bounded model-free observation;
+production inference overhead, throughput, critical-path eligibility and
+recoverable-time eligibility remain UNKNOWN, including when samples are noisy.
+
+**0M5A.5 Preserved limitations and completion stop.** GPU device-side intervals
+and qualified GPU/host clock error remain UNAVAILABLE; SCHEDULED remains
+UNAVAILABLE; per-dispatch lifecycle chains inside MULTI remain UNAVAILABLE;
+parented per-command CPU-fallback TASK records, whole-request/full-profile
+coverage, caller-provenance authentication and async MoE observation remain
+UNAVAILABLE; trunk IQ2 projection coverage remains T=0. Live coverage applies
+ONLY to operations genuinely executed and witnessed. This model-free real Metal
+workload is NOT actual Qwen model inference. Historical evidence and all
+accepted M0–M4R1 sources/tools remain preserved. Publication is limited to the
+authorized additive harness/runner/verifier/analysis files, this amendment, the
+M5A working document, session handover append and the scoped evidence directory.
+After manifest, isolated-tree and actual remote-HEAD verification, STOP for
+independent review. No self-acceptance. Critical-path eligibility: UNKNOWN.
+Recoverable-time eligibility: UNKNOWN.
+
 ## 1. Actual execution-boundary inventory
 
 ### 1.1 The three synchronous IQ2_XXS backend paths

@@ -1,0 +1,4 @@
+tree=/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m4.XDlUuH/fix_tree (M4 assignment baseline archive; production frozen at M3; the worktree c/Makefile is protected and verified identical below)
+529205fb1b0670e65ff6ab3266d099fc0e9a768952bf50df16a840fbdbbf319a  /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m4.XDlUuH/fix_tree/c/Makefile
+529205fb1b0670e65ff6ab3266d099fc0e9a768952bf50df16a840fbdbbf319a  c/Makefile
+exit_status=0

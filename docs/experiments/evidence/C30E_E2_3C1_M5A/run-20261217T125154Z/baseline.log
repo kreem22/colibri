@@ -1,0 +1,12 @@
+COMMAND: sh -c 
+    set -eu
+    [ "$(git branch --show-current)" = feature-C30E-CCTV ]
+    [ "$(git rev-parse HEAD)" = "$1" ]
+    [ "$(git rev-parse "@{upstream}")" = "$1" ]
+    [ "$(git ls-remote fork refs/heads/feature-C30E-CCTV | cut -f1)" = "$1" ]
+    printf "local=%s\ntracking=%s\nremote=%s\n" "$1" "$1" "$1"
+ _ f4ba560ec1432332784aeb029f891318a07c8227
+local=f4ba560ec1432332784aeb029f891318a07c8227
+tracking=f4ba560ec1432332784aeb029f891318a07c8227
+remote=f4ba560ec1432332784aeb029f891318a07c8227
+exit_status=0

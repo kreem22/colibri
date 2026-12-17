@@ -1,0 +1,40 @@
+Thu Dec 17 12:52:03 UTC 2026
+Darwin Shilajits-MacBook-Air.local 27.2.0 Darwin Kernel Version 27.2.0: Wed Oct 14 23:47:07 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T8132 arm64
+hw.memsize: 17179869184
+Mach Virtual Memory Statistics: (page size of 16384 bytes)
+Pages free:                                     5747.
+Pages active:                                 208650.
+Pages inactive:                               205935.
+Pages speculative:                              1718.
+Pages throttled:                                   0.
+Pages wired down:                             135548.
+Pages purgeable:                                 979.
+"Translation faults":                     3707453605.
+Pages copy-on-write:                       155819344.
+Pages zero filled:                        1138196086.
+Pages reactivated:                        1311641222.
+Pages purged:                              147979763.
+File-backed pages:                            162331.
+Anonymous pages:                              253972.
+Pages stored in compressor:                   794833.
+Pages occupied by compressor:                 452271.
+Decompressions:                           1184374276.
+Compressions:                             1257390594.
+Pageins:                                   172644542.
+Pageouts:                                     799524.
+Swapins:                                    13201543.
+Swapouts:                                   15589707.
+Filesystem      Size    Used   Avail Capacity iused ifree %iused  Mounted on
+/dev/disk3s5   460Gi   407Gi    22Gi    95%    2.7M  229M    1%   /System/Volumes/Data
+core file size          (blocks, -c) 0
+data seg size           (kbytes, -d) unlimited
+file size               (blocks, -f) unlimited
+max locked memory       (kbytes, -l) unlimited
+max memory size         (kbytes, -m) unlimited
+open files                      (-n) 1048576
+pipe size            (512 bytes, -p) 1
+stack size              (kbytes, -s) 8176
+cpu time               (seconds, -t) unlimited
+max user processes              (-u) 2666
+virtual memory          (kbytes, -v) unlimited
+exit_status=0

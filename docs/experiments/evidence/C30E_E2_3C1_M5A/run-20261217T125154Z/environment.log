@@ -1,0 +1,78 @@
+COMMAND: sh -c {
+    date -u; uname -a; uname -m; sw_vers; clang --version; clang++ --version;
+    xcrun --sdk macosx --show-sdk-version; system_profiler SPDisplaysDataType;
+    sysctl hw.memsize; vm_stat; df -h .; ulimit -a
+}
+Thu Dec 17 12:51:55 UTC 2026
+Darwin Shilajits-MacBook-Air.local 27.2.0 Darwin Kernel Version 27.2.0: Wed Oct 14 23:47:07 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T8132 arm64
+arm64
+ProductName:		macOS
+ProductVersion:		27.2.1
+BuildVersion:		26B131
+Apple clang version 21.0.0 (clang-2100.4.1.1)
+Target: arm64-apple-darwin27.2.0
+Thread model: posix
+InstalledDir: /Library/Developer/CommandLineTools/usr/bin
+Apple clang version 21.0.0 (clang-2100.4.1.1)
+Target: arm64-apple-darwin27.2.0
+Thread model: posix
+InstalledDir: /Library/Developer/CommandLineTools/usr/bin
+27.2
+Graphics/Displays:
+
+    Apple M4:
+
+      Chipset Model: Apple M4
+      Type: GPU
+      Bus: Built-In
+      Total Number of Cores: 10
+      Vendor: Apple (0x106b)
+      Metal Support: Metal 4
+      Displays:
+        Color LCD:
+          Display Type: Built-in Liquid Retina Display
+          Resolution: 2560 x 1664 Retina
+          Main Display: Yes
+          Mirror: Off
+          Online: Yes
+          Automatically Adjust Brightness: Yes
+          Connection Type: Internal
+
+hw.memsize: 17179869184
+Mach Virtual Memory Statistics: (page size of 16384 bytes)
+Pages free:                                     6123.
+Pages active:                                 213911.
+Pages inactive:                               213259.
+Pages speculative:                              1755.
+Pages throttled:                                   0.
+Pages wired down:                             136534.
+Pages purgeable:                                1653.
+"Translation faults":                     3707153450.
+Pages copy-on-write:                       155803626.
+Pages zero filled:                        1138045739.
+Pages reactivated:                        1311542746.
+Pages purged:                              147972442.
+File-backed pages:                            152856.
+Anonymous pages:                              276069.
+Pages stored in compressor:                   777208.
+Pages occupied by compressor:                 438289.
+Decompressions:                           1184328596.
+Compressions:                             1257316280.
+Pageins:                                   172628896.
+Pageouts:                                     799518.
+Swapins:                                    13201535.
+Swapouts:                                   15589707.
+Filesystem      Size    Used   Avail Capacity iused ifree %iused  Mounted on
+/dev/disk3s5   460Gi   407Gi    22Gi    95%    2.7M  229M    1%   /System/Volumes/Data
+core file size          (blocks, -c) 0
+data seg size           (kbytes, -d) unlimited
+file size               (blocks, -f) unlimited
+max locked memory       (kbytes, -l) unlimited
+max memory size         (kbytes, -m) unlimited
+open files                      (-n) 1048576
+pipe size            (512 bytes, -p) 1
+stack size              (kbytes, -s) 8176
+cpu time               (seconds, -t) unlimited
+max user processes              (-u) 2666
+virtual memory          (kbytes, -v) unlimited
+exit_status=0

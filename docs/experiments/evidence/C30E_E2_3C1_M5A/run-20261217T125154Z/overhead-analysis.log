@@ -1,0 +1,62 @@
+COMMAND: python3 c/tools/analyze_c30e_m5a_overhead.py docs/experiments/evidence/C30E_E2_3C1_M5A/run-20261217T125154Z/overhead
+PROTOCOL pairs=6 warmup_per_process=2 measured_per_process=8 workload=GEMV_I256_O8
+CLOCK host_monotonic; operation samples bracket the synchronous production wrapper only
+OPERATION OFF n=48 min_ns=189000 median_ns=209000.0 mean_ns=229895.833 stdev_ns=56014.147 max_ns=419000
+INITIALIZATION OFF n=6 min_ns=28702000 median_ns=29451000.0 mean_ns=29875166.667 stdev_ns=1478473.864 max_ns=32634000
+COLLECTION_VALIDATION OFF n=6 min_ns=0 median_ns=0.0 mean_ns=0.000 stdev_ns=0.000 max_ns=0
+OPERATION ON n=48 min_ns=186000 median_ns=209000.0 mean_ns=227916.667 stdev_ns=59381.147 max_ns=407000
+INITIALIZATION ON n=6 min_ns=28831000 median_ns=29480000.0 mean_ns=29711000.000 stdev_ns=967126.052 max_ns=31444000
+COLLECTION_VALIDATION ON n=6 min_ns=1741000 median_ns=3094000.0 mean_ns=3556666.667 stdev_ns=2046022.939 max_ns=7200000
+RAW_PAIR pair=pair-01 measured_index=2 off_ns=211000 on_ns=203000 delta_ns=-8000
+RAW_PAIR pair=pair-02 measured_index=2 off_ns=311000 on_ns=383000 delta_ns=72000
+RAW_PAIR pair=pair-03 measured_index=2 off_ns=241000 on_ns=214000 delta_ns=-27000
+RAW_PAIR pair=pair-04 measured_index=2 off_ns=216000 on_ns=216000 delta_ns=0
+RAW_PAIR pair=pair-05 measured_index=2 off_ns=212000 on_ns=211000 delta_ns=-1000
+RAW_PAIR pair=pair-06 measured_index=2 off_ns=216000 on_ns=221000 delta_ns=5000
+RAW_PAIR pair=pair-01 measured_index=3 off_ns=209000 on_ns=194000 delta_ns=-15000
+RAW_PAIR pair=pair-02 measured_index=3 off_ns=419000 on_ns=240000 delta_ns=-179000
+RAW_PAIR pair=pair-03 measured_index=3 off_ns=364000 on_ns=371000 delta_ns=7000
+RAW_PAIR pair=pair-04 measured_index=3 off_ns=216000 on_ns=187000 delta_ns=-29000
+RAW_PAIR pair=pair-05 measured_index=3 off_ns=206000 on_ns=198000 delta_ns=-8000
+RAW_PAIR pair=pair-06 measured_index=3 off_ns=216000 on_ns=223000 delta_ns=7000
+RAW_PAIR pair=pair-01 measured_index=4 off_ns=210000 on_ns=191000 delta_ns=-19000
+RAW_PAIR pair=pair-02 measured_index=4 off_ns=245000 on_ns=407000 delta_ns=162000
+RAW_PAIR pair=pair-03 measured_index=4 off_ns=236000 on_ns=213000 delta_ns=-23000
+RAW_PAIR pair=pair-04 measured_index=4 off_ns=205000 on_ns=187000 delta_ns=-18000
+RAW_PAIR pair=pair-05 measured_index=4 off_ns=214000 on_ns=209000 delta_ns=-5000
+RAW_PAIR pair=pair-06 measured_index=4 off_ns=204000 on_ns=217000 delta_ns=13000
+RAW_PAIR pair=pair-01 measured_index=5 off_ns=197000 on_ns=189000 delta_ns=-8000
+RAW_PAIR pair=pair-02 measured_index=5 off_ns=340000 on_ns=246000 delta_ns=-94000
+RAW_PAIR pair=pair-03 measured_index=5 off_ns=328000 on_ns=219000 delta_ns=-109000
+RAW_PAIR pair=pair-04 measured_index=5 off_ns=198000 on_ns=194000 delta_ns=-4000
+RAW_PAIR pair=pair-05 measured_index=5 off_ns=206000 on_ns=211000 delta_ns=5000
+RAW_PAIR pair=pair-06 measured_index=5 off_ns=207000 on_ns=209000 delta_ns=2000
+RAW_PAIR pair=pair-01 measured_index=6 off_ns=196000 on_ns=188000 delta_ns=-8000
+RAW_PAIR pair=pair-02 measured_index=6 off_ns=219000 on_ns=407000 delta_ns=188000
+RAW_PAIR pair=pair-03 measured_index=6 off_ns=219000 on_ns=191000 delta_ns=-28000
+RAW_PAIR pair=pair-04 measured_index=6 off_ns=197000 on_ns=186000 delta_ns=-11000
+RAW_PAIR pair=pair-05 measured_index=6 off_ns=208000 on_ns=214000 delta_ns=6000
+RAW_PAIR pair=pair-06 measured_index=6 off_ns=202000 on_ns=217000 delta_ns=15000
+RAW_PAIR pair=pair-01 measured_index=7 off_ns=197000 on_ns=193000 delta_ns=-4000
+RAW_PAIR pair=pair-02 measured_index=7 off_ns=195000 on_ns=248000 delta_ns=53000
+RAW_PAIR pair=pair-03 measured_index=7 off_ns=189000 on_ns=190000 delta_ns=1000
+RAW_PAIR pair=pair-04 measured_index=7 off_ns=196000 on_ns=221000 delta_ns=25000
+RAW_PAIR pair=pair-05 measured_index=7 off_ns=204000 on_ns=203000 delta_ns=-1000
+RAW_PAIR pair=pair-06 measured_index=7 off_ns=213000 on_ns=203000 delta_ns=-10000
+RAW_PAIR pair=pair-01 measured_index=8 off_ns=199000 on_ns=192000 delta_ns=-7000
+RAW_PAIR pair=pair-02 measured_index=8 off_ns=417000 on_ns=357000 delta_ns=-60000
+RAW_PAIR pair=pair-03 measured_index=8 off_ns=225000 on_ns=332000 delta_ns=107000
+RAW_PAIR pair=pair-04 measured_index=8 off_ns=200000 on_ns=190000 delta_ns=-10000
+RAW_PAIR pair=pair-05 measured_index=8 off_ns=205000 on_ns=203000 delta_ns=-2000
+RAW_PAIR pair=pair-06 measured_index=8 off_ns=216000 on_ns=206000 delta_ns=-10000
+RAW_PAIR pair=pair-01 measured_index=9 off_ns=196000 on_ns=191000 delta_ns=-5000
+RAW_PAIR pair=pair-02 measured_index=9 off_ns=305000 on_ns=224000 delta_ns=-81000
+RAW_PAIR pair=pair-03 measured_index=9 off_ns=194000 on_ns=226000 delta_ns=32000
+RAW_PAIR pair=pair-04 measured_index=9 off_ns=201000 on_ns=188000 delta_ns=-13000
+RAW_PAIR pair=pair-05 measured_index=9 off_ns=209000 on_ns=209000 delta_ns=0
+RAW_PAIR pair=pair-06 measured_index=9 off_ns=206000 on_ns=208000 delta_ns=2000
+PAIRED_DELTA ON_minus_OFF n=48 min_ns=-179000 median_ns=-4500.0 mean_ns=-1979.167 stdev_ns=56638.642 max_ns=188000
+OBSERVED_MEAN_RATIO ON_over_OFF=0.991391029
+CLASSIFICATION bounded model-free host-visible observations only; no GPU-kernel duration, production inference overhead, throughput, critical-path or recoverable-time claim
+CONCLUSION UNKNOWN for production overhead and eligibility; raw variability is retained above
+exit_status=0

@@ -1,0 +1,20 @@
+COMMAND: callsite_mutation_control c/tools/verify_c30e_m2r1_caller_placement.py scratch-authoritative authoritative-missing 
+import sys
+p = sys.argv[1]; s = open(p).read()
+old = """    q36_cctv_gpu_interval_settlement(outputs, count, slice_units, 1);"""
+new = """    q36_cctv_gpu_interval_settlement(outputs, count, slice_units, 0);"""
+assert old in s
+open(p, "w").write(s.replace(old, new, 1))
+mutation callsite-mutation-scratch-authoritative: applying to disposable copy
+CHECK backend-ok-reconciled: PASS
+CHECK accel-exclusion-admit: PASS
+CHECK early-refusal-translation: PASS
+CHECK scratch-authoritative: FAIL [authoritative-missing] the scratch hook does not invoke the interval settlement as the authoritative overwrite boundary
+CHECK begin-reclaim-only: PASS
+CHECK disposition-core: PASS
+CHECK region-bound-honest: PASS
+CHECK silent-truncation-absent: PASS
+CHECK match-exact-invalid-skip: PASS
+M2R1 SOURCE PLACEMENT: FAIL (8/9 checks passed)
+mutation callsite-mutation-scratch-authoritative: detected (scratch-authoritative [authoritative-missing])
+exit_status=0

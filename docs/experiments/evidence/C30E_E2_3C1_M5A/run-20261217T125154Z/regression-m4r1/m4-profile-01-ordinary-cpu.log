@@ -1,0 +1,28 @@
+COMMAND: bounded 900 make -C /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m4.XDlUuH/fix_tree/c qwen36
+clang -O3 -Xclang -fopenmp -I/opt/homebrew/opt/libomp/include -Wall -Wextra -Wno-unused-parameter -Wno-misleading-indentation -Wno-unused-function -MMD -MP  qwen36.c       -o qwen36 -lm -L/opt/homebrew/opt/libomp/lib -lomp -framework Accelerate  && printf '%s\n' 'C30E_CCTV_ENABLED=0|C30E_CCTV_METAL_ENABLED=0|METAL=0|CC=clang|METALXX=clang++ -x objective-c++ -std=gnu++17 -fobjc-arc -O3|CFLAGS=-O3 -Xclang -fopenmp -I/opt/homebrew/opt/libomp/include -Wall -Wextra -Wno-unused-parameter -Wno-misleading-indentation -Wno-unused-function -MMD -MP|LDFLAGS=-lm -L/opt/homebrew/opt/libomp/lib -lomp -framework Accelerate|OBJ=' > .c30e-cctv-build-config
+qwen36.c:6754:13: warning: 'cblas_sgemm' is deprecated: first deprecated in macOS 13.3 - An updated CBLAS interface supporting ILP64 is available.  Please compile with -DACCELERATE_NEW_LAPACK to access the new headers and -DACCELERATE_LAPACK_ILP64 for ILP64 support. [-Wdeprecated-declarations]
+ 6754 |             cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans, rb, ncol, hd,
+      |             ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks/vecLib.framework/Headers/cblas.h:610:6: note: 'cblas_sgemm' has been explicitly marked deprecated here
+  610 | void cblas_sgemm(const enum CBLAS_ORDER __Order,
+      |      ^
+qwen36.c:6788:13: warning: 'cblas_sgemm' is deprecated: first deprecated in macOS 13.3 - An updated CBLAS interface supporting ILP64 is available.  Please compile with -DACCELERATE_NEW_LAPACK to access the new headers and -DACCELERATE_LAPACK_ILP64 for ILP64 support. [-Wdeprecated-declarations]
+ 6788 |             cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans, rb, kvd, ncol,
+      |             ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks/vecLib.framework/Headers/cblas.h:610:6: note: 'cblas_sgemm' has been explicitly marked deprecated here
+  610 | void cblas_sgemm(const enum CBLAS_ORDER __Order,
+      |      ^
+qwen36.c:459:12: warning: unused variable 'g_iq2_zc_state' [-Wunused-variable]
+  459 | static int g_iq2_zc_state = -1;
+      |            ^~~~~~~~~~~~~~
+qwen36.c:460:12: warning: unused variable 'g_iq2_zc_intervals' [-Wunused-variable]
+  460 | static int g_iq2_zc_intervals, g_iq2_zc_failed;
+      |            ^~~~~~~~~~~~~~~~~~
+qwen36.c:460:32: warning: unused variable 'g_iq2_zc_failed' [-Wunused-variable]
+  460 | static int g_iq2_zc_intervals, g_iq2_zc_failed;
+      |                                ^~~~~~~~~~~~~~~
+qwen36.c:461:15: warning: unused variable 'g_iq2_zc_bytes' [-Wunused-variable]
+  461 | static size_t g_iq2_zc_bytes;
+      |               ^~~~~~~~~~~~~~
+6 warnings generated.
+exit_status=0

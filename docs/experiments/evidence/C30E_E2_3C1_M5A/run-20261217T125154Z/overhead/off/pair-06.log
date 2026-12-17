@@ -1,0 +1,25 @@
+COMMAND: bounded 120 env DYLD_LIBRARY_PATH=/opt/homebrew/opt/libomp/lib /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m5a.2aVys8/m5a_live overhead-off
+METAL_INIT host_ns=29934000
+NUMERIC overhead_GEMV_vs_CPU_integer max_abs=6.10351562e-05 max_norm=9.60968626e-08 tolerance=1e-5
+SAMPLE camera=OFF index=0 warmup=1 host_operation_ns=2629000
+NUMERIC overhead_GEMV_vs_CPU_integer max_abs=6.10351562e-05 max_norm=9.60968626e-08 tolerance=1e-5
+SAMPLE camera=OFF index=1 warmup=1 host_operation_ns=351000
+NUMERIC overhead_GEMV_vs_CPU_integer max_abs=6.10351562e-05 max_norm=9.60968626e-08 tolerance=1e-5
+SAMPLE camera=OFF index=2 warmup=0 host_operation_ns=216000
+NUMERIC overhead_GEMV_vs_CPU_integer max_abs=6.10351562e-05 max_norm=9.60968626e-08 tolerance=1e-5
+SAMPLE camera=OFF index=3 warmup=0 host_operation_ns=216000
+NUMERIC overhead_GEMV_vs_CPU_integer max_abs=6.10351562e-05 max_norm=9.60968626e-08 tolerance=1e-5
+SAMPLE camera=OFF index=4 warmup=0 host_operation_ns=204000
+NUMERIC overhead_GEMV_vs_CPU_integer max_abs=6.10351562e-05 max_norm=9.60968626e-08 tolerance=1e-5
+SAMPLE camera=OFF index=5 warmup=0 host_operation_ns=207000
+NUMERIC overhead_GEMV_vs_CPU_integer max_abs=6.10351562e-05 max_norm=9.60968626e-08 tolerance=1e-5
+SAMPLE camera=OFF index=6 warmup=0 host_operation_ns=202000
+NUMERIC overhead_GEMV_vs_CPU_integer max_abs=6.10351562e-05 max_norm=9.60968626e-08 tolerance=1e-5
+SAMPLE camera=OFF index=7 warmup=0 host_operation_ns=213000
+NUMERIC overhead_GEMV_vs_CPU_integer max_abs=6.10351562e-05 max_norm=9.60968626e-08 tolerance=1e-5
+SAMPLE camera=OFF index=8 warmup=0 host_operation_ns=216000
+NUMERIC overhead_GEMV_vs_CPU_integer max_abs=6.10351562e-05 max_norm=9.60968626e-08 tolerance=1e-5
+SAMPLE camera=OFF index=9 warmup=0 host_operation_ns=206000
+COLLECTION_VALIDATION camera=OFF host_ns=0
+E1 mode=OFF submitted=80 completed=80 published=80 consumed=80 discarded=0 completed_unpublished=0
+exit_status=0

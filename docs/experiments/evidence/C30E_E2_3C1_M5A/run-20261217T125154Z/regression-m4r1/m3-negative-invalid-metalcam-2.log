@@ -1,0 +1,5 @@
+COMMAND: make -n -C /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m4.XDlUuH/fix_tree/c qwen36 C30E_CCTV_METAL_ENABLED=2 METAL=1 C30E_CCTV_ENABLED=1
+EXPECTED REJECTION TOKEN: C30E_CCTV_METAL_ENABLED must be exactly 0 or 1
+Makefile:135: *** C30E_CCTV_METAL_ENABLED must be exactly 0 or 1.  Stop.
+exit_status=2
+rejection-token-present

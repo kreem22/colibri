@@ -1,0 +1,6 @@
+COMMAND: bounded 120 sh -c cd "$1" && make -n qwen36 METAL=0 C30E_CCTV_ENABLED=1 \
+        NOCUDA_CFLAGS="-DCOLI_METAL_REVIEW=1" > "$2/corrected-legit.txt" 2>&1; \
+     grep -m1 " qwen36.c " "$2/corrected-legit.txt" | grep -q -- "-DCOLI_METAL_REVIEW=1"; \
+     echo "legitimate distinct NOCUDA_CFLAGS definition permitted with the correct effective compiler flag" _ /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m4.XDlUuH/fix_tree/c /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m4.XDlUuH
+legitimate distinct NOCUDA_CFLAGS definition permitted with the correct effective compiler flag
+exit_status=0

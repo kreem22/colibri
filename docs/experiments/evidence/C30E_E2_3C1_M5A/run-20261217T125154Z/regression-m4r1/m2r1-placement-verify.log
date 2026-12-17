@@ -1,0 +1,12 @@
+COMMAND: python3 c/tools/verify_c30e_m2r1_caller_placement.py c/qwen36.c
+CHECK backend-ok-reconciled: PASS
+CHECK accel-exclusion-admit: PASS
+CHECK early-refusal-translation: PASS
+CHECK scratch-authoritative: PASS
+CHECK begin-reclaim-only: PASS
+CHECK disposition-core: PASS
+CHECK region-bound-honest: PASS
+CHECK silent-truncation-absent: PASS
+CHECK match-exact-invalid-skip: PASS
+M2R1 SOURCE PLACEMENT: PASS (9/9 checks passed)
+exit_status=0

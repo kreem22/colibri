@@ -1,0 +1,2 @@
+COMMAND: cmp docs/experiments/evidence/C30E_E2_3C1_M5A/run-20261217T125154Z/gemv/outputs.bin docs/experiments/evidence/C30E_E2_3C1_M5A/run-20261217T125154Z/gemv-repeat/outputs.bin
+exit_status=0

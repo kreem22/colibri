@@ -1,0 +1,1 @@
+E1 mode=CAMERA submitted=8 completed=8 published=8 consumed=8 discarded=0 completed_unpublished=0

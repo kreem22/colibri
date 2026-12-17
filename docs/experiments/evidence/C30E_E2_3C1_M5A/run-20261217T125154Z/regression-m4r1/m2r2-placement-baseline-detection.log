@@ -1,0 +1,8 @@
+COMMAND: python3 c/tools/verify_c30e_m2r2_caller_placement.py /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m4.XDlUuH/qwen36_m2r2_base.c
+EXPECTATION: nonzero exit (detection)
+CHECK submitted-geometry-validated: FAIL [geometry-validation-missing] the publication geometry cross-check does not reject zero slice-unit geometry
+CHECK registration-destination-validated: FAIL [destination-validation-missing] the publication registration does not validate the destination array and count before dereference
+CHECK registration-conversion-validated: FAIL [conversion-validation-missing] the publication registration does not validate the unit-to-byte conversion against the uintptr_t domain before the multiplication/conversion
+CHECK unvalidated-conversion-absent: FAIL [unvalidated-conversion-present] the old unvalidated in-loop unit-to-byte conversion is still present
+M2R2 SOURCE PLACEMENT: FAIL (0/4 checks passed)
+exit_status=1 (detected)

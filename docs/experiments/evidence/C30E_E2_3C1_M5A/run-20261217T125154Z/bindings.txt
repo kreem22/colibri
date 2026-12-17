@@ -1,0 +1,11 @@
+base_revision=f4ba560ec1432332784aeb029f891318a07c8227
+branch=feature-C30E-CCTV
+evidence_directory=docs/experiments/evidence/C30E_E2_3C1_M5A/run-20261217T125154Z
+backend=c/backend_metal.mm (genuine; no stub)
+operations=GEMV MULTI; I=256 O=8; MULTI slices=2
+overhead=6 pairs; 2 warmup + 8 measured per process
+gpu_device_intervals=UNAVAILABLE
+clock_error=UNAVAILABLE
+scheduled=UNAVAILABLE
+critical_path_eligibility=UNKNOWN
+recoverable_time_eligibility=UNKNOWN

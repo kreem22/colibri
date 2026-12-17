@@ -1,0 +1,2 @@
+COMMAND: env C30E_M4_EVIDENCE_DIR=docs/experiments/evidence/C30E_E2_3C1_M5A/run-20261217T125154Z/regression-m4r1 M4_ASSIGNMENT_BASELINE=361f56687f3021b63e36941890823c6f960e56f2 sh c/tests/run_c30e_cctv_m4.sh
+exit_status=0

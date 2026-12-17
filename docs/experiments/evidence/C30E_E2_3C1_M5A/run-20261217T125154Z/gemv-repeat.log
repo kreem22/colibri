@@ -1,0 +1,28 @@
+COMMAND: bounded 60 env M5A_OUT=docs/experiments/evidence/C30E_E2_3C1_M5A/run-20261217T125154Z/gemv-repeat DYLD_LIBRARY_PATH=/opt/homebrew/opt/libomp/lib /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m5a.2aVys8/m5a_live gemv
+METAL_INIT host_ns=28685000
+OPERATION kind=GEMV camera=ON return=1 host_ns=2339000
+NUMERIC GEMV_vs_independent_CPU_integer max_abs=6.10351562e-05 max_norm=9.60968626e-08 tolerance=1e-5
+ALLOCATION aggregate_bound=1581712 aggregate_ceiling=67108864 recorder_limit=1048576 recorder=524432 sink=523776 context=8864 evidence=496
+CAPACITY cpu_plan=805 gpu_plan=160 total_plan=965 physical_ring=1024 usable_ring=1023 command_cap=16 forward_cap=2 commands=1 forwards=1
+VALIDATOR api=OK class=COMPLETE_FOR_PROFILE dims=63 unqualified=0 implemented_valid=1 complete=1 findings=19
+FINDING REGISTRATION_EVIDENCE_ABSENT severity=0 basis=1 index=18446744073709551615 task=0 detail=0
+FINDING INDEPENDENT_CORROBORATION_ABSENT severity=0 basis=2 index=18446744073709551615 task=0 detail=0
+FINDING RESERVATION_TIME_NOT_OPERATION severity=0 basis=2 index=18446744073709551615 task=0 detail=664847957658000
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=5 task=7 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=5 task=7 detail=4
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=6 task=7 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=6 task=7 detail=12
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=7 task=7 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=7 task=7 detail=60
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=8 task=7 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=8 task=7 detail=60
+FINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=9 task=7 detail=0
+FINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=9 task=7 detail=124
+FINDING CONSERVATION_BALANCED severity=0 basis=1 index=18446744073709551615 task=0 detail=1
+FINDING CONSERVATION_BALANCED severity=0 basis=1 index=18446744073709551615 task=0 detail=2
+FINDING CONSERVATION_BALANCED severity=0 basis=1 index=18446744073709551615 task=0 detail=3
+FINDING CONSERVATION_BALANCED severity=0 basis=1 index=18446744073709551615 task=0 detail=4
+FINDING RECONCILIATION_BALANCED severity=0 basis=1 index=18446744073709551615 task=0 detail=17
+FINDING EVIDENCE_COMPLETE severity=0 basis=0 index=18446744073709551615 task=0 detail=0
+E1 mode=ON submitted=8 completed=8 published=8 consumed=8 discarded=0 completed_unpublished=0
+exit_status=0

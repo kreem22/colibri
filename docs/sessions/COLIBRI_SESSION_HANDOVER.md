@@ -6561,3 +6561,99 @@ remote HEAD equals the final local SHA. Next safe action: stop for
 independent review (§52.7). Do not begin M5.
 M5: NOT STARTED. Critical-path eligibility: UNKNOWN. Recoverable-time
 eligibility: UNKNOWN.
+
+## 53. E2.3c1-M5A — Real Metal Command Observation
+
+### 53.1 Authorization, baseline and preserved acceptance
+
+Assignment E2.3c1-M5A explicitly authorized bounded model-free real Metal
+execution and supplied the independent M0–M4R1 acceptance record. Before any
+M5A change, branch `feature-C30E-CCTV`, local HEAD, the tracking reference and
+actual `fork` remote HEAD were all
+`f4ba560ec1432332784aeb029f891318a07c8227`. M0–M4R1 were not reopened. The
+worktree held only unrelated pre-existing untracked artifacts. No model was
+loaded, no inference or service ran, and no protected production source was
+modified. Environment: Apple M4 (10-core built-in GPU, Metal 4), arm64, macOS
+27.2.1 (26B131), SDK 27.2, Apple clang/clang++ 21.0.0.
+
+### 53.2 Genuine execution route and linkage
+
+The additive `c/tests/test_qwen36_cctv_m5a_live.c` follows the accepted M4
+model-free boundary route through the unmodified `qwen36.c`, typed adapter,
+recorder and frozen validator, but links the genuine unmodified
+`backend_metal.mm` instead of a stub. Registered page-aligned IQ2_XXS weights
+are released before host free. GEMV uses `q36_iq2_xxs_metal_try`; two-slice
+MULTI uses `q36_iq2_xxs_metal_multi_w`; genuine caller settlement uses
+`q36_e1_v2_accept`. The real backend object and executable each define exactly
+one `_coli_iq2_gemv_outcome_traced` and one
+`_coli_iq2_multi_outcome_traced`; no stub satisfies either. Executable SHA256
+`f9a140295c7b8321262ed87fe253092f21bd4c7fb70433a1b39c4d9657c53b13`;
+backend object SHA256
+`e4c77e3e2421d9736ead5a329d488bed7e8ffc19674361eb16482a9ccb9a65d1`.
+Contract §0M5A records the binding design and scope.
+
+### 53.3 Real GEMV and MULTI qualification
+
+Evidence directory:
+`docs/experiments/evidence/C30E_E2_3C1_M5A/run-20261217T125154Z`.
+The real GEMV and real two-slice MULTI each emitted ENCODE -> COMMIT ->
+COMPLETED -> PUBLISHED -> CONSUMED from genuine backend facts, settled exactly
+at the caller read boundary and finalized with clean recorder scope. Both are
+frozen-validator COMPLETE_FOR_PROFILE: 63 dimensions evaluated, 0 unqualified,
+implemented dimensions valid and completeness established. A second fresh-
+process GEMV is independently qualified and its output is byte-identical.
+
+Independent CPU integer IQ2 references were derived before Metal execution.
+GEMV normalized maximum absolute error is 9.60968626e-08; MULTI slices are
+9.60968626e-08 and 7.87063571e-08 (tolerance 1e-5, all finite). Runtime OFF/ON
+used the same executable and input: outputs and references are byte-identical,
+return statuses match, and E1 submitted/completed/published/consumed accounting
+is 8/8/8/8 for GEMV and 16/16/16/16 for two-slice MULTI. Discarded and
+completed-unpublished are zero; no stale E1 operation remains. This is real
+model-free Metal command execution, NOT Qwen model inference.
+
+### 53.4 Bounded overhead observation
+
+Six equivalent OFF/ON process pairs each ran two warmups plus eight measured
+GEMV operations (48 measured samples per mode; ten commands per ON forward).
+OFF min/median/mean/stdev/max ns =
+189000/209000/229895.833/56014.147/419000; ON =
+186000/209000/227916.667/59381.147/407000. Observed mean ON/OFF ratio is
+0.991391029; paired-delta stdev is 56,638.642 ns. ON collection/validation mean
+is 3,556,666.667 ns with stdev 2,046,022.939 ns. Initialization and all raw
+paired samples are in `overhead-summary.txt` and `overhead/`. These are bounded
+host-visible model-free observations, not GPU-kernel or production inference
+durations. Production overhead, throughput, critical-path eligibility and
+recoverable-time eligibility remain UNKNOWN.
+
+### 53.5 Resources, regression and integrity
+
+Actual positive-run allocation evidence: aggregate_bound=1,581,712 bytes against
+the 67,108,864-byte aggregate ceiling; recorder=524,432, sink=523,776,
+context=8,864, evidence=496 bytes, recorder_limit=1,048,576. Capacity remains
+805 CPU + 160 GPU = 965 planned events, 16 commands per eligible forward, two
+eligible forwards, 1024 physical / 1023 usable ring slots, single-producer
+ownership and reserved terminal capacity. The overhead runs use ten commands in
+one forward. Allocation fields are not evidence-directory storage sizes.
+
+The unmodified M4R1 campaign ran ONCE nested inside this bundle: 317/317 status
+records exit 0, preserving accepted compile-OFF/profile, caller, adapter,
+validator, placement and sanitizer controls. M5A has 31/31 status records exit
+0. Protected paths, explicit protected production diffs and historical evidence
+diffs passed. The scoped verifier reports 400 OK / 0 FAILED across bound sources
+and the 383-entry evidence manifest. Manifest SHA256:
+`78f3bb81837d1a80043508b80ea5cc6b033228ad516bdd3967091f35248d456b`.
+Isolated committed-tree verification and the push record are appended only
+after their actual execution.
+
+### 53.6 Limitations and next safe action
+
+GPU device-side intervals and qualified GPU/host clock error: UNAVAILABLE.
+SCHEDULED: UNAVAILABLE. Per-dispatch lifecycle chains inside MULTI: UNAVAILABLE.
+Parented per-command CPU-fallback TASK records: UNAVAILABLE. Whole-request/
+full-profile coverage: UNAVAILABLE. Caller-provenance authentication:
+UNAVAILABLE. Async MoE observation: UNAVAILABLE. Trunk IQ2 projection coverage:
+T=0. Live coverage applies only to the operations genuinely executed and
+witnessed. No M5B, C31, optimization or self-acceptance. Next safe action after
+publication: STOP for independent review. Critical-path eligibility: UNKNOWN.
+Recoverable-time eligibility: UNKNOWN.
