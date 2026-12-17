@@ -1,0 +1,9 @@
+[gguf] /Users/creemac/.lmstudio/models/unsloth/Qwen3.6-35B-A3B-MTP-GGUF/Qwen3.6-35B-A3B-UD-IQ2_XXS.gguf: 1 file(s), 753 tensors, read in place (native ggml types, no conversion)
+== qwen36 Phase-2 engine | cache=auto/layer bits=4 ctx=8192 pilot=0 wide=1 hot=0 smooth=0.30 conf=0.92 ==
+[tok] loaded 248320 pieces (max id 248319) from /Users/creemac/.lmstudio/models/unsloth/Qwen3.6-35B-A3B-MTP-GGUF/Qwen3.6-35B-A3B-UD-IQ2_XXS.colibri/tokenizer.json
+[gguf] qwen35moe: 40 layers (10 attention), hidden 2048, 256 experts top-8, inter 512, vocab 248320, DeltaNet v/k heads 32/16
+[gguf] experts: layer 0 gate IQ2_XXS up IQ2_XXS down IQ3_XXS, 1.17 MB per expert at most
+[metal] IQ2 expert path is off: set COLI_METAL_IQ2_ZC_REG=1 to register zero-copy gate/up ranges; using the CPU
+[qwen36] cache auto-sized: 18 slots/layer of 256 experts (3.4 GB budget via 88% of available RAM, 1.1 GB dense resident, 3 MB/slot)
+resident weights loaded in 2.4s | RSS after load: 1.09 GB
+[qwen36] expert format on disk: GGUF native ggml types (the CUDA and Vulkan tiers hold the file's blocks)

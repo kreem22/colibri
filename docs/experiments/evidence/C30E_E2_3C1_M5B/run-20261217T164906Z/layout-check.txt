@@ -1,0 +1,8 @@
+evidence_size=496
+event_size=512
+manifest_size=120
+stats_size=160
+event_count_offset=96
+events_offset=384
+manifest_offset=104
+stats_offset=224

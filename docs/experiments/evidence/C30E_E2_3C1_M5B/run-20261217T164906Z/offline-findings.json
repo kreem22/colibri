@@ -1,0 +1,22 @@
+{
+  "qualification_status": "BLOCKED",
+  "model_launches_used": 4,
+  "successful_off_inference": true,
+  "successful_on_inference": true,
+  "output_bytes_equal": true,
+  "off_generated_hex": "0a0a3c7468696e6b3e",
+  "on_generated_hex": "0a0a3c7468696e6b3e",
+  "on_done_line": "DONE 1 STAT 2 3.893 0.0 3.24 12 1 prefill_s=2.011069 reused_prompt_tokens=0 tokenize_s=0.000115 prefix_match_s=0.000001 snapshot_restore_s=0.000000 snapshot_store_s=0.000000 prefill_embedding_s=0.000074 prefill_chunk_count=1 prefill_chunk_avg_s=1.972734 prefill_chunk_max_s=1.972734 prefill_deltanet_s=0.213745 prefill_attention_s=0.062512 prefill_moe_s=1.694627 prefill_shared_s=0.029201 prefill_router_s=0.016014 prefill_lm_head_s=0.038223 prefix_reuse_source=none prefix_reuse_miss=no_live_state prefill_dn_proj_s=0.141562 prefill_dn_conv_s=0.007478 prefill_dn_state_norm_s=0.016951 prefill_dn_out_proj_s=0.047389 decode_engine_tokens=1 decode_deltanet_s=0.252388 decode_attention_s=0.063620 decode_moe_s=0.164779 decode_shared_s=0.030542 decode_router_s=0.022983 decode_head_s=0.032414 decode_step_s=0.000000 decode_expert_fetch_s=0.000000 decode_expert_compute_s=0.000000 decode_dn_proj_s=0.172206 decode_dn_conv_s=0.001910 decode_dn_recur_norm_s=0.015902 decode_dn_norm_out_s=0.062118 first_sample_s=0.000018 first_emit_after_prefill_s=0.000066",
+  "metal_engaged": false,
+  "gpu_submitted_prefill": 0,
+  "gpu_submitted_decode": 0,
+  "immutable_evidence_present": false,
+  "frozen_validator_status": "UNAVAILABLE: no immutable finalized recorder evidence was extracted",
+  "timed_on_off_comparison": "UNAVAILABLE: ON timed launch reached its loading timeout; debugger ON arm excluded",
+  "blockers": [
+    "four-launch budget exhausted before a valid finalized-evidence extraction",
+    "the successful ON inference used CPU IQ2 execution; Metal reported zero submitted GPU units",
+    "LLDB extraction callback omitted import lldb during the final authorized launch"
+  ],
+  "blocker_is_recorded_truthfully": true
+}

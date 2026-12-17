@@ -1,0 +1,3 @@
+(lldb) command script import /Users/creemac/colibri/colibri/c/tests/m5b_lldb.py
+(lldb) script import m5b_lldb; print("M5B_LLDB_IMPORT_OK")
+M5B_LLDB_IMPORT_OK

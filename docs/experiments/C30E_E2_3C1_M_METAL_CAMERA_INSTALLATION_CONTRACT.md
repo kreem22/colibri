@@ -2268,6 +2268,44 @@ After manifest, isolated-tree and actual remote-HEAD verification, STOP for
 independent review. No self-acceptance. Critical-path eligibility: UNKNOWN.
 Recoverable-time eligibility: UNKNOWN.
 
+## 0M5B. E2.3c1-M5B — Live Qwen Computational Camera Qualification (blocked record)
+
+Assignment E2.3c1-M5B authorized bounded actual Qwen text inference against the
+accepted synchronous IQ2_XXS Metal production profile. The local/tracking/actual
+remote baseline was `5eae4837c78179f91738c5aecbe7f4258d7982dd`; assignment-
+supplied M0–M5A acceptance and M5A publication closure were preserved.
+
+**0M5B.1 Actual bounded execution.** Exactly four full model-launch attempts were
+made with one existing canonical Qwen3.6-35B-A3B UD-IQ2_XXS model, one synthetic
+56-byte/12-token prompt, at most two generated tokens, deterministic sampling,
+64-token context, one slot and no service listener. The first OFF and the timed
+ON attempts reached their load timeouts before READY; the bounded-cache OFF arm
+completed normally; the final ON arm completed under LLDB. OFF and ON output
+bytes matched (`0a0a3c7468696e6b3e`), but this does not establish model-state
+equivalence. The ON timed comparison is UNAVAILABLE.
+
+**0M5B.2 No positive Metal qualification.** The successful ON inference reported
+that zero-copy gate/up registration was not enabled and its E1 accounting showed
+CPU-only IQ2 execution with zero GPU submitted/completed/published/consumed
+units in prefill and decode. Consequently real-inference GEMV and MULTI are both
+unobserved. No request admission, command lifecycle, publication, consumption,
+capacity, allocation or final observation-closure claim is established from
+recorder evidence.
+
+**0M5B.3 Extraction defect and hard stop.** The additive read-only LLDB route
+reached the genuine `c30e_cctv_capture_evidence_release` boundary after request
+completion, but its first callback omitted `import lldb` and exited without
+copying finalized evidence. The import defect is corrected in the additive tool
+and a no-model import check passes, but no corrected extraction has occurred.
+The four-launch budget is exhausted; no further inference was run. Frozen-
+validator status and all evidence-dependent dimensions are UNAVAILABLE. This is
+a BLOCKED qualification record, not M5B acceptance. Any new launch, Metal
+registration experiment or corrected-callback validation needs separate
+authorization. No optimization, C31 or self-acceptance. Critical-path and
+recoverable-time eligibility remain UNKNOWN.
+
+---
+
 ## 1. Actual execution-boundary inventory
 
 ### 1.1 The three synchronous IQ2_XXS backend paths

@@ -1,0 +1,6 @@
+target create /Users/creemac/colibri/colibri/c/qwen36
+command script import /Users/creemac/colibri/colibri/c/tests/m5b_lldb.py
+settings set target.inherit-env true
+breakpoint set --name c30e_cctv_capture_evidence_release --one-shot true
+breakpoint command add -F m5b_lldb.dump 1
+process launch -i /Users/creemac/colibri/colibri/docs/experiments/evidence/C30E_E2_3C1_M5B/run-current/on-evidence/request.bin -o /Users/creemac/colibri/colibri/docs/experiments/evidence/C30E_E2_3C1_M5B/run-current/on-evidence/protocol.log -e /Users/creemac/colibri/colibri/docs/experiments/evidence/C30E_E2_3C1_M5B/run-current/on-evidence/stderr.log -- 1 4

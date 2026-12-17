@@ -1,0 +1,164 @@
+{
+  "files": [
+    {
+      "path": "build-config.txt",
+      "bytes": 573,
+      "sha256": "544bc830f39b9c74c09b4d5f9613e1f294251384582e58f24393d93a35ac098f"
+    },
+    {
+      "path": "layout-check.txt",
+      "bytes": 143,
+      "sha256": "35b59dc6135c5b24cf7b9d35504493b74740b5af76ffafe40cdc0dd3698c0a97"
+    },
+    {
+      "path": "lldb-import-check.txt",
+      "bytes": 158,
+      "sha256": "61464cfcbf655f612f299d8d409d87ef2618e67df1b2524f9fe9059aa0d59a04"
+    },
+    {
+      "path": "model-config.json",
+      "bytes": 1912,
+      "sha256": "264950fd24740fe57bf451737bf31bf423210a9d8d9949718b2289ecc3016096"
+    },
+    {
+      "path": "model-gguf.json",
+      "bytes": 215,
+      "sha256": "f15935ce8232f13ee96dcd6026edb58322d1f28955ce986ba9a5876c36b327e0"
+    },
+    {
+      "path": "off-timed/environment.json",
+      "bytes": 374,
+      "sha256": "55a8fb83125abf69b535e64b8822f50769bb4e5b3325b5ac7185e74734ad5e98"
+    },
+    {
+      "path": "off-timed/prompt.txt",
+      "bytes": 57,
+      "sha256": "29f190956393c455440e4c7c8e43efa0951523195f48c186be5b8769c8c27978"
+    },
+    {
+      "path": "off-timed/request.bin",
+      "bytes": 77,
+      "sha256": "0c5fc309ef4ed8f0af66ba882e81c234152b0d187b5fd86870a1fab208c14d8a"
+    },
+    {
+      "path": "off-timed/stderr.log",
+      "bytes": 1070,
+      "sha256": "9c8ecd4894605145d7c8f9d85547633cd91211dd1d30ba5d94a651e948f40c61"
+    },
+    {
+      "path": "off-timed-2/environment.json",
+      "bytes": 379,
+      "sha256": "5b961b28ad729ad3d152c9bafd6b2182ccce5838ca626403cab13f4c6c82930a"
+    },
+    {
+      "path": "off-timed-2/prompt.txt",
+      "bytes": 57,
+      "sha256": "29f190956393c455440e4c7c8e43efa0951523195f48c186be5b8769c8c27978"
+    },
+    {
+      "path": "off-timed-2/protocol.jsonl",
+      "bytes": 24584,
+      "sha256": "d17f545b37d28fc8b61fbdd7e7d7bebfee24a9b66e7cfdeb23a0eecec1f72ae0"
+    },
+    {
+      "path": "off-timed-2/request.bin",
+      "bytes": 77,
+      "sha256": "0c5fc309ef4ed8f0af66ba882e81c234152b0d187b5fd86870a1fab208c14d8a"
+    },
+    {
+      "path": "off-timed-2/result.json",
+      "bytes": 1601,
+      "sha256": "43f2a07e7df4a4bc53cb3ac466ae91ca5fa3ae77f3d675ae555c3bc832042139"
+    },
+    {
+      "path": "off-timed-2/status.txt",
+      "bytes": 5,
+      "sha256": "c26de83abdc9496cd1301470918ec39ecca1cf389ef0ae1c6504da1800d1c431"
+    },
+    {
+      "path": "off-timed-2/stderr.log",
+      "bytes": 2652,
+      "sha256": "8020adb6ae58e2fbfadf97009f168eea519148183422a8920e89f1b5a3e89134"
+    },
+    {
+      "path": "offline-findings.json",
+      "bytes": 1998,
+      "sha256": "f84cb8cf6b0cbdfe7a559c0fd55d371f88ead92638aa503ad35a6874e366ead2"
+    },
+    {
+      "path": "on-evidence/environment.json",
+      "bytes": 399,
+      "sha256": "59061a4d1c9fc5c1d6cd6f5374e4d5cb172bfc6e3c6cc625adab79f35fe6bd53"
+    },
+    {
+      "path": "on-evidence/extraction-result.json",
+      "bytes": 151,
+      "sha256": "2edd807f49892e548f97560e58f9f84ea0db626a2220d46eed958df70ed9e227"
+    },
+    {
+      "path": "on-evidence/layout.json",
+      "bytes": 194,
+      "sha256": "102ffc7e4ee68523e157ddf56e619892001632487e34f28e7f74c9865e2e517b"
+    },
+    {
+      "path": "on-evidence/lldb.commands",
+      "bytes": 637,
+      "sha256": "68ec704cd13c2496f777fc5b2d9ab0869da1d4e6908470090cea72fc1faf5efe"
+    },
+    {
+      "path": "on-evidence/lldb.log",
+      "bytes": 2086,
+      "sha256": "1c6ed373110f3f99d5594f299191a1e1d6c954b29776babf8bbf23098f6c00e3"
+    },
+    {
+      "path": "on-evidence/protocol.log",
+      "bytes": 44762,
+      "sha256": "fc3365d0f81dad798aba1cfce97aea1470c0485d9ee39edb564c11b4cc2c59ed"
+    },
+    {
+      "path": "on-evidence/request.bin",
+      "bytes": 77,
+      "sha256": "0c5fc309ef4ed8f0af66ba882e81c234152b0d187b5fd86870a1fab208c14d8a"
+    },
+    {
+      "path": "on-evidence/status.txt",
+      "bytes": 5,
+      "sha256": "4f8e9e45f8a9e1843b81eaf3bdf52a6b778d415d23bf985774a9d34a43f69bd5"
+    },
+    {
+      "path": "on-evidence/stderr.log",
+      "bytes": 2573,
+      "sha256": "d374813c3495ae68a19c63bda194aa8309e4e3527858c4cc0ec3ff2a32dc8d80"
+    },
+    {
+      "path": "on-timed/environment.json",
+      "bytes": 399,
+      "sha256": "59061a4d1c9fc5c1d6cd6f5374e4d5cb172bfc6e3c6cc625adab79f35fe6bd53"
+    },
+    {
+      "path": "on-timed/prompt.txt",
+      "bytes": 57,
+      "sha256": "29f190956393c455440e4c7c8e43efa0951523195f48c186be5b8769c8c27978"
+    },
+    {
+      "path": "on-timed/request.bin",
+      "bytes": 77,
+      "sha256": "0c5fc309ef4ed8f0af66ba882e81c234152b0d187b5fd86870a1fab208c14d8a"
+    },
+    {
+      "path": "on-timed/stderr.log",
+      "bytes": 933,
+      "sha256": "a7ea8d68bc6429440b120e5d2434e01d81611e0c440911af3016f99bf3f0d87f"
+    },
+    {
+      "path": "preflight.txt",
+      "bytes": 2890,
+      "sha256": "2c8c862add609deab7db2d18cdd529be3acf9b329c1f60f40dbd023c539d1e15"
+    },
+    {
+      "path": "source-sha256.txt",
+      "bytes": 1059,
+      "sha256": "533d9c10564d55642943f4346da2a995afb2f4920d9bbb81e4f66067c5ad44dd"
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+(lldb) command source -s 0 '/Users/creemac/colibri/colibri/docs/experiments/evidence/C30E_E2_3C1_M5B/run-current/on-evidence/lldb.commands'
+Executing commands in '/Users/creemac/colibri/colibri/docs/experiments/evidence/C30E_E2_3C1_M5B/run-current/on-evidence/lldb.commands'.
+(lldb) target create /Users/creemac/colibri/colibri/c/qwen36
+Current executable set to '/Users/creemac/colibri/colibri/c/qwen36' (arm64).
+(lldb) command script import /Users/creemac/colibri/colibri/c/tests/m5b_lldb.py
+(lldb) settings set target.inherit-env true
+(lldb) breakpoint set --name c30e_cctv_capture_evidence_release --one-shot true
+Breakpoint 1: where = qwen36`c30e_cctv_capture_evidence_release, address = 0x000000010009549c
+(lldb) breakpoint command add -F m5b_lldb.dump 1
+(lldb) process launch -i /Users/creemac/colibri/colibri/docs/experiments/evidence/C30E_E2_3C1_M5B/run-current/on-evidence/request.bin -o /Users/creemac/colibri/colibri/docs/experiments/evidence/C30E_E2_3C1_M5B/run-current/on-evidence/protocol.log -e /Users/creemac/colibri/colibri/docs/experiments/evidence/C30E_E2_3C1_M5B/run-current/on-evidence/stderr.log -- 1 4
+Traceback (most recent call last):
+  File "<string>", line 6, in lldb_autogen_python_bp_callback_func__0
+  File "/Users/creemac/colibri/colibri/c/tests/m5b_lldb.py", line 28, in dump
+    raw = _read(process, evidence, layout["evidence_size"])
+  File "/Users/creemac/colibri/colibri/c/tests/m5b_lldb.py", line 13, in _read
+    error = lldb.SBError()  # noqa: F821 - provided by LLDB
+NameError: name 'lldb' is not defined
+Process 2029 launched: '/Users/creemac/colibri/colibri/c/qwen36' (arm64)
+Process 2029 stopped
+* thread #1, queue = 'com.apple.main-thread', stop reason = one-shot breakpoint 1
+       frame #0: 0x000000010009549c qwen36`c30e_cctv_capture_evidence_release
+qwen36`c30e_cctv_capture_evidence_release:
+->  0x10009549c <+0>:  cbz    x0, 0x1000954cc           ; <+48>
+    0x1000954a0 <+4>:  stp    x20, x19, [sp, #-0x20]!
+    0x1000954a4 <+8>:  stp    x29, x30, [sp, #0x10]
+    0x1000954a8 <+12>: add    x29, sp, #0x10
+Target 0: (qwen36) stopped.

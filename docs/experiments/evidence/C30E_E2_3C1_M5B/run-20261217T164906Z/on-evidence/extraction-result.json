@@ -1,0 +1,6 @@
+{
+  "lldb_exit_code": 0,
+  "wall_seconds": 5.910560833,
+  "timing_comparable": false,
+  "reason": "debugger boundary and launch are diagnostic-only"
+}

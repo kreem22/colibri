@@ -6671,3 +6671,33 @@ This documentation-only record commit preserves the verified result without
 changing any qualification artifact. Next safe action: STOP for independent
 review. No self-acceptance. No M5B or C31. Critical-path eligibility: UNKNOWN.
 Recoverable-time eligibility: UNKNOWN.
+
+## 54. E2.3c1-M5B — Live Qwen Computational Camera Qualification (blocked)
+
+Assignment baseline `5eae4837c78179f91738c5aecbe7f4258d7982dd` was verified at
+local HEAD, tracking reference and actual remote HEAD. Assignment-supplied
+M0–M5A acceptance was preserved. The existing canonical Qwen3.6-35B-A3B
+UD-IQ2_XXS model and camera-enabled production binary were used; no model or
+protected production source changed.
+
+Exactly four full model-launch attempts were used. Initial OFF and timed ON
+attempts reached load timeouts before READY. The bounded-cache OFF request and
+final debugger-assisted ON request completed real two-token inference with
+identical bytes `0a0a3c7468696e6b3e`, but this is not model-state equivalence
+and no comparable ON timing arm exists. The successful ON E1 report was CPU-only
+with zero GPU submitted/completed/published/consumed units in prefill and decode;
+real-inference GEMV and MULTI are unobserved.
+
+The additive read-only LLDB extraction route reached the genuine finalized-
+evidence release boundary, but its first callback omitted `import lldb`, so no
+immutable evidence was obtained. The import was then corrected and a no-model
+import check passed; the corrected callback has NOT been exercised in a model
+run. With the launch budget exhausted, no further inference was attempted.
+Frozen-validator, command lifecycle, capacity/allocation, closure and coverage
+claims are UNAVAILABLE. M5B is BLOCKED, not accepted. The scoped blocked-record
+bundle is `docs/experiments/evidence/C30E_E2_3C1_M5B/run-20261217T164906Z` and
+working record `docs/experiments/C30E_E2_3C1_M5B_WORKING.md`; contract §0M5B
+records the same limits. Any new launch, Metal registration experiment or
+corrected-callback validation needs separate authorization. STOP for independent
+review. No optimization, C31 or self-acceptance. Critical-path eligibility:
+UNKNOWN. Recoverable-time eligibility: UNKNOWN.

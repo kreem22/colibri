@@ -1,0 +1,25 @@
+M5B resource and execution preflight record
+===========================================
+Branch: feature-C30E-CCTV
+Baseline local/tracking/actual remote: 5eae4837c78179f91738c5aecbe7f4258d7982dd
+M0-M5A acceptance: assignment-supplied, independently accepted in documented scopes; not reopened.
+Device: Apple M4, 10 CPU cores, 16 GiB unified memory (hw.memsize=17179869184).
+Initial memory_pressure: System-wide memory free percentage 56%; vm_stat 5701 free pages of 16384 bytes, 276764 compressor pages; cumulative swapins=14981376 swapouts=17374132.
+Initial root filesystem: 22 GiB available. No qwen36/openai_server/coli inference process found.
+Initial unrelated worktree untracked artifacts preserved.
+
+Model: Qwen3.6-35B-A3B UD-IQ2_XXS, canonical existing linked GGUF container; 40 layers (30 DeltaNet/10 full attention), 256 routed experts top-8, MoE intermediate 512, hidden 2048, vocab 248320.
+GGUF bytes: 11819399456. No model downloaded, converted, duplicated or modified.
+Tokenizer SHA256 and config SHA256 are recorded in source-sha256.txt.
+Small workload: synthetic 56-byte prompt, 12 accepted prompt tokens, max 2 generated tokens, temperature=0 top_p=1, Q36_MAXT=64, KV_SLOTS=1, one request per fresh process.
+Resource bounds after first timeout: cache/layer argv=1, bits=4, PILOT=0 WIDE=1 OMP_NUM_THREADS=6, prompt cache OFF, MTP OFF, no qpack/CUDA/Vulkan/XDNA/image.
+Timeouts: direct load 300 s, request 180 s, shutdown 30 s; LLDB total 600 s. Owned process groups terminated on timeout. No unrelated process was touched.
+Overall full-launch budget: four; exactly four attempts retained as off-timed, off-timed-2, on-timed, on-evidence. No further launch is permitted.
+
+Execution outcomes:
+1. off-timed: load timeout with automatic cache sizing (3.4 GB announced). Owned process cleaned. Prompt was never submitted.
+2. off-timed-2: successful OFF inference, cache/layer=1. Peak maxrss reported for children at that point: 3821404160 bytes (cumulative RUSAGE_CHILDREN maximum on macOS; not a precise per-process peak). Prompt tokens=12; two generated tokens; output hex 0a0a3c7468696e6b3e.
+3. on-timed: load timeout before READY with bounded cache; prompt never submitted. Owned process cleaned.
+4. on-evidence: real request completed under LLDB, output matched OFF bytes, but finalized-evidence extraction callback failed because the first version omitted import lldb. Production inference E1 accounting reported zero GPU submitted/completed/published/consumed units and CPU execution only. No model relaunch was made after the extraction defect was found.
+
+Stop conditions encountered: launch budget exhausted; immutable evidence unavailable; actual Metal engagement absent. Qualification remains BLOCKED, not accepted. Debugger arm timings excluded from OFF/ON comparison. No frozen-validator result exists. No GPU/device intervals or model-state equivalence are claimed.

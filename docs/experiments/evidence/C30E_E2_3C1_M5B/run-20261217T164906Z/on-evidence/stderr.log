@@ -1,0 +1,16 @@
+[gguf] /Users/creemac/.lmstudio/models/unsloth/Qwen3.6-35B-A3B-MTP-GGUF/Qwen3.6-35B-A3B-UD-IQ2_XXS.gguf: 1 file(s), 753 tensors, read in place (native ggml types, no conversion)
+== qwen36 Phase-2 engine | cache=1/layer bits=4 ctx=64 pilot=0 wide=1 hot=0 smooth=0.30 conf=0.92 ==
+[tok] loaded 248320 pieces (max id 248319) from /Users/creemac/.lmstudio/models/unsloth/Qwen3.6-35B-A3B-MTP-GGUF/Qwen3.6-35B-A3B-UD-IQ2_XXS.colibri/tokenizer.json
+[gguf] qwen35moe: 40 layers (10 attention), hidden 2048, 256 experts top-8, inter 512, vocab 248320, DeltaNet v/k heads 32/16
+[gguf] experts: layer 0 gate IQ2_XXS up IQ2_XXS down IQ3_XXS, 1.17 MB per expert at most
+[metal] IQ2 expert path is off: set COLI_METAL_IQ2_ZC_REG=1 to register zero-copy gate/up ranges; using the CPU
+resident weights loaded in 1.7s | RSS after load: 1.11 GB
+[qwen36] expert format on disk: GGUF native ggml types (the CUDA and Vulkan tiers hold the file's blocks)
+[qwen36] KV cache: float16, 0.00 GiB at 64 positions (half of float32; Q36_KV=f32 keeps float32)
+[timers] request prefill dn-sub: proj 141.6 | conv 7.5 | state+norm 17.0 | out_proj 47.4 ms
+[timers] request decode: 1 engine tokens dn=252.4ms attn=63.6ms moe=164.8ms shared=30.5ms router=23.0ms head=32.4ms step=0.0ms expert_fetch=0.0ms expert_compute=0.0ms
+[timers] request decode dn-sub: proj 172.2 | conv 1.9 | l2n+rec 15.9 | norm+out 62.1 ms
+[qwen36 c30e-e1-iq2] operations=2345 invalid=0 registration_state=0 registration_intervals=0 registration_failed=0 registration_bytes=0 prefill=GPU:0/CPU:3833856/DISCARDED_GPU:0 decode=GPU:0/CPU:319488/DISCARDED_GPU:0 units=output_row_dot_products
+[qwen36 c30e-e1-iq2-v2] operations=2345 invalid=0 pending=0 pending_published=0 pending_consumer_unknown=0 coverage=bound_qwen_iq2_operations units=output_row_dot_products prefill=SUBMITTED:0/COMPLETED:0/PUBLISHED:0/CONSUMED:0/DISCARDED_PUBLISHED:0/COMPLETED_UNPUBLISHED:0/ERROR:0/UNKNOWN:0/SUBMISSION_UNKNOWN:0/PUBLICATION_UNKNOWN:0/PUBLISHED_SLICE_UNKNOWN:0/CPU_DONE:3833856/CPU_RECOMPUTED:0/CPU_DIRECT:3833856/COMMANDS:0/INJECTED:0 decode=SUBMITTED:0/COMPLETED:0/PUBLISHED:0/CONSUMED:0/DISCARDED_PUBLISHED:0/COMPLETED_UNPUBLISHED:0/ERROR:0/UNKNOWN:0/SUBMISSION_UNKNOWN:0/PUBLICATION_UNKNOWN:0/PUBLISHED_SLICE_UNKNOWN:0/CPU_DONE:319488/CPU_RECOMPUTED:0/CPU_DIRECT:319488/COMMANDS:0/INJECTED:0
+[qwen36 spec gate] turn 1: T(1) 513.5 ms, rows, rho 0.50, acceptance by position 0.50 0.50 0.50 0.50 0.50
+[qwen36 lookup] turn 1: 1.00 tokens/forward (1 forwards per 1 tokens) | acceptance 0.0% (0/0 drafts in 0 verifies) | gate on, 0 declined, 0 probes
