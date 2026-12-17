@@ -1,0 +1,12 @@
+{
+  "status": "PASS",
+  "model_launches_consumed": 0,
+  "production_build": "PASS: camera-enabled METAL build and genuine traced symbols verified",
+  "runtime_activation": "PASS: IQ2 enable + zero-copy map/registration + batch + fuse-off + exclusions bound",
+  "resource_configuration": "PASS: one expert cache slot/layer, 64-token context, one request, 16 GiB M4; accepted identical-model registration binds 78 ranges/5399347200 mapped bytes",
+  "model_free_extraction": "PASS: model-free-extraction-r5, 17 events, byte-identical manifest/stats/events, GPU lifecycle 1/2/4/5/6, fixture COMPLETE_FOR_PROFILE, missing/truncated/malformed controls rejected",
+  "off_on_configurations": "PASS: both use identical genuine Metal settings; only C30E_CCTV differs",
+  "watchdogs_and_failure_preservation": "PASS: fresh directories, process-group cleanup, load/request/debugger timeouts",
+  "model_integrity": "PASS: existing GGUF SHA256 preserved from M5B binding",
+  "timeout_cause": "UNRESOLVED: logs prove pre-READY stalls; exact blocking call not established"
+}

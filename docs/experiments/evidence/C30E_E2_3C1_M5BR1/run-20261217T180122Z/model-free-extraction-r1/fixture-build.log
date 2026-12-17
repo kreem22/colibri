@@ -1,0 +1,17 @@
+In file included from c/tests/test_qwen36_cctv_m5br1_extraction.c:5:
+c/tests/test_qwen36_cctv_m5a_live.c:9:9: warning: 'main' macro redefined [-Wmacro-redefined]
+    9 | #define main qwen36_main_unused
+      |         ^
+c/tests/test_qwen36_cctv_m5br1_extraction.c:4:9: note: previous definition is here
+    4 | #define main m5a_fixture_main
+      |         ^
+c/tests/test_qwen36_cctv_m5br1_extraction.c:8:5: error: redefinition of 'main'
+    8 | int main(int argc, char **argv) {
+      |     ^
+c/tests/test_qwen36_cctv_m5a_live.c:551:5: note: previous definition is here
+  551 | int main(int argc, char **argv) {
+      |     ^
+c/tests/test_qwen36_cctv_m5br1_extraction.c:9:14: error: call to undeclared function 'm5a_fixture_main'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]
+    9 |     int rc = m5a_fixture_main(argc, argv);
+      |              ^
+1 warning and 2 errors generated.

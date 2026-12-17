@@ -6701,3 +6701,36 @@ records the same limits. Any new launch, Metal registration experiment or
 corrected-callback validation needs separate authorization. STOP for independent
 review. No optimization, C31 or self-acceptance. Critical-path eligibility:
 UNKNOWN. Recoverable-time eligibility: UNKNOWN.
+
+## 55. E2.3c1-M5BR1 — Metal Runtime and Evidence Extraction Closure (partial)
+
+Baseline `1f38f5b036b0a792d85cd5d326db5d0dba6c8516` was verified locally, at the
+tracking ref and actual remote. The production runtime root cause was confirmed:
+IQ2 Metal enablement without zero-copy registration leaves target inference on
+CPU. The corrected profile binds mapping/registration, batching, fuse-off and
+accepted exclusions. Previous pre-READY timeout causes remain unresolved beyond
+logged resource correlation.
+
+Safe LLDB extraction now exports only pointer-free logical evidence and scalar
+metadata. The model-free gate extracted 17 events byte-identically to finalized
+M5A evidence, reconciled lifecycle/order/allocation, passed the unchanged frozen
+validator COMPLETE_FOR_PROFILE and rejected missing/truncated/malformed inputs.
+The mandatory prelaunch gate passed before any model launch.
+
+Exactly two model launches were consumed. ON completed real Qwen inference with
+78 zero-copy ranges (5,399,347,200 bytes), positive prefill/decode GPU accounting
+and no fallback. Final extraction yielded 889 events and 32 admitted commands
+(16 per forward), all ENCODE/COMMIT/COMPLETED/PUBLISHED/CONSUMED: 29 GEMV and 3
+MULTI. Aggregate allocation bound was 1,581,712 bytes with clean closure. The
+frozen validator reports COMPLETE_FOR_PROFILE (63 dimensions, zero unqualified);
+expectation/provenance independence remains for independent review.
+
+OFF registered identically and produced byte-identical E1 accounting lines, but
+the buffered-stdout/select watchdog failed to preserve DONE/output bytes. The
+driver was corrected to unbuffered reads without a third launch. OFF/ON output,
+token and timing comparison and full-state equivalence are UNAVAILABLE. Status
+is PARTIAL, not complete noninterference qualification. Evidence:
+`docs/experiments/evidence/C30E_E2_3C1_M5BR1/run-20261217T180122Z`; working record
+`docs/experiments/C30E_E2_3C1_M5BR1_WORKING.md`; contract §0M5BR1. STOP for
+independent review. No self-acceptance, optimization or C31. Critical-path and
+recoverable-time eligibility: UNKNOWN.

@@ -17,10 +17,18 @@ def main():
     if len(sys.argv) != 2:
         raise SystemExit("usage: run_c30e_cctv_m5b_lldb.py NEW_EVIDENCE_DIR")
     out = Path(sys.argv[1]).resolve()
+    gate = os.environ.get("M5BR1_PRELAUNCH_GATE")
+    gate_ok = gate and Path(gate).is_file() and (
+        Path(gate).read_text().strip() == "PASS" or
+        (Path(gate).suffix == ".json" and json.loads(Path(gate).read_text()).get("status") == "PASS"))
+    if not gate_ok:
+        raise SystemExit("STOP: M5BR1_PRELAUNCH_GATE does not name a passing model-free gate")
     out.mkdir(parents=True, exist_ok=False)
     (out / "request.bin").write_bytes(request_bytes())
+    layout_tool = out / "m5b_layout"
+    subprocess.check_call(["clang", "-O2", "-Ic", "c/tests/m5b_layout.c", "-o", str(layout_tool)], cwd=ROOT)
     layout = {}
-    for line in subprocess.check_output([str(ROOT / "c/.c30e-build/m5b_layout")], text=True).splitlines():
+    for line in subprocess.check_output([str(layout_tool)], text=True).splitlines():
         key, value = line.split("=", 1)
         layout[key] = int(value)
     (out / "layout.json").write_text(json.dumps(layout, indent=2) + "\n")
@@ -40,6 +48,8 @@ def main():
         {k: env[k] for k in sorted(env) if k in {
             "SNAP", "SERVE", "KV_SLOTS", "Q36_MAXT", "OMP_NUM_THREADS",
             "COLI_PROMPT_CACHE", "Q36_MTP", "COLI_METAL_IQ2_XXS",
+            "COLI_METAL_IQ2_ZC_REG", "Q36_GQ_ZC", "Q36_ZC_VERBOSE",
+            "COLI_METAL_IQ2_XXS_BATCH", "COLI_METAL_IQ2_FUSE_GU", "COLI_LOOKUP", "Q36_EXP_I8",
             "C30E_CCTV_METAL", "Q36_E1_ACCOUNTING", "COLI_TIMERS", "PILOT", "WIDE",
             "C30E_CCTV"}}, indent=2) + "\n")
     start = time.monotonic_ns()

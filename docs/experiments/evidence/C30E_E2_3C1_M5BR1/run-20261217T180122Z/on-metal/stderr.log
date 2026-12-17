@@ -1,0 +1,16 @@
+[gguf] /Users/creemac/.lmstudio/models/unsloth/Qwen3.6-35B-A3B-MTP-GGUF/Qwen3.6-35B-A3B-UD-IQ2_XXS.gguf: 1 file(s), 753 tensors, read in place (native ggml types, no conversion)
+== qwen36 Phase-2 engine | cache=1/layer bits=4 ctx=64 pilot=0 wide=1 hot=0 smooth=0.30 conf=0.92 ==
+[tok] loaded 248320 pieces (max id 248319) from /Users/creemac/.lmstudio/models/unsloth/Qwen3.6-35B-A3B-MTP-GGUF/Qwen3.6-35B-A3B-UD-IQ2_XXS.colibri/tokenizer.json
+[gguf] qwen35moe: 40 layers (10 attention), hidden 2048, 256 experts top-8, inter 512, vocab 248320, DeltaNet v/k heads 32/16
+[gguf] experts: layer 0 gate IQ2_XXS up IQ2_XXS down IQ3_XXS, 1.17 MB per expert at most
+[gguf] zero-copy expert reads: 1 shard(s) mapped read-only
+[metal] IQ2 expert zero-copy registered: 78 interval(s), 5149.22 MiB (maxBufferLength 9093.12 MiB); gate/up only
+resident weights loaded in 1.6s | RSS after load: 1.45 GB
+[qwen36] expert format on disk: GGUF native ggml types (the CUDA and Vulkan tiers hold the file's blocks)
+[qwen36] KV cache: float16, 0.00 GiB at 64 positions (half of float32; Q36_KV=f32 keeps float32)
+[timers] request prefill dn-sub: proj 137.7 | conv 6.2 | state+norm 16.8 | out_proj 61.9 ms
+[timers] request decode: 1 engine tokens dn=228.0ms attn=58.5ms moe=2838.3ms shared=26.7ms router=17.1ms head=37.3ms step=0.0ms expert_fetch=0.0ms expert_compute=0.0ms
+[timers] request decode dn-sub: proj 161.5 | conv 2.1 | l2n+rec 16.0 | norm+out 48.2 ms
+[qwen36 c30e-e1-iq2] operations=2353 invalid=0 registration_state=1 registration_intervals=78 registration_failed=0 registration_bytes=5399347200 prefill=GPU:3833856/CPU:0/DISCARDED_GPU:0 decode=GPU:319488/CPU:0/DISCARDED_GPU:0 units=output_row_dot_products
+[qwen36 c30e-e1-iq2-v2] operations=2353 invalid=0 pending=0 pending_published=0 pending_consumer_unknown=0 coverage=bound_qwen_iq2_operations units=output_row_dot_products prefill=SUBMITTED:3833856/COMPLETED:3833856/PUBLISHED:3833856/CONSUMED:3833856/DISCARDED_PUBLISHED:0/COMPLETED_UNPUBLISHED:0/ERROR:0/UNKNOWN:0/SUBMISSION_UNKNOWN:0/PUBLICATION_UNKNOWN:0/PUBLISHED_SLICE_UNKNOWN:0/CPU_DONE:0/CPU_RECOMPUTED:0/CPU_DIRECT:0/COMMANDS:3278/INJECTED:0 decode=SUBMITTED:319488/COMPLETED:319488/PUBLISHED:319488/CONSUMED:319488/DISCARDED_PUBLISHED:0/COMPLETED_UNPUBLISHED:0/ERROR:0/UNKNOWN:0/SUBMISSION_UNKNOWN:0/PUBLICATION_UNKNOWN:0/PUBLISHED_SLICE_UNKNOWN:0/CPU_DONE:0/CPU_RECOMPUTED:0/CPU_DIRECT:0/COMMANDS:624/INJECTED:0
+[qwen36] IQ2 expert path: attempts=8320 gpu=1608 type-ineligible=63

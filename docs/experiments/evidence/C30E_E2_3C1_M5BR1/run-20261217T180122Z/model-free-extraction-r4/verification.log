@@ -1,0 +1,10 @@
+Traceback (most recent call last):
+  File "/Users/creemac/colibri/colibri/c/tests/verify_c30e_cctv_m5br1.py", line 87, in <module>
+    main()
+    ~~~~^^
+  File "/Users/creemac/colibri/colibri/c/tests/verify_c30e_cctv_m5br1.py", line 64, in main
+    result = inspect(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)
+  File "/Users/creemac/colibri/colibri/c/tests/verify_c30e_cctv_m5br1.py", line 21, in inspect
+    if count != 17 or len(events) != count * layout["event_size"]: raise ValueError("event count/size")
+                                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ValueError: event count/size

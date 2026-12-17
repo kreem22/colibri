@@ -1,0 +1,1 @@
+FAIL protocol watchdog: buffered select/readline implementation timed out; E1 stderr proves inference execution and settlement, but DONE/output bytes were not preserved. No third launch authorized.

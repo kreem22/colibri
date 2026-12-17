@@ -1,0 +1,12 @@
+(lldb) command source -s 0 '/Users/creemac/colibri/colibri/docs/experiments/evidence/C30E_E2_3C1_M5BR1/run-20261217T180122Z/model-free-extraction/lldb.commands'
+Executing commands in '/Users/creemac/colibri/colibri/docs/experiments/evidence/C30E_E2_3C1_M5BR1/run-20261217T180122Z/model-free-extraction/lldb.commands'.
+(lldb) target create /Users/creemac/colibri/colibri/docs/experiments/evidence/C30E_E2_3C1_M5BR1/run-20261217T180122Z/model-free-extraction/build/m5a_live
+Current executable set to '/Users/creemac/colibri/colibri/docs/experiments/evidence/C30E_E2_3C1_M5BR1/run-20261217T180122Z/model-free-extraction/build/m5a_live' (arm64).
+(lldb) command script import /Users/creemac/colibri/colibri/c/tests/m5b_lldb.py
+(lldb) settings set target.inherit-env true
+(lldb) breakpoint set --name c30e_cctv_capture_evidence_release --one-shot true
+Breakpoint 1: where = m5a_live`c30e_cctv_capture_evidence_release, address = 0x000000010006ad1c
+(lldb) breakpoint command add -F m5b_lldb.dump 1
+(lldb) process launch -o /Users/creemac/colibri/colibri/docs/experiments/evidence/C30E_E2_3C1_M5BR1/run-20261217T180122Z/model-free-extraction/fixture/run.log -e /Users/creemac/colibri/colibri/docs/experiments/evidence/C30E_E2_3C1_M5BR1/run-20261217T180122Z/model-free-extraction/fixture/stderr.log -- gemv
+Process 36237 launched: '/Users/creemac/colibri/colibri/docs/experiments/evidence/C30E_E2_3C1_M5BR1/run-20261217T180122Z/model-free-extraction/build/m5a_live' (arm64)
+Process 36237 exited with status = 0 (0x00000000)

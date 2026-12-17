@@ -1,0 +1,67 @@
+M5BR1 PRELAUNCH RESOURCE/BUILD GATE
+Thu Dec 17 18:46:06 UTC 2026
+1f38f5b036b0a792d85cd5d326db5d0dba6c8516
+The system has 17179869184 (1048576 pages with a page size of 16384).
+
+Stats: 
+Pages free: 5419 
+Pages purgeable: 0 
+Pages purged: 159573187 
+
+Swap I/O:
+Swapins: 17415405 
+Swapouts: 19950143 
+
+Page Q counts:
+Pages active: 203480 
+Pages inactive: 202991 
+Pages speculative: 222 
+Pages throttled: 0 
+Pages wired down: 147439 
+
+Compressor Stats:
+Pages used by compressor: 450319 
+Pages decompressed: 1261306423 
+Pages compressed: 1339781321 
+
+File I/O:
+Pageins: 185033814 
+Pageouts: 859617 
+
+System-wide memory free percentage: 40%
+Mach Virtual Memory Statistics: (page size of 16384 bytes)
+Pages free:                                     6385.
+Pages active:                                 203475.
+Pages inactive:                               202156.
+Pages speculative:                               224.
+Pages throttled:                                   0.
+Pages wired down:                             147439.
+Pages purgeable:                                   2.
+"Translation faults":                     3944460506.
+Pages copy-on-write:                       165225846.
+Pages zero filled:                        1214410207.
+Pages reactivated:                        1380510997.
+Pages purged:                              159573187.
+File-backed pages:                            127744.
+Anonymous pages:                              278111.
+Pages stored in compressor:                   691819.
+Pages occupied by compressor:                 450191.
+Decompressions:                           1261306424.
+Compressions:                             1339782138.
+Pageins:                                   185033817.
+Pageouts:                                     859617.
+Swapins:                                    17415405.
+Swapouts:                                   19950143.
+Filesystem        Size    Used   Avail Capacity iused ifree %iused  Mounted on
+/dev/disk3s1s1   460Gi    13Gi    20Gi    39%    487k  212M    0%   /
+71728 /bin/bash        /bin/bash -c cd '/Users/creemac/colibri/colibri' && E=$(cat /tmp/m5br1-evidence-path) && {\012  echo 'M5BR1 PRELAUNCH RESOURCE/BUILD GATE'; date -u; git rev-parse HEAD; memory_pressure; vm_stat; df -h /; ps -axo pid,comm,args | grep -E '[q]wen36|[o]penai_server|[c]oli ' || true;\012  shasum -a 256 c/qwen36 c/backend_metal.o c/qwen36.c c/backend_metal.mm;\012  nm c/qwen36 | grep ' T _coli_iq2_\(gemv\|multi\)_outcome_traced$';\012  cat c/.c30e-cctv-build-config;\012  echo 'RUNTIME_REQUIRED COLI_METAL_IQ2_XXS=1 COLI_METAL_IQ2_ZC_REG=1 Q36_GQ_ZC=1 COLI_METAL_IQ2_XXS_BATCH=1 COLI_METAL_IQ2_FUSE_GU=0 C30E_CCTV_METAL=1 COLI_LOOKUP=0 Q36_MTP=0 COLI_PROMPT_CACHE=0';\012  echo 'ACCEPTED_MODEL_RESOURCE_BIND 78 intervals, 5399347200 gate/up mapped bytes on identical GGUF; one-slot cache/layer bounds additional expert slots; registration is zero-copy, not a model duplicate.';\012  echo 'TIMEOUT_EVIDENCE both logs stop after resident weights and before READY; first auto-cache announced 3.4GB; bounded second timed out under memory pressure. Exact blocking call UNRESOLVED; no causal claim beyond logged resource correlation.';\012} > "$E/prelaunch-resource.log" 2>&1 && env -u M5BR1_PRELAUNCH_GATE python3 c/tests/run_c30e_cctv_m5b.py on /tmp/m5br1-should-not-launch > "$E/prelaunch-negative-gate.log" 2>&1; test $? -ne 0 && cat "$E/prelaunch-negative-gate.log" && tail -12 "$E/prelaunch-resource.log"
+4945ff4877535272224f2ba111c507c5eece153ececf15d1ee0fa07e5b8dcbf1  c/qwen36
+e4c77e3e2421d9736ead5a329d488bed7e8ffc19674361eb16482a9ccb9a65d1  c/backend_metal.o
+2a4b10281a11c42ce3057b848c1f8f0fc14dcfac7ae9d4d2fc1dffecccf57970  c/qwen36.c
+6c1d944cf25f9674d5cf69faf7b1b19bb3885e24531a2c94b40f46a0286052dd  c/backend_metal.mm
+000000010009fe50 T _coli_iq2_gemv_outcome_traced
+00000001000a1ed4 T _coli_iq2_multi_outcome_traced
+C30E_CCTV_ENABLED=1|C30E_CCTV_METAL_ENABLED=1|METAL=1|CC=clang|METALXX=clang++ -x objective-c++ -std=gnu++17 -fobjc-arc -O3|CFLAGS=-O3 -Xclang -fopenmp -I/opt/homebrew/opt/libomp/include -Wall -Wextra -Wno-unused-parameter -Wno-misleading-indentation -Wno-unused-function -MMD -MP -DCOLI_METAL -DQWEN36_QPACK -DC30E_CCTV_ENABLED=1 -DC30E_CCTV_METAL_ENABLED=1|LDFLAGS=-lm -L/opt/homebrew/opt/libomp/lib -lomp -framework Accelerate -framework Metal -framework Foundation -lc++|OBJ=qwen36_c30e_cctv_observer.o qwen36_c30e_cctv_capture.o qwen36_qpack.o qpack.o backend_metal.o
+RUNTIME_REQUIRED COLI_METAL_IQ2_XXS=1 COLI_METAL_IQ2_ZC_REG=1 Q36_GQ_ZC=1 COLI_METAL_IQ2_XXS_BATCH=1 COLI_METAL_IQ2_FUSE_GU=0 C30E_CCTV_METAL=1 COLI_LOOKUP=0 Q36_MTP=0 COLI_PROMPT_CACHE=0
+ACCEPTED_MODEL_RESOURCE_BIND 78 intervals, 5399347200 gate/up mapped bytes on identical GGUF; one-slot cache/layer bounds additional expert slots; registration is zero-copy, not a model duplicate.
+TIMEOUT_EVIDENCE both logs stop after resident weights and before READY; first auto-cache announced 3.4GB; bounded second timed out under memory pressure. Exact blocking call UNRESOLVED; no causal claim beyond logged resource correlation.

@@ -1,0 +1,8 @@
+2026-12-17 23:31:30.543851+0530 m5a_live[36237:12465685] [Metal Compiler Warning] Warning: Compilation succeeded with: 
+
+program_source:441:14: warning: unused variable 'A_HID' [-Wunused-const-variable]
+constant int A_HID=6144, A_H=64, A_QLORA=2048, A_KVL=512, A_NOPE=192, A_ROPE=64, A_VH=256;
+             ^
+program_source:441:34: warning: unused variable 'A_QLORA' [-Wunused-const-variable]
+constant int A_HID=6144, A_H=64, A_QLORA=2048, A_KVL=512, A_NOPE=192, A_ROPE=64, A_VH=256;
+                                 ^

@@ -1,0 +1,6 @@
+target create /Users/creemac/colibri/colibri/docs/experiments/evidence/C30E_E2_3C1_M5BR1/run-20261217T180122Z/model-free-extraction/build/m5a_live
+command script import /Users/creemac/colibri/colibri/c/tests/m5b_lldb.py
+settings set target.inherit-env true
+breakpoint set --name c30e_cctv_capture_evidence_release --one-shot true
+breakpoint command add -F m5b_lldb.dump 1
+process launch -o /Users/creemac/colibri/colibri/docs/experiments/evidence/C30E_E2_3C1_M5BR1/run-20261217T180122Z/model-free-extraction/fixture/run.log -e /Users/creemac/colibri/colibri/docs/experiments/evidence/C30E_E2_3C1_M5BR1/run-20261217T180122Z/model-free-extraction/fixture/stderr.log -- gemv

@@ -1,0 +1,28 @@
+(lldb) command source -s 0 '/Users/creemac/colibri/colibri/docs/experiments/evidence/C30E_E2_3C1_M5BR1/run-20261217T180122Z/model-free-extraction-r4/lldb.commands'
+Executing commands in '/Users/creemac/colibri/colibri/docs/experiments/evidence/C30E_E2_3C1_M5BR1/run-20261217T180122Z/model-free-extraction-r4/lldb.commands'.
+(lldb) target create /Users/creemac/colibri/colibri/docs/experiments/evidence/C30E_E2_3C1_M5BR1/run-20261217T180122Z/model-free-extraction-r4/build/m5a_live
+Current executable set to '/Users/creemac/colibri/colibri/docs/experiments/evidence/C30E_E2_3C1_M5BR1/run-20261217T180122Z/model-free-extraction-r4/build/m5a_live' (arm64).
+(lldb) command script import /Users/creemac/colibri/colibri/c/tests/m5b_lldb.py
+(lldb) settings set target.inherit-env true
+(lldb) breakpoint set --name validate --one-shot true
+Breakpoint 1: 17 locations.
+(lldb) breakpoint command add -F m5b_lldb.dump 1
+(lldb) process launch -o /Users/creemac/colibri/colibri/docs/experiments/evidence/C30E_E2_3C1_M5BR1/run-20261217T180122Z/model-free-extraction-r4/fixture/run.log -e /Users/creemac/colibri/colibri/docs/experiments/evidence/C30E_E2_3C1_M5BR1/run-20261217T180122Z/model-free-extraction-r4/fixture/stderr.log -- gemv
+26 locations added to breakpoint 1
+M5B_EXTRACT events=0 events_bytes=0 serialization=logical
+M5B_EXTRACT events=0 events_bytes=0 serialization=logical
+Traceback (most recent call last):
+  File "<string>", line 6, in lldb_autogen_python_bp_callback_func__0
+  File "/Users/creemac/colibri/colibri/c/tests/m5b_lldb.py", line 47, in dump
+    raise RuntimeError("implausible bounded event count or null event storage")
+RuntimeError: implausible bounded event count or null event storage
+Process 52805 launched: '/Users/creemac/colibri/colibri/docs/experiments/evidence/C30E_E2_3C1_M5BR1/run-20261217T180122Z/model-free-extraction-r4/build/m5a_live' (arm64)
+Process 52805 stopped
+* thread #1, queue = 'com.apple.main-thread', stop reason = one-shot breakpoint 1
+       frame #0: 0x000000018a6143c4 libobjc.A.dylib`list_array_tt<method_t, method_list_t, method_list_t_authed_ptr>::validate() const
+libobjc.A.dylib`list_array_tt<method_t, method_list_t, method_list_t_authed_ptr>::validate:
+->  0x18a6143c4 <+0>:  pacibsp 
+    0x18a6143c8 <+4>:  sub    sp, sp, #0x70
+    0x18a6143cc <+8>:  stp    x29, x30, [sp, #0x60]
+    0x18a6143d0 <+12>: add    x29, sp, #0x60
+Target 0: (m5a_live) stopped.

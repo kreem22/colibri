@@ -1,0 +1,13 @@
+(lldb) command source -s 0 '/Users/creemac/colibri/colibri/docs/experiments/evidence/C30E_E2_3C1_M5BR1/run-20261217T180122Z/on-metal/lldb.commands'
+Executing commands in '/Users/creemac/colibri/colibri/docs/experiments/evidence/C30E_E2_3C1_M5BR1/run-20261217T180122Z/on-metal/lldb.commands'.
+(lldb) target create /Users/creemac/colibri/colibri/c/qwen36
+Current executable set to '/Users/creemac/colibri/colibri/c/qwen36' (arm64).
+(lldb) command script import /Users/creemac/colibri/colibri/c/tests/m5b_lldb.py
+(lldb) settings set target.inherit-env true
+(lldb) breakpoint set --name c30e_cctv_capture_evidence_release --one-shot true
+Breakpoint 1: where = qwen36`c30e_cctv_capture_evidence_release, address = 0x000000010009549c
+(lldb) breakpoint command add -F m5b_lldb.dump 1
+(lldb) process launch -i /Users/creemac/colibri/colibri/docs/experiments/evidence/C30E_E2_3C1_M5BR1/run-20261217T180122Z/on-metal/request.bin -o /Users/creemac/colibri/colibri/docs/experiments/evidence/C30E_E2_3C1_M5BR1/run-20261217T180122Z/on-metal/protocol.log -e /Users/creemac/colibri/colibri/docs/experiments/evidence/C30E_E2_3C1_M5BR1/run-20261217T180122Z/on-metal/stderr.log -- 1 4
+M5B_EXTRACT events=889 events_bytes=455168 serialization=logical
+Process 73872 launched: '/Users/creemac/colibri/colibri/c/qwen36' (arm64)
+Process 73872 exited with status = 0 (0x00000000)

@@ -23,12 +23,17 @@ def env_for(camera):
         if key.startswith(("QWEN36_QPACK", "CLEF_", "Q36_MTP", "Q36_SPEC")):
             env.pop(key, None)
     for key in ("COLI_CUDA", "COLI_VULKAN", "COLI_XDNA", "COLI_PROMPT_CACHE_DIR",
-                "COLI_METAL_LIFETIME_TEST", "C30E_CCTV_CAPTURE_TEST"):
+                "COLI_METAL_LIFETIME_TEST", "C30E_CCTV_CAPTURE_TEST",
+                "COLI_METAL_RESSET", "COLI_METAL_UNTRACKED", "COLI_METAL_SPINNER",
+                "Q36_MTP_FORCE", "Q36_SPEC_FORCE"):
         env.pop(key, None)
     env.update({
         "SNAP": str(MODEL), "SERVE": "1", "KV_SLOTS": "1", "Q36_MAXT": "64",
         "OMP_NUM_THREADS": "6", "COLI_PROMPT_CACHE": "0", "Q36_MTP": "0",
-        "COLI_METAL_IQ2_XXS": "1", "C30E_CCTV_METAL": "1",
+        "COLI_METAL_IQ2_XXS": "1", "COLI_METAL_IQ2_ZC_REG": "1",
+        "Q36_GQ_ZC": "1", "Q36_ZC_VERBOSE": "1",
+        "COLI_METAL_IQ2_XXS_BATCH": "1", "COLI_METAL_IQ2_FUSE_GU": "0",
+        "COLI_LOOKUP": "0", "Q36_EXP_I8": "0", "C30E_CCTV_METAL": "1",
         "Q36_E1_ACCOUNTING": "1", "COLI_TIMERS": "1", "PILOT": "0", "WIDE": "1",
     })
     if camera:
@@ -68,10 +73,13 @@ def run_direct(out, camera):
         {k: env[k] for k in sorted(env) if k in {
             "SNAP", "SERVE", "KV_SLOTS", "Q36_MAXT", "OMP_NUM_THREADS",
             "COLI_PROMPT_CACHE", "Q36_MTP", "COLI_METAL_IQ2_XXS",
+            "COLI_METAL_IQ2_ZC_REG", "Q36_GQ_ZC", "Q36_ZC_VERBOSE",
+            "COLI_METAL_IQ2_XXS_BATCH", "COLI_METAL_IQ2_FUSE_GU", "COLI_LOOKUP", "Q36_EXP_I8",
             "C30E_CCTV_METAL", "Q36_E1_ACCOUNTING", "COLI_TIMERS", "PILOT", "WIDE",
             "C30E_CCTV"}}, indent=2) + "\n")
     t0 = time.monotonic()
     proc = subprocess.Popen([str(ENGINE), "1", "4"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            bufsize=0,
                             stderr=(out / "stderr.log").open("wb"), env=env,
                             cwd=ROOT / "c", start_new_session=True)
     records = []
@@ -127,7 +135,11 @@ def run_direct(out, camera):
         (out / "status.txt").write_text("PASS\n" if rc == 0 else "FAIL\n")
         print(json.dumps(result))
         return rc
-    except BaseException:
+    except BaseException as exc:
+        with (out / "protocol.jsonl").open("w") as fp:
+            for ns, text in records:
+                fp.write(json.dumps([ns, text]) + "\n")
+        (out / "status.txt").write_text("FAIL " + type(exc).__name__ + ": " + str(exc) + "\n")
         try:
             os.killpg(proc.pid, signal.SIGTERM)
             proc.wait(timeout=10)
@@ -144,6 +156,12 @@ def main():
     ap.add_argument("mode", choices=("off", "on"))
     ap.add_argument("out", type=Path)
     args = ap.parse_args()
+    gate = os.environ.get("M5BR1_PRELAUNCH_GATE")
+    gate_ok = gate and Path(gate).is_file() and (
+        Path(gate).read_text().strip() == "PASS" or
+        (Path(gate).suffix == ".json" and json.loads(Path(gate).read_text()).get("status") == "PASS"))
+    if not gate_ok:
+        raise SystemExit("STOP: M5BR1_PRELAUNCH_GATE does not name a passing model-free gate")
     if not ENGINE.is_file() or not MODEL.is_dir():
         raise SystemExit("production engine or canonical model is missing")
     if shutil.disk_usage(ROOT).free < 2 * 1024**3:

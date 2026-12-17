@@ -1,0 +1,18 @@
+{
+  "event_count": 17,
+  "gpu_command_count": 1,
+  "gpu_lifecycle": [
+    1,
+    2,
+    4,
+    5,
+    6
+  ],
+  "aggregate_allocation_bound": 1581712,
+  "fixture_frozen_validator": "COMPLETE_FOR_PROFILE",
+  "negative_controls": {
+    "missing": "REJECTED",
+    "truncated": "REJECTED",
+    "malformed": "REJECTED"
+  }
+}

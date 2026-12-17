@@ -1,0 +1,7 @@
+c/tests/test_qwen36_cctv_m5br1_extraction.c:8:5: error: redefinition of 'main'
+    8 | int main(int argc, char **argv) {
+      |     ^
+c/tests/test_qwen36_cctv_m5a_live.c:551:5: note: previous definition is here
+  551 | int main(int argc, char **argv) {
+      |     ^
+1 error generated.

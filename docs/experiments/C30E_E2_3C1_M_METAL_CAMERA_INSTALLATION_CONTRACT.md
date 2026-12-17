@@ -2306,6 +2306,45 @@ recoverable-time eligibility remain UNKNOWN.
 
 ---
 
+## 0M5BR1. E2.3c1-M5BR1 — Metal Runtime and Evidence Extraction Closure (partial)
+
+Baseline `1f38f5b036b0a792d85cd5d326db5d0dba6c8516` was verified locally, at the
+tracking reference and actual remote. The M5B failure remains preserved. The
+production runtime requires Metal enablement plus zero-copy mapping/registration;
+this continuation bound `COLI_METAL_IQ2_XXS=1`, `COLI_METAL_IQ2_ZC_REG=1`,
+`Q36_GQ_ZC=1`, `COLI_METAL_IQ2_XXS_BATCH=1`, `COLI_METAL_IQ2_FUSE_GU=0` and the
+accepted exclusions. Environment alone was not treated as execution evidence.
+
+**0M5BR1.1 Extraction gate.** The corrected LLDB mechanism exports only logical,
+pointer-free evidence and scalar metadata, never raw addresses, pointer-bearing
+evidence or unrestricted memory. The model-free genuine-Metal gate extracted 17
+events byte-identically to the finalized M5A records, reconciled ordering,
+identity and settlement, passed the unchanged frozen validator
+COMPLETE_FOR_PROFILE and rejected missing/truncated/malformed controls. The
+prelaunch gate then authorized at most two model launches.
+
+**0M5BR1.2 Genuine ON inference.** The first launch completed actual Qwen text
+inference with 78 registered zero-copy ranges (5,399,347,200 bytes), positive
+prefill/decode GPU accounting, no fallback and successful finalized extraction:
+889 events, 32 admitted commands (16 per forward), all with ENCODE -> COMMIT ->
+COMPLETED -> PUBLISHED -> CONSUMED. Actual kinds were 29 GEMV and 3 MULTI. The
+aggregate bound was 1,581,712 bytes, below 64 MiB, with no loss or cleanup
+failure. Frozen-validator `validator-r6.log` reports COMPLETE_FOR_PROFILE, 63
+dimensions and zero unqualified. Its expectation/provenance independence remains
+for independent review; no self-acceptance is implied.
+
+**0M5BR1.3 OFF limitation and stop.** The second launch established identical
+registration and E1 accounting lines, but the driver's buffered-stdout/select
+watchdog failed to preserve DONE/output bytes. The watchdog implementation was
+corrected without another launch. OFF/ON output/token and timing comparisons are
+UNAVAILABLE; full numerical/KV/recurrent-state equivalence is not claimed.
+Exactly two launches were used and no third is authorized. Status is PARTIAL,
+not complete noninterference qualification. All prior unavailable dimensions,
+bounded coverage and UNKNOWN critical-path/recoverable-time eligibility remain.
+STOP for independent review. No optimization or C31.
+
+---
+
 ## 1. Actual execution-boundary inventory
 
 ### 1.1 The three synchronous IQ2_XXS backend paths

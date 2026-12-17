@@ -1,0 +1,21 @@
+{
+  "status": "PARTIAL: genuine ON Metal/extraction qualified; matched OFF protocol outcome unavailable",
+  "model_launches": 2,
+  "registration_intervals": 78,
+  "registration_bytes": 5399347200,
+  "events": 889,
+  "gpu_commands": 32,
+  "commands_per_forward": 16,
+  "gemv_commands": 29,
+  "multi_commands": 3,
+  "gpu_lifecycle": "ENCODE/COMMIT/COMPLETED/PUBLISHED/CONSUMED for every admitted command",
+  "aggregate_allocation_bound": 1581712,
+  "frozen_validator": "COMPLETE_FOR_PROFILE; 63 dimensions, 0 unqualified (validator-r6.log)",
+  "off_on_e1_accounting_equal": true,
+  "off_output_comparison": "UNAVAILABLE: OFF protocol DONE/output not preserved after buffered-read watchdog",
+  "off_registration_and_e1": "78 intervals and identical positive GPU accounting established from stderr",
+  "off_root_cause": "Python buffered stdout prefetch plus fd-level select could wait despite buffered DONE; unbuffered correction not rerun",
+  "validator_plan_independence": "source/request-profile plan with operation-kind execution facts; independence assertions require independent review",
+  "timing_comparison": "UNAVAILABLE: ON debugger arm and failed OFF protocol arm",
+  "full_state_equivalence": "UNAVAILABLE"
+}
