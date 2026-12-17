@@ -1,0 +1,2 @@
+COMMAND: bounded 60 env DYLD_LIBRARY_PATH=/opt/homebrew/opt/libomp/lib /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m4.p11Ram/m4_fixtures disposition-partial-then-consume
+exit_status=0

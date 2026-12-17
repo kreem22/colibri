@@ -1,0 +1,20 @@
+COMMAND: callsite_mutation_control c/tools/verify_c30e_m2r1_caller_placement.py disposition-core disposition-core-missing 
+import sys
+p = sys.argv[1]; s = open(p).read()
+old = """                if (!authoritative) {"""
+new = """                if (0) {"""
+assert old in s
+open(p, "w").write(s.replace(old, new, 1))
+mutation callsite-mutation-disposition-core: applying to disposable copy
+CHECK backend-ok-reconciled: PASS
+CHECK accel-exclusion-admit: PASS
+CHECK early-refusal-translation: PASS
+CHECK scratch-authoritative: PASS
+CHECK begin-reclaim-only: PASS
+CHECK disposition-core: FAIL [disposition-core-missing] the interval settlement core lacks if (!authoritative)
+CHECK region-bound-honest: PASS
+CHECK silent-truncation-absent: PASS
+CHECK match-exact-invalid-skip: PASS
+M2R1 SOURCE PLACEMENT: FAIL (8/9 checks passed)
+mutation callsite-mutation-disposition-core: detected (disposition-core [disposition-core-missing])
+exit_status=0

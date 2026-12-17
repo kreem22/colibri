@@ -1,0 +1,22 @@
+COMMAND: callsite_mutation_control c/tools/verify_c30e_m2r1_caller_placement.py backend-ok-reconciled reconciled-facts-missing 
+import sys
+p = sys.argv[1]; s = open(p).read()
+old = """                                          vkt_ready(), qt_ready(),
+                                          qq_active(), g_q36_mtp.on);"""
+new = """                                          0, qt_ready(),
+                                          qq_active(), g_q36_mtp.on);"""
+assert old in s
+open(p, "w").write(s.replace(old, new, 1))
+mutation callsite-mutation-backend-ok-reconciled: applying to disposable copy
+CHECK backend-ok-reconciled: FAIL [reconciled-facts-missing] the eligibility predicate does not consult the actual execution-profile fact vkt_ready() (independently engaged tiers / active qpack / MTP must be excluded explicitly)
+CHECK accel-exclusion-admit: PASS
+CHECK early-refusal-translation: PASS
+CHECK scratch-authoritative: PASS
+CHECK begin-reclaim-only: PASS
+CHECK disposition-core: PASS
+CHECK region-bound-honest: PASS
+CHECK silent-truncation-absent: PASS
+CHECK match-exact-invalid-skip: PASS
+M2R1 SOURCE PLACEMENT: FAIL (8/9 checks passed)
+mutation callsite-mutation-backend-ok-reconciled: detected (backend-ok-reconciled [reconciled-facts-missing])
+exit_status=0

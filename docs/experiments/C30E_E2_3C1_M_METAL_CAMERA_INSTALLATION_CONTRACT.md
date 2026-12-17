@@ -1811,6 +1811,212 @@ self-accept; the record stops for independent review. M4/M5: NOT STARTED.
 
 ---
 
+## 0M4. E2.3c1-M4 — Integrated Metal Camera Qualification (superseding)
+
+Independent review ACCEPTS E2.3c1-M3 and the M3R1–M3R4 correction stages within
+the documented production build-profile, definition-authority and object-integrity
+scope: both indirect-carrier residuals closed; the M3R4 placement verifier passed
+19/19; the preserved M3R3 verifier 23/23; the evidence manifest SHA-256 matched;
+selected evidence (36/36) and selected protected source blobs (24/24) matched;
+four valid build recipe expansions; identical-configuration no-op; changed
+METALXX schedules trigger backend recompilation. The accepted camera
+architecture, the backend compiler fingerprint (M3-F02) and the accepted
+build-gate validators are NOT reopened/redesigned. M4 qualifies the assembled
+synchronous Metal computational camera as an INTEGRATED observation system —
+synthetic backend result/trace -> actual production caller observation helpers
+-> accepted typed capture adapter -> actual recorder -> immutable copied
+evidence -> frozen offline validator -> independently expected outcome — using
+bounded model-free fixtures and independent offline validation. The production
+implementation remains frozen at M3: `c/qwen36.c`, the capture adapter,
+recorder, frozen validator and schema, the M1 backend (`backend_metal.mm`,
+`c30e_e1_iq2_gpu_trace.h`), the frozen E1 result header, the qpack sources,
+the computational kernels, the other engines, the production Makefile, the
+accepted M0–M3R4 runners/verifiers/checkers and ALL historical evidence remain
+byte-identical. No new runtime behavior, no new synchronization, no model
+launch, no service launch, no actual Metal execution, no inference execution,
+no optimization. No synthetic trace or mock computation is described as a
+witnessed Metal command-buffer execution. All actual device execution remains
+DEFERRED (M5, separately assigned).
+
+**0M4.1 Evidence tiers and integration matrix (binding).** The M4 evidence
+tiers are explicitly distinguished and mapped to fixtures (the finalized
+requirement-to-fixture matrix is recorded in
+`docs/experiments/C30E_E2_3C1_M4_WORKING.md`): standalone adapter qualification
+(the 55 accepted adapter fixture groups); M1 backend compile/declaration/
+placement qualification (the preserved compile-only controls, ABI qualification
+and trace-placement verifier); M2 caller-helper qualification (the 62 accepted
+caller scenarios asserting in-process facts); synthetic backend-trace
+integration (the new M4 integrated scenarios drive scripted synthetic traces
+through the ACTUAL production caller observation helpers, the accepted typed
+capture adapter and the actual recorder); production-source placement
+qualification (the M1/M2/M2R1/M2R2 placement verifiers with negative mutation
+controls on disposable copies only); M3 production compilation/linkage
+qualification (the four-profile compile/link bindings and the rejected-
+configuration gate matrix re-run); actual inference/device execution: DEFERRED
+to M5. The representative model-free integrated fixtures require valid footage
+and independent expectations — source-derived emission plans recorded AT DRIVE
+TIME, never reconstructed from footage — not only successful helper returns or
+local counters.
+
+**0M4.2 Integrated command lifecycle and failure matrix (binding).** The
+integrated chain is qualified for: GEMV published+consumed (m4-integrated-gemv:
+ENCODE->COMMIT->COMPLETED->PUBLISHED->CONSUMED); MULTI with multiplicity one
+and multiple slices with command-level settlement (m4-integrated-multi: two
+MULTI commands with count=2 sharing one batched activation, noncontiguous
+destination pairs, settlement via q36_e1_v2_accept plus one command-level
+CONSUMED); the ACTUAL production refusal taxonomy (m4-integrated-refused: all
+five refusal categories ADMISSION/ARGUMENT/RESOLVE/RESOURCE/ENCODE driven
+through the actual production wrapper; the fixture attests the accepted
+CPU-fallback completion contract — the caller-side completion witness after
+each failed GPU attempt — exactly as the accepted caller scenarios do; no
+production code was modified); and the observed ERROR terminal without
+publication (m4-integrated-error: ENCODE->COMMIT->ERROR with no fabricated
+stage, no settlement obligation, the command closing unpublished and the
+wrapper return unchanged). Each scenario asserts the frozen-validator
+classification COMPLETE_FOR_PROFILE with honest unavailable dimensions (GPU
+device execution intervals, the SCHEDULED state and clock error remain
+UNAVAILABLE), accounting reconciliation (observed=calculated, discarded=0,
+excess=0) and in-process contract-backed cross-checks, with API success
+asserted separately from qualification. No error path fabricates a stage,
+completes an unknown outcome or consumes unpublished output. Per-dispatch
+chains inside MULTI are NOT fabricated (UNAVAILABLE, preserved). Caller-side
+exclusion without backend invocation, the observed/effective terminal
+distinction, unknown submission or terminal dimensions, missing timing facts,
+fixture-only injection isolation, malformed and contradictory trace facts and
+exact geometry/covered-unit conservation remain covered by the preserved
+accepted caller scenarios (eligibility-*, early-refusal-*, error/other/
+unknown-terminal, missing-/inconsistent-timestamps, malformed-*,
+trace-result-mismatch, fixture-only-isolation) re-run unchanged in the M4
+campaign.
+
+**0M4.3 Settlement and ownership coverage (binding).** Aggregate settlement
+for single-output commands and exact identified slices for MULTI commands are
+qualified by the integrated GEMV (published+consumed) and MULTI (command-level
+CONSUMED) scenarios. Homogeneous consumed/discarded settlement, legitimate
+incremental MULTI reconciliation, mixed disposition without contradictory
+terminal events, duplicate slices and incorrect quantities, aggregate/
+identified mixing refusal, output-interval aliasing, stale-token and
+cross-context rejection, reused scratch destinations, partial paired GEMV
+failure, partial batched success followed by CPU fallback, consumption after
+admission-cap closure, parent cancellation and pending-unresolved cleanup, and
+subsequent-request noninterference remain covered by the accepted
+disposition-* (11), pubreg-* (8), stale-token-forward, parent-cancel-pending,
+scratch-reuse, ambiguous-match, duplicate-settle, wrong-quantity,
+first-second-gemv, partial-batch-fallback and no-stale-after-finish scenarios,
+re-run unchanged. Observation holds no stale ownership after the corresponding
+computational lifetime ends, and caller failure metadata cannot be hidden by a
+successful adapter subset closure (preserved assertions). Private address
+intervals remain private.
+
+**0M4.4 Capacity and validator qualification (binding).** The actual
+integrated resource bound — 805 CPU events + 160 GPU events = 965 planned
+events, the 16-command GPU limit in each of two eligible forwards and the
+maximum authorized event allocation — is qualified by the preserved cap-16,
+two-forward-caps, final-scope-cleanup and observation-failure-stop scenarios
+re-run in the M4 campaign: the admission cap cannot be exceeded; extra
+computations proceed without GPU observation; already-admitted commands retain
+settlement capacity; second-forward accounting is independent; lifecycle and
+reserved capacity remain intact; no overflow or silent evidence truncation.
+The frozen validator qualifies supported-scope conservation and identity with
+independent expectations; its strict cross-scope identity model limitation is
+preserved and maximal capacity/identity qualification is separated from
+unsupported multi-scope validator assertions. The validator was NOT modified
+and no expectations were fabricated to obtain a completeness decision.
+Critical-path and recoverable-time eligibility remain UNKNOWN.
+
+**0M4.5 Negative controls (binding).** Evidence-mutation negative controls
+(m4-negative-mutations) run EXCLUSIVELY on disposable in-process copies of
+captured evidence against the FROZEN validator: the unmutated control qualifies
+COMPLETE_FOR_PROFILE, and mutations M0–M8 are each detected with the intended
+finding (M0 drop GPU PUBLISHED -> DESCRIPTIVE_INCOMPLETE + GPU_LIFECYCLE_CONFLICT;
+M1 duplicate GPU COMMIT -> INVALID + DUPLICATE_KEY; M2 reparent to a
+nonexistent task -> INVALID + PARENT_MISSING; M3 fabricated gpu_time_valid with
+zero device interval -> in-process contract audit rejection — the frozen
+validator's honest OPTIONAL scoping does not re-derive payload availability
+consistency, observed and recorded, NOT a validator defect claim; M4 MoE
+COMPLETED -> CANCELLED -> INDETERMINATE -> TASK_LIFECYCLE_COVERAGE_MISSING; M5
+CONSUMED moved to a foreign command id -> in-process audit rejection; M6 drop
+request COMPLETED -> DESCRIPTIVE_INCOMPLETE + TASK_LIFECYCLE_COVERAGE_MISSING;
+M7 drop GPU COMMIT with stats still claiming 17 -> DESCRIPTIVE_INCOMPLETE +
+RECONCILIATION_CONTRADICTION; M8 drop CONSUMED and decrement every recorder
+counter consistently -> DESCRIPTIVE_INCOMPLETE + EXPECTED_MISSING against the
+independent plan). The required integrated-regression categories are covered by
+these evidence controls plus the preserved placement mutation controls:
+missing backend observation / missing or misplaced actual consumer hook /
+incorrect trace folding boundary (the accept-hook, scratch-hook-position,
+multi-trace and request-finish mutations); incorrect enum translation (the
+caller-multiplicity mutation); unsupported execution profile admitted /
+E1-accounting gate incorrectly controlling CCTV (the admission,
+accelerated-exclusion and gate mutations plus the eligibility and
+e1-independence fixtures); missing cap enforcement (the region-bound mutation
+plus the cap fixtures); publication mistaken for consumption and incorrect
+discard/overwrite boundary (M0/M5 and the disposition fixtures); missing
+closure or cleanup (the final-scope-cleanup fixture). A compilation failure,
+crash or generic nonzero exit does NOT establish successful detection of a
+semantic defect.
+
+**0M4.6 Preservation and noninterference campaign (binding).** `sh
+c/tests/run_c30e_cctv_m4.sh` re-runs the accepted preservation set into one new
+independent evidence bundle: all 55 accepted adapter fixture groups; all 19
+accepted typed CPU integration scenarios; the accepted lifecycle regression
+obligations; the M1 plain-C and Objective-C++ ABI qualification plus the M1
+production/lifetime-test compile-only controls; the 62 accepted M2/M2R1/M2R2
+caller fixtures (the 61 named scenarios plus optin-invalid driven across its
+six invalid env values); the M2/M2R1/M2R2 production source-placement
+verifiers with their baseline detections; the M3 (20), M3R1 (12) and M3R2 (2)
+rejected-configuration gate matrix plus the M3R4 corrected indirect-carrier
+configuration controls (make -n dry runs in an isolated baseline tree); and
+the five new M4 integrated scenarios — every model-free fixture under strict
+normal AND fail-fast ASan/UBSan configurations. Compile-OFF and runtime-OFF
+isolation are preserved (compile-off + defined-symbol controls; optin-off,
+metal-not-requested, observation-failure-stop). Synthetic observation failure
+does not change the synthetic inference decision, numerical result, fallback
+choice or existing E1 accounting behavior (inference-preservation,
+e1-off-independence, e1-on-preservation re-run unchanged). The M2R1/M2R2
+isolated baseline defect probes and the M3R4 bounded permit-flag matrix are
+NOT re-executed by the M4 runner; they remain preserved byte-identical in their
+committed M2R2/M3R4 runners and evidence (protected paths). Where
+noninterference cannot be established without real execution, that part is
+explicitly DEFERRED to M5. No measured real-world camera overhead is claimed
+from compile-only or synthetic evidence.
+
+**0M4.7 Privacy, resource and evidence closure (binding).** All new emitted
+footage and metadata contain only the permitted logical identities and labels:
+no raw GPU addresses, output-buffer pointers, hardware handles, model data,
+prompts or credentials (privacy-identities re-run; the M4 scenario
+cross-checks assert the logical identity/label fields). The evidence campaign
+binds the exact predecessor and implementation SHA (M4 assignment baseline
+248c39015601ed6c4d0e86adcb61495c964bcd89), the relevant source hashes,
+compiler identity and build flags, executable/object hashes, the exact commands
+and execution classifications, exit statuses and fixture counts, the resource
+measurements and the positive/negative control results, with a SHA256SUMS
+manifest, manifest verification and the scoped protected-path checker.
+Explicit deferred capabilities are recorded: actual device submission and
+execution qualification; GPU device-side execution interval; SCHEDULED
+observation; qualified GPU/host clock correlation; whole-request/full-profile
+coverage; critical-path and recoverable-time eligibility. No performance or
+optimization claim is authorized.
+
+**0M4.8 Authorized scope and checkpoint (binding).** Authorized M4 files:
+`c/tests/test_qwen36_cctv_metal.c` (the ADDITIVE integrated fixture extension
+only — the 62 accepted caller scenarios and their assertions are unchanged);
+`c/tests/run_c30e_cctv_m4.sh` (qualification runner);
+`tests/check_c30e_protected_paths_m4.sh` (scoped protected-path checker); this
+contract amendment (§0M4); the M4 evidence (`docs/experiments/evidence/
+C30E_E2_3C1_M4/*`); the session handover (§51) and the M4 working checkpoint
+document. The production implementation remains frozen at M3; qualification
+discovered NO production defect (the only production-contract interaction is
+the fixture-side CPU-fallback completion witness, an accepted caller
+obligation). The M4 qualification campaign executed green end-to-end
+(validation run run-20261217T063908Z: 317/317 steps, 0 failures; manifest
+verification 322/322 OK; all five M4 scenarios COMPLETE_FOR_PROFILE under
+normal and sanitizer configurations); the final evidence run is re-executed
+after this amendment (the bindings hash the amended contract) into the
+committed evidence directory. This executor does NOT self-accept; the record
+stops for independent review. M5: NOT STARTED.
+
+---
+
 ## 1. Actual execution-boundary inventory
 
 ### 1.1 The three synchronous IQ2_XXS backend paths

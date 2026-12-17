@@ -1,0 +1,9 @@
+COMMAND: bounded 120 sh -c b="$1"; c=$(nm "$b" | grep -c c30e_cctv_ || true); g=$(nm "$b" | grep -c q36_cctv_gpu || true); \
+     t=$(nm "$b" | grep -c outcome_traced || true); u=$(nm -u "$b" | grep -c outcome_traced || true); \
+     q=$(nm "$b" | grep -c " _qq_" || true); v=$(nm "$b" | grep -c c30e_cctv_validator || true); \
+     h=$(nm "$b" | grep -c "c30e_cctv_capture_test\|c30e_cctv_test_hook\|c30e_metal_lifetime" || true); \
+     printf "cctv=%s gpu_caller=%s traced=%s traced_undef=%s qq=%s validator=%s test_hooks=%s\n" \
+        "$c" "$g" "$t" "$u" "$q" "$v" "$h"; \
+     [ "$c" -ge 1 ] && [ "$g" -ge 1 ] && [ "$t" -ge 1 ] && [ "$u" -eq 0 ] && [ "$q" -ge 1 ] && [ "$v" -eq 0 ] && [ "$h" -eq 0 ] _ /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m4.fRnPdc/fix_tree/c/qwen36
+cctv=50 gpu_caller=6 traced=3 traced_undef=0 qq=13 validator=0 test_hooks=0
+exit_status=0

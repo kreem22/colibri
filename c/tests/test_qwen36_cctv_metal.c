@@ -2586,12 +2586,1698 @@ static int case_pubreg_refusal_no_destination(void) {
     return g_failures;
 }
 
+/* =====================================================================
+ * E2.3c1-M4.2 integrated evidence qualification: one complete observed
+ * request -> forward -> layer -> MoE window with a published+consumed
+ * synthetic GEMV. Drives the actual production observation helpers and the
+ * accepted typed adapter with the build-gated test-only synthetic backend,
+ * collects the real recorder evidence through the approved collection path,
+ * and qualifies it with the FROZEN offline validator on an immutable copy.
+ *
+ * EVIDENCE DISCIPLINE (assignment M4.2): the expectation plan below is
+ * recorded from the driven sequence and the scripted synthetic facts --
+ * never reconstructed from the emitted footage. GPU command records carry
+ * adapter-assigned task identities that are not independently enumerable
+ * before emission, so their expectation entries check sequence position
+ * only (check_task_id=0); the command chains, containment, quantities and
+ * disposition facts are additionally cross-checked in-process against
+ * contract-backed expectations. Validator API success is treated strictly
+ * separately from evidence qualification; unavailable dimensions remain
+ * unqualified and are never fabricated.
+ *
+ * Additive: modifies no accepted scenario. Runs in its own process; no
+ * Metal dispatch, device, model launch, service or inference execution.
+ * ===================================================================== */
+#define M4_PLAN_MAX 64
+typedef struct {
+    uint64_t task_id;
+    uint8_t check_task_id; /* 0: adapter-assigned identity, position-only */
+    uint8_t is_gpu;
+} m4_plan_emit;
+typedef struct {
+    uint64_t task_id;
+    uint64_t parent;
+} m4_plan_parent;
+static m4_plan_emit g_m4_emis[M4_PLAN_MAX];
+static size_t g_m4_nemis;
+static m4_plan_parent g_m4_parents[M4_PLAN_MAX];
+static size_t g_m4_nparents;
+static uint32_t g_m4_fwd0;
+static void m4_record_emit(uint64_t task, int is_gpu) {
+    if (g_m4_nemis >= M4_PLAN_MAX) {
+        fprintf(stderr, "FAIL m4 plan overflow\n");
+        exit(2);
+    }
+    g_m4_emis[g_m4_nemis++] = (m4_plan_emit){task, is_gpu ? 0 : 1,
+                                              (uint8_t)is_gpu};
+}
+static void m4_record_parent(uint64_t task, uint64_t parent) {
+    if (g_m4_nparents >= M4_PLAN_MAX) {
+        fprintf(stderr, "FAIL m4 plan overflow\n");
+        exit(2);
+    }
+    g_m4_parents[g_m4_nparents++] = (m4_plan_parent){task, parent};
+}
+
+static int case_m4_integrated_gemv(void) {
+    const char *cn = "m4-integrated-gemv";
+    g_m4_nemis = 0;
+    g_m4_nparents = 0;
+    setup_common(1, 1);
+    fx_buffers_init();
+    if (!begin_request(cn)) return 1;
+    if (!q36_cctv_metal_test_admitted())
+        return (fail(cn, "GPU profile not admitted"), 1);
+    const c30e_cctv_capture_identity *id = q36_cctv_test_identity();
+    if (!check(id != NULL, cn, "identity")) return 1;
+    /* The accepted lifecycle profile emits CREATED + BEGIN at admission. */
+    m4_record_emit(id->task_id, 0); /* TASK CREATED */
+    m4_record_emit(id->task_id, 0); /* TASK BEGIN */
+    if (!drive_forward_open_moe(64, Q36_CCTV_PHASE_PREFILL, 3)) return 1;
+    uint64_t fwd_task = q36_cctv_test_fwd_task();
+    uint64_t layer_task = q36_cctv_test_layer_task();
+    uint64_t moe_task = q36_cctv_test_moe_task();
+    /* Containment plan: forward->request, layer->forward, moe->layer. */
+    m4_record_parent(fwd_task, id->task_id);
+    m4_record_parent(layer_task, fwd_task);
+    m4_record_parent(moe_task, layer_task);
+    m4_record_emit(fwd_task, 0);   /* TASK BEGIN */
+    m4_record_emit(layer_task, 0); /* TASK BEGIN */
+    m4_record_emit(moe_task, 0);   /* TASK BEGIN */
+    /* Scripted synthetic facts: SUBMITTED + COMPLETED + PUBLISHED GEMV.
+     * The accepted translation emits ENCODE, COMMIT, COMPLETED, PUBLISHED
+     * (encoded is established from the submitted backend path). */
+    stub_script_gemv_published(FX_O);
+    ColiMetalTensor *tensor = NULL;
+    int done = q36_iq2_xxs_metal_try(g_fx_y[0], g_fx_x, g_fx_w[0],
+                                     GQ_IQ2_XXS, 1, FX_I, FX_O, &tensor);
+    if (!check(done == 1, cn, "wrapper must return the backend result"))
+        return 1;
+    m4_record_emit(0, 1); /* GPU ENCODE    (position 5) */
+    m4_record_emit(0, 1); /* GPU COMMIT    (position 6) */
+    m4_record_emit(0, 1); /* GPU COMPLETED (position 7) */
+    m4_record_emit(0, 1); /* GPU PUBLISHED (position 8) */
+    /* The actual caller read boundary consumes the published output. */
+    q36_e1_v2_accept(g_fx_y[0], (uint64_t)FX_O);
+    m4_record_emit(0, 1); /* GPU CONSUMED (position 9) */
+    drive_forward_close_moe();
+    m4_record_emit(moe_task, 0);   /* TASK END */
+    m4_record_emit(moe_task, 0);   /* TASK COMPLETED */
+    m4_record_emit(layer_task, 0); /* TASK END */
+    m4_record_emit(layer_task, 0); /* TASK COMPLETED */
+    m4_record_emit(fwd_task, 0);   /* TASK END */
+    m4_record_emit(fwd_task, 0);   /* TASK COMPLETED */
+    /* Forward identity for independently scoped containment expectations. */
+    if (c30e_cctv_capture_get_forward_identity(
+            q36_cctv_test_retained_context(), 0, &g_m4_fwd0)
+        != C30E_CCTV_CAPTURE_OK)
+        return (fail(cn, "forward identity not readable"), 1);
+    q36_cctv_test_finish(Q36_CCTV_NORMAL);
+    m4_record_emit(id->task_id, 0); /* TASK COMPLETED (request terminal) */
+    const c30e_cctv_evidence *ev = footage();
+    if (!check(ev != NULL, cn, "evidence")) return 1;
+    /* The independent plan enumerates every emission the driven sequence
+     * establishes: 12 TASK records + 5 GPU records. */
+    if (!check_eq_u64(g_m4_nemis, 17, cn, "independent plan size"))
+        return 1;
+    if (!check_eq_u64(ev->event_count, g_m4_nemis, cn,
+                      "footage size equals independent plan size"))
+        return 1;
+
+    fprintf(stderr, "[m4] caller folded=%u fold_refusals=%u pending_live=%u "
+            "unresolved=%u matching_failures=%u translation_failures=%u "
+            "settlement_refusals=%u\n",
+            (unsigned)q36_cctv_metal_test_folded(),
+            (unsigned)q36_cctv_metal_test_fold_refusals(),
+            (unsigned)q36_cctv_metal_test_pending_live(),
+            (unsigned)q36_cctv_metal_test_unresolved(),
+            (unsigned)q36_cctv_metal_test_matching_failures(),
+            (unsigned)q36_cctv_metal_test_translation_failures(),
+            (unsigned)q36_cctv_metal_test_settlement_refusals());
+    const c30e_cctv_gpu_scope *gs = q36_cctv_metal_test_final_scope();
+    if (!gs) {
+        fprintf(stderr, "[m4] gpu_scope NULL\n");
+    } else {
+        fprintf(stderr,
+            "[m4] gpu_scope adm=%u obsfail=%u cap=%u dev=%u queue=%u "
+            "fwd_adm=%u admcl0=%u admcl1=%u clo0=%u clo1=%u cadm0=%u cadm1=%u "
+            "gput_ev=%u settled=%u clspub=%u unres=%u mixed=%u incompl=%u "
+            "settle_ref=%u adm_ref=%u timing_part=%u injected=%u\n",
+            (unsigned)gs->admitted, (unsigned)gs->observation_failure,
+            (unsigned)gs->cap_per_forward, (unsigned)gs->device_id,
+            (unsigned)gs->queue_id, (unsigned)gs->forwards_admitted,
+            (unsigned)gs->admission_closed[0],
+            (unsigned)gs->admission_closed[1],
+            (unsigned)gs->closure[0], (unsigned)gs->closure[1],
+            (unsigned)gs->commands_admitted[0],
+            (unsigned)gs->commands_admitted[1],
+            (unsigned)gs->gpu_events_emitted, (unsigned)gs->commands_settled,
+            (unsigned)gs->commands_closed_unpublished,
+            (unsigned)gs->commands_unresolved, (unsigned)gs->commands_mixed,
+            (unsigned)gs->commands_incomplete,
+            (unsigned)gs->settlement_refusals,
+            (unsigned)gs->admission_refusals,
+            (unsigned)gs->timing_partial, (unsigned)gs->commands_injected);
+    }
+    fprintf(stderr,
+        "[m4] ev.scope disp=%u opened=%u closed=%u loss=%u obsfail=%u "
+        "timing_unavail=%u decl_fwd_limit=%u sel_fwd_count=%u\n",
+        (unsigned)ev->scope.disposition, (unsigned)ev->scope.scope_opened,
+        (unsigned)ev->scope.scope_closed, (unsigned)ev->scope.unexpected_loss,
+        (unsigned)ev->scope.observation_failure,
+        (unsigned)ev->scope.timing_unavailable,
+        (unsigned)ev->scope.declared_forward_limit,
+        (unsigned)ev->scope.selected_forward_count);
+    fprintf(stderr,
+        "[m4] ev quality=%u final_snap=%u abandoned=%u emission_loss=%u "
+        "coll_fail=%u sink_overflow=%u discarded=%u cleanup_failed=%u "
+        "drained=%llu attempts=%llu refusals=%llu collect_calls=%u\n",
+        (unsigned)ev->quality_status, (unsigned)ev->final_snapshot_available,
+        (unsigned)ev->abandoned, (unsigned)ev->emission_loss,
+        (unsigned)ev->collection_failure, (unsigned)ev->sink_overflow,
+        (unsigned)ev->discarded_events, (unsigned)ev->cleanup_failed,
+        (unsigned long long)ev->events_drained,
+        (unsigned long long)ev->emission_attempts,
+        (unsigned long long)ev->emission_refusals,
+        (unsigned)ev->collect_calls);
+
+    fprintf(stderr, "[m4] event_count=%zu\n", ev->event_count);
+    for (size_t i = 0; i < ev->event_count; i++) {
+        const c30e_cctv_event *e = &ev->events[i];
+        fprintf(stderr,
+            "[m4] ev[%zu] fam=%u sz=%u seq=%u task=%llu parent=%llu "
+            "fwd=%u layer=%u phase=%u grade=%u clockdom=%u valid=%u\n",
+            i, (unsigned)e->hdr.event_family, (unsigned)e->hdr.event_size,
+            (unsigned)e->hdr.producer_sequence,
+            (unsigned long long)e->hdr.task_id,
+            (unsigned long long)e->hdr.parent_task_id,
+            (unsigned)e->hdr.forward_id, (unsigned)e->hdr.layer,
+            (unsigned)e->hdr.phase, (unsigned)e->hdr.observation_grade,
+            (unsigned)e->hdr.clock_domain, (unsigned)e->hdr.validity_flags);
+        if (e->hdr.event_family == C30E_EV_GPU)
+            fprintf(stderr,
+                "[m4]      gpu_state=%u cmd=%llu dev=%llu q=%llu enc=%llu "
+                "disp=%llu label=%s covered=%llu enc_ns=%llu com_ns=%llu "
+                "done_ns=%llu con_ns=%llu start_ns=%llu end_ns=%llu "
+                "time_valid=%u clock_err=%llu refusal=%u\n",
+                (unsigned)e->gpu.gpu_state,
+                (unsigned long long)e->gpu.command_id,
+                (unsigned long long)e->gpu.device_id,
+                (unsigned long long)e->gpu.queue_id,
+                (unsigned long long)e->gpu.encoder_id,
+                (unsigned long long)e->gpu.dispatch_id,
+                e->gpu.pipeline_label,
+                (unsigned long long)e->gpu.covered_units,
+                (unsigned long long)e->gpu.host_encode_ns,
+                (unsigned long long)e->gpu.host_commit_ns,
+                (unsigned long long)e->gpu.host_completed_ns,
+                (unsigned long long)e->gpu.host_consumed_ns,
+                (unsigned long long)e->gpu.gpu_start_ns,
+                (unsigned long long)e->gpu.gpu_end_ns,
+                (unsigned)e->gpu.gpu_time_valid,
+                (unsigned long long)e->gpu.clock_error_ns,
+                (unsigned)e->gpu.refusal_reason);
+        else if (e->hdr.event_family == C30E_EV_TASK)
+            fprintf(stderr, "[m4]      task_state=%u\n",
+                    (unsigned)e->task.task_state);
+    }
+
+    static c30e_v_event_view views[1024];
+    size_t nv = ev->event_count < 1024 ? ev->event_count : 1024;
+    for (size_t i = 0; i < nv; i++) {
+        views[i].bytes = ev->events[i].raw;
+        views[i].length = sizeof(ev->events[i]);
+    }
+    /* Independently specified expectations: the recorded emission plan
+     * (producer-sequence order; GPU command records position-only because
+     * their task identities are adapter-assigned) and the recorded
+     * containment plan. Never reconstructed from footage. */
+    static c30e_v_expected_event expected[M4_PLAN_MAX];
+    for (size_t i = 0; i < g_m4_nemis; i++) {
+        expected[i].producer_id = 0;
+        expected[i].producer_sequence = (uint32_t)i;
+        expected[i].task_id = g_m4_emis[i].task_id;
+        expected[i].check_task_id = g_m4_emis[i].check_task_id;
+    }
+    static c30e_v_expected_parent expected_parents[M4_PLAN_MAX];
+    for (size_t t = 0; t < g_m4_nparents; t++) {
+        expected_parents[t].task_id = g_m4_parents[t].task_id;
+        expected_parents[t].parent_task_id = g_m4_parents[t].parent;
+        expected_parents[t].evidence = C30E_V_EDGE_EVIDENCE_OBSERVED;
+        expected_parents[t].scope_set = 1;
+        memcpy(expected_parents[t].request_id, id->request_id,
+               sizeof(expected_parents[t].request_id));
+        expected_parents[t].forward_id = g_m4_fwd0;
+    }
+
+    static c30e_v_finding findings[2048];
+    c30e_v_profile profile;
+    c30e_v_provenance prov;
+    c30e_v_input input;
+    c30e_v_report report;
+    memset(&profile, 0, sizeof profile);
+    profile.version = C30E_V_PROFILE_VERSION;
+    profile.schema_version = ev->manifest.schema_version;
+    memcpy(profile.run_id, ev->manifest.run_id, C30E_CCTV_RUN_ID_BYTES);
+    profile.supported_family_mask =
+        (1u << (C30E_EV_TASK - 1)) | (1u << (C30E_EV_GPU - 1));
+    profile.required_dimensions = C30E_V_ALL_DEFINED_DIMENSIONS;
+    profile.wrap_policy = C30E_V_WRAP_NONWRAPPING_SCOPE;
+    profile.require_expectations = 1;
+    profile.require_snapshot = 1;
+    profile.expectations_complete = 1;
+    profile.task_existence_family_mask = 1u;
+    profile.task_required_lifecycle_mask =
+        (1u << (C30E_TASK_BEGIN - C30E_TASK_CREATED)) |
+        (1u << (C30E_TASK_COMPLETED - C30E_TASK_CREATED));
+    profile.parent_absence_mode = C30E_V_PARENT_ZERO_ROOT;
+    profile.task_coverage = C30E_V_REL_COVERAGE_COMPLETE;
+    profile.parent_coverage = C30E_V_REL_COVERAGE_COMPLETE;
+    profile.dependency_coverage = C30E_V_REL_COVERAGE_EMPTY;
+    profile.cross_scope_policy = C30E_V_CROSS_SCOPE_FORBIDDEN;
+    profile.lifecycle_rule_mask = C30E_V_LIFE_RULE_CANCEL_COMPLETED_EXCL;
+    profile.clock_scope = C30E_V_CLOCK_SCOPE_PRODUCER;
+    profile.clock_error_policy = C30E_V_CLOCK_ERROR_OPTIONAL;
+    profile.supported_clock_domains = C30E_V_CLOCK_DOMAIN_HOST_MONOTONIC;
+    profile.validity_policy = C30E_V_VALIDITY_BASELINE;
+    profile.gpu_timing_policy = C30E_V_GPU_TIMING_OPTIONAL;
+    profile.gpu_rule_mask = C30E_V_GPU_RULE_COMPLETED_PUBLISHED |
+                            C30E_V_GPU_RULE_PUBLISHED_CONSUMED |
+                            C30E_V_GPU_RULE_TERMINAL_EXCL |
+                            C30E_V_GPU_RULE_HOST_STAGE_ORDER;
+    profile.accounting_policy = C30E_V_ACCOUNTING_REQUIRED;
+    profile.footage_scope = C30E_V_FOOTAGE_SCOPE_COMPLETE_CUMULATIVE;
+    memset(&prov, 0, sizeof prov);
+    prov.version = C30E_V_PROVENANCE_VERSION;
+    memcpy(prov.source_id, ev->capture_id, C30E_CCTV_RUN_ID_BYTES);
+    memcpy(prov.run_id, ev->manifest.run_id, C30E_CCTV_RUN_ID_BYTES);
+    prov.snapshot_kind = C30E_V_SNAPSHOT_FINAL;
+    prov.expectations_independent = 1;
+    prov.order_guaranteed = 1;
+    prov.no_wrap_certified = 1;
+    prov.aggregate_count_trusted = 1;
+    prov.task_existence_independent = 1;
+    prov.relationship_expectations_independent = 1;
+    prov.clock_scope_comparable = 1;
+    prov.gpu_timing_origin_qualified = 1;
+    prov.accounting_counters_trusted = 1;
+    prov.accounting_scope_established = 1;
+    prov.accounting_capture_coherent = 1;
+    prov.accounting_no_counter_wrap = 1;
+    prov.footage_scope_qualified = 1;
+    memset(&input, 0, sizeof input);
+    input.contract_version = C30E_V_CONTRACT_VERSION;
+    input.manifest = &ev->manifest;
+    input.manifest_length = sizeof(ev->manifest);
+    input.events = views;
+    input.event_count = nv;
+    input.stats = &ev->final_stats;
+    input.stats_length = sizeof(ev->final_stats);
+    input.stats_run_id = ev->manifest.run_id;
+    input.stats_run_id_length = C30E_CCTV_RUN_ID_BYTES;
+    input.expected = expected;
+    input.expected_count = g_m4_nemis;
+    input.expected_parents = expected_parents;
+    input.expected_parent_count = g_m4_nparents;
+    input.profile = &profile;
+    input.profile_length = sizeof(profile);
+    input.provenance = &prov;
+    input.provenance_length = sizeof(prov);
+    memset(&report, 0, sizeof report);
+    report.findings = findings;
+    report.findings_capacity = 2048;
+    c30e_v_status st = c30e_v_validate(&input, &report);
+    fprintf(stderr, "[m4] VALIDATOR api=%s(%d) class=%s(%d)\n",
+            c30e_v_status_name(st), (int)st,
+            c30e_v_classification_name(report.classification),
+            (int)report.classification);
+    fprintf(stderr,
+        "[m4] dims_eval=%u dims_intr=%u unqual=%u impl_valid=%u "
+        "completeness=%u indep_corr=%u findings=%zu cap=%zu trunc=%u\n",
+        (unsigned)report.dimensions_evaluated,
+        (unsigned)report.dimensions_interrupted,
+        (unsigned)report.unqualified_dimensions,
+        (unsigned)report.implemented_dimensions_valid,
+        (unsigned)report.completeness_established,
+        (unsigned)report.independent_corroboration, report.findings_written,
+        report.findings_capacity, (unsigned)report.findings_truncated);
+    for (size_t i = 0; i < report.findings_written && i < 80; i++)
+        fprintf(stderr,
+            "[m4] find[%zu] %s sev=%u basis=%u idx=%zu task=%llu "
+            "detail=%llu\n",
+            i, c30e_v_finding_kind_name(findings[i].kind),
+            (unsigned)findings[i].severity, (unsigned)findings[i].basis,
+            findings[i].event_index, (unsigned long long)findings[i].task_id,
+            (unsigned long long)findings[i].detail);
+    for (int q = 0; q < 5; q++)
+        fprintf(stderr,
+            "[m4] acct[%d] obs=%llu calc=%llu disc=%llu result=%u "
+            "excess=%u\n",
+            q, (unsigned long long)report.accounting[q].observed_total,
+            (unsigned long long)report.accounting[q].calculated_total,
+            (unsigned long long)report.accounting[q].discrepancy,
+            (unsigned)report.accounting[q].result,
+            (unsigned)report.accounting[q].observed_exceeds_calculated);
+
+    /* ---- independent in-process cross-checks (contract-backed) ---- */
+    uint64_t cid = first_gpu_command_id(ev);
+    check(cid != 0, cn, "gpu command recorded");
+    static const uint8_t chain[] = { C30E_GPU_ENCODE, C30E_GPU_COMMIT,
+                                     C30E_GPU_COMPLETED, C30E_GPU_PUBLISHED,
+                                     C30E_GPU_CONSUMED };
+    check_chain(ev, cid, chain, sizeof chain / sizeof chain[0], cn,
+                "integrated chain ENCODE->COMMIT->COMPLETED->PUBLISHED"
+                "->CONSUMED");
+    check_eq_u64(gpu_events(ev, cid, 0), 5, cn,
+                 "maximum five records for the admitted command");
+    for (size_t i = 0; i < ev->event_count; i++) {
+        const c30e_cctv_event *e = &ev->events[i];
+        check_eq_u64(e->hdr.producer_id, 0, cn, "single recorder producer");
+        check(!memcmp(e->hdr.run_id, ev->manifest.run_id,
+                      C30E_CCTV_RUN_ID_BYTES),
+              cn, "run binding");
+        check_eq_u64(e->hdr.clock_domain, C30E_CLOCK_HOST_MONOTONIC, cn,
+                     "host-monotonic clock domain");
+        check_eq_u64(e->hdr.validity_flags, 1, cn, "validity baseline");
+        check_eq_u64(e->hdr.observation_grade, C30E_GRADE_DIRECT, cn,
+                     "direct observation grade");
+        if (e->hdr.event_family == C30E_EV_TASK) {
+            check(e->hdr.event_size == (uint32_t)sizeof(c30e_cctv_task_event),
+                  cn, "task record size");
+        } else if (e->hdr.event_family == C30E_EV_GPU) {
+            check(e->hdr.event_size == (uint32_t)sizeof(c30e_cctv_gpu_event),
+                  cn, "gpu record size");
+            check(!strcmp(e->gpu.pipeline_label, "iq2_xxs_gemv"), cn,
+                  "allowlisted pipeline label");
+            check(e->gpu.hdr.parent_task_id == moe_task, cn,
+                  "gpu command contained by the MoE envelope");
+            check(!e->gpu.gpu_time_valid && e->gpu.gpu_start_ns == 0 &&
+                      e->gpu.gpu_end_ns == 0 && e->gpu.clock_error_ns == 0,
+                  cn, "device interval unavailable, never asserted");
+            check_eq_u64(e->gpu.encoder_id, e->gpu.command_id, cn,
+                         "command-level encoder identity");
+            check_eq_u64(e->gpu.dispatch_id, 1, cn,
+                         "command-level dispatch multiplicity");
+        } else {
+            return (fail(cn, "unexpected event family"), 1);
+        }
+    }
+    check_eq_u64(q36_cctv_metal_test_folded(), 1, cn, "folded");
+    check_eq_u64(q36_cctv_metal_test_fold_refusals(), 0, cn, "fold refusals");
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 0, cn, "pending settled");
+    check_eq_u64(q36_cctv_metal_test_unresolved(), 0, cn, "unresolved");
+    check_eq_u64(q36_cctv_metal_test_matching_failures(), 0, cn,
+                 "matching failures");
+    check_eq_u64(q36_cctv_metal_test_translation_failures(), 0, cn,
+                 "translation failures");
+    check_eq_u64(q36_cctv_metal_test_settlement_refusals(), 0, cn,
+                 "settlement refusals");
+    check(gs != NULL && gs->admitted, cn, "gpu scope admitted");
+    check_eq_u64(gs ? gs->commands_settled : 0, 1, cn, "commands_settled");
+    check_eq_u64(gs ? gs->commands_unresolved : 0, 0, cn, "scope unresolved");
+    check_eq_u64(gs ? gs->commands_mixed : 0, 0, cn, "scope mixed");
+    check_eq_u64(gs ? gs->commands_incomplete : 0, 0, cn, "scope incomplete");
+    check_eq_u64(gs ? gs->gpu_events_emitted : 0, 5, cn,
+                 "gpu records emitted");
+    check_eq_u64(gs ? gs->forwards_admitted : 0, 1, cn, "forwards admitted");
+    check_eq_u64(gs ? gs->closure[0] : 255, C30E_GPU_CLOSURE_COMPLETE, cn,
+                 "closure complete");
+    check_eq_u64(gs ? gs->device_id : 0, Q36_CCTV_GPU_DEVICE_ID, cn,
+                 "logical device identity");
+    check_eq_u64(gs ? gs->queue_id : 0, Q36_CCTV_GPU_QUEUE_ID, cn,
+                 "logical queue identity");
+    check(ev->scope.disposition == C30E_CAPTURE_SCOPE_CLOSED, cn,
+          "capture scope closed");
+    check_eq_u64(ev->scope.scope_opened, 1, cn, "scope opened");
+    check_eq_u64(ev->scope.scope_closed, 1, cn, "scope closed");
+    check(!ev->scope.unexpected_loss, cn, "no unexpected loss");
+    check(!ev->scope.observation_failure, cn, "no observation failure");
+    check_eq_u64(ev->scope.declared_forward_limit, 2, cn,
+                 "declared forward limit");
+    check_eq_u64(ev->scope.selected_forward_count, 1, cn,
+                 "selected forward count");
+    check(ev->quality_status == C30E_CCTV_CAPTURE_OK, cn, "recorder quality");
+    check(ev->final_snapshot_available, cn, "final snapshot available");
+    check(!ev->abandoned && !ev->emission_loss && !ev->collection_failure &&
+              !ev->sink_overflow && !ev->discarded_events &&
+              !ev->cleanup_failed,
+          cn, "clean recorder facts");
+    check_eq_u64(ev->events_drained, 17, cn, "events drained");
+    check_eq_u64(ev->emission_refusals, 0, cn, "emission refusals");
+
+    /* ---- frozen-validator qualification (separate from API success) ---- */
+    if (st != C30E_V_OK)
+        return (fail(cn, "validator api status"), 1);
+    if (report.classification != C30E_V_COMPLETE_FOR_PROFILE) {
+        for (size_t i = 0; i < report.findings_written && i < 12; i++)
+            fprintf(stderr, "FAIL %s: finding %s sev=%u\n", cn,
+                    c30e_v_finding_kind_name(findings[i].kind),
+                    findings[i].severity);
+        return (fail(cn, "classification not COMPLETE_FOR_PROFILE"), 1);
+    }
+    if (!report.completeness_established)
+        return (fail(cn, "completeness not established"), 1);
+    if (!report.implemented_dimensions_valid)
+        return (fail(cn, "implemented dimensions not valid"), 1);
+    if (report.unqualified_dimensions != 0)
+        return (fail(cn, "unqualified dimensions remain"), 1);
+    for (size_t i = 0; i < report.findings_written; i++)
+        if (findings[i].severity == C30E_V_SEV_ERROR)
+            return (fail(cn, "decisive ERROR finding"), 1);
+    return g_failures;
+}
+
+/* =====================================================================
+ * E2.3c1-M4.7 independent negative controls: controlled mutations of
+ * DISPOSABLE IN-PROCESS COPIES of the captured evidence. The committed
+ * source tree and the recorder-owned evidence are never mutated. Each
+ * mutation must be detected by the FROZEN offline validator with its
+ * intended finding; the baseline unmutated copy must still qualify
+ * COMPLETE_FOR_PROFILE (control on the control). Validator API success is
+ * never treated as qualification. Mutations outside validator authority
+ * are mapped to the in-process expectation mechanism in the M4 inventory
+ * (handover §51). req_kind == C30E_V_FK_NONE skips the intended-kind
+ * assertion (grounding iterations only; the committed version always
+ * names the intended finding).
+ * ===================================================================== */
+#define M4_NEG_MAX 64
+static c30e_cctv_event g_m4_neg[M4_NEG_MAX];
+
+static int m4_neg_check(const char *cn, const char *what,
+                        const c30e_cctv_evidence *ev,
+                        const c30e_cctv_capture_identity *id,
+                        const c30e_cctv_event *events, size_t count,
+                        const c30e_cctv_stats *stats, int expect_complete,
+                        uint32_t req_kind, const char *req_name)
+{
+    static c30e_v_event_view views[M4_NEG_MAX];
+    for (size_t i = 0; i < count && i < M4_NEG_MAX; i++) {
+        views[i].bytes = events[i].raw;
+        views[i].length = sizeof(events[i]);
+    }
+    static c30e_v_expected_event expected[M4_PLAN_MAX];
+    for (size_t i = 0; i < g_m4_nemis; i++) {
+        expected[i].producer_id = 0;
+        expected[i].producer_sequence = (uint32_t)i;
+        expected[i].task_id = g_m4_emis[i].task_id;
+        expected[i].check_task_id = g_m4_emis[i].check_task_id;
+    }
+    static c30e_v_expected_parent parents[M4_PLAN_MAX];
+    for (size_t t = 0; t < g_m4_nparents; t++) {
+        parents[t].task_id = g_m4_parents[t].task_id;
+        parents[t].parent_task_id = g_m4_parents[t].parent;
+        parents[t].evidence = C30E_V_EDGE_EVIDENCE_OBSERVED;
+        parents[t].scope_set = 1;
+        memcpy(parents[t].request_id, id->request_id,
+               sizeof(parents[t].request_id));
+        parents[t].forward_id = g_m4_fwd0;
+    }
+    c30e_v_profile profile;
+    c30e_v_provenance prov;
+    c30e_v_input input;
+    c30e_v_report report;
+    static c30e_v_finding findings[2048];
+    memset(&profile, 0, sizeof profile);
+    profile.version = C30E_V_PROFILE_VERSION;
+    profile.schema_version = ev->manifest.schema_version;
+    memcpy(profile.run_id, ev->manifest.run_id, C30E_CCTV_RUN_ID_BYTES);
+    profile.supported_family_mask =
+        (1u << (C30E_EV_TASK - 1)) | (1u << (C30E_EV_GPU - 1));
+    profile.required_dimensions = C30E_V_ALL_DEFINED_DIMENSIONS;
+    profile.wrap_policy = C30E_V_WRAP_NONWRAPPING_SCOPE;
+    profile.require_expectations = 1;
+    profile.require_snapshot = 1;
+    profile.expectations_complete = 1;
+    profile.task_existence_family_mask = 1u;
+    profile.task_required_lifecycle_mask =
+        (1u << (C30E_TASK_BEGIN - C30E_TASK_CREATED)) |
+        (1u << (C30E_TASK_COMPLETED - C30E_TASK_CREATED));
+    profile.parent_absence_mode = C30E_V_PARENT_ZERO_ROOT;
+    profile.task_coverage = C30E_V_REL_COVERAGE_COMPLETE;
+    profile.parent_coverage = C30E_V_REL_COVERAGE_COMPLETE;
+    profile.dependency_coverage = C30E_V_REL_COVERAGE_EMPTY;
+    profile.cross_scope_policy = C30E_V_CROSS_SCOPE_FORBIDDEN;
+    profile.lifecycle_rule_mask = C30E_V_LIFE_RULE_CANCEL_COMPLETED_EXCL;
+    profile.clock_scope = C30E_V_CLOCK_SCOPE_PRODUCER;
+    profile.clock_error_policy = C30E_V_CLOCK_ERROR_OPTIONAL;
+    profile.supported_clock_domains = C30E_V_CLOCK_DOMAIN_HOST_MONOTONIC;
+    profile.validity_policy = C30E_V_VALIDITY_BASELINE;
+    profile.gpu_timing_policy = C30E_V_GPU_TIMING_OPTIONAL;
+    profile.gpu_rule_mask = C30E_V_GPU_RULE_COMPLETED_PUBLISHED |
+                            C30E_V_GPU_RULE_PUBLISHED_CONSUMED |
+                            C30E_V_GPU_RULE_TERMINAL_EXCL |
+                            C30E_V_GPU_RULE_HOST_STAGE_ORDER;
+    profile.accounting_policy = C30E_V_ACCOUNTING_REQUIRED;
+    profile.footage_scope = C30E_V_FOOTAGE_SCOPE_COMPLETE_CUMULATIVE;
+    memset(&prov, 0, sizeof prov);
+    prov.version = C30E_V_PROVENANCE_VERSION;
+    memcpy(prov.source_id, ev->capture_id, C30E_CCTV_RUN_ID_BYTES);
+    memcpy(prov.run_id, ev->manifest.run_id, C30E_CCTV_RUN_ID_BYTES);
+    prov.snapshot_kind = C30E_V_SNAPSHOT_FINAL;
+    prov.expectations_independent = 1;
+    prov.order_guaranteed = 1;
+    prov.no_wrap_certified = 1;
+    prov.aggregate_count_trusted = 1;
+    prov.task_existence_independent = 1;
+    prov.relationship_expectations_independent = 1;
+    prov.clock_scope_comparable = 1;
+    prov.gpu_timing_origin_qualified = 1;
+    prov.accounting_counters_trusted = 1;
+    prov.accounting_scope_established = 1;
+    prov.accounting_capture_coherent = 1;
+    prov.accounting_no_counter_wrap = 1;
+    prov.footage_scope_qualified = 1;
+    memset(&input, 0, sizeof input);
+    input.contract_version = C30E_V_CONTRACT_VERSION;
+    input.manifest = &ev->manifest;
+    input.manifest_length = sizeof(ev->manifest);
+    input.events = views;
+    input.event_count = count;
+    input.stats = stats;
+    input.stats_length = sizeof(*stats);
+    input.stats_run_id = ev->manifest.run_id;
+    input.stats_run_id_length = C30E_CCTV_RUN_ID_BYTES;
+    input.expected = expected;
+    input.expected_count = g_m4_nemis;
+    input.expected_parents = parents;
+    input.expected_parent_count = g_m4_nparents;
+    input.profile = &profile;
+    input.profile_length = sizeof(profile);
+    input.provenance = &prov;
+    input.provenance_length = sizeof(prov);
+    memset(&report, 0, sizeof report);
+    report.findings = findings;
+    report.findings_capacity = 2048;
+    c30e_v_status st = c30e_v_validate(&input, &report);
+    if (!check(st == C30E_V_OK, cn, what)) return 1;
+    fprintf(stderr, "[m4-neg] %s class=%s findings=%zu\n", what,
+            c30e_v_classification_name(report.classification),
+            report.findings_written);
+    size_t non_info = 0;
+    for (size_t i = 0; i < report.findings_written && i < 40; i++) {
+        fprintf(stderr, "[m4-neg]   %s sev=%u idx=%zu detail=%llu\n",
+                c30e_v_finding_kind_name(findings[i].kind),
+                (unsigned)findings[i].severity, findings[i].event_index,
+                (unsigned long long)findings[i].detail);
+        if (findings[i].severity != C30E_V_SEV_INFO) non_info++;
+    }
+    if (expect_complete) {
+        /* Control on the control: the unmutated copy must qualify. */
+        if (report.classification != C30E_V_COMPLETE_FOR_PROFILE ||
+            !report.completeness_established ||
+            !report.implemented_dimensions_valid) {
+            fail(cn, what);
+            return 1;
+        }
+        return 0;
+    }
+    if (report.classification == C30E_V_COMPLETE_FOR_PROFILE) {
+        fprintf(stderr, "  NOT-DETECTED: mutation still qualified complete\n");
+        fail(cn, what);
+        return 1;
+    }
+    if (non_info == 0) {
+        fprintf(stderr,
+                "  NOT-DETECTED: no decisive or dimension-dirty finding\n");
+        fail(cn, what);
+        return 1;
+    }
+    if (req_kind != C30E_V_FK_NONE) {
+        int found = 0;
+        for (size_t i = 0; i < report.findings_written; i++)
+            if (findings[i].kind == req_kind) { found = 1; break; }
+        if (!found) {
+            fprintf(stderr, "  WRONG-DETECTION: required finding %s absent\n",
+                    req_name);
+            fail(cn, what);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* In-process contract-backed audit for mutated copies (M4.7 mechanism
+ * mapping): detects fabricated device-availability claims and settlement-
+ * identity violations ("publication alone is never consumption" under one
+ * command identity). Returns 1 and sets *reason on rejection; 0 when
+ * clean. The committed source tree and recorder-owned evidence are never
+ * mutated; audits run over disposable copies only. */
+static int m4_neg_audit(const c30e_cctv_event *events, size_t count,
+                        const char **reason)
+{
+    for (size_t i = 0; i < count; i++) {
+        const c30e_cctv_event *e = &events[i];
+        if (e->hdr.event_family != C30E_EV_GPU) continue;
+        if (e->gpu.gpu_time_valid &&
+            (e->gpu.gpu_start_ns == 0 || e->gpu.gpu_end_ns == 0)) {
+            *reason = "fabricated device-interval availability claim";
+            return 1;
+        }
+    }
+    for (size_t i = 0; i < count; i++) {
+        const c30e_cctv_event *e = &events[i];
+        if (e->hdr.event_family != C30E_EV_GPU) continue;
+        if (e->gpu.gpu_state != C30E_GPU_CONSUMED) continue;
+        int published = 0;
+        for (size_t j = 0; j < count; j++) {
+            const c30e_cctv_event *f = &events[j];
+            if (f->hdr.event_family == C30E_EV_GPU &&
+                f->gpu.command_id == e->gpu.command_id &&
+                f->gpu.gpu_state == C30E_GPU_PUBLISHED) {
+                published = 1;
+                break;
+            }
+        }
+        if (!published) {
+            *reason = "consumption without publication under the same "
+                      "command identity";
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int case_m4_negative_mutations(void) {
+    const char *cn = "m4-negative-mutations";
+    g_m4_nemis = 0;
+    g_m4_nparents = 0;
+    setup_common(1, 1);
+    fx_buffers_init();
+    if (!begin_request(cn)) return 1;
+    if (!q36_cctv_metal_test_admitted())
+        return (fail(cn, "GPU profile not admitted"), 1);
+    const c30e_cctv_capture_identity *id = q36_cctv_test_identity();
+    if (!check(id != NULL, cn, "identity")) return 1;
+    /* Same driven chain and independent plan as the integrated
+     * qualification scenario. Base layout: 0-1 request CREATED/BEGIN;
+     * 2 forward BEGIN; 3 layer BEGIN; 4 moe BEGIN; 5-9 GPU ENCODE/COMMIT/
+     * COMPLETED/PUBLISHED/CONSUMED; 10-11 moe END/COMPLETED; 12-13 layer
+     * END/COMPLETED; 14-15 forward END/COMPLETED; 16 request COMPLETED. */
+    m4_record_emit(id->task_id, 0);
+    m4_record_emit(id->task_id, 0);
+    if (!drive_forward_open_moe(64, Q36_CCTV_PHASE_PREFILL, 3)) return 1;
+    uint64_t fwd_task = q36_cctv_test_fwd_task();
+    uint64_t layer_task = q36_cctv_test_layer_task();
+    uint64_t moe_task = q36_cctv_test_moe_task();
+    m4_record_parent(fwd_task, id->task_id);
+    m4_record_parent(layer_task, fwd_task);
+    m4_record_parent(moe_task, layer_task);
+    m4_record_emit(fwd_task, 0);
+    m4_record_emit(layer_task, 0);
+    m4_record_emit(moe_task, 0);
+    stub_script_gemv_published(FX_O);
+    ColiMetalTensor *tensor = NULL;
+    int done = q36_iq2_xxs_metal_try(g_fx_y[0], g_fx_x, g_fx_w[0],
+                                     GQ_IQ2_XXS, 1, FX_I, FX_O, &tensor);
+    if (!check(done == 1, cn, "wrapper must return the backend result"))
+        return 1;
+    m4_record_emit(0, 1);
+    m4_record_emit(0, 1);
+    m4_record_emit(0, 1);
+    m4_record_emit(0, 1);
+    q36_e1_v2_accept(g_fx_y[0], (uint64_t)FX_O);
+    m4_record_emit(0, 1);
+    drive_forward_close_moe();
+    m4_record_emit(moe_task, 0);
+    m4_record_emit(moe_task, 0);
+    m4_record_emit(layer_task, 0);
+    m4_record_emit(layer_task, 0);
+    m4_record_emit(fwd_task, 0);
+    m4_record_emit(fwd_task, 0);
+    if (c30e_cctv_capture_get_forward_identity(
+            q36_cctv_test_retained_context(), 0, &g_m4_fwd0)
+        != C30E_CCTV_CAPTURE_OK)
+        return (fail(cn, "forward identity not readable"), 1);
+    q36_cctv_test_finish(Q36_CCTV_NORMAL);
+    m4_record_emit(id->task_id, 0);
+    const c30e_cctv_evidence *ev = footage();
+    if (!check(ev != NULL, cn, "evidence")) return 1;
+    if (!check_eq_u64(ev->event_count, 17, cn, "base footage size"))
+        return 1;
+    if (!check_eq_u64(g_m4_nemis, 17, cn, "independent plan size"))
+        return 1;
+    size_t n0 = ev->event_count;
+
+    /* Control on the control: the unmutated disposable copy qualifies. */
+    memcpy(g_m4_neg, ev->events, n0 * sizeof(g_m4_neg[0]));
+    if (m4_neg_check(cn, "neg-baseline-unmutated", ev, id, g_m4_neg, n0,
+                     &ev->final_stats, 1, C30E_V_FK_NONE, "") != 0)
+        return 1;
+    /* Control on the control (in-process audit): the unmutated copy is
+     * clean under the contract-backed settlement/availability audit. */
+    {
+        const char *reason = NULL;
+        if (!check(m4_neg_audit(g_m4_neg, n0, &reason) == 0, cn,
+                   "neg-baseline-audit-clean"))
+            return 1;
+        fprintf(stderr, "[m4-neg] neg-baseline-unmutated audit-clean\n");
+    }
+
+    /* M0: missing required event fact — drop the GPU PUBLISHED record.
+     * Intended detection: EXPECTED_MISSING against the independent plan
+     * (observed: plus SEQUENCE_GAP and RECONCILIATION_CONTRADICTION). */
+    {
+        size_t n = n0;
+        memcpy(g_m4_neg, ev->events, n * sizeof(g_m4_neg[0]));
+        memmove(&g_m4_neg[8], &g_m4_neg[9], (n - 9) * sizeof(g_m4_neg[0]));
+        n--;
+        if (m4_neg_check(cn, "neg-m0-drop-published", ev, id, g_m4_neg, n,
+                         &ev->final_stats, 0, C30E_V_FK_EXPECTED_MISSING,
+                         "EXPECTED_MISSING") != 0)
+            return 1;
+    }
+    /* M1: duplicate identity — duplicate the GPU COMMIT record (same
+     * producer identity and payload). Mechanism: frozen validator.
+     * Intended detection: DUPLICATE_KEY (decisive ERROR). */
+    {
+        size_t n = n0;
+        memcpy(g_m4_neg, ev->events, n * sizeof(g_m4_neg[0]));
+        memmove(&g_m4_neg[8], &g_m4_neg[7],
+                (n - 7) * sizeof(g_m4_neg[0]));
+        g_m4_neg[7] = g_m4_neg[6];
+        n++;
+        if (m4_neg_check(cn, "neg-m1-duplicate-commit", ev, id, g_m4_neg, n,
+                         &ev->final_stats, 0, C30E_V_FK_DUPLICATE_KEY,
+                         "DUPLICATE_KEY") != 0)
+            return 1;
+    }
+    /* M2: invalid ownership/containment — reparent the layer record to a
+     * nonexistent task. Mechanism: frozen validator. Intended detection:
+     * PARENT_MISSING (observed alongside PARENT_CONFLICT and
+     * EXPECTED_RELATIONSHIP_MISSING). */
+    {
+        size_t n = n0;
+        memcpy(g_m4_neg, ev->events, n * sizeof(g_m4_neg[0]));
+        g_m4_neg[3].hdr.parent_task_id = 999;
+        if (m4_neg_check(cn, "neg-m2-bad-parent", ev, id, g_m4_neg, n,
+                         &ev->final_stats, 0, C30E_V_FK_PARENT_MISSING,
+                         "PARENT_MISSING") != 0)
+            return 1;
+    }
+    /* M3: invalid availability assertion — claim a valid device interval
+     * while every device timing field stays unavailable (zero). The
+     * frozen validator's honest OPTIONAL timing scoping (the fixture
+     * supplies no timing_availability declarations and fabricates none)
+     * does not re-derive payload availability consistency (observed:
+     * classification unchanged at COMPLETE_FOR_PROFILE). Mechanism:
+     * independent in-process contract-backed audit rejects the
+     * fabricated claim (M4.7 mechanism mapping). */
+    {
+        size_t n = n0;
+        memcpy(g_m4_neg, ev->events, n * sizeof(g_m4_neg[0]));
+        g_m4_neg[5].gpu.gpu_time_valid = 1;
+        const char *reason = NULL;
+        if (!check(m4_neg_audit(g_m4_neg, n, &reason) == 1, cn,
+                   "neg-m3-fake-device-timing"))
+            return 1;
+        fprintf(stderr,
+                "[m4-neg] neg-m3-fake-device-timing audit-rejected: %s\n",
+                reason);
+    }
+    /* M4: invalid lifecycle progression — replace the MoE COMPLETED
+     * terminal with CANCELLED (required terminal absent). Mechanism:
+     * frozen validator. Intended detection: required lifecycle terminal
+     * coverage missing. */
+    {
+        size_t n = n0;
+        memcpy(g_m4_neg, ev->events, n * sizeof(g_m4_neg[0]));
+        g_m4_neg[11].task.task_state = C30E_TASK_CANCELLED;
+        if (m4_neg_check(cn, "neg-m4-cancelled-completed", ev, id, g_m4_neg,
+                         n, &ev->final_stats, 0,
+                         C30E_V_FK_TASK_LIFECYCLE_COVERAGE_MISSING,
+                         "TASK_LIFECYCLE_COVERAGE_MISSING") != 0)
+            return 1;
+    }
+    /* M5: incorrect settlement identity — move the CONSUMED record to a
+     * different command id (published command 1 never consumed; command
+     * 77 consumed without publication). The frozen validator's honest
+     * scoping does not re-derive cross-command settlement identity for
+     * unchanged record counts/sequences. Mechanism: independent
+     * in-process audit enforces "publication alone is never consumption"
+     * under one command identity (M4.7 mechanism mapping). */
+    {
+        size_t n = n0;
+        memcpy(g_m4_neg, ev->events, n * sizeof(g_m4_neg[0]));
+        g_m4_neg[9].gpu.command_id = 77;
+        const char *reason = NULL;
+        if (!check(m4_neg_audit(g_m4_neg, n, &reason) == 1, cn,
+                   "neg-m5-command-identity"))
+            return 1;
+        fprintf(stderr,
+                "[m4-neg] neg-m5-command-identity audit-rejected: %s\n",
+                reason);
+    }
+    /* M6: missing terminal fact — drop the request COMPLETED record.
+     * Mechanism: frozen validator. Intended detection: required
+     * lifecycle terminal coverage missing (observed alongside
+     * EXPECTED_MISSING and RECONCILIATION_CONTRADICTION). */
+    {
+        size_t n = n0 - 1;
+        memcpy(g_m4_neg, ev->events, n0 * sizeof(g_m4_neg[0]));
+        if (m4_neg_check(cn, "neg-m6-drop-request-terminal", ev, id, g_m4_neg,
+                         n, &ev->final_stats, 0,
+                         C30E_V_FK_TASK_LIFECYCLE_COVERAGE_MISSING,
+                         "TASK_LIFECYCLE_COVERAGE_MISSING") != 0)
+            return 1;
+    }
+    /* M7: evidence loss with reconciliation inconsistency — drop the GPU
+     * COMMIT record while the recorder stats still claim 17 accepted.
+     * Mechanism: frozen validator. Intended detection: reconciliation
+     * contradiction (observed alongside EXPECTED_MISSING/SEQUENCE_GAP). */
+    {
+        size_t n = n0;
+        memcpy(g_m4_neg, ev->events, n * sizeof(g_m4_neg[0]));
+        memmove(&g_m4_neg[6], &g_m4_neg[7],
+                (n - 7) * sizeof(g_m4_neg[0]));
+        n--;
+        if (m4_neg_check(cn, "neg-m7-loss-reconciliation", ev, id, g_m4_neg,
+                         n, &ev->final_stats, 0,
+                         C30E_V_FK_RECONCILIATION_CONTRADICTION,
+                         "RECONCILIATION_CONTRADICTION") != 0)
+            return 1;
+    }
+    /* M8: fabricated success from incomplete observation — drop the
+     * CONSUMED record AND decrement every recorder counter consistently
+     * so accounting balances; only the independent plan still expects
+     * the consumption record. Mechanism: frozen validator. Intended
+     * detection: EXPECTED_MISSING against the independent plan. */
+    {
+        size_t n = n0;
+        memcpy(g_m4_neg, ev->events, n * sizeof(g_m4_neg[0]));
+        memmove(&g_m4_neg[9], &g_m4_neg[10],
+                (n - 10) * sizeof(g_m4_neg[0]));
+        n--;
+        c30e_cctv_stats st8;
+        memcpy(&st8, &ev->final_stats, sizeof st8);
+        st8.attempted--;
+        st8.accepted--;
+        st8.committed--;
+        st8.collected--;
+        if (m4_neg_check(cn, "neg-m8-fabricated-success", ev, id, g_m4_neg,
+                         n, &st8, 0, C30E_V_FK_EXPECTED_MISSING,
+                         "EXPECTED_MISSING") != 0)
+            return 1;
+    }
+    return g_failures;
+}
+
+/* =====================================================================
+ * E2.3c1-M4.3–M4.6 shared integrated-qualification tail (ADDITIVE: the
+ * VERIFIED M4.2 GEMV scenario keeps its own self-contained sequence and
+ * is not modified). Each new integrated scenario records its source-derived
+ * emission plan at drive time via m4_record_emit/m4_record_parent (never
+ * reconstructed from footage), then calls m4_qualify after finish.
+ *
+ * m4_qualify builds the frozen-validator input exclusively from that plan
+ * and the caller-owned final-snapshot evidence (the validated GEMV pattern:
+ * the evidence is a caller-owned self-contained result after finish, so the
+ * raw event views are immutable for the synchronous validation), runs the
+ * FROZEN offline validator (never modified, never weakened) and asserts API
+ * success strictly separately from evidence qualification: classification
+ * COMPLETE_FOR_PROFILE, completeness established, implemented dimensions
+ * valid, no unqualified dimensions, no decisive ERROR finding. GPU command
+ * records are position-only expectations (check_task_id=0) because their
+ * task identities are adapter-assigned and not independently enumerable
+ * before emission; TASK envelope records check their API-returned
+ * identities. ACCOUNTING is REQUIRED: the recorder-generated final_stats
+ * must honestly reconcile for the qualification to hold — an unreconciled
+ * snapshot produces a finding that blocks COMPLETE_FOR_PROFILE, so the
+ * classification assertion is itself the reconciliation proof; nothing is
+ * fabricated to obtain it.
+ *
+ * Returns 0 on a fully qualified run, 1 on any hard validator failure
+ * (in-process check failures accumulate in g_failures as usual).
+ * ===================================================================== */
+static int m4_qualify(const char *cn, const c30e_cctv_evidence *ev) {
+    if (!check(ev != NULL, cn, "evidence")) return 1;
+    if (!check_eq_u64(g_m4_nemis, ev->event_count, cn,
+                      "footage size equals independent plan size"))
+        return 1;
+    static c30e_v_event_view views[1024];
+    size_t nv = ev->event_count < 1024 ? ev->event_count : 1024;
+    for (size_t i = 0; i < nv; i++) {
+        views[i].bytes = ev->events[i].raw;
+        views[i].length = sizeof(ev->events[i]);
+    }
+    static c30e_v_expected_event expected[M4_PLAN_MAX];
+    for (size_t i = 0; i < g_m4_nemis; i++) {
+        expected[i].producer_id = 0;
+        expected[i].producer_sequence = (uint32_t)i;
+        expected[i].task_id = g_m4_emis[i].task_id;
+        expected[i].check_task_id = g_m4_emis[i].check_task_id;
+    }
+    static c30e_v_expected_parent expected_parents[M4_PLAN_MAX];
+    const c30e_cctv_capture_identity *id = q36_cctv_test_identity();
+    if (!check(id != NULL, cn, "identity")) return 1;
+    for (size_t t = 0; t < g_m4_nparents; t++) {
+        expected_parents[t].task_id = g_m4_parents[t].task_id;
+        expected_parents[t].parent_task_id = g_m4_parents[t].parent;
+        expected_parents[t].evidence = C30E_V_EDGE_EVIDENCE_OBSERVED;
+        expected_parents[t].scope_set = 1;
+        memcpy(expected_parents[t].request_id, id->request_id,
+               sizeof(expected_parents[t].request_id));
+        expected_parents[t].forward_id = g_m4_fwd0;
+    }
+    static c30e_v_finding findings[2048];
+    c30e_v_profile profile;
+    c30e_v_provenance prov;
+    c30e_v_input input;
+    c30e_v_report report;
+    memset(&profile, 0, sizeof profile);
+    profile.version = C30E_V_PROFILE_VERSION;
+    profile.schema_version = ev->manifest.schema_version;
+    memcpy(profile.run_id, ev->manifest.run_id, C30E_CCTV_RUN_ID_BYTES);
+    profile.supported_family_mask =
+        (1u << (C30E_EV_TASK - 1)) | (1u << (C30E_EV_GPU - 1));
+    profile.required_dimensions = C30E_V_ALL_DEFINED_DIMENSIONS;
+    profile.wrap_policy = C30E_V_WRAP_NONWRAPPING_SCOPE;
+    profile.require_expectations = 1;
+    profile.require_snapshot = 1;
+    profile.expectations_complete = 1;
+    profile.task_existence_family_mask = 1u;
+    profile.task_required_lifecycle_mask =
+        (1u << (C30E_TASK_BEGIN - C30E_TASK_CREATED)) |
+        (1u << (C30E_TASK_COMPLETED - C30E_TASK_CREATED));
+    profile.parent_absence_mode = C30E_V_PARENT_ZERO_ROOT;
+    profile.task_coverage = C30E_V_REL_COVERAGE_COMPLETE;
+    profile.parent_coverage = C30E_V_REL_COVERAGE_COMPLETE;
+    profile.dependency_coverage = C30E_V_REL_COVERAGE_EMPTY;
+    profile.cross_scope_policy = C30E_V_CROSS_SCOPE_FORBIDDEN;
+    profile.lifecycle_rule_mask = C30E_V_LIFE_RULE_CANCEL_COMPLETED_EXCL;
+    profile.clock_scope = C30E_V_CLOCK_SCOPE_PRODUCER;
+    profile.clock_error_policy = C30E_V_CLOCK_ERROR_OPTIONAL;
+    profile.supported_clock_domains = C30E_V_CLOCK_DOMAIN_HOST_MONOTONIC;
+    profile.validity_policy = C30E_V_VALIDITY_BASELINE;
+    profile.gpu_timing_policy = C30E_V_GPU_TIMING_OPTIONAL;
+    profile.gpu_rule_mask = C30E_V_GPU_RULE_COMPLETED_PUBLISHED |
+                            C30E_V_GPU_RULE_PUBLISHED_CONSUMED |
+                            C30E_V_GPU_RULE_TERMINAL_EXCL |
+                            C30E_V_GPU_RULE_HOST_STAGE_ORDER;
+    profile.accounting_policy = C30E_V_ACCOUNTING_REQUIRED;
+    profile.footage_scope = C30E_V_FOOTAGE_SCOPE_COMPLETE_CUMULATIVE;
+    memset(&prov, 0, sizeof prov);
+    prov.version = C30E_V_PROVENANCE_VERSION;
+    memcpy(prov.source_id, ev->capture_id, C30E_CCTV_RUN_ID_BYTES);
+    memcpy(prov.run_id, ev->manifest.run_id, C30E_CCTV_RUN_ID_BYTES);
+    prov.snapshot_kind = C30E_V_SNAPSHOT_FINAL;
+    prov.expectations_independent = 1;
+    prov.order_guaranteed = 1;
+    prov.no_wrap_certified = 1;
+    prov.aggregate_count_trusted = 1;
+    prov.task_existence_independent = 1;
+    prov.relationship_expectations_independent = 1;
+    prov.clock_scope_comparable = 1;
+    prov.gpu_timing_origin_qualified = 1;
+    prov.accounting_counters_trusted = 1;
+    prov.accounting_scope_established = 1;
+    prov.accounting_capture_coherent = 1;
+    prov.accounting_no_counter_wrap = 1;
+    prov.footage_scope_qualified = 1;
+    memset(&input, 0, sizeof input);
+    input.contract_version = C30E_V_CONTRACT_VERSION;
+    input.manifest = &ev->manifest;
+    input.manifest_length = sizeof(ev->manifest);
+    input.events = views;
+    input.event_count = nv;
+    input.stats = &ev->final_stats;
+    input.stats_length = sizeof(ev->final_stats);
+    input.stats_run_id = ev->manifest.run_id;
+    input.stats_run_id_length = C30E_CCTV_RUN_ID_BYTES;
+    input.expected = expected;
+    input.expected_count = g_m4_nemis;
+    input.expected_parents = expected_parents;
+    input.expected_parent_count = g_m4_nparents;
+    input.profile = &profile;
+    input.profile_length = sizeof(profile);
+    input.provenance = &prov;
+    input.provenance_length = sizeof(prov);
+    memset(&report, 0, sizeof report);
+    report.findings = findings;
+    report.findings_capacity = 2048;
+    c30e_v_status st = c30e_v_validate(&input, &report);
+    fprintf(stderr, "[m4] VALIDATOR api=%s(%d) class=%s(%d)\n",
+            c30e_v_status_name(st), (int)st,
+            c30e_v_classification_name(report.classification),
+            (int)report.classification);
+    fprintf(stderr,
+        "[m4] dims_eval=%u dims_intr=%u unqual=%u impl_valid=%u "
+        "completeness=%u indep_corr=%u findings=%zu cap=%zu trunc=%u\n",
+        (unsigned)report.dimensions_evaluated,
+        (unsigned)report.dimensions_interrupted,
+        (unsigned)report.unqualified_dimensions,
+        (unsigned)report.implemented_dimensions_valid,
+        (unsigned)report.completeness_established,
+        (unsigned)report.independent_corroboration, report.findings_written,
+        report.findings_capacity, (unsigned)report.findings_truncated);
+    for (size_t i = 0; i < report.findings_written && i < 80; i++)
+        fprintf(stderr,
+            "[m4] find[%zu] %s sev=%u basis=%u idx=%zu task=%llu "
+            "detail=%llu\n",
+            i, c30e_v_finding_kind_name(findings[i].kind),
+            (unsigned)findings[i].severity, (unsigned)findings[i].basis,
+            findings[i].event_index, (unsigned long long)findings[i].task_id,
+            (unsigned long long)findings[i].detail);
+    for (int q = 0; q < 5; q++)
+        fprintf(stderr,
+            "[m4] acct[%d] obs=%llu calc=%llu disc=%llu result=%u "
+            "excess=%u\n",
+            q, (unsigned long long)report.accounting[q].observed_total,
+            (unsigned long long)report.accounting[q].calculated_total,
+            (unsigned long long)report.accounting[q].discrepancy,
+            (unsigned)report.accounting[q].result,
+            (unsigned)report.accounting[q].observed_exceeds_calculated);
+    /* ---- API success is asserted separately from qualification ---- */
+    if (st != C30E_V_OK)
+        return (fail(cn, "validator api status"), 1);
+    if (report.classification != C30E_V_COMPLETE_FOR_PROFILE) {
+        for (size_t i = 0; i < report.findings_written && i < 12; i++)
+            fprintf(stderr, "FAIL %s: finding %s sev=%u\n", cn,
+                    c30e_v_finding_kind_name(findings[i].kind),
+                    findings[i].severity);
+        return (fail(cn, "classification not COMPLETE_FOR_PROFILE"), 1);
+    }
+    if (!report.completeness_established)
+        return (fail(cn, "completeness not established"), 1);
+    if (!report.implemented_dimensions_valid)
+        return (fail(cn, "implemented dimensions not valid"), 1);
+    if (report.unqualified_dimensions != 0)
+        return (fail(cn, "unqualified dimensions remain"), 1);
+    for (size_t i = 0; i < report.findings_written; i++)
+        if (findings[i].severity == C30E_V_SEV_ERROR)
+            return (fail(cn, "decisive ERROR finding"), 1);
+    return 0;
+}
+
+/* Shared per-event in-process audit for the M4.3–M4.6 integrated
+ * scenarios: single recorder producer, run binding, host-monotonic clock
+ * domain, validity baseline, direct observation grade, exact family payload
+ * sizes, and the GPU invariants the frozen validator does not re-derive
+ * (allowlisted pipeline label, MoE-envelope containment, logical
+ * device/queue identities only, device interval never asserted,
+ * encoder==command, command-level dispatch multiplicity, covered units
+ * equal to the driven geometry — 0 for refused commands). */
+static int m4_audit_events(const char *cn, const c30e_cctv_evidence *ev,
+                           uint64_t moe_task, const char *label,
+                           uint64_t covered) {
+    for (size_t i = 0; i < ev->event_count; i++) {
+        const c30e_cctv_event *e = &ev->events[i];
+        check_eq_u64(e->hdr.producer_id, 0, cn, "single recorder producer");
+        check(!memcmp(e->hdr.run_id, ev->manifest.run_id,
+                      C30E_CCTV_RUN_ID_BYTES),
+              cn, "run binding");
+        check_eq_u64(e->hdr.clock_domain, C30E_CLOCK_HOST_MONOTONIC, cn,
+                     "host-monotonic clock domain");
+        check_eq_u64(e->hdr.validity_flags, 1, cn, "validity baseline");
+        check_eq_u64(e->hdr.observation_grade, C30E_GRADE_DIRECT, cn,
+                     "direct observation grade");
+        if (e->hdr.event_family == C30E_EV_TASK) {
+            check(e->hdr.event_size == (uint32_t)sizeof(c30e_cctv_task_event),
+                  cn, "task record size");
+        } else if (e->hdr.event_family == C30E_EV_GPU) {
+            check(e->hdr.event_size == (uint32_t)sizeof(c30e_cctv_gpu_event),
+                  cn, "gpu record size");
+            check(!strcmp(e->gpu.pipeline_label, label), cn,
+                  "allowlisted pipeline label");
+            check(e->gpu.hdr.parent_task_id == moe_task, cn,
+                  "gpu command contained by the MoE envelope");
+            check_eq_u64(e->gpu.device_id, Q36_CCTV_GPU_DEVICE_ID, cn,
+                         "logical device identity");
+            check_eq_u64(e->gpu.queue_id, Q36_CCTV_GPU_QUEUE_ID, cn,
+                         "logical queue identity");
+            check(!e->gpu.gpu_time_valid && e->gpu.gpu_start_ns == 0 &&
+                      e->gpu.gpu_end_ns == 0 && e->gpu.clock_error_ns == 0,
+                  cn, "device interval unavailable, never asserted");
+            check_eq_u64(e->gpu.encoder_id, e->gpu.command_id, cn,
+                         "command-level encoder identity");
+            check_eq_u64(e->gpu.dispatch_id, 1, cn,
+                         "command-level dispatch multiplicity");
+            check_eq_u64(e->gpu.covered_units, covered, cn,
+                         "covered units equal the driven geometry");
+        } else {
+            return (fail(cn, "unexpected event family"), 0);
+        }
+    }
+    return 1;
+}
+
+/* Compact evidence-log status block (mirrors the M4.2 GEMV diagnostics). */
+static void m4_print_status(const c30e_cctv_evidence *ev) {
+    fprintf(stderr, "[m4] caller folded=%u fold_refusals=%u pending_live=%u "
+            "unresolved=%u matching_failures=%u translation_failures=%u "
+            "settlement_refusals=%u\n",
+            (unsigned)q36_cctv_metal_test_folded(),
+            (unsigned)q36_cctv_metal_test_fold_refusals(),
+            (unsigned)q36_cctv_metal_test_pending_live(),
+            (unsigned)q36_cctv_metal_test_unresolved(),
+            (unsigned)q36_cctv_metal_test_matching_failures(),
+            (unsigned)q36_cctv_metal_test_translation_failures(),
+            (unsigned)q36_cctv_metal_test_settlement_refusals());
+    const c30e_cctv_gpu_scope *gs = q36_cctv_metal_test_final_scope();
+    if (!gs) {
+        fprintf(stderr, "[m4] gpu_scope NULL\n");
+    } else {
+        fprintf(stderr,
+            "[m4] gpu_scope adm=%u obsfail=%u cap=%u dev=%u queue=%u "
+            "fwd_adm=%u admcl0=%u admcl1=%u clo0=%u clo1=%u cadm0=%u cadm1=%u "
+            "gput_ev=%u settled=%u clspub=%u unres=%u mixed=%u incompl=%u "
+            "settle_ref=%u adm_ref=%u timing_part=%u injected=%u\n",
+            (unsigned)gs->admitted, (unsigned)gs->observation_failure,
+            (unsigned)gs->cap_per_forward, (unsigned)gs->device_id,
+            (unsigned)gs->queue_id, (unsigned)gs->forwards_admitted,
+            (unsigned)gs->admission_closed[0],
+            (unsigned)gs->admission_closed[1],
+            (unsigned)gs->closure[0], (unsigned)gs->closure[1],
+            (unsigned)gs->commands_admitted[0],
+            (unsigned)gs->commands_admitted[1],
+            (unsigned)gs->gpu_events_emitted, (unsigned)gs->commands_settled,
+            (unsigned)gs->commands_closed_unpublished,
+            (unsigned)gs->commands_unresolved, (unsigned)gs->commands_mixed,
+            (unsigned)gs->commands_incomplete,
+            (unsigned)gs->settlement_refusals,
+            (unsigned)gs->admission_refusals,
+            (unsigned)gs->timing_partial, (unsigned)gs->commands_injected);
+    }
+    fprintf(stderr,
+        "[m4] ev.scope disp=%u opened=%u closed=%u loss=%u obsfail=%u "
+        "timing_unavail=%u decl_fwd_limit=%u sel_fwd_count=%u\n",
+        (unsigned)ev->scope.disposition, (unsigned)ev->scope.scope_opened,
+        (unsigned)ev->scope.scope_closed, (unsigned)ev->scope.unexpected_loss,
+        (unsigned)ev->scope.observation_failure,
+        (unsigned)ev->scope.timing_unavailable,
+        (unsigned)ev->scope.declared_forward_limit,
+        (unsigned)ev->scope.selected_forward_count);
+    fprintf(stderr,
+        "[m4] ev quality=%u final_snap=%u abandoned=%u emission_loss=%u "
+        "coll_fail=%u sink_overflow=%u discarded=%u cleanup_failed=%u "
+        "drained=%llu attempts=%llu refusals=%llu collect_calls=%u\n",
+        (unsigned)ev->quality_status, (unsigned)ev->final_snapshot_available,
+        (unsigned)ev->abandoned, (unsigned)ev->emission_loss,
+        (unsigned)ev->collection_failure, (unsigned)ev->sink_overflow,
+        (unsigned)ev->discarded_events, (unsigned)ev->cleanup_failed,
+        (unsigned long long)ev->events_drained,
+        (unsigned long long)ev->emission_attempts,
+        (unsigned long long)ev->emission_refusals,
+        (unsigned)ev->collect_calls);
+    fprintf(stderr, "[m4] event_count=%zu\n", ev->event_count);
+}
+
+/* Shared recorder/closure tail assertions for the M4.3–M4.6 integrated
+ * scenarios (the accepted M4.2 GEMV block, parameterised by plan size). */
+static int m4_audit_tail(const char *cn, const c30e_cctv_evidence *ev,
+                         uint64_t drained, uint64_t admitted_cmds,
+                         uint64_t settled, uint64_t closed_unpublished,
+                         uint64_t gpu_emitted) {
+    check_eq_u64(q36_cctv_metal_test_fold_refusals(), 0, cn, "fold refusals");
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 0, cn, "pending settled");
+    check_eq_u64(q36_cctv_metal_test_unresolved(), 0, cn, "unresolved");
+    check_eq_u64(q36_cctv_metal_test_matching_failures(), 0, cn,
+                 "matching failures");
+    check_eq_u64(q36_cctv_metal_test_translation_failures(), 0, cn,
+                 "translation failures");
+    check_eq_u64(q36_cctv_metal_test_settlement_refusals(), 0, cn,
+                 "settlement refusals");
+    const c30e_cctv_gpu_scope *gs = q36_cctv_metal_test_final_scope();
+    check(gs != NULL && gs->admitted, cn, "gpu scope admitted");
+    check_eq_u64(gs ? gs->commands_admitted[0] : 0, admitted_cmds, cn,
+                 "commands admitted");
+    check_eq_u64(gs ? gs->commands_settled : 0, settled, cn,
+                 "commands_settled");
+    check_eq_u64(gs ? gs->commands_closed_unpublished : 0, closed_unpublished,
+                 cn, "closed unpublished");
+    check_eq_u64(gs ? gs->commands_unresolved : 0, 0, cn, "scope unresolved");
+    check_eq_u64(gs ? gs->commands_mixed : 0, 0, cn, "scope mixed");
+    check_eq_u64(gs ? gs->commands_incomplete : 0, 0, cn, "scope incomplete");
+    check_eq_u64(gs ? gs->gpu_events_emitted : 0, gpu_emitted, cn,
+                 "gpu records emitted");
+    check_eq_u64(gs ? gs->forwards_admitted : 0, 1, cn, "forwards admitted");
+    check_eq_u64(gs ? gs->closure[0] : 255, C30E_GPU_CLOSURE_COMPLETE, cn,
+                 "closure complete");
+    check_eq_u64(gs ? gs->device_id : 0, Q36_CCTV_GPU_DEVICE_ID, cn,
+                 "logical device identity");
+    check_eq_u64(gs ? gs->queue_id : 0, Q36_CCTV_GPU_QUEUE_ID, cn,
+                 "logical queue identity");
+    check(ev->scope.disposition == C30E_CAPTURE_SCOPE_CLOSED, cn,
+          "capture scope closed");
+    check_eq_u64(ev->scope.scope_opened, 1, cn, "scope opened");
+    check_eq_u64(ev->scope.scope_closed, 1, cn, "scope closed");
+    check(!ev->scope.unexpected_loss, cn, "no unexpected loss");
+    check(!ev->scope.observation_failure, cn, "no observation failure");
+    check_eq_u64(ev->scope.declared_forward_limit, 2, cn,
+                 "declared forward limit");
+    check_eq_u64(ev->scope.selected_forward_count, 1, cn,
+                 "selected forward count");
+    check(ev->quality_status == C30E_CCTV_CAPTURE_OK, cn, "recorder quality");
+    check(ev->final_snapshot_available, cn, "final snapshot available");
+    check(!ev->abandoned && !ev->emission_loss && !ev->collection_failure &&
+              !ev->sink_overflow && !ev->discarded_events &&
+              !ev->cleanup_failed,
+          cn, "clean recorder facts");
+    check_eq_u64(ev->events_drained, drained, cn, "events drained");
+    check_eq_u64(ev->emission_refusals, 0, cn, "emission refusals");
+    return 1;
+}
+
+/* =====================================================================
+ * E2.3c1-M4.3/M4.5 integrated MULTI qualification: TWO MULTI commands,
+ * each count=2 slices sharing one batched activation (S=2), published and
+ * fully consumed through the exact identified-slice settlement path. Each
+ * command emits ENCODE->COMMIT->COMPLETED->PUBLISHED at the backend
+ * boundary and exactly ONE command-level CONSUMED at exact reconciliation
+ * (per-dispatch chains inside MULTI remain UNAVAILABLE and are never
+ * fabricated). Independent plan recorded at drive time; the frozen
+ * validator qualifies the integrated footage against it.
+ *
+ * Additive: modifies no accepted scenario. Runs in its own process; no
+ * Metal dispatch, device, model launch, service or inference execution.
+ * ===================================================================== */
+static int case_m4_integrated_multi(void) {
+    const char *cn = "m4-integrated-multi";
+    g_m4_nemis = 0;
+    g_m4_nparents = 0;
+    setup_common(1, 1);
+    fx_buffers_init();
+    if (!begin_request(cn)) return 1;
+    if (!q36_cctv_metal_test_admitted())
+        return (fail(cn, "GPU profile not admitted"), 1);
+    const c30e_cctv_capture_identity *id = q36_cctv_test_identity();
+    if (!check(id != NULL, cn, "identity")) return 1;
+    /* The accepted lifecycle profile emits CREATED + BEGIN at admission. */
+    m4_record_emit(id->task_id, 0); /* TASK CREATED */
+    m4_record_emit(id->task_id, 0); /* TASK BEGIN */
+    if (!drive_forward_open_moe(64, Q36_CCTV_PHASE_PREFILL, 3)) return 1;
+    uint64_t fwd_task = q36_cctv_test_fwd_task();
+    uint64_t layer_task = q36_cctv_test_layer_task();
+    uint64_t moe_task = q36_cctv_test_moe_task();
+    /* Containment plan: forward->request, layer->forward, moe->layer. */
+    m4_record_parent(fwd_task, id->task_id);
+    m4_record_parent(layer_task, fwd_task);
+    m4_record_parent(moe_task, layer_task);
+    m4_record_emit(fwd_task, 0);   /* TASK BEGIN */
+    m4_record_emit(layer_task, 0); /* TASK BEGIN */
+    m4_record_emit(moe_task, 0);   /* TASK BEGIN */
+    /* Two MULTI commands, each two dispatches sharing one batched
+     * activation (S=2): covered = 2*2*FX_O, per-slice = S*O = 2*FX_O.
+     * The scripted facts drive the actual backend boundary; the scripted
+     * trace is the accepted multi-many-slices pattern (proven consistent). */
+    gq_act a;
+    memset(&a, 0, sizeof a);   /* gq_act_set frees the prior buffers */
+    if (!check(gq_act_set(&a, g_fx_xbig, 2, FX_I) == 0, cn, "act set"))
+        return 1;
+    const void *w[2] = { g_fx_w[0], g_fx_w[1] };
+    stub_call_outcome o;
+    for (int c = 0; c < 2; c++) {
+        memset(&o, 0, sizeof o);
+        o.ret = 1;
+        o.result.submission = COLI_IQ2_SUBMITTED;
+        o.result.observed_terminal = COLI_IQ2_TERMINAL_COMPLETED;
+        o.result.effective_terminal = COLI_IQ2_TERMINAL_COMPLETED;
+        o.result.publication = COLI_IQ2_PUBLISHED;
+        o.result.refusal = COLI_IQ2_REFUSAL_UNKNOWN;
+        o.trace_valid = 1;
+        manual_trace(&o.trace, C30E_E1_TRACE_KIND_MULTI, COLI_IQ2_SUBMITTED,
+                     COLI_IQ2_TERMINAL_COMPLETED,
+                     COLI_IQ2_TERMINAL_COMPLETED, COLI_IQ2_PUBLISHED,
+                     COLI_IQ2_REFUSAL_UNKNOWN, 2, (uint64_t)2 * 2 * FX_O);
+        stub_script_call(&o);
+    }
+    /* Command 1: noncontiguous slice destinations. */
+    float *y1[2] = { g_fx_y[0], g_fx_y[2] };
+    int ok1 = q36_iq2_xxs_metal_multi_w_raw(w, y1, 2, &a, FX_O);
+    m4_record_emit(0, 1); /* GPU ENCODE    (cmd1) */
+    m4_record_emit(0, 1); /* GPU COMMIT    (cmd1) */
+    m4_record_emit(0, 1); /* GPU COMPLETED (cmd1) */
+    m4_record_emit(0, 1); /* GPU PUBLISHED (cmd1) */
+    /* Command 2: different noncontiguous destinations. */
+    float *y2[2] = { g_fx_y[1], g_fx_y[3] };
+    int ok2 = q36_iq2_xxs_metal_multi_w_raw(w, y2, 2, &a, FX_O);
+    m4_record_emit(0, 1); /* GPU ENCODE    (cmd2) */
+    m4_record_emit(0, 1); /* GPU COMMIT    (cmd2) */
+    m4_record_emit(0, 1); /* GPU COMPLETED (cmd2) */
+    m4_record_emit(0, 1); /* GPU PUBLISHED (cmd2) */
+    gq_act_free(&a);
+    if (!check(ok1 == 1 && ok2 == 1, cn, "multi returned")) return 1;
+    check_eq_u64(q36_cctv_metal_test_folded(), 2, cn, "two commands folded");
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 2, cn, "two pending");
+    /* Exact identified-slice settlement through the actual caller read
+     * boundary: command 1 reconciles at its second slice (2 x S*O =
+     * covered), emitting the single command-level CONSUMED fact; then
+     * command 2. Out-of-order slice acceptance is independently covered by
+     * the accepted multi-many-slices fixture; this scenario keeps the
+     * deterministic in-command order. The CONSUMED plan entries are derived
+     * from the driven geometry (published total / exact slice count), never
+     * from footage. */
+    q36_e1_v2_accept(g_fx_y[0], (uint64_t)2 * FX_O); /* cmd1 slice 1 */
+    q36_e1_v2_accept(g_fx_y[2], (uint64_t)2 * FX_O); /* cmd1 slice 2 */
+    m4_record_emit(0, 1); /* GPU CONSUMED (cmd1, exact reconciliation) */
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 1, cn, "cmd1 settled");
+    q36_e1_v2_accept(g_fx_y[1], (uint64_t)2 * FX_O); /* cmd2 slice 1 */
+    q36_e1_v2_accept(g_fx_y[3], (uint64_t)2 * FX_O); /* cmd2 slice 2 */
+    m4_record_emit(0, 1); /* GPU CONSUMED (cmd2, exact reconciliation) */
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 0, cn, "cmd2 settled");
+    drive_forward_close_moe();
+    m4_record_emit(moe_task, 0);   /* TASK END */
+    m4_record_emit(moe_task, 0);   /* TASK COMPLETED */
+    m4_record_emit(layer_task, 0); /* TASK END */
+    m4_record_emit(layer_task, 0); /* TASK COMPLETED */
+    m4_record_emit(fwd_task, 0);   /* TASK END */
+    m4_record_emit(fwd_task, 0);   /* TASK COMPLETED */
+    /* Forward identity for independently scoped containment expectations. */
+    if (c30e_cctv_capture_get_forward_identity(
+            q36_cctv_test_retained_context(), 0, &g_m4_fwd0)
+        != C30E_CCTV_CAPTURE_OK)
+        return (fail(cn, "forward identity not readable"), 1);
+    q36_cctv_test_finish(Q36_CCTV_NORMAL);
+    m4_record_emit(id->task_id, 0); /* TASK COMPLETED (request terminal) */
+    const c30e_cctv_evidence *ev = footage();
+    if (!check(ev != NULL, cn, "evidence")) return 1;
+    /* The independent plan enumerates every emission the driven sequence
+     * establishes: 12 TASK records + 10 GPU records (2 x 5). */
+    check_eq_u64(g_m4_nemis, 22, cn, "independent plan size");
+    m4_print_status(ev);
+    /* ---- independent in-process cross-checks (contract-backed) ---- */
+    uint64_t cmd_ids[4];
+    size_t ncmd = 0;
+    for (size_t i = 0; i < ev->event_count; i++) {
+        const c30e_cctv_event *e = &ev->events[i];
+        if (e->hdr.event_family != C30E_EV_GPU) continue;
+        int dup = 0;
+        for (size_t k = 0; k < ncmd; k++)
+            if (cmd_ids[k] == e->gpu.command_id) dup = 1;
+        if (!dup && ncmd < 4) cmd_ids[ncmd++] = e->gpu.command_id;
+    }
+    if (!check(ncmd == 2, cn, "two command identities")) return 1;
+    check(cmd_ids[0] != 0 && cmd_ids[1] != 0 && cmd_ids[0] != cmd_ids[1],
+          cn, "distinct nonzero command identities");
+    static const uint8_t chain5[] = { C30E_GPU_ENCODE, C30E_GPU_COMMIT,
+                                      C30E_GPU_COMPLETED, C30E_GPU_PUBLISHED,
+                                      C30E_GPU_CONSUMED };
+    check_chain(ev, cmd_ids[0], chain5, sizeof chain5, cn,
+                "cmd1 chain ENCODE->COMMIT->COMPLETED->PUBLISHED->CONSUMED");
+    check_chain(ev, cmd_ids[1], chain5, sizeof chain5, cn,
+                "cmd2 chain ENCODE->COMMIT->COMPLETED->PUBLISHED->CONSUMED");
+    check_eq_u64(gpu_events(ev, cmd_ids[0], 0), 5, cn,
+                 "maximum five records for cmd1");
+    check_eq_u64(gpu_events(ev, cmd_ids[1], 0), 5, cn,
+                 "maximum five records for cmd2");
+    /* Per-state reserved host-stage fields carry only their own state's
+     * observed timestamp; zero stays explicitly unavailable. */
+    for (size_t i = 0; i < ev->event_count; i++) {
+        const c30e_cctv_event *e = &ev->events[i];
+        if (e->hdr.event_family != C30E_EV_GPU) continue;
+        switch (e->gpu.gpu_state) {
+        case C30E_GPU_ENCODE:
+            check(e->gpu.host_encode_ns != 0, cn, "encode stage timestamp");
+            break;
+        case C30E_GPU_COMMIT:
+            check(e->gpu.host_commit_ns != 0, cn, "commit stage timestamp");
+            break;
+        case C30E_GPU_COMPLETED:
+            check(e->gpu.host_completed_ns != 0, cn,
+                  "completed stage timestamp");
+            break;
+        case C30E_GPU_CONSUMED:
+            check(e->gpu.host_consumed_ns != 0, cn,
+                  "consumed boundary timestamp");
+            break;
+        default:
+            break;
+        }
+    }
+    if (!m4_audit_events(cn, ev, moe_task, "iq2_xxs_multi",
+                         (uint64_t)2 * 2 * FX_O))
+        return 1;
+    check_eq_u64(q36_cctv_metal_test_folded(), 2, cn, "folded");
+    m4_audit_tail(cn, ev, 22, 2, 2, 0, 10);
+    if (m4_qualify(cn, ev)) return 1;
+    return g_failures;
+}
+
+/* =====================================================================
+ * E2.3c1-M4.3/M4.4 integrated refusal-taxonomy qualification: the COMPLETE
+ * production refusal category set (ADMISSION, ARGUMENT, RESOLVE, RESOURCE,
+ * ENCODE) driven through the ACTUAL caller wrapper boundary with scripted
+ * authentic pre-workload refusals. Each refused command yields exactly one
+ * REFUSED record with the actual refusal classification, zero executed
+ * work, zero stage timestamps, no fabricated stage, no settlement
+ * obligation, and a CPU-fallback wrapper result. Independent plan recorded
+ * at drive time; the frozen validator qualifies the integrated footage
+ * against it. Caller-side exclusion without backend invocation remains
+ * covered by the accepted caller-gates fixture (no GPU fact is fabricated
+ * there).
+ *
+ * Additive: modifies no accepted scenario. Runs in its own process; no
+ * Metal dispatch, device, model launch, service or inference execution.
+ * ===================================================================== */
+static int case_m4_integrated_refused(void) {
+    const char *cn = "m4-integrated-refused";
+    g_m4_nemis = 0;
+    g_m4_nparents = 0;
+    setup_common(1, 1);
+    fx_buffers_init();
+    if (!begin_request(cn)) return 1;
+    if (!q36_cctv_metal_test_admitted())
+        return (fail(cn, "GPU profile not admitted"), 1);
+    const c30e_cctv_capture_identity *id = q36_cctv_test_identity();
+    if (!check(id != NULL, cn, "identity")) return 1;
+    m4_record_emit(id->task_id, 0); /* TASK CREATED */
+    m4_record_emit(id->task_id, 0); /* TASK BEGIN */
+    if (!drive_forward_open_moe(64, Q36_CCTV_PHASE_PREFILL, 3)) return 1;
+    uint64_t fwd_task = q36_cctv_test_fwd_task();
+    uint64_t layer_task = q36_cctv_test_layer_task();
+    uint64_t moe_task = q36_cctv_test_moe_task();
+    m4_record_parent(fwd_task, id->task_id);
+    m4_record_parent(layer_task, fwd_task);
+    m4_record_parent(moe_task, layer_task);
+    m4_record_emit(fwd_task, 0);   /* TASK BEGIN */
+    m4_record_emit(layer_task, 0); /* TASK BEGIN */
+    m4_record_emit(moe_task, 0);   /* TASK BEGIN */
+    /* Script the complete production refusal taxonomy through the actual
+     * backend boundary (the accepted refusals-all categories, each an
+     * authentic not-submitted refusal with no checked geometry). */
+    static const ColiIq2Refusal cats[] = {
+        COLI_IQ2_REFUSAL_ADMISSION, COLI_IQ2_REFUSAL_ARGUMENT,
+        COLI_IQ2_REFUSAL_RESOLVE, COLI_IQ2_REFUSAL_RESOURCE,
+        COLI_IQ2_REFUSAL_ENCODE
+    };
+    static const uint8_t expected_reason[] = {
+        C30E_GPU_REFUSAL_ADMISSION, C30E_GPU_REFUSAL_ARGUMENT,
+        C30E_GPU_REFUSAL_RESOLVE, C30E_GPU_REFUSAL_RESOURCE,
+        C30E_GPU_REFUSAL_ENCODE
+    };
+    for (size_t i = 0; i < sizeof cats / sizeof cats[0]; i++) {
+        stub_call_outcome o;
+        memset(&o, 0, sizeof o);
+        o.ret = 0;
+        o.result.submission = COLI_IQ2_NOT_SUBMITTED;
+        o.result.observed_terminal = COLI_IQ2_TERMINAL_UNKNOWN;
+        o.result.effective_terminal = COLI_IQ2_TERMINAL_UNKNOWN;
+        o.result.publication = COLI_IQ2_PUBLICATION_UNKNOWN;
+        o.result.refusal = cats[i];
+        o.trace_valid = 1;
+        manual_trace(&o.trace, C30E_E1_TRACE_KIND_GEMV, COLI_IQ2_NOT_SUBMITTED,
+                     COLI_IQ2_TERMINAL_UNKNOWN, COLI_IQ2_TERMINAL_UNKNOWN,
+                     COLI_IQ2_PUBLICATION_UNKNOWN, cats[i], 1, 0);
+        stub_script_call(&o);
+    }
+    /* Drive each scripted refusal through the actual production wrapper;
+     * every call returns the CPU fallback and folds exactly one REFUSED
+     * record (plan position recorded per wrapper call). The production
+     * contract requires the CPU-fallback completion witness after each
+     * failed GPU attempt before the next logical operation; the witness
+     * clears the pending-CPU slot and emits no CCTV event. */
+    for (size_t i = 0; i < sizeof cats / sizeof cats[0]; i++) {
+        ColiMetalTensor *tensor = NULL;
+        int done = q36_iq2_xxs_metal_try(g_fx_y[0], g_fx_x, g_fx_w[0],
+                                         GQ_IQ2_XXS, 1, FX_I, FX_O, &tensor);
+        if (!check(done == 0, cn, "refusal returns CPU fallback")) return 1;
+        m4_record_emit(0, 1); /* GPU REFUSED */
+        q36_e1_iq2_cpu_done(); /* CPU-fallback completion witness */
+    }
+    drive_forward_close_moe();
+    m4_record_emit(moe_task, 0);   /* TASK END */
+    m4_record_emit(moe_task, 0);   /* TASK COMPLETED */
+    m4_record_emit(layer_task, 0); /* TASK END */
+    m4_record_emit(layer_task, 0); /* TASK COMPLETED */
+    m4_record_emit(fwd_task, 0);   /* TASK END */
+    m4_record_emit(fwd_task, 0);   /* TASK COMPLETED */
+    if (c30e_cctv_capture_get_forward_identity(
+            q36_cctv_test_retained_context(), 0, &g_m4_fwd0)
+        != C30E_CCTV_CAPTURE_OK)
+        return (fail(cn, "forward identity not readable"), 1);
+    q36_cctv_test_finish(Q36_CCTV_NORMAL);
+    m4_record_emit(id->task_id, 0); /* TASK COMPLETED (request terminal) */
+    const c30e_cctv_evidence *ev = footage();
+    if (!check(ev != NULL, cn, "evidence")) return 1;
+    /* The independent plan: 12 TASK records + 5 GPU REFUSED records. */
+    check_eq_u64(g_m4_nemis, 17, cn, "independent plan size");
+    m4_print_status(ev);
+    /* ---- independent in-process cross-checks (contract-backed) ---- */
+    check_eq_u64(gpu_events(ev, 0, C30E_GPU_REFUSED), 5, cn, "REFUSED events");
+    check_eq_u64(gpu_events(ev, 0, C30E_GPU_ENCODE), 0, cn, "no ENCODE");
+    check_eq_u64(gpu_events(ev, 0, C30E_GPU_COMMIT), 0, cn, "no COMMIT");
+    check_eq_u64(gpu_events(ev, 0, C30E_GPU_COMPLETED), 0, cn, "no COMPLETED");
+    check_eq_u64(gpu_events(ev, 0, C30E_GPU_PUBLISHED), 0, cn, "no PUBLISHED");
+    check_eq_u64(gpu_events(ev, 0, C30E_GPU_CONSUMED), 0, cn, "no CONSUMED");
+    check_eq_u64(gpu_events(ev, 0, C30E_GPU_ERROR), 0, cn, "no ERROR");
+    check_eq_u64(gpu_events(ev, 0, C30E_GPU_DISCARDED), 0, cn, "no DISCARDED");
+    uint64_t cmd_ids[8];
+    size_t ncmd = 0;
+    size_t nref = 0;
+    for (size_t i = 0; i < ev->event_count; i++) {
+        const c30e_cctv_event *e = &ev->events[i];
+        if (e->hdr.event_family != C30E_EV_GPU) continue;
+        int dup = 0;
+        for (size_t k = 0; k < ncmd; k++)
+            if (cmd_ids[k] == e->gpu.command_id) dup = 1;
+        if (!dup && ncmd < 8) cmd_ids[ncmd++] = e->gpu.command_id;
+        if (e->gpu.gpu_state != C30E_GPU_REFUSED) continue;
+        if (!check(nref < 5, cn, "refused record bound")) return 1;
+        check_eq_u64(e->gpu.refusal_reason, expected_reason[nref], cn,
+                     "actual refusal classification in drive order");
+        check(e->gpu.host_encode_ns == 0 && e->gpu.host_commit_ns == 0 &&
+                  e->gpu.host_completed_ns == 0,
+              cn, "refused stage timestamps unavailable");
+        nref++;
+    }
+    check_eq_u64(nref, 5, cn, "five refused records");
+    if (!check(ncmd == 5, cn, "five command identities")) return 1;
+    for (size_t k = 0; k < 5; k++)
+        check(cmd_ids[k] != 0, cn, "nonzero command identity");
+    /* covered_units == 0 is asserted by the shared audit (driven geometry
+     * for refused commands is zero executed work). */
+    if (!m4_audit_events(cn, ev, moe_task, "iq2_xxs_gemv", 0)) return 1;
+    check_eq_u64(q36_cctv_metal_test_folded(), 5, cn, "folded");
+    m4_audit_tail(cn, ev, 17, 5, 0, 5, 5);
+    if (m4_qualify(cn, ev)) return 1;
+    return g_failures;
+}
+
+/* =====================================================================
+ * E2.3c1-M4.3/M4.4 integrated observed-ERROR qualification: one submitted
+ * command whose OBSERVED terminal is ERROR. The exact translation emits
+ * ENCODE->COMMIT->ERROR — no publication is fabricated, no settlement
+ * obligation exists, the command closes unpublished and the wrapper
+ * returns the backend result unchanged (CPU fallback). The observed/effective
+ * ERROR pair is honest; no unknown outcome is completed and no error path
+ * fabricates a stage. Independent plan recorded at drive time; the frozen
+ * validator qualifies the integrated footage against it.
+ *
+ * Additive: modifies no accepted scenario. Runs in its own process; no
+ * Metal dispatch, device, model launch, service or inference execution.
+ * ===================================================================== */
+static int case_m4_integrated_error(void) {
+    const char *cn = "m4-integrated-error";
+    g_m4_nemis = 0;
+    g_m4_nparents = 0;
+    setup_common(1, 1);
+    fx_buffers_init();
+    if (!begin_request(cn)) return 1;
+    if (!q36_cctv_metal_test_admitted())
+        return (fail(cn, "GPU profile not admitted"), 1);
+    const c30e_cctv_capture_identity *id = q36_cctv_test_identity();
+    if (!check(id != NULL, cn, "identity")) return 1;
+    m4_record_emit(id->task_id, 0); /* TASK CREATED */
+    m4_record_emit(id->task_id, 0); /* TASK BEGIN */
+    if (!drive_forward_open_moe(64, Q36_CCTV_PHASE_PREFILL, 3)) return 1;
+    uint64_t fwd_task = q36_cctv_test_fwd_task();
+    uint64_t layer_task = q36_cctv_test_layer_task();
+    uint64_t moe_task = q36_cctv_test_moe_task();
+    m4_record_parent(fwd_task, id->task_id);
+    m4_record_parent(layer_task, fwd_task);
+    m4_record_parent(moe_task, layer_task);
+    m4_record_emit(fwd_task, 0);   /* TASK BEGIN */
+    m4_record_emit(layer_task, 0); /* TASK BEGIN */
+    m4_record_emit(moe_task, 0);   /* TASK BEGIN */
+    /* One submitted command with an observed ERROR terminal: the accepted
+     * error-terminal facts, driven through the actual wrapper boundary. */
+    stub_call_outcome o;
+    memset(&o, 0, sizeof o);
+    o.ret = 0;
+    o.result.submission = COLI_IQ2_SUBMITTED;
+    o.result.observed_terminal = COLI_IQ2_TERMINAL_ERROR;
+    o.result.effective_terminal = COLI_IQ2_TERMINAL_ERROR;
+    o.result.publication = COLI_IQ2_NOT_PUBLISHED;
+    o.result.refusal = COLI_IQ2_REFUSAL_UNKNOWN;
+    o.trace_valid = 1;
+    manual_trace(&o.trace, C30E_E1_TRACE_KIND_GEMV, COLI_IQ2_SUBMITTED,
+                 COLI_IQ2_TERMINAL_ERROR, COLI_IQ2_TERMINAL_ERROR,
+                 COLI_IQ2_NOT_PUBLISHED, COLI_IQ2_REFUSAL_UNKNOWN, 1, FX_O);
+    stub_script_call(&o);
+    ColiMetalTensor *tensor = NULL;
+    int done = q36_iq2_xxs_metal_try(g_fx_y[0], g_fx_x, g_fx_w[0],
+                                     GQ_IQ2_XXS, 1, FX_I, FX_O, &tensor);
+    if (!check(done == 0, cn, "error returns fallback")) return 1;
+    m4_record_emit(0, 1); /* GPU ENCODE */
+    m4_record_emit(0, 1); /* GPU COMMIT */
+    m4_record_emit(0, 1); /* GPU ERROR  */
+    drive_forward_close_moe();
+    m4_record_emit(moe_task, 0);   /* TASK END */
+    m4_record_emit(moe_task, 0);   /* TASK COMPLETED */
+    m4_record_emit(layer_task, 0); /* TASK END */
+    m4_record_emit(layer_task, 0); /* TASK COMPLETED */
+    m4_record_emit(fwd_task, 0);   /* TASK END */
+    m4_record_emit(fwd_task, 0);   /* TASK COMPLETED */
+    if (c30e_cctv_capture_get_forward_identity(
+            q36_cctv_test_retained_context(), 0, &g_m4_fwd0)
+        != C30E_CCTV_CAPTURE_OK)
+        return (fail(cn, "forward identity not readable"), 1);
+    q36_cctv_test_finish(Q36_CCTV_NORMAL);
+    m4_record_emit(id->task_id, 0); /* TASK COMPLETED (request terminal) */
+    const c30e_cctv_evidence *ev = footage();
+    if (!check(ev != NULL, cn, "evidence")) return 1;
+    /* The independent plan: 12 TASK records + 3 GPU records. */
+    check_eq_u64(g_m4_nemis, 15, cn, "independent plan size");
+    m4_print_status(ev);
+    /* ---- independent in-process cross-checks (contract-backed) ---- */
+    uint64_t cid = first_gpu_command_id(ev);
+    check(cid != 0, cn, "gpu command recorded");
+    static const uint8_t chain[] = { C30E_GPU_ENCODE, C30E_GPU_COMMIT,
+                                     C30E_GPU_ERROR };
+    check_chain(ev, cid, chain, sizeof chain / sizeof chain[0], cn,
+                "ERROR chain ENCODE->COMMIT->ERROR");
+    check_eq_u64(gpu_events(ev, cid, 0), 3, cn,
+                 "exactly three records for the admitted command");
+    check_eq_u64(gpu_events(ev, 0, C30E_GPU_PUBLISHED), 0, cn,
+                 "no publication fabricated");
+    check_eq_u64(gpu_events(ev, 0, C30E_GPU_CONSUMED), 0, cn,
+                 "no consumption of unpublished output");
+    /* Stage timestamps: each state's reserved field present and ordered. */
+    uint64_t enc_ts = 0, com_ts = 0, err_ts = 0;
+    for (size_t i = 0; i < ev->event_count; i++) {
+        const c30e_cctv_event *e = &ev->events[i];
+        if (e->hdr.event_family != C30E_EV_GPU) continue;
+        if (e->gpu.gpu_state == C30E_GPU_ENCODE) enc_ts = e->gpu.host_encode_ns;
+        if (e->gpu.gpu_state == C30E_GPU_COMMIT) com_ts = e->gpu.host_commit_ns;
+        if (e->gpu.gpu_state == C30E_GPU_ERROR) err_ts = e->gpu.host_completed_ns;
+    }
+    check(enc_ts != 0 && com_ts != 0 && err_ts != 0 &&
+              enc_ts < com_ts && com_ts < err_ts,
+          cn, "observed host stage order encode<commit<error");
+    if (!m4_audit_events(cn, ev, moe_task, "iq2_xxs_gemv", FX_O)) return 1;
+    check_eq_u64(q36_cctv_metal_test_folded(), 1, cn, "folded");
+    check_eq_u64(q36_cctv_metal_test_pending_live(), 0, cn, "no obligation");
+    m4_audit_tail(cn, ev, 15, 1, 0, 1, 3);
+    if (m4_qualify(cn, ev)) return 1;
+    return g_failures;
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) {
         fprintf(stderr, "usage: %s <scenario>\n", argv[0]);
         return 2;
     }
     const char *sc = argv[1];
+    /* E2.3c1-M4 integrated qualification fixtures. */
+    if (!strcmp(sc, "m4-integrated-gemv"))
+        return case_m4_integrated_gemv();
+    if (!strcmp(sc, "m4-negative-mutations"))
+        return case_m4_negative_mutations();
+    if (!strcmp(sc, "m4-integrated-multi"))
+        return case_m4_integrated_multi();
+    if (!strcmp(sc, "m4-integrated-refused"))
+        return case_m4_integrated_refused();
+    if (!strcmp(sc, "m4-integrated-error"))
+        return case_m4_integrated_error();
     /* E2.3c1-M2R2 publication-registration safety fixtures */
     if (!strcmp(sc, "pubreg-null-array")) return case_pubreg_null_array();
     if (!strcmp(sc, "pubreg-null-destination"))

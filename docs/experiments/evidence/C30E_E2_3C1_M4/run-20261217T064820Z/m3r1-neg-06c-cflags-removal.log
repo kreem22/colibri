@@ -1,0 +1,5 @@
+COMMAND: make -n -C /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m4.p11Ram/fix_tree/c qwen36 METAL=1 C30E_CCTV_ENABLED=1 C30E_CCTV_METAL_ENABLED=1 CFLAGS=
+EXPECTED REJECTION TOKEN: requires the COLI_METAL compile definition
+Makefile:1692: *** production qwen36 build: METAL=1 requires the COLI_METAL compile definition in the effective qwen36 flags; an externally overridden CFLAGS drops it (the internal += addition cannot apply to a command-line CFLAGS) — use EXTRA_CFLAGS for additional flags.  Stop.
+exit_status=2
+rejection-token-present

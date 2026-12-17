@@ -1,0 +1,4 @@
+COMMAND: bounded 120 sh -c cd "$1" && out=$(make -n qwen36 METAL=0 C30E_CCTV_ENABLED=1 NOCUDA_CFLAGS="-D C30E_CCTV_INTEGRATION_TEST" 2>&1); rc=$?; \
+     printf "%s\n" "$out"; [ "$rc" -ne 0 ] && printf "%s\n" "$out" | grep -qF "unauthorized compiler definition forms" _ /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m4.p11Ram/fix_tree/c
+Makefile:1729: *** production qwen36 build: unauthorized compiler definition forms (separated -D/-U operands, quoted, or undefinition of protected camera/fixture/accelerator/qpack definitions) may not be supplied through any flag channel.  Stop.
+exit_status=0

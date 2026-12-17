@@ -1,0 +1,11 @@
+COMMAND: sh -c 
+    obj="/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m4.fRnPdc/backend_lifetime.o"
+    for sym in _coli_iq2_gemv_outcome _coli_iq2_gemm_outcome _coli_iq2_multi_outcome \
+               _coli_iq2_gemv_outcome_traced _coli_iq2_gemm_outcome_traced \
+               _coli_iq2_multi_outcome_traced; do
+        nm "$obj" | grep -q " T ${sym}$" || { echo "MISSING $sym"; exit 1; }
+    done
+    echo "lifetime-test object defines the 3 accepted outcome symbols + 3 traced variants"
+
+lifetime-test object defines the 3 accepted outcome symbols + 3 traced variants
+exit_status=0

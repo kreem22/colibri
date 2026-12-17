@@ -1,0 +1,15 @@
+COMMAND: callsite_mutation_control c/tools/verify_c30e_m2r2_caller_placement.py registration-conversion-validated conversion-validation-missing 
+import sys
+p = sys.argv[1]; s = open(p).read()
+old = """            if (!slice_u || slice_u > UINTPTR_MAX / sizeof(float)) {"""
+new = """            if (0) {"""
+assert old in s
+open(p, "w").write(s.replace(old, new, 1))
+mutation callsite-mutation-registration-conversion-validated: applying to disposable copy
+CHECK submitted-geometry-validated: PASS
+CHECK registration-destination-validated: PASS
+CHECK registration-conversion-validated: FAIL [conversion-validation-missing] the publication registration does not validate the unit-to-byte conversion against the uintptr_t domain before the multiplication/conversion
+CHECK unvalidated-conversion-absent: PASS
+M2R2 SOURCE PLACEMENT: FAIL (3/4 checks passed)
+mutation callsite-mutation-registration-conversion-validated: detected (registration-conversion-validated [conversion-validation-missing])
+exit_status=0

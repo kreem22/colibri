@@ -1,0 +1,2 @@
+COMMAND: bounded 60 env ASAN_OPTIONS=halt_on_error=1:detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 DYLD_LIBRARY_PATH=/opt/homebrew/opt/libomp/lib /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m4.fRnPdc/m4_fixtures_san optin-invalid  1
+exit_status=0

@@ -6203,3 +6203,161 @@ pushed and re-verified so the remote HEAD equals the final local SHA. Next
 safe action: stop for independent review (§50.6). Do not begin M4 or M5.
 M4/M5: NOT STARTED. Critical-path eligibility: UNKNOWN. Recoverable-time
 eligibility: UNKNOWN.
+
+## 51. E2.3c1-M4 — Integrated Metal Camera Qualification
+
+### 51.1 Continuity, baseline verification and the independent M3/M3R4 record
+
+Assignment E2.3c1-M4 baseline verified before changes: branch
+`feature-C30E-CCTV`; local HEAD, the `fork/feature-C30E-CCTV` tracking
+reference and the actual remote branch HEAD (`git ls-remote fork
+refs/heads/feature-C30E-CCTV`) were ALL equal to the expected baseline
+`248c39015601ed6c4d0e86adcb61495c964bcd89` ("Record verified E2.3c1-M3R4
+push"). Handover §§37–50, the amended Metal camera installation contract
+(including all binding superseding decisions §0–§0M3R3) and the committed
+M3R4 implementation/qualification evidence were read. Independent review
+GRANTS acceptance for M3–M3R4 within the documented production build-profile,
+definition-authority and object-integrity scope (both indirect-carrier
+residuals closed; M3R4 placement verifier 19/19; preserved M3R3 verifier
+23/23; evidence manifest SHA-256 matched; selected evidence 36/36; selected
+protected source blobs 24/24; four valid build recipe expansions;
+identical-configuration no-op; changed METALXX schedules backend
+recompilation). M4 does NOT reopen the accepted camera architecture, the
+backend compiler fingerprint (M3-F02) or the accepted M3/M3R1–M3R4 build-gate
+validators. The production implementation remains frozen at M3; the worktree
+held only unrelated pre-existing untracked artifacts at start.
+
+### 51.2 Integrated evidence-level qualification fixtures (additive only)
+
+Five new validator-qualified scenarios were added to
+`c/tests/test_qwen36_cctv_metal.c` (the 62 accepted caller scenarios and
+their assertions are unchanged), each mirroring the accepted typed-suite
+source-derived-plan pattern through the shared `m4_qualify()` helper: the
+independent emission plan is recorded AT DRIVE TIME (never reconstructed
+from footage), evidence is copied immutably, the frozen validator is used
+unmodified, API success is asserted separately from classification, and
+ACCOUNTING REQUIRED makes the COMPLETE_FOR_PROFILE classification itself the
+reconciliation proof:
+
+- `m4-integrated-gemv`: published+consumed GEMV chain
+  ENCODE->COMMIT->COMPLETED->PUBLISHED->CONSUMED; COMPLETE_FOR_PROFILE.
+- `m4-integrated-multi`: two MULTI commands (count=2) sharing one batched
+  activation, noncontiguous destination pairs, per-command
+  ENCODE/COMMIT/COMPLETED/PUBLISHED, settlement via q36_e1_v2_accept plus one
+  command-level CONSUMED; per-dispatch chains inside MULTI deliberately NOT
+  fabricated (binding limitation preserved); COMPLETE_FOR_PROFILE.
+- `m4-integrated-refused`: all five production refusal categories
+  (ADMISSION/ARGUMENT/RESOLVE/RESOURCE/ENCODE) driven through the actual
+  `q36_iq2_xxs_metal_try` wrapper. The first version aborted in the E1 guard
+  ("E1 CPU fallback not completed before next operation"): a failed GPU
+  attempt leaves the caller's CPU-fallback record pending and the next
+  operation aborts without the witness. Honest fix (fixture-side only, no
+  production change): after each refused wrapper call the accepted
+  CPU-fallback completion contract is attested with `q36_e1_iq2_cpu_done()`
+  (precedent: the accepted `inference-preservation` scenario). The witness
+  clears the pending slot and emits no CCTV event; the independent plan is
+  unchanged (17 emissions: 12 TASK + 5 GPU REFUSED). COMPLETE_FOR_PROFILE.
+- `m4-integrated-error`: observed ERROR terminal without publication:
+  ENCODE->COMMIT->ERROR, no fabricated stage, no settlement obligation, the
+  command closes unpublished and the wrapper return is unchanged;
+  COMPLETE_FOR_PROFILE.
+- `m4-negative-mutations`: baseline control + evidence-mutation controls M0–M8
+  against the frozen validator, run EXCLUSIVELY on disposable in-process
+  copies; all detected with the intended findings. M3 (fabricated
+  gpu_time_valid with zero device interval) is recorded as an in-process
+  contract-audit rejection — the frozen validator's honest OPTIONAL scoping
+  does not re-derive payload availability consistency; observed and recorded,
+  NOT a validator defect claim.
+
+All five scenarios: exit 0, zero FAIL lines, validator
+`class=COMPLETE_FOR_PROFILE`, `dims_eval=63 unqual=0 impl_valid=1
+completeness=1`, accounting obs=calc balanced (disc=0, excess=0) — under BOTH
+the normal and the strict fail-fast ASan/UBSan builds. Validator NOT
+modified; no weakened policy; no fabricated expectations; no Metal
+dispatch/device/model launch/inference.
+
+### 51.3 Requirement-to-fixture matrix (M4.1)
+
+The M4.1 matrix was finalized in
+`docs/experiments/C30E_E2_3C1_M4_WORKING.md`: the full fixture universe
+(62 caller scenarios = 61 named + optin-invalid ×6 env values; 19 typed CPU
+scenarios; 55 adapter fixture groups; lifecycle gates; the 5 new M4
+integrated scenarios) mapped to every binding obligation with a
+work-item-to-assignment-obligation cross-reference. Settlement/capacity/
+noninterference/privacy coverage is carried by the existing caller fixtures
+(disposition-*, pubreg-*, cap-16, two-forward-caps, optin-*,
+privacy-identities, inference/e1-preservation) with their in-process
+independent cross-checks; the capacity-number verification (1024/1023/805/
+160/965/58 allocation, 16/fwd cap, 64 MiB ceiling) and the
+committed-evidence privacy check are executed by the M4.10 campaign.
+
+### 51.4 M4 campaign runner, M4.8 profile bindings and protected paths (M4.10)
+
+`c/tests/run_c30e_cctv_m4.sh` (13 sections) reruns the complete preservation
+set into one new independent evidence bundle: the 62 caller fixtures + the 5
+M4 integrated scenarios (normal + fail-fast ASan/UBSan; optin-invalid ×6
+under both configs); the M1 production/lifetime-test compile-only controls +
+defined-symbol checks; compile-OFF/profile-gate/accel-CUDA/accel-QPACK/
+VULKAN identical-failure controls; the 55 adapter groups; the 19 typed; the
+17 lifecycle cases; M1 ABI plain-C + ObjC++ + trace-placement verify; the
+M2/M2R1/M2R2 placement verifiers + baseline detections + 20 callsite
+mutation controls on DISPOSABLE copies only; the M3 (20)/M3R1 (12)/M3R2 (2)
+rejected-configuration gate matrix + the M3R4 corrected indirect-carrier
+configuration controls (make -n dry runs in an isolated FIX_TREE from the M4
+baseline archive); the four authorized production profile bindings (M4.8:
+ordinary-cpu / cpu-camera / ordinary-metal / metal-camera, real compile/link
++ symbol spot checks + metal-camera recipe, never launched); the protected-
+path check; bindings + SHA256 manifest + manifest verification + cleanup.
+`tests/check_c30e_protected_paths_m4.sh` scopes the authorized M4 files
+(integrated fixture extension, runner, checker, contract §0M4 amendment, M4
+evidence, handover §51, working document). The M2R1/M2R2 isolated baseline
+defect probes and the M3R4 bounded permit-flag matrix are NOT re-executed by
+the M4 runner; they remain byte-identical in their committed M2R2/M3R4
+runners and evidence (protected paths). Where noninterference cannot be
+established without real execution, that part is explicitly DEFERRED to M5.
+
+### 51.5 Qualification results (validation + final evidence runs)
+
+`sh c/tests/run_c30e_cctv_m4.sh` — validation run
+`docs/experiments/evidence/C30E_E2_3C1_M4/run-20261217T063908Z/` (pre-
+contract-amendment) COMPLETE, exit 0: 317 status records, 0 failures;
+manifest verification 322 OK / 0 FAILED. Final run
+`docs/experiments/evidence/C30E_E2_3C1_M4/run-20261217T064820Z/` (post-
+amendment; its bindings.txt hashes the amended contract — SHA-256
+bfaa242b…5ef verified against the working-tree contract) COMPLETE, exit 0:
+317 status records, 0 failures; manifest verification 322 OK / 0 FAILED;
+protected-path check PASSED against baseline 248c3901. All five M4 scenarios
+green under normal AND sanitizer configurations in both runs; every
+preservation section green (fixtures ×2 + optin ×12, adapters ×2, typed
+19×2, lifecycle 17×2, ABI + backend controls, compile controls, placement
+verifies + 20 mutations, gate matrix 34 + corrected 3, profiles 4 + symbols
++ recipe). The validation run is preserved unmodified as an honest record.
+
+### 51.6 Contract amendment (§0M4)
+
+The Metal camera installation contract carries the new binding superseding
+section §0M4 ("Integrated Metal Camera Qualification") with subsections
+0M4.1–0M4.8 mirroring the assignment obligations: evidence tiers and
+integration matrix; integrated command lifecycle and failure matrix;
+settlement and ownership coverage; capacity and validator qualification;
+negative controls; preservation and noninterference campaign; privacy,
+resource and evidence closure; authorized scope and checkpoint. The contract
+binding is the pre-§0M4 contract at validation-run time; the final committed
+contract carries §0M4 (hashed in the final run's bindings).
+
+### 51.7 Status, limitations and next safe action
+
+Status: the M4 executable obligations are complete. Qualification discovered
+NO production defect (the only production-contract interaction is the
+fixture-side CPU-fallback completion witness — an accepted caller obligation,
+not a correction). Binding limitations are preserved verbatim in the working
+document: GPU device execution intervals + clock error UNAVAILABLE; SCHEDULED
+UNAVAILABLE; per-dispatch chains inside MULTI UNAVAILABLE; parented
+per-command CPU-fallback TASK records UNAVAILABLE; full-coverage footage
+UNAVAILABLE; caller-provenance authentication UNAVAILABLE; async MoE
+observation UNAVAILABLE; trunk IQ2 projection coverage T=0 (excluded); no
+host interval relabelled as GPU execution time; no completeness claim
+conceals unavailable/unqualified mandatory dimensions; critical-path
+eligibility UNKNOWN; recoverable-time eligibility UNKNOWN; actual Metal
+execution DEFERRED (M5). This executor does NOT self-accept. Next safe
+action: stop for independent review. Do not begin M5. M5: NOT STARTED.

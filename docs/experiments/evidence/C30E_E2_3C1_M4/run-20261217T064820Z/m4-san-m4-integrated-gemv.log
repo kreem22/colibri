@@ -1,0 +1,67 @@
+COMMAND: bounded 60 env DYLD_LIBRARY_PATH=/opt/homebrew/opt/libomp/lib ASAN_OPTIONS=halt_on_error=1:abort_on_error=1:detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T//c30e_e2_3c1_m4.p11Ram/m4_fixtures_san m4-integrated-gemv
+[m4] caller folded=1 fold_refusals=0 pending_live=0 unresolved=0 matching_failures=0 translation_failures=0 settlement_refusals=0
+[m4] gpu_scope adm=1 obsfail=0 cap=16 dev=1 queue=1 fwd_adm=1 admcl0=2 admcl1=0 clo0=1 clo1=0 cadm0=1 cadm1=0 gput_ev=5 settled=1 clspub=0 unres=0 mixed=0 incompl=0 settle_ref=0 adm_ref=0 timing_part=0 injected=0
+[m4] ev.scope disp=5 opened=1 closed=1 loss=0 obsfail=0 timing_unavail=0 decl_fwd_limit=2 sel_fwd_count=1
+[m4] ev quality=0 final_snap=1 abandoned=0 emission_loss=0 coll_fail=0 sink_overflow=0 discarded=0 cleanup_failed=0 drained=17 attempts=17 refusals=0 collect_calls=1
+[m4] event_count=17
+[m4] ev[0] fam=1 sz=216 seq=0 task=3 parent=0 fwd=2 layer=0 phase=0 grade=1 clockdom=1 valid=1
+[m4]      task_state=1
+[m4] ev[1] fam=1 sz=216 seq=1 task=3 parent=0 fwd=2 layer=0 phase=0 grade=1 clockdom=1 valid=1
+[m4]      task_state=4
+[m4] ev[2] fam=1 sz=216 seq=2 task=4 parent=3 fwd=2 layer=0 phase=1 grade=1 clockdom=1 valid=1
+[m4]      task_state=4
+[m4] ev[3] fam=1 sz=216 seq=3 task=5 parent=4 fwd=2 layer=3 phase=1 grade=1 clockdom=1 valid=1
+[m4]      task_state=4
+[m4] ev[4] fam=1 sz=216 seq=4 task=6 parent=5 fwd=2 layer=3 phase=1 grade=1 clockdom=1 valid=1
+[m4]      task_state=4
+[m4] ev[5] fam=5 sz=328 seq=5 task=7 parent=6 fwd=2 layer=3 phase=1 grade=1 clockdom=1 valid=1
+[m4]      gpu_state=1 cmd=1 dev=1 q=1 enc=1 disp=1 label=iq2_xxs_gemv covered=64 enc_ns=1010 com_ns=0 done_ns=0 con_ns=0 start_ns=0 end_ns=0 time_valid=0 clock_err=0 refusal=0
+[m4] ev[6] fam=5 sz=328 seq=6 task=7 parent=6 fwd=2 layer=3 phase=1 grade=1 clockdom=1 valid=1
+[m4]      gpu_state=2 cmd=1 dev=1 q=1 enc=1 disp=1 label=iq2_xxs_gemv covered=64 enc_ns=0 com_ns=1011 done_ns=0 con_ns=0 start_ns=0 end_ns=0 time_valid=0 clock_err=0 refusal=0
+[m4] ev[7] fam=5 sz=328 seq=7 task=7 parent=6 fwd=2 layer=3 phase=1 grade=1 clockdom=1 valid=1
+[m4]      gpu_state=4 cmd=1 dev=1 q=1 enc=1 disp=1 label=iq2_xxs_gemv covered=64 enc_ns=0 com_ns=0 done_ns=1012 con_ns=0 start_ns=0 end_ns=0 time_valid=0 clock_err=0 refusal=0
+[m4] ev[8] fam=5 sz=328 seq=8 task=7 parent=6 fwd=2 layer=3 phase=1 grade=1 clockdom=1 valid=1
+[m4]      gpu_state=5 cmd=1 dev=1 q=1 enc=1 disp=1 label=iq2_xxs_gemv covered=64 enc_ns=0 com_ns=0 done_ns=0 con_ns=0 start_ns=0 end_ns=0 time_valid=0 clock_err=0 refusal=0
+[m4] ev[9] fam=5 sz=328 seq=9 task=7 parent=6 fwd=2 layer=3 phase=1 grade=1 clockdom=1 valid=1
+[m4]      gpu_state=6 cmd=1 dev=1 q=1 enc=1 disp=1 label=iq2_xxs_gemv covered=64 enc_ns=0 com_ns=0 done_ns=0 con_ns=643046339420000 start_ns=0 end_ns=0 time_valid=0 clock_err=0 refusal=0
+[m4] ev[10] fam=1 sz=216 seq=10 task=6 parent=5 fwd=2 layer=3 phase=1 grade=1 clockdom=1 valid=1
+[m4]      task_state=5
+[m4] ev[11] fam=1 sz=216 seq=11 task=6 parent=5 fwd=2 layer=3 phase=1 grade=1 clockdom=1 valid=1
+[m4]      task_state=6
+[m4] ev[12] fam=1 sz=216 seq=12 task=5 parent=4 fwd=2 layer=3 phase=1 grade=1 clockdom=1 valid=1
+[m4]      task_state=5
+[m4] ev[13] fam=1 sz=216 seq=13 task=5 parent=4 fwd=2 layer=3 phase=1 grade=1 clockdom=1 valid=1
+[m4]      task_state=6
+[m4] ev[14] fam=1 sz=216 seq=14 task=4 parent=3 fwd=2 layer=0 phase=1 grade=1 clockdom=1 valid=1
+[m4]      task_state=5
+[m4] ev[15] fam=1 sz=216 seq=15 task=4 parent=3 fwd=2 layer=0 phase=1 grade=1 clockdom=1 valid=1
+[m4]      task_state=6
+[m4] ev[16] fam=1 sz=216 seq=16 task=3 parent=0 fwd=2 layer=0 phase=0 grade=1 clockdom=1 valid=1
+[m4]      task_state=6
+[m4] VALIDATOR api=OK(0) class=COMPLETE_FOR_PROFILE(2)
+[m4] dims_eval=63 dims_intr=0 unqual=0 impl_valid=1 completeness=1 indep_corr=0 findings=19 cap=2048 trunc=0
+[m4] find[0] REGISTRATION_EVIDENCE_ABSENT sev=0 basis=1 idx=18446744073709551615 task=0 detail=0
+[m4] find[1] INDEPENDENT_CORROBORATION_ABSENT sev=0 basis=2 idx=18446744073709551615 task=0 detail=0
+[m4] find[2] RESERVATION_TIME_NOT_OPERATION sev=0 basis=2 idx=18446744073709551615 task=0 detail=643046339397000
+[m4] find[3] TEMPORAL_TASK_UNRESOLVED sev=0 basis=2 idx=5 task=7 detail=0
+[m4] find[4] GPU_TIMING_UNAVAILABLE sev=0 basis=2 idx=5 task=7 detail=4
+[m4] find[5] TEMPORAL_TASK_UNRESOLVED sev=0 basis=2 idx=6 task=7 detail=0
+[m4] find[6] GPU_TIMING_UNAVAILABLE sev=0 basis=2 idx=6 task=7 detail=12
+[m4] find[7] TEMPORAL_TASK_UNRESOLVED sev=0 basis=2 idx=7 task=7 detail=0
+[m4] find[8] GPU_TIMING_UNAVAILABLE sev=0 basis=2 idx=7 task=7 detail=60
+[m4] find[9] TEMPORAL_TASK_UNRESOLVED sev=0 basis=2 idx=8 task=7 detail=0
+[m4] find[10] GPU_TIMING_UNAVAILABLE sev=0 basis=2 idx=8 task=7 detail=60
+[m4] find[11] TEMPORAL_TASK_UNRESOLVED sev=0 basis=2 idx=9 task=7 detail=0
+[m4] find[12] GPU_TIMING_UNAVAILABLE sev=0 basis=2 idx=9 task=7 detail=124
+[m4] find[13] CONSERVATION_BALANCED sev=0 basis=1 idx=18446744073709551615 task=0 detail=1
+[m4] find[14] CONSERVATION_BALANCED sev=0 basis=1 idx=18446744073709551615 task=0 detail=2
+[m4] find[15] CONSERVATION_BALANCED sev=0 basis=1 idx=18446744073709551615 task=0 detail=3
+[m4] find[16] CONSERVATION_BALANCED sev=0 basis=1 idx=18446744073709551615 task=0 detail=4
+[m4] find[17] RECONCILIATION_BALANCED sev=0 basis=1 idx=18446744073709551615 task=0 detail=17
+[m4] find[18] EVIDENCE_COMPLETE sev=0 basis=0 idx=18446744073709551615 task=0 detail=0
+[m4] acct[0] obs=17 calc=17 disc=0 result=1 excess=0
+[m4] acct[1] obs=17 calc=17 disc=0 result=1 excess=0
+[m4] acct[2] obs=17 calc=17 disc=0 result=1 excess=0
+[m4] acct[3] obs=1 calc=1 disc=0 result=1 excess=0
+[m4] acct[4] obs=0 calc=0 disc=0 result=0 excess=0
+exit_status=0
