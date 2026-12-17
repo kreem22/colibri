@@ -1,0 +1,3 @@
+c/tests/run_c30e_cctv_m5b.py
+docs/experiments/C30E_E2_3C1_M_METAL_CAMERA_INSTALLATION_CONTRACT.md
+docs/sessions/COLIBRI_SESSION_HANDOVER.md

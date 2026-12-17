@@ -1,0 +1,23 @@
+{
+  "camera": "OFF",
+  "pid": 76198,
+  "start_monotonic_ns": 551812373668375,
+  "prompt_bytes": 56,
+  "max_tokens": 2,
+  "temperature": 0,
+  "top_p": 1,
+  "context": 64,
+  "ready": true,
+  "load_seconds": 1.7525531670544297,
+  "request_sent_monotonic_ns": 551814123867250,
+  "prompt_tokens": 12,
+  "ttft_seconds": 5.9885707079665735,
+  "generated_token_count": 2,
+  "request_seconds": 10.066589750000276,
+  "done_line": "DONE 1 STAT 2 0.490 0.0 1.35 12 1 prefill_s=5.976908 reused_prompt_tokens=0 tokenize_s=0.000578 prefix_match_s=0.000000 snapshot_restore_s=0.000001 snapshot_store_s=0.000000 prefill_embedding_s=0.000154 prefill_chunk_count=1 prefill_chunk_avg_s=5.938808 prefill_chunk_max_s=5.938808 prefill_deltanet_s=0.203264 prefill_attention_s=0.063833 prefill_moe_s=5.669860 prefill_shared_s=0.027414 prefill_router_s=0.017656 prefill_lm_head_s=0.037936 prefix_reuse_source=none prefix_reuse_miss=no_live_state prefill_dn_proj_s=0.128862 prefill_dn_conv_s=0.006288 prefill_dn_state_norm_s=0.016237 prefill_dn_out_proj_s=0.051709 decode_engine_tokens=1 decode_deltanet_s=0.225343 decode_attention_s=0.055630 decode_moe_s=3.760874 decode_shared_s=0.025423 decode_router_s=0.017037 decode_head_s=0.035039 decode_step_s=0.000000 decode_expert_fetch_s=0.000000 decode_expert_compute_s=0.000000 decode_dn_proj_s=0.155703 decode_dn_conv_s=0.002098 decode_dn_recur_norm_s=0.017697 decode_dn_norm_out_s=0.049585 first_sample_s=0.000022 first_emit_after_prefill_s=0.000411",
+  "exit_code": 0,
+  "total_seconds": 11.974128625006415,
+  "max_rss_bytes_children": 1444593664,
+  "generated_hex": "0a0a3c7468696e6b3e",
+  "generated_utf8": "\n\n<think>"
+}

@@ -1,0 +1,17 @@
+{
+  "camera": "OFF",
+  "pid": 75189,
+  "start_monotonic_ns": 551677596814916,
+  "prompt_bytes": 56,
+  "max_tokens": 2,
+  "temperature": 0,
+  "top_p": 1,
+  "context": 64,
+  "ready": true,
+  "load_seconds": 0.01691058394499123,
+  "request_sent_monotonic_ns": 551677612099500,
+  "prompt_tokens": 12,
+  "error": "RuntimeError: unexpected request identity in DONE record",
+  "generated_hex": "",
+  "generated_utf8": ""
+}

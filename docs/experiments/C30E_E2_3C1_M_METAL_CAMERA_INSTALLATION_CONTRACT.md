@@ -2345,6 +2345,54 @@ STOP for independent review. No optimization or C31.
 
 ---
 
+## 0M5BR2. E2.3c1-M5BR2 — Qualification Closure
+
+Baseline `b18eab13a9e3806385de21281d911424ba759000` was verified locally, at the
+tracking reference and actual remote. No accepted production implementation,
+Metal runtime configuration, bounded camera architecture or historical evidence
+was reopened. Exactly two further model launches were authorized and consumed.
+
+**0M5BR2.1 F01 expectation provenance.** The independent 17-event model-free
+fixture plan passes the unchanged frozen validator COMPLETE_FOR_PROFILE with 63
+dimensions and zero unqualified; extracted/fixture manifest, stats and events
+retain identical Git blob identities. The 889-event plan is source/request-bound
+for request/two-forward/40-layer topology, task and parent identities, admission
+caps, ordering and settlement: 729 TASK + 160 GPU = 889 events and 242 parents.
+Exact realized GEMV/MULTI route ordering is execution-dependent, not independently
+predicted, so independence assertions are intentionally cleared. The validator
+therefore reports INDETERMINATE with unqualified mask 9 (IDENTITY|RELATIONSHIP),
+not COMPLETE_FOR_PROFILE. Missing-event, wrong-task, wrong-parent, wrong-order
+and incomplete-settlement controls are all explicitly detected. All six
+historical validator iterations and byte-equivalence evidence are preserved.
+
+**0M5BR2.2 F02 protocol qualification and matched execution.** The direct driver
+uses unbuffered deadline-aware framed reads, exact-length payload handling,
+request-identity/length validation, a bounded watchdog and incremental raw and
+parsed preservation on success and failure. Twelve model-free synthetic controls
+passed: READY/STAT, ACCEPT/DATA/DONE, coalesced records, fragmented lines and
+payloads, delayed output, early/late EOF, truncated payload, malformed and
+negative lengths, wrong ACCEPT/DATA/DONE identities and missing DONE.
+
+The prelaunch gate passed before either launch. OFF and ON then completed direct
+protocol inference, each generating two tokens with bytes
+`0a0a3c7468696e6b3e`, DONE and exit 0. Only C30E_CCTV differs in the recorded
+matched environments. Both registered 78 ranges / 5,399,347,200 bytes and have
+identical positive E1 GPU accounting with zero fallback/discard/pending work.
+Output bytes also match preserved M5BR1 ON. These bytes and counts do not
+establish token identity equivalence. Full numerical/KV/recurrent-state
+equivalence is UNAVAILABLE. One pair supplies descriptive timing only, not a
+statistically reliable overhead claim. Accepted M5BR1 footage supplies genuine
+camera extraction qualification; no additional debugger launch was made.
+
+All prior unavailable dimensions and the 965-event plan, 16-command cap,
+two-forward limit, single producer and 64 MiB ceiling are preserved. F01 is
+closed with the declared independence limitation; F02 is closed. Status is
+executor-reported qualification closure, not independent acceptance. STOP for
+independent review. No optimization or C31. Critical-path and recoverable-time
+eligibility remain UNKNOWN.
+
+---
+
 ## 1. Actual execution-boundary inventory
 
 ### 1.1 The three synchronous IQ2_XXS backend paths

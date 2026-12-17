@@ -1,0 +1,17 @@
+{
+  "camera": "OFF",
+  "pid": 75186,
+  "start_monotonic_ns": 551677538230250,
+  "prompt_bytes": 56,
+  "max_tokens": 2,
+  "temperature": 0,
+  "top_p": 1,
+  "context": 64,
+  "ready": true,
+  "load_seconds": 0.018105790950357914,
+  "request_sent_monotonic_ns": 551677554665250,
+  "prompt_tokens": 12,
+  "error": "RuntimeError: negative DATA length",
+  "generated_hex": "",
+  "generated_utf8": ""
+}

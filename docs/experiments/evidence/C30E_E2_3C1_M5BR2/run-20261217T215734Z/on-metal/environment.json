@@ -1,0 +1,23 @@
+{
+  "C30E_CCTV": "1",
+  "C30E_CCTV_METAL": "1",
+  "COLI_LOOKUP": "0",
+  "COLI_METAL_IQ2_FUSE_GU": "0",
+  "COLI_METAL_IQ2_XXS": "1",
+  "COLI_METAL_IQ2_XXS_BATCH": "1",
+  "COLI_METAL_IQ2_ZC_REG": "1",
+  "COLI_PROMPT_CACHE": "0",
+  "COLI_TIMERS": "1",
+  "KV_SLOTS": "1",
+  "OMP_NUM_THREADS": "6",
+  "PILOT": "0",
+  "Q36_E1_ACCOUNTING": "1",
+  "Q36_EXP_I8": "0",
+  "Q36_GQ_ZC": "1",
+  "Q36_MAXT": "64",
+  "Q36_MTP": "0",
+  "Q36_ZC_VERBOSE": "1",
+  "SERVE": "1",
+  "SNAP": "/Users/creemac/.lmstudio/models/unsloth/Qwen3.6-35B-A3B-MTP-GGUF/Qwen3.6-35B-A3B-UD-IQ2_XXS.colibri",
+  "WIDE": "1"
+}

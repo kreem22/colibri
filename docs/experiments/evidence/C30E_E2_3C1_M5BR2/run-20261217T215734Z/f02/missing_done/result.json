@@ -1,0 +1,18 @@
+{
+  "camera": "OFF",
+  "pid": 75190,
+  "start_monotonic_ns": 551677615539583,
+  "prompt_bytes": 56,
+  "max_tokens": 2,
+  "temperature": 0,
+  "top_p": 1,
+  "context": 64,
+  "ready": true,
+  "load_seconds": 0.015892958035692573,
+  "request_sent_monotonic_ns": 551677630188000,
+  "prompt_tokens": 12,
+  "ttft_seconds": 5.491694901138544e-05,
+  "error": "TimeoutError: protocol deadline exceeded",
+  "generated_hex": "0a0a",
+  "generated_utf8": "\n\n"
+}

@@ -1,0 +1,3 @@
+PASS changed tracked paths are within authorized scope: 3
+PASS no accepted historical evidence changed
+PASS protected paths byte-identical to baseline

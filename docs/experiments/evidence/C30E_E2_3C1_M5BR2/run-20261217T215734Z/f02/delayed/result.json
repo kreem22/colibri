@@ -1,0 +1,23 @@
+{
+  "camera": "OFF",
+  "pid": 75159,
+  "start_monotonic_ns": 551676558203291,
+  "prompt_bytes": 56,
+  "max_tokens": 2,
+  "temperature": 0,
+  "top_p": 1,
+  "context": 64,
+  "ready": true,
+  "load_seconds": 0.18830475001595914,
+  "request_sent_monotonic_ns": 551676744517791,
+  "prompt_tokens": 12,
+  "ttft_seconds": 0.33719104202464223,
+  "generated_token_count": 2,
+  "request_seconds": 0.5293115840759128,
+  "done_line": "DONE 1 STAT 2 0.632 0.0 1.45 12 1 decode_engine_tokens=1",
+  "exit_code": 0,
+  "total_seconds": 0.8563616250175983,
+  "max_rss_bytes_children": 15040512,
+  "generated_hex": "0a0a3c7468696e6b3e",
+  "generated_utf8": "\n\n<think>"
+}

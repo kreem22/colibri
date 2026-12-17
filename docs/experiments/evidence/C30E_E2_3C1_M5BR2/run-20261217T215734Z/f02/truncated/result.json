@@ -1,0 +1,17 @@
+{
+  "camera": "OFF",
+  "pid": 75180,
+  "start_monotonic_ns": 551677495119875,
+  "prompt_bytes": 56,
+  "max_tokens": 2,
+  "temperature": 0,
+  "top_p": 1,
+  "context": 64,
+  "ready": true,
+  "load_seconds": 0.01974100002553314,
+  "request_sent_monotonic_ns": 551677513037208,
+  "prompt_tokens": 12,
+  "error": "RuntimeError: engine stdout EOF before request completion",
+  "generated_hex": "",
+  "generated_utf8": ""
+}

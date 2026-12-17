@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import resource
+import select
 import shutil
 import signal
 import subprocess
@@ -15,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 ENGINE = ROOT / "c" / "qwen36"
 MODEL = Path.home() / ".lmstudio/models/unsloth/Qwen3.6-35B-A3B-MTP-GGUF/Qwen3.6-35B-A3B-UD-IQ2_XXS.colibri"
 PROMPT = b"M5B synthetic qualification: answer with the word ready."
+READY_LINE = b"\x01\x01READY\x01\x01\n"
 
 
 def env_for(camera):
@@ -48,23 +50,81 @@ def request_bytes():
             b" 2 0 1\n" + PROMPT + b"\n")
 
 
-def read_line(stream, deadline):
-    # select avoids a silently unbounded protocol read; only the owned child is managed.
-    import select
-    while True:
+class ProtocolReader:
+    """Deadline-aware unbuffered reader which preserves every received byte."""
+
+    def __init__(self, stream, raw):
+        self.fd = stream.fileno()
+        self.raw = raw
+        self.buffer = bytearray()
+
+    def _fill(self, deadline):
         left = deadline - time.monotonic()
         if left <= 0:
             raise TimeoutError("protocol deadline exceeded")
-        ready, _, _ = select.select([stream], [], [], left)
+        ready, _, _ = select.select([self.fd], [], [], left)
         if not ready:
             raise TimeoutError("protocol deadline exceeded")
-        line = stream.readline()
-        if not line:
+        chunk = os.read(self.fd, 65536)
+        if not chunk:
             raise RuntimeError("engine stdout EOF before request completion")
-        return line
+        self.raw.write(chunk)
+        self.raw.flush()
+        self.buffer.extend(chunk)
+
+    def read_line(self, deadline):
+        while True:
+            end = self.buffer.find(b"\n")
+            if end >= 0:
+                line = bytes(self.buffer[:end + 1])
+                del self.buffer[:end + 1]
+                return line
+            self._fill(deadline)
+
+    def read_exact(self, length, deadline):
+        while len(self.buffer) < length:
+            self._fill(deadline)
+        payload = bytes(self.buffer[:length])
+        del self.buffer[:length]
+        return payload
+
+    def drain_to_eof(self, deadline):
+        while True:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise TimeoutError("engine shutdown deadline exceeded")
+            ready, _, _ = select.select([self.fd], [], [], left)
+            if not ready:
+                raise TimeoutError("engine shutdown deadline exceeded")
+            chunk = os.read(self.fd, 65536)
+            if not chunk:
+                return
+            self.raw.write(chunk)
+            self.raw.flush()
 
 
-def run_direct(out, camera):
+def _request_id(parts, kind):
+    if len(parts) < 2:
+        raise RuntimeError("malformed " + kind + " record")
+    try:
+        return int(parts[1])
+    except ValueError:
+        raise RuntimeError("malformed " + kind + " request identity")
+
+
+def _data_length(parts):
+    if len(parts) != 3:
+        raise RuntimeError("malformed DATA length")
+    try:
+        length = int(parts[2])
+    except ValueError:
+        raise RuntimeError("malformed DATA length")
+    if length < 0:
+        raise RuntimeError("negative DATA length")
+    return length
+
+
+def run_direct(out, camera, load_timeout=300, request_timeout=180, exit_timeout=30):
     out.mkdir(parents=True, exist_ok=False)
     (out / "request.bin").write_bytes(request_bytes())
     (out / "prompt.txt").write_bytes(PROMPT + b"\n")
@@ -78,21 +138,38 @@ def run_direct(out, camera):
             "C30E_CCTV_METAL", "Q36_E1_ACCOUNTING", "COLI_TIMERS", "PILOT", "WIDE",
             "C30E_CCTV"}}, indent=2) + "\n")
     t0 = time.monotonic()
+    raw_fp = (out / "protocol.raw").open("wb")
+    parsed_fp = (out / "protocol.jsonl").open("w")
+    stderr_fp = (out / "stderr.log").open("wb")
     proc = subprocess.Popen([str(ENGINE), "1", "4"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             bufsize=0,
-                            stderr=(out / "stderr.log").open("wb"), env=env,
+                            stderr=stderr_fp, env=env,
                             cwd=ROOT / "c", start_new_session=True)
-    records = []
+    reader = ProtocolReader(proc.stdout, raw_fp)
     generated = bytearray()
     result = {"camera": "ON" if camera else "OFF", "pid": proc.pid,
               "start_monotonic_ns": time.monotonic_ns(), "prompt_bytes": len(PROMPT),
               "max_tokens": 2, "temperature": 0, "top_p": 1, "context": 64}
+
+    def record(text):
+        parsed_fp.write(json.dumps([time.monotonic_ns(), text]) + "\n")
+        parsed_fp.flush()
+
+    def finish_result():
+        result["generated_hex"] = generated.hex()
+        result["generated_utf8"] = generated.decode("utf-8", "replace")
+        (out / "result.json").write_text(json.dumps(result, indent=2) + "\n")
+
     try:
-        deadline = t0 + 300
+        deadline = t0 + load_timeout
         while True:
-            line = read_line(proc.stdout, deadline)
-            records.append([time.monotonic_ns(), line.decode("utf-8", "replace").rstrip("\n")])
+            line = reader.read_line(deadline)
+            record(line.decode("utf-8", "replace").rstrip("\n"))
+            if line == READY_LINE:
+                result["ready"] = True
             if line.startswith(b"STAT "):
+                if not result.get("ready"):
+                    raise RuntimeError("STAT received before READY")
                 result["load_seconds"] = time.monotonic() - t0
                 break
             if line.startswith(b"LOAD_FAIL"):
@@ -101,54 +178,76 @@ def run_direct(out, camera):
         proc.stdin.flush()
         request_sent = time.monotonic()
         result["request_sent_monotonic_ns"] = time.monotonic_ns()
-        deadline = request_sent + 180
+        deadline = request_sent + request_timeout
         while True:
-            line = read_line(proc.stdout, deadline)
-            records.append([time.monotonic_ns(), line.decode("utf-8", "replace").rstrip("\n")])
-            if line.startswith(b"ACCEPT 1 "):
-                result["prompt_tokens"] = int(line.split()[2])
-            if line.startswith(b"DATA 1 "):
-                n = int(line.split()[2])
-                payload = proc.stdout.read(n)
-                if len(payload) != n or proc.stdout.read(1) != b"\n":
-                    raise RuntimeError("short/malformed DATA payload")
+            line = reader.read_line(deadline)
+            record(line.decode("utf-8", "replace").rstrip("\n"))
+            parts = line.split()
+            if not parts:
+                continue
+            kind = parts[0]
+            if kind in (b"ACCEPT", b"DATA", b"DONE", b"ERROR") and _request_id(parts, kind.decode()) != 1:
+                raise RuntimeError("unexpected request identity in " + kind.decode() + " record")
+            if kind == b"ACCEPT":
+                if len(parts) != 3:
+                    raise RuntimeError("malformed ACCEPT record")
+                result["prompt_tokens"] = int(parts[2])
+            elif kind == b"DATA":
+                length = _data_length(parts)
+                payload = reader.read_exact(length, deadline)
+                if reader.read_exact(1, deadline) != b"\n":
+                    raise RuntimeError("missing DATA payload terminator")
                 if not generated:
                     result["ttft_seconds"] = time.monotonic() - request_sent
                 generated.extend(payload)
-                records.append([time.monotonic_ns(), "DATA_PAYLOAD_HEX " + payload.hex()])
-            if line.startswith(b"DONE 1 "):
+                record("DATA_PAYLOAD_HEX " + payload.hex())
+            elif kind == b"DONE":
+                if len(parts) < 4 or parts[2] != b"STAT":
+                    raise RuntimeError("malformed DONE record")
+                try:
+                    result["generated_token_count"] = int(parts[3])
+                except ValueError:
+                    raise RuntimeError("malformed DONE token count")
                 result["request_seconds"] = time.monotonic() - request_sent
-                result["done_line"] = line.decode().strip()
+                result["done_line"] = line.decode("utf-8", "replace").strip()
                 break
-            if line.startswith((b"ERROR 1 ", b"LOAD_FAIL")):
+            elif kind in (b"ERROR", b"LOAD_FAIL"):
                 raise RuntimeError(line.decode("utf-8", "replace").strip())
         proc.stdin.close()
-        rc = proc.wait(timeout=30)
+        reader.drain_to_eof(time.monotonic() + exit_timeout)
+        rc = proc.wait(timeout=exit_timeout)
         result.update({"exit_code": rc, "total_seconds": time.monotonic() - t0,
-                       "generated_hex": generated.hex(),
-                       "generated_utf8": generated.decode("utf-8", "replace"),
                        "max_rss_bytes_children": resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss})
-        with (out / "protocol.jsonl").open("w") as fp:
-            for ns, text in records:
-                fp.write(json.dumps([ns, text]) + "\n")
-        (out / "result.json").write_text(json.dumps(result, indent=2) + "\n")
+        finish_result()
         (out / "status.txt").write_text("PASS\n" if rc == 0 else "FAIL\n")
         print(json.dumps(result))
         return rc
     except BaseException as exc:
-        with (out / "protocol.jsonl").open("w") as fp:
-            for ns, text in records:
-                fp.write(json.dumps([ns, text]) + "\n")
-        (out / "status.txt").write_text("FAIL " + type(exc).__name__ + ": " + str(exc) + "\n")
-        try:
-            os.killpg(proc.pid, signal.SIGTERM)
-            proc.wait(timeout=10)
-        except Exception:
+        result["error"] = type(exc).__name__ + ": " + str(exc)
+        finish_result()
+        (out / "status.txt").write_text("FAIL " + result["error"] + "\n")
+        if proc.poll() is None:
             try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except ProcessLookupError:
+                os.killpg(proc.pid, signal.SIGTERM)
+            except (ProcessLookupError, PermissionError):
                 pass
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except (ProcessLookupError, PermissionError):
+                    pass
+                try:
+                    proc.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    pass
         raise
+    finally:
+        raw_fp.close()
+        parsed_fp.close()
+        proc.stdout.close()
+        stderr_fp.close()
 
 
 def main():
@@ -157,16 +256,25 @@ def main():
     ap.add_argument("out", type=Path)
     args = ap.parse_args()
     gate = os.environ.get("M5BR1_PRELAUNCH_GATE")
-    gate_ok = gate and Path(gate).is_file() and (
-        Path(gate).read_text().strip() == "PASS" or
-        (Path(gate).suffix == ".json" and json.loads(Path(gate).read_text()).get("status") == "PASS"))
+    gate_ok = bool(gate and Path(gate).is_file())
+    if gate_ok and Path(gate).read_text().strip() == "PASS":
+        pass
+    elif gate_ok and Path(gate).suffix == ".json":
+        gate_data = json.loads(Path(gate).read_text())
+        gate_ok = gate_data.get("status") == "PASS"
+        if gate_ok and "launch_budget" in gate_data:
+            gate_ok = (gate_data.get("model_launches_consumed", 0) <
+                       gate_data["launch_budget"])
+    else:
+        gate_ok = False
     if not gate_ok:
-        raise SystemExit("STOP: M5BR1_PRELAUNCH_GATE does not name a passing model-free gate")
+        raise SystemExit("STOP: M5BR1_PRELAUNCH_GATE does not name a passing model-free gate with remaining launch budget")
     if not ENGINE.is_file() or not MODEL.is_dir():
         raise SystemExit("production engine or canonical model is missing")
     if shutil.disk_usage(ROOT).free < 2 * 1024**3:
         raise SystemExit("STOP: less than 2 GiB free disk")
     raise SystemExit(run_direct(args.out.resolve(), args.mode == "on"))
+
 
 if __name__ == "__main__":
     main()

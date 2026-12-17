@@ -1,0 +1,17 @@
+{
+  "camera": "OFF",
+  "pid": 75188,
+  "start_monotonic_ns": 551677577538916,
+  "prompt_bytes": 56,
+  "max_tokens": 2,
+  "temperature": 0,
+  "top_p": 1,
+  "context": 64,
+  "ready": true,
+  "load_seconds": 0.01699179201386869,
+  "request_sent_monotonic_ns": 551677593088250,
+  "prompt_tokens": 12,
+  "error": "RuntimeError: unexpected request identity in DATA record",
+  "generated_hex": "",
+  "generated_utf8": ""
+}

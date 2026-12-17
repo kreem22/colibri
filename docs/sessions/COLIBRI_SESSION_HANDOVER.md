@@ -6734,3 +6734,46 @@ is PARTIAL, not complete noninterference qualification. Evidence:
 `docs/experiments/C30E_E2_3C1_M5BR1_WORKING.md`; contract §0M5BR1. STOP for
 independent review. No self-acceptance, optimization or C31. Critical-path and
 recoverable-time eligibility: UNKNOWN.
+
+## 56. E2.3c1-M5BR2 — Qualification Closure
+
+Baseline `b18eab13a9e3806385de21281d911424ba759000` was verified locally, at the
+tracking ref and actual remote. Accepted production, Metal and bounded-camera
+implementations and all historical evidence remained unchanged. The assignment
+authorized focused qualification tooling, documentation/evidence and at most two
+additional model launches.
+
+F01 is closed with an explicit provenance limit. The independent 17-event
+model-free fixture passes the frozen validator COMPLETE_FOR_PROFILE (63
+dimensions, zero unqualified); extracted/fixture blobs remain identical. The
+889-event plan binds 729 TASK + 160 GPU events and 242 parents to source and the
+request profile, but exact route-dependent GEMV/MULTI ordering is not
+independently predicted. With independence assertions cleared, the frozen
+validator reports INDETERMINATE with unqualified mask 9
+(IDENTITY|RELATIONSHIP), not COMPLETE_FOR_PROFILE. Missing-event, wrong-task,
+wrong-parent, wrong-order and incomplete-settlement controls are detected.
+All six preserved validator iterations remain untouched.
+
+F02 passed 12 deterministic synthetic protocol controls. The driver now uses
+unbuffered deadline-aware framed reads, exact payload lengths, identity/length
+validation, bounded watchdog termination and incremental raw/parsed evidence
+preservation on success and failure. Coalesced records, fragmented lines and
+payloads, delay, EOF/truncation, malformed lengths/identities and missing DONE
+are covered.
+
+The mandatory gate passed before launch. Exactly two direct-driver model
+launches completed: OFF then ON, each two generated tokens with bytes
+`0a0a3c7468696e6b3e`, DONE and exit 0. Only C30E_CCTV differs in their recorded
+environments. Both registered 78 ranges / 5,399,347,200 bytes and have identical
+positive E1 GPU accounting with zero fallback/discard/pending work. Output bytes
+also match M5BR1 ON. Token identities and full numerical/KV/recurrent-state
+equivalence remain UNAVAILABLE. Timing from one pair is descriptive only, not a
+statistically reliable overhead claim. Accepted M5BR1 footage supplies genuine
+camera extraction qualification; no debugger launch was added.
+
+Evidence: `docs/experiments/evidence/C30E_E2_3C1_M5BR2/run-20261217T215734Z`;
+working record `docs/experiments/C30E_E2_3C1_M5BR2_WORKING.md`; contract
+§0M5BR2. All prior unavailable dimensions, the 965-event plan, cap, two-forward
+limit, single producer and 64 MiB ceiling remain. STOP for independent review.
+No self-acceptance, optimization or C31. Critical-path and recoverable-time
+eligibility: UNKNOWN.

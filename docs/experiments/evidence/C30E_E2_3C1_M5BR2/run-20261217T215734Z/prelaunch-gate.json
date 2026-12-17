@@ -1,0 +1,13 @@
+{
+  "status": "PASS",
+  "model_launches_consumed": 2,
+  "launch_budget": 2,
+  "f01": "CLOSED WITH DECLARED LIMIT: independent 17-event model-free fixture COMPLETE_FOR_PROFILE; 889-event source/request plan structurally valid but INDETERMINATE because exact route-dependent GEMV/MULTI ordering is not independently predicted (IDENTITY and RELATIONSHIP independence unavailable); five negative controls detected",
+  "f02": "PASS: 12 deterministic model-free synthetic protocol controls; unbuffered deadline-aware framed reads, exact payload lengths, bounded watchdog, incremental raw and parsed failure preservation",
+  "production_build": "UNCHANGED: protected production sources and accepted Metal/runtime configuration; c/qwen36 SHA256 4945ff4877535272224f2ba111c507c5eece153ececf15d1ee0fa07e5b8dcbf1",
+  "model_identity": "BOUND: GGUF 11819399456 bytes SHA256 627e2b05f83088448e27861ec392d56efc2b178783cae5adfa4ad2d988441203; tokenizer SHA256 aef33b834eb88f4b341793dea22e04777dad152cc02a144ffb238d15e4d14e10",
+  "runtime_configuration": "UNCHANGED: single slot, Q36_MAXT=64, maximum two generated tokens, six OpenMP workers, one expert cache slot/layer, prompt cache and MTP off, matched genuine-Metal settings; only C30E_CCTV differs",
+  "resource_preflight": "PASS: Apple M4 16 GiB, 39% system memory free, 17 GiB disk available, no competing Qwen process; separate 262 MiB embedding server left untouched",
+  "evidence_preservation": "PASS: fresh scoped run directory; raw protocol and parsed records retained for every synthetic success and failure; failed launch requires STOP before second launch",
+  "validator_classification": "17-event independent fixture COMPLETE_FOR_PROFILE; 889-event mixed-provenance plan INDETERMINATE with 9 unqualified mask bits (IDENTITY|RELATIONSHIP), no self-acceptance"
+}

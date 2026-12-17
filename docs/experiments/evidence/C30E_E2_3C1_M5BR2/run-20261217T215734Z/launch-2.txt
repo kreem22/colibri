@@ -1,0 +1,1 @@
+launch=2 arm=ON driver=direct start_utc=2026-12-17T22:09:45Z
