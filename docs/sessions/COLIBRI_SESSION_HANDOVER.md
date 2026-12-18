@@ -6914,3 +6914,26 @@ E2.4BR1 record (aggregate checks run after bounded reads, worst-case bound
 6c42e916…; 17 export_id unchanged 88837f45…. Evidence:
 `docs/experiments/evidence/C30E_E2_4BR2/run-20261218T032225Z`. E2.4C/D, E2.5,
 E3, C31 and self-acceptance not authorized.
+
+## 61. E2.4BR3 — Structural Publication Integrity Closure
+
+Baseline `7945055a39da5c6f0a8d2ca2b3cf54f890aa42d9` was verified locally, at
+the tracking ref and actual remote `fork/feature-C30E-CCTV`. Seven independently
+reproduced mutations — (A) ledger unqualified_names=[], (B) ledger
+completeness_established=True, (C) ledger findings_total=332, (D) GPU
+duration_claim=42, (E) historical export_id=zeros, (F) historical record_kind
+=gpu_observation, (G) footage inputs[0].sha256=zeros — were all rejected by a
+complete structural cross_check (full-object equality against the single shared
+model; canonical serialization; per-layer failure codes). 14 new focused controls
+(tests 68–81) cover all seven plus nested-field removal, unexpected-field
+addition, envelope-metadata, unavailable-timing-semantics and contradictory
+historical-content mutations, and publication failure for fabricated duration
+and incorrect footage digest. Controls 81/81 passing. Both retained exports
+byte-identical to E2.4BR2 (889 footage
+1a3a8cabbf8e52e15caf876f7ec2336af8bcdfb117f0fe8d8aec07a36a6eb3af; 889 ledger
+026d4f56fc2122b48670c46f2cb60faea8ef34252fa2ba6d1ab3761d4d26ada0; 17 footage
+707628098ac31d5dbfcbffdc909970944949c4feb85acc4c4f292283b6ce35dc; 17 ledger
+30ceb95ad066b87ea15aeb58700a25d844c34d1142fb75b316fe17267b4c0d7e). Both export
+identities unchanged. Evidence:
+`docs/experiments/evidence/C30E_E2_4BR3/run-20261218T034801Z`. E2.4C/D, E2.5,
+E3, C31 and self-acceptance not authorized.

@@ -122,101 +122,157 @@ def _expected_record_kind(family_code: int) -> str:
     }.get(family_code, "other_observation")
 
 
-def cross_check(footage: bytes, ledger: bytes, model: dict[str, Any]) -> None:
-    a = C.strict_json(footage, "footage_output")
-    lines = ledger.decode("utf-8").splitlines()
-    first = C.strict_json(lines[0].encode("utf-8") if lines else b"", "ledger_meta_output")
+def _mask_names(mask):
+    return [{0: "IDENTITY", 1: "SEQUENCE", 2: "LOSS", 3: "RELATIONSHIP",
+             4: "CLOCK", 5: "CONSERVATION"}[i]
+            for i in range(6) if mask & (1 << i)]
+
+
+def _expected_semantics(event):
+    family = event["header"]["event_family"]["code"]
+    parent = event["header"].get("parent_task_id")
+    if family == 1:
+        return {
+            "temporal_claim": "none",
+            "logical_envelope_only": True,
+            "parent_containment": None if parent == "0" else {
+                "parent_task_id": parent,
+                "source_task_id": event["header"]["task_id"],
+                "relationship_class": "containment_not_dependency",
+                "record_ref": event["record_ref"],
+            },
+        }
+    if family == 5:
+        return {
+            "observed_stage_only": True,
+            "gpu_execution_interval": None,
+            "scheduled_state": None,
+            "duration_claim": None,
+            "no_device_clock_claim": True,
+        }
+    if family == 2:
+        return {
+            "relationship_class": "dependency_or_typed_edge",
+            "no_inferred_dependency": True,
+        }
+    return {"temporal_claim": "none"}
+
+
+def _expected_meta(model):
     canonical = model["interpretation"]["canonical"]
     historical = model["interpretation"]["historical_attestations"]
+    coverage = model.get("coverage", {})
+    entire = coverage.get("entire_model_request", {}) if isinstance(coverage, dict) else {}
+    return {
+        "record_kind": "ledger_meta",
+        "schema": C.SCHEMA_D,
+        "schema_version": 1,
+        "export_id": model["export_id"],
+        "canonicalization": "sorted_keys;u64_as_decimal_strings;no_floats",
+        "line_order": "record_index_then_historical_attestation_id",
+        "profile": C.EXPORT_PROFILE,
+        "camera_profile": C.CAMERA_PROFILE,
+        "subject": model["subject"],
+        "inputs": model["inputs"],
+        "source_binding": {
+            "descriptor_id": model["source_summary"]["descriptor"]["descriptor_id"],
+            "descriptor_sha256": model["source_summary"]["descriptor"]["sha256"],
+            "attestation_id": canonical["attestation_id"],
+            "attestation_subject_id": canonical["subject_id"],
+            "attestation_role": canonical["role"],
+            "source_artifact": canonical["source_artifact"],
+            "authority": canonical["authority"],
+        },
+        "subject_classification": {
+            "code": canonical["classification"]["code"],
+            "name": canonical["classification"]["name"],
+            "dimensions_evaluated_mask": canonical["dimensions_evaluated"],
+            "dimensions_evaluated_names": _mask_names(canonical["dimensions_evaluated"]),
+            "dimensions_interrupted_mask": canonical["dimensions_interrupted"],
+            "dimensions_interrupted_names": _mask_names(canonical["dimensions_interrupted"]),
+            "unqualified_mask": canonical["unqualified_dimensions"],
+            "unqualified_names": _mask_names(canonical["unqualified_dimensions"]),
+            "implemented_dimensions_valid": canonical["implemented_dimensions_valid"],
+            "completeness_established": canonical["completeness_established"],
+            "analysis_eligibility": canonical["analysis_eligibility"],
+        },
+        "findings_written": canonical["findings_written"],
+        "findings_total": None,
+        "findings_truncated": None,
+        "findings_availability": {
+            "findings_total": "UNAVAILABLE_NOT_PRINTED_BY_DRIVER",
+            "findings_truncated": "UNAVAILABLE_NOT_PRINTED_BY_DRIVER",
+        },
+        "coverage": {
+            "entire_model_request": {
+                "status": entire.get("status"),
+                "reason": entire.get("reason"),
+                "caller_context": entire.get("caller_context"),
+            } if entire else None,
+            "eligible_forward_scope": coverage.get("eligible_forward_scope"),
+            "camera_admitted_command_scope": coverage.get("camera_admitted_command_scope"),
+            "observed_records": coverage.get("observed_records"),
+            "conservation_authority": "verbatim_no_exporter_conservation_verdict",
+        },
+        "limitations": model["limitations"],
+        "historical_attestation_count": len(historical),
+        "record_count": len(model["records"]["events"]),
+    }
+
+
+def cross_check(footage: bytes, ledger: bytes, model: dict[str, Any]) -> None:
+    canonical_footage = C.canonical_bytes(model) + b"\n"
+    if footage != canonical_footage:
+        C.fail("RENDER", "footage_structural_mismatch")
+    lines = ledger.decode("utf-8").splitlines()
     events = model["records"]["events"]
-    expected_lines = 1 + len(events) + len(historical)
-    if len(lines) != expected_lines:
+    historical = model["interpretation"]["historical_attestations"]
+    if len(lines) != 1 + len(events) + len(historical):
         C.fail("RENDER", "ledger_line_count")
-    if a.get("export_id") != first.get("export_id") or a.get("export_id") != model["export_id"]:
-        C.fail("RENDER", "export_id_disagreement")
-    if (a["interpretation"]["canonical"]["classification"]["code"] != first["subject_classification"]["code"]
-            or a["interpretation"]["canonical"]["classification"]["name"] != first["subject_classification"]["name"]):
-        C.fail("RENDER", "classification_disagreement")
-    if a["limitations"] != first["limitations"]:
-        C.fail("RENDER", "limitations_disagreement")
-    if first["record_count"] != len(events):
-        C.fail("RENDER", "record_count_disagreement")
-    if a["subject"] != first["subject"]:
-        C.fail("RENDER", "subject_disagreement")
-    if first["profile"] != a["profile"]:
-        C.fail("RENDER", "profile_disagreement")
-    if first["subject_classification"]["unqualified_mask"] != canonical["unqualified_dimensions"]:
-        C.fail("RENDER", "unqualified_mask_disagreement")
-    if first["subject_classification"]["dimensions_evaluated_mask"] != canonical["dimensions_evaluated"]:
-        C.fail("RENDER", "evaluated_mask_disagreement")
-    if first["subject_classification"]["dimensions_interrupted_mask"] != canonical["dimensions_interrupted"]:
-        C.fail("RENDER", "interrupted_mask_disagreement")
-    if first["findings_written"] != canonical["findings_written"]:
-        C.fail("RENDER", "findings_written_disagreement")
-    if first.get("inputs") != model["inputs"]:
-        C.fail("RENDER", "input_bindings_disagreement")
-    sb = first.get("source_binding", {})
-    if sb.get("descriptor_sha256") != model["source_summary"]["descriptor"]["sha256"]:
-        C.fail("RENDER", "source_binding_descriptor_sha_disagreement")
-    if sb.get("descriptor_id") != model["source_summary"]["descriptor"]["descriptor_id"]:
-        C.fail("RENDER", "source_binding_descriptor_id_disagreement")
-    if sb.get("attestation_id") != canonical["attestation_id"]:
-        C.fail("RENDER", "source_binding_attestation_id_disagreement")
-    if sb.get("attestation_subject_id") != canonical["subject_id"]:
-        C.fail("RENDER", "source_binding_attestation_subject_disagreement")
-    if sb.get("attestation_role") != canonical["role"]:
-        C.fail("RENDER", "source_binding_attestation_role_disagreement")
-    if sb.get("source_artifact") != canonical["source_artifact"]:
-        C.fail("RENDER", "source_binding_source_artifact_disagreement")
-    if sb.get("authority") != canonical["authority"]:
-        C.fail("RENDER", "source_binding_authority_disagreement")
-    if a["coverage"]["entire_model_request"]["status"] != first["coverage"]["entire_model_request"]["status"]:
-        C.fail("RENDER", "coverage_status_disagreement")
-    if a["coverage"]["entire_model_request"]["reason"] != first["coverage"]["entire_model_request"]["reason"]:
-        C.fail("RENDER", "coverage_reason_disagreement")
-    if a["coverage"].get("observed_records") != first["coverage"].get("observed_records"):
-        C.fail("RENDER", "observed_records_disagreement")
-    if first["coverage"].get("eligible_forward_scope") != a["coverage"].get("eligible_forward_scope"):
-        C.fail("RENDER", "eligible_forward_scope_disagreement")
-    if first["coverage"].get("camera_admitted_command_scope") != a["coverage"].get("camera_admitted_command_scope"):
-        C.fail("RENDER", "camera_admitted_command_scope_disagreement")
-    if first["coverage"]["conservation_authority"] != a["source_summary"]["stats_interpretation"]:
-        C.fail("RENDER", "conservation_authority_disagreement")
-    if first["historical_attestation_count"] != len(historical):
-        C.fail("RENDER", "historical_attestation_count_disagreement")
-    if first.get("record_kind") != "ledger_meta":
-        C.fail("RENDER", "ledger_meta_record_kind")
-    event_lines = lines[1:1 + len(events)]
-    for line, event in zip(event_lines, events):
+    for line in lines:
+        if line.endswith(" ") or line.endswith("\t"):
+            C.fail("RENDER", "ledger_line_trailing_whitespace")
+    first = C.strict_json(lines[0].encode("utf-8"), "ledger_meta_output")
+    if first != _expected_meta(model):
+        C.fail("RENDER", "ledger_meta_structural_mismatch")
+    if C.canonical_bytes(first) != lines[0].encode("utf-8"):
+        C.fail("RENDER", "ledger_meta_serialization")
+    for idx, (line, event) in enumerate(zip(lines[1:1 + len(events)], events)):
         obj = C.strict_json(line.encode("utf-8"), "ledger_line")
-        if obj.get("record_ref") != event["record_ref"]:
-            C.fail("RENDER", "record_ref_disagreement")
-        if obj.get("export_id") != model["export_id"]:
-            C.fail("RENDER", "record_export_id_disagreement")
-        expected_kind = _expected_record_kind(event["header"]["event_family"]["code"])
-        if obj.get("record_kind") != expected_kind:
-            C.fail("RENDER", "record_kind_disagreement")
-        if obj.get("header") != event["header"]:
-            C.fail("RENDER", "header_disagreement")
-        if obj.get("payload") != event["payload"]:
-            C.fail("RENDER", "payload_disagreement")
-        if obj.get("evidence_class") != event["evidence_class"]:
-            C.fail("RENDER", "evidence_class_disagreement")
-        if obj.get("structural_status") != event["structural_status"]:
-            C.fail("RENDER", "structural_status_disagreement")
+        expected = {
+            "schema": C.SCHEMA_D,
+            "schema_version": 1,
+            "export_id": model["export_id"],
+            "record_kind": _expected_record_kind(event["header"]["event_family"]["code"]),
+            "record_ref": event["record_ref"],
+            "evidence_class": event["evidence_class"],
+            "structural_status": event["structural_status"],
+            "header": event["header"],
+            "payload": event["payload"],
+            "semantics": _expected_semantics(event),
+        }
+        if obj != expected:
+            C.fail("RENDER", "event_line_structural_mismatch")
+        if C.canonical_bytes(obj) != line.encode("utf-8"):
+            C.fail("RENDER", "event_line_serialization")
     historical_lines = lines[1 + len(events):]
     for line, item in zip(historical_lines, historical):
         obj = C.strict_json(line.encode("utf-8"), "ledger_historical_line")
-        if obj.get("attestation_id") != item["attestation_id"]:
-            C.fail("RENDER", "historical_attestation_id_disagreement")
-        if obj.get("does_not_override_canonical") is not True:
-            C.fail("RENDER", "historical_non_override_disagreement")
-        if obj.get("classification") != item["classification"]:
-            C.fail("RENDER", "historical_classification_disagreement")
-        if obj.get("findings_written") != item["findings_written"]:
-            C.fail("RENDER", "historical_findings_written_disagreement")
-        if obj.get("authority") != "caller_supplied_unauthenticated":
-            C.fail("RENDER", "historical_authority_disagreement")
+        expected = {
+            "schema": C.SCHEMA_D,
+            "schema_version": 1,
+            "export_id": model["export_id"],
+            "record_kind": "historical_attestation_summary",
+            "attestation_id": item["attestation_id"],
+            "classification": item["classification"],
+            "findings_written": item["findings_written"],
+            "does_not_override_canonical": True,
+            "authority": "caller_supplied_unauthenticated",
+        }
+        if obj != expected:
+            C.fail("RENDER", "historical_line_structural_mismatch")
+        if C.canonical_bytes(obj) != line.encode("utf-8"):
+            C.fail("RENDER", "historical_line_serialization")
 
 
 def publish(output: str, footage: bytes, ledger: bytes, model: dict[str, Any]) -> None:

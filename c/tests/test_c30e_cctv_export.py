@@ -950,3 +950,202 @@ class F04BR2Controls(unittest.TestCase):
                 CLI.publish(str(out), footage, bad_ledger, model)
             self.assertFalse(out.exists())
             self.assertEqual([p for p in root.iterdir() if p.name.startswith(".c30e-export-")], [])
+
+
+class F04BR3Controls(unittest.TestCase):
+    def _prepare_889(self, root):
+        files = copy_subject(root, "889")
+        args = cli_args("889", files, root / "out")
+        parsed = CLI.build_parser().parse_args(args)
+        bundle, model = CLI.prepare(parsed)
+        footage = R.render_footage(model)
+        ledger = R.render_ledger(model)
+        return bundle, model, footage, ledger
+
+    def _mutate_meta(self, ledger, fn):
+        lines = ledger.decode().splitlines()
+        first = json.loads(lines[0])
+        fn(first)
+        lines[0] = C.canonical_bytes(first).decode().rstrip("\n")
+        return ("\n".join(lines) + "\n").encode()
+
+    def _find_line(self, ledger, kind):
+        lines = ledger.decode().splitlines()
+        for i, line in enumerate(lines):
+            if json.loads(line).get("record_kind") == kind:
+                return lines, i
+        raise AssertionError("no line of kind " + kind)
+
+    def _mutate_line(self, ledger, kind, mutate):
+        lines = ledger.decode().splitlines()
+        for i, line in enumerate(lines):
+            obj = json.loads(line)
+            if obj.get("record_kind") == kind:
+                mutate(obj)
+                lines[i] = C.canonical_bytes(obj).decode().rstrip("\n")
+                return ("\n".join(lines) + "\n").encode()
+        raise AssertionError("no line of kind " + kind)
+
+    def test_68_unqualified_names_mutation_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model, footage, ledger = self._prepare_889(root)
+            ledger2 = self._mutate_meta(ledger, lambda first: first["subject_classification"].__setitem__("unqualified_names", []))
+            with self.assertRaises(C.ExportError):
+                CLI.cross_check(footage, ledger2, model)
+
+    def test_69_completeness_established_mutation_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model, footage, ledger = self._prepare_889(root)
+            ledger2 = self._mutate_meta(ledger, lambda first: first["subject_classification"].__setitem__("completeness_established", True))
+            with self.assertRaises(C.ExportError):
+                CLI.cross_check(footage, ledger2, model)
+
+    def test_70_findings_total_mutation_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model, footage, ledger = self._prepare_889(root)
+            ledger2 = self._mutate_meta(ledger, lambda first: first.__setitem__("findings_total", 332))
+            with self.assertRaises(C.ExportError):
+                CLI.cross_check(footage, ledger2, model)
+
+    def test_71_gpu_duration_claim_mutation_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model, footage, ledger = self._prepare_889(root)
+            def fn(obj): obj["semantics"]["duration_claim"] = 42
+            ledger2 = self._mutate_line(ledger, "gpu_observation", fn)
+            with self.assertRaises(C.ExportError):
+                CLI.cross_check(footage, ledger2, model)
+
+    def test_72_historical_export_id_mutation_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model, footage, ledger = self._prepare_889(root)
+            lines = ledger.decode().splitlines()
+            obj = json.loads(lines[-1])
+            obj["export_id"] = "0" * 64
+            lines[-1] = C.canonical_bytes(obj).decode().rstrip("\n")
+            ledger2 = ("\n".join(lines) + "\n").encode()
+            with self.assertRaises(C.ExportError):
+                CLI.cross_check(footage, ledger2, model)
+
+    def test_73_historical_record_kind_mutation_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model, footage, ledger = self._prepare_889(root)
+            lines = ledger.decode().splitlines()
+            obj = json.loads(lines[-1])
+            obj["record_kind"] = "gpu_observation"
+            lines[-1] = C.canonical_bytes(obj).decode().rstrip("\n")
+            ledger2 = ("\n".join(lines) + "\n").encode()
+            with self.assertRaises(C.ExportError):
+                CLI.cross_check(footage, ledger2, model)
+
+    def test_74_footage_input_digest_mutation_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model, footage, ledger = self._prepare_889(root)
+            a = json.loads(footage)
+            a["inputs"][0]["sha256"] = "0" * 64
+            bad_footage = C.canonical_bytes(a) + b"\n"
+            with self.assertRaises(C.ExportError):
+                CLI.cross_check(bad_footage, ledger, model)
+
+    def test_75_nested_field_removed_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model, footage, ledger = self._prepare_889(root)
+            lines = ledger.decode().splitlines()
+            obj = json.loads(lines[1])
+            del obj["payload"]["source_symbol"]
+            lines[1] = C.canonical_bytes(obj).decode().rstrip("\n")
+            ledger2 = ("\n".join(lines) + "\n").encode()
+            with self.assertRaises(C.ExportError):
+                CLI.cross_check(footage, ledger2, model)
+
+    def test_76_unexpected_field_added_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model, footage, ledger = self._prepare_889(root)
+            ledger2 = self._mutate_meta(ledger, lambda first: first.__setitem__("unexpected_field", "x"))
+            with self.assertRaises(C.ExportError):
+                CLI.cross_check(footage, ledger2, model)
+
+    def test_77_common_envelope_metadata_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model, footage, ledger = self._prepare_889(root)
+            lines = ledger.decode().splitlines()
+            obj = json.loads(lines[1])
+            obj["schema"] = "wrong.schema/1"
+            lines[1] = C.canonical_bytes(obj).decode().rstrip("\n")
+            ledger2 = ("\n".join(lines) + "\n").encode()
+            with self.assertRaises(C.ExportError):
+                CLI.cross_check(footage, ledger2, model)
+
+    def test_78_incorrect_unavailable_timing_semantics_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model, footage, ledger = self._prepare_889(root)
+            def fn(obj): obj["semantics"]["gpu_execution_interval"] = "UNAVAILABLE"
+            ledger2 = self._mutate_line(ledger, "gpu_observation", fn)
+            with self.assertRaises(C.ExportError):
+                CLI.cross_check(footage, ledger2, model)
+
+    def test_79_contradictory_historical_content_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model, footage, ledger = self._prepare_889(root)
+            lines = ledger.decode().splitlines()
+            obj = json.loads(lines[-1])
+            obj["findings_written"] = 999
+            lines[-1] = C.canonical_bytes(obj).decode().rstrip("\n")
+            ledger2 = ("\n".join(lines) + "\n").encode()
+            with self.assertRaises(C.ExportError):
+                CLI.cross_check(footage, ledger2, model)
+
+    def test_80_publication_failure_fabricated_gpu_duration(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            files = copy_subject(root, "17")
+            out = root / "out"
+            args = cli_args("17", files, out)
+            parsed = CLI.build_parser().parse_args(args)
+            bundle, model = CLI.prepare(parsed)
+            footage = R.render_footage(model)
+            ledger = R.render_ledger(model)
+            lines = ledger.decode().splitlines()
+            mutated = False
+            for i, line in enumerate(lines):
+                obj = json.loads(line)
+                if obj.get("record_kind") == "gpu_observation":
+                    obj["semantics"]["duration_claim"] = 42
+                    lines[i] = C.canonical_bytes(obj).decode().rstrip("\n")
+                    mutated = True
+                    break
+            self.assertTrue(mutated)
+            bad_ledger = ("\n".join(lines) + "\n").encode()
+            with self.assertRaises(C.ExportError):
+                CLI.publish(str(out), footage, bad_ledger, model)
+            self.assertFalse(out.exists())
+            self.assertEqual([p for p in root.iterdir() if p.name.startswith(".c30e-export-")], [])
+
+    def test_81_publication_failure_incorrect_footage_digest(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            files = copy_subject(root, "17")
+            out = root / "out"
+            args = cli_args("17", files, out)
+            parsed = CLI.build_parser().parse_args(args)
+            bundle, model = CLI.prepare(parsed)
+            footage = R.render_footage(model)
+            ledger = R.render_ledger(model)
+            a = json.loads(footage)
+            a["inputs"][0]["sha256"] = "0" * 64
+            bad_footage = C.canonical_bytes(a) + b"\n"
+            with self.assertRaises(C.ExportError):
+                CLI.publish(str(out), bad_footage, ledger, model)
+            self.assertFalse(out.exists())
+            self.assertEqual([p for p in root.iterdir() if p.name.startswith(".c30e-export-")], [])
