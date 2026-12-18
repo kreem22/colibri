@@ -105,7 +105,37 @@ subjects remain 25/25 independently reconciled; all eight output hashes, both
 export identities, frozen-validator classifications and six non-overriding
 historical attestations remain covered by the accepted campaign regression.
 
-## 7. Stop condition
+## 7. Final bounded qualification record
+
+**Tested implementation commit:** `d2802cbb` (committed and pushed before the
+isolated run; local HEAD, tracking ref and actual remote HEAD agreed).
+**Compact evidence directory:**
+`docs/experiments/evidence/C30E_E2_5R2/run-20260718T010000Z/`.
+
+Final verification:
+
+- accepted E2.4 authority: 231/231 PASS;
+- accepted E2.5R1 focused controls: 4/4 PASS;
+- newly added E2.5R2 focused controls: 6/6 PASS;
+- normal and fail-fast ASan/UBSan compiled fixture: PASS;
+- subject 17 and subject 889: 25/25 each;
+- all eight hashes and both export identities: matched;
+- frozen-validator classification: matched;
+- protected paths: unchanged;
+- evidence manifest: all entries verified;
+- requirement matrix: 48 obligations retained; 32 accepted-qualified,
+  5 new-integrated-qualified, 2 component-level deterministic, 5 explicit
+  profile limitations, 3 deferred-runtime, and 1 BLOCKED mandatory obligation
+  (A04);
+- campaign execution verdict: success;
+- overall E2 qualification verdict: **NOT QUALIFIED** because A04 remains
+  mandatory and BLOCKED;
+- independent E2.6 review eligibility: yes.
+
+The evidence-only publication commit follows the tested implementation and is
+not part of it.
+
+## 8. Stop condition
 
 Overall E2 remains pending because A04 is mandatory and BLOCKED. Stop for
 independent E2.6 review. No self-acceptance and no E3 work.

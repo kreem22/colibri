@@ -1,0 +1,454 @@
+{
+ "disposition": {
+  "BLOCKED_UNSUPPORTED_MANDATORY_OBLIGATION": 1,
+  "DEFERRED_TO_AUTHORIZED_RUNTIME_GATE": 3,
+  "EXPLICIT_SUPPORTED_PROFILE_LIMITATION": 5,
+  "QUALIFIED_BY_ACCEPTED_EVIDENCE": 32,
+  "QUALIFIED_BY_COMPONENT_LEVEL_DETERMINISTIC_FIXTURE": 2,
+  "QUALIFIED_BY_NEW_INTEGRATED_FIXTURE": 5
+ },
+ "master": "Phase E2 + D1-D4",
+ "requirements": [
+  {
+   "area": "A",
+   "evidence": "typed CPU camera fixtures (M1/M4), C30d r2 19-region ledger, M5BR2 OFF/ON matched outputs",
+   "id": "A01",
+   "note": "Offline/logical scope; actual production CPU execution is E3.",
+   "requirement": "CPU-only execution and logical CPU adapter observation",
+   "source": "C30E_CPU_METAL_EXECUTION_SURVEILLANCE.md \u00a7\u00a71,5; E2.3 plan \u00a7\u00a72,6",
+   "tier": "QUALIFIED_BY_ACCEPTED_EVIDENCE"
+  },
+  {
+   "area": "A",
+   "evidence": "E2.5R2 component-level deterministic fixture c/tests/test_c30e_cctv_e25r2.c: producer task 10 computes 41, consumer task 20 genuinely consumes it to compute 42; accepted recorder preserves TASK lifecycle and observed DATA EDGE 10->20; accepted frozen validator qualifies the RELATIONSHIP dimension against independently declared expectations. Negative controls establish missing EDGE fails closed and shared parent/temporal order is not dependency.",
+   "id": "A02",
+   "note": "Component-level recorder/validator qualification only. The accepted descriptor's empty source_rule policy still refuses EDGE end-to-end export; no production emitter or retained production dependency chain is claimed.",
+   "requirement": "Known dependency chain (observed + inferred source edges)",
+   "source": "C30E_PREINSTALLATION_OBSERVER_CONTRACT.md \u00a72 row at line 90; E0 capability map lines 742-745",
+   "tier": "QUALIFIED_BY_COMPONENT_LEVEL_DETERMINISTIC_FIXTURE"
+  },
+  {
+   "area": "A",
+   "evidence": "E2.5R2 component-level deterministic fixture c/tests/test_c30e_cctv_e25r2.c records independent tasks 30 and 40: both CREATED+READY; task 30 alone is ASSIGNED+BEGIN while task 40 remains READY. Focused controls test_c30e_cctv_export_e25r2.py test_03_independent_ready_pair_preserves_assignment_distinction and test_04_missing_readiness_is_not_inferred_from_creation reconcile exact state sequences.",
+   "id": "A03",
+   "note": "Qualifies explicit READY/ASSIGNED/BEGIN preservation at component tier. It does not claim production readiness detection or scheduling intelligence; creation and eligibility do not imply readiness.",
+   "requirement": "Independent ready pair classification (ready vs eligible vs assigned)",
+   "source": "C30E_PREINSTALLATION_OBSERVER_CONTRACT.md \u00a72 row at line 90; E0 capability map lines 742-745",
+   "tier": "QUALIFIED_BY_COMPONENT_LEVEL_DETERMINISTIC_FIXTURE"
+  },
+  {
+   "area": "A",
+   "evidence": "BLOCKED: task 50 independently READY is recorded, but the accepted schema has no task-level resource-eligibility decision and no accepted production observation site combines independently-ready state with a resource refusal for the same task. M2-F01 eligibility/refusal remains execution-profile evidence, not task-readiness evidence.",
+   "id": "A04",
+   "note": "A refusal alone does not establish independent readiness. No resource availability, contention or scheduler conclusion is fabricated.",
+   "requirement": "Resource-ineligible independent work",
+   "source": "C30E_PREINSTALLATION_OBSERVER_CONTRACT.md \u00a72 row at line 90 and readiness/resource distinction at lines 178-187",
+   "tier": "BLOCKED_UNSUPPORTED_MANDATORY_OBLIGATION"
+  },
+  {
+   "area": "A",
+   "evidence": "C30d worker-body/team summaries; M4 19-region fixture; barrier/OS-scheduled fields",
+   "id": "A05",
+   "note": "Only elapsed body summaries; barrier wait and scheduled time UNAVAILABLE; no capacity-body inference.",
+   "requirement": "OpenMP barrier and uneven worker completion",
+   "source": "E2.3 plan C6; preinstallation contract \u00a74",
+   "tier": "EXPLICIT_SUPPORTED_PROFILE_LIMITATION"
+  },
+  {
+   "area": "A",
+   "evidence": "C30d pre_attn_sgemm team=1/workers=0/body=0 opaque envelope; E2.4 export",
+   "id": "A06",
+   "note": "External-pool envelope, not OMP topology; no invented worker identity.",
+   "requirement": "Opaque Accelerate execution boundaries",
+   "source": "Preinstallation contract \u00a74; C30d SGEMM accounting; E2.4 contract F3/F4",
+   "tier": "EXPLICIT_SUPPORTED_PROFILE_LIMITATION"
+  },
+  {
+   "area": "A",
+   "evidence": "E2.2e CONSERVATION; M5BR2 parents 4->3,5->4,6->5; E2.4 six-layer coverage",
+   "id": "A07",
+   "note": "Envelopes and subsets mutually exclusive in top-level sums.",
+   "requirement": "Parent/child no-double-counting",
+   "source": "C30e master \u00a74 trace contract; preinstallation contract \u00a71 conservation",
+   "tier": "QUALIFIED_BY_ACCEPTED_EVIDENCE"
+  },
+  {
+   "area": "A",
+   "evidence": "M2 identity/sequence fixtures; E2.2b/E2.2f; E2.4 25/25 record_ref reconciliation",
+   "id": "A08",
+   "note": "Identity stability verified from source bytes, not artifact agreement.",
+   "requirement": "Stable task, request and forward identity",
+   "source": "C30e master \u00a74 identity; E2.3 plan \u00a72.3",
+   "tier": "QUALIFIED_BY_ACCEPTED_EVIDENCE"
+  },
+  {
+   "area": "B",
+   "evidence": "M5A retained genuine model-free Metal GEMV; M4 stub GEMV integrated scenarios",
+   "id": "B01",
+   "note": "Stub is not genuine Metal; M5A is genuine model-free execution evidence.",
+   "requirement": "Eligible S=1 synchronous Metal shape",
+   "source": "C30e master \u00a73 source map; preinstallation contract \u00a75.1",
+   "tier": "QUALIFIED_BY_ACCEPTED_EVIDENCE"
+  },
+  {
+   "area": "B",
+   "evidence": "M2/M4 gathered multi and refusal fixtures; E1 accepted gathered multi",
+   "id": "B02",
+   "note": "Normal speculation gate preserved; controlled verify is E3/separate.",
+   "requirement": "Supported and unsupported S>1 shapes",
+   "source": "C30e master \u00a73; E1 ordinary profile S=1/S=2 gathered",
+   "tier": "QUALIFIED_BY_ACCEPTED_EVIDENCE"
+  },
+  {
+   "area": "B",
+   "evidence": "M4 integrated GEMV/MULTI; retained 29 GEMV + 3 MULTI admitted commands",
+   "id": "B03",
+   "note": "Per-dispatch MULTI chains remain UNAVAILABLE.",
+   "requirement": "GEMV and MULTI lifecycle distinctions",
+   "source": "E2.3 plan C7/C8; E2.4 contract F7",
+   "tier": "QUALIFIED_BY_ACCEPTED_EVIDENCE"
+  },
+  {
+   "area": "B",
+   "evidence": "accepted lifecycle init-fail/alloc-fail; M2 early-refusal",
+   "id": "B04",
+   "note": "Observation failure never fails inference.",
+   "requirement": "Backend initialization refusal",
+   "source": "E2.3 plan C0 gates; lifecycle fixture init-fail",
+   "tier": "QUALIFIED_BY_ACCEPTED_EVIDENCE"
+  },
+  {
+   "area": "B",
+   "evidence": "M2R1 early-refusal x4, M2R2 publication-registration safety, E2.2 resource controls",
+   "id": "B05",
+   "note": "",
+   "requirement": "Range, admission and resource refusal",
+   "source": "Preinstallation contract \u00a71; D1/D3; E2.3 plan \u00a76.5",
+   "tier": "QUALIFIED_BY_ACCEPTED_EVIDENCE"
+  },
+  {
+   "area": "B",
+   "evidence": "M2 partial-batch-fallback; M4 caller fallback; E2.4 GPU_DISCARDED/CPU_RECOMPUTED states",
+   "id": "B06",
+   "note": "Silent fallback is never counted as a Metal result.",
+   "requirement": "Explicit CPU fallback",
+   "source": "Preinstallation contract \u00a75.1; D4",
+   "tier": "QUALIFIED_BY_ACCEPTED_EVIDENCE"
+  },
+  {
+   "area": "B",
+   "evidence": "M2 disposition-proven-abandonment/partial-then-consume; M4 integrated refusal",
+   "id": "B07",
+   "note": "CPU recomputation is a distinct child, not success of the refused attempt.",
+   "requirement": "Partial GPU work then CPU recomputation",
+   "source": "E2.3 plan C7; preinstallation contract \u00a71",
+   "tier": "QUALIFIED_BY_ACCEPTED_EVIDENCE"
+  },
+  {
+   "area": "B",
+   "evidence": "M4 m4-integrated-error/unpublished; E2.4 PUBLISHED state kept separate from COMPLETED",
+   "id": "B08",
+   "note": "Completion is not publication; publication is not consumption.",
+   "requirement": "Completed but unpublished work",
+   "source": "E2.3 plan C8; E2.4 contract \u00a76.5",
+   "tier": "QUALIFIED_BY_ACCEPTED_EVIDENCE"
+  },
+  {
+   "area": "B",
+   "evidence": "M4 discarded settlement; E2.4 GPU_DISCARDED state and settlement counts",
+   "id": "B09",
+   "note": "Settlement is an observed fact, not a completion inference.",
+   "requirement": "Published but discarded work",
+   "source": "E2.3 plan C8; E2.4 contract \u00a76.5",
+   "tier": "QUALIFIED_BY_ACCEPTED_EVIDENCE"
+  },
+  {
+   "area": "B",
+   "evidence": "M4 error-terminal/other-terminal (typed/injected); E2.4 ERROR state code",
+   "id": "B10",
+   "note": "Real physical device loss is UNTESTED, fail closed; not provoked.",
+   "requirement": "Terminal error and cleanup",
+   "source": "Preinstallation contract \u00a75; E2.3 plan C10",
+   "tier": "QUALIFIED_BY_ACCEPTED_EVIDENCE"
+  },
+  {
+   "area": "B",
+   "evidence": "M2 duplicate-settle/wrong-quantity/stale-token-forward; E2.4DR1 F01 eight mutations",
+   "id": "B11",
+   "note": "Async collector order need not equal causal order; sequence/edges govern.",
+   "requirement": "Missing, duplicate, misattributed and out-of-order command identities",
+   "source": "C30e master \u00a74 validator failure semantics; E2.2b/E2.2f",
+   "tier": "QUALIFIED_BY_ACCEPTED_EVIDENCE"
+  },
+  {
+   "area": "B",
+   "evidence": "M2R2 publication-registration validation; E2.4 MULTI per-slice reconciliation 25/25",
+   "id": "B12",
+   "note": "Per-dispatch chains UNAVAILABLE; aggregate equality is not sufficient.",
+   "requirement": "Per-command vs per-slice accounting",
+   "source": "D3; preinstallation contract \u00a71 conservation; E2.4 contract F7",
+   "tier": "QUALIFIED_BY_ACCEPTED_EVIDENCE"
+  },
+  {
+   "area": "C",
+   "evidence": "Bounded admission: E2.1 in-flight guard; M4 cap-16/two-forward; E2.4 965-record boundary control. Distinct coverage obligation: accepted ConservationFactsControls.test_03_nonzero_stats_do_not_produce_a_conservation_verdict (c/tests/test_c30e_cctv_export_e24dr1.py:933-955) proves capture-cap/resource counters do not alone establish missing/lost admitted evidence; c/tests/c30e_cctv_export/model.py:239-245 distinguishes operations outside admission (UNOBSERVED) from missing/lost admitted evidence (NOT_ESTABLISHED_BY_EXPORTER).",
+   "id": "C01",
+   "note": "64 MiB aggregate ceiling preserved; a cap hit does not by itself prove admitted evidence loss. Operations outside admission remain UNOBSERVED; missing/lost admitted evidence remains NOT_ESTABLISHED_BY_EXPORTER.",
+   "requirement": "Ring overflow and bounded admission",
+   "source": "E2.3 plan \u00a72.2; E2.4 contract F6; E2.4 contract \u00a75 coverage separation",
+   "tier": "QUALIFIED_BY_ACCEPTED_EVIDENCE"
+  },
+  {
+   "area": "C",
+   "evidence": "E2.2 sequence/loss controls; E2.4DR1 F03 Q08 missing-endpoint fixture",
+   "id": "C02",
+   "note": "Missing endpoint stays missing; no invented parent.",
+   "requirement": "Missing records and sequence gaps",
+   "source": "E2.2 validator contract; E2.3 plan \u00a76.2",
+   "tier": "QUALIFIED_BY_ACCEPTED_EVIDENCE"
+  },
+  {
+   "area": "C",
+   "evidence": "E2.4 trace export refusal (CLOCK_QUALIFICATION_REQUIRED); GPU timing UNAVAILABLE",
+   "id": "C03",
+   "note": "Reservation timestamp is not operation time; no CPU/GPU overlap claim.",
+   "requirement": "Missing clock qualification",
+   "source": "Preinstallation contract \u00a73; E2.4 contract \u00a76.3",
+   "tier": "QUALIFIED_BY_ACCEPTED_EVIDENCE"
+  },
+  {
+   "area": "C",
+   "evidence": "E2.2f counter validation; E2.4DR1 F03 Q10 conservation raw counters",
+   "id": "C04",
+   "note": "Invalid counter is unavailable, never zero.",
+   "requirement": "Invalid or unavailable counters",
+   "source": "C30e master \u00a73 counter rules; E2.4 contract F3/F5",
+   "tier": "QUALIFIED_BY_ACCEPTED_EVIDENCE"
+  },
+  {
+   "area": "C",
+   "evidence": "accepted lifecycle cancel/stop cases; typed abort/cancel; source-placement verifiers",
+   "id": "C05",
+   "note": "Cancelled forward is not fully observed/complete.",
+   "requirement": "Cancellation and rollback boundaries",
+   "source": "E2.3 plan C10; q36_spec_rollback",
+   "tier": "QUALIFIED_BY_ACCEPTED_EVIDENCE"
+  },
+  {
+   "area": "C",
+   "evidence": "E2.4 atomic publication campaign; E2.4DR1R1 immutable inputs; pinned hashes",
+   "id": "C06",
+   "note": "Failure leaves no published target or staging residue.",
+   "requirement": "Immutable finalized evidence",
+   "source": "E2.4 contract \u00a74 atomic publication and immutability",
+   "tier": "QUALIFIED_BY_ACCEPTED_EVIDENCE"
+  },
+  {
+   "area": "C",
+   "evidence": "E2.2e conservation; validator stats; E2.4 raw counters with no exporter verdict",
+   "id": "C07",
+   "note": "Balanced counters alone never establish completeness.",
+   "requirement": "Drop and conservation accounting",
+   "source": "E2.2e CONSERVATION; preinstallation contract \u00a71",
+   "tier": "QUALIFIED_BY_ACCEPTED_EVIDENCE"
+  },
+  {
+   "area": "C",
+   "evidence": "M5BR2 matched OFF/ON identical bytes and E1 accounting; lifecycle off cases; execution-boundary audit",
+   "id": "C08",
+   "note": "Real production noninterference and overhead are E3.",
+   "requirement": "Observer-disabled noninterference",
+   "source": "E2.3 plan \u00a76.1; M5BR2 F10",
+   "tier": "QUALIFIED_BY_ACCEPTED_EVIDENCE"
+  },
+  {
+   "area": "C",
+   "evidence": "R3b privacy qualification; E2.4 privacy audit; protected-path verification",
+   "id": "C09",
+   "note": "Forbidden inputs are never opened; no raw payload/secret in evidence.",
+   "requirement": "Privacy and protected-source preservation",
+   "source": "R3b egress; E2.4 contract \u00a75 forbidden inputs",
+   "tier": "QUALIFIED_BY_ACCEPTED_EVIDENCE"
+  },
+  {
+   "area": "D",
+   "evidence": "typed attention/KV fixtures; C30d attention ledger; E2.2f CPU qualification",
+   "id": "D01",
+   "note": "CPU memcpy does not prove GPU semantic compatibility. No new runtime KV observation added.",
+   "requirement": "Actual API invocation vs logical CPU operation",
+   "source": "E2.3 plan C3; preinstallation contract \u00a72 KV row",
+   "tier": "QUALIFIED_BY_ACCEPTED_EVIDENCE"
+  },
+  {
+   "area": "D",
+   "evidence": "M2-F01 eligibility matrix; typed phase fixtures; M5BR2 phase/task plan",
+   "id": "D02",
+   "note": "S>1 can be mux decode, not necessarily verify.",
+   "requirement": "Phase, shape and semantic eligibility",
+   "source": "E2.3 plan C2/C3; M2-F01 eligibility",
+   "tier": "QUALIFIED_BY_ACCEPTED_EVIDENCE"
+  },
+  {
+   "area": "D",
+   "evidence": "standalone GPU KV write/clear refusal; E2.4 fixed limitation set",
+   "id": "D03",
+   "note": "GPU KV execution remains unsupported/unavailable.",
+   "requirement": "Explicitly unsupported or unavailable observations",
+   "source": "E2.3 plan C3/C8; master deferred GPU KV",
+   "tier": "QUALIFIED_BY_ACCEPTED_EVIDENCE"
+  },
+  {
+   "area": "D",
+   "evidence": "E2.4 25/25 reconciliation; no fabricated GPU timing/SCHEDULED/KV facts",
+   "id": "D04",
+   "note": "No new runtime KV observations in this offline assignment.",
+   "requirement": "No manufactured GPU KV eligibility",
+   "source": "E2.4 contract \u00a76.3/\u00a76.7",
+   "tier": "QUALIFIED_BY_ACCEPTED_EVIDENCE"
+  },
+  {
+   "area": "D1-D4",
+   "evidence": "E1 accepted D1 registration/lease fixtures; source-placement verifiers",
+   "id": "D1",
+   "note": "E1 machinery scope; not a new runtime claim.",
+   "requirement": "D1 bounded page-aligned zero-copy views and lease lifetime",
+   "source": "Preinstallation contract \u00a75.1; E2.3 plan C9",
+   "tier": "QUALIFIED_BY_ACCEPTED_EVIDENCE"
+  },
+  {
+   "area": "D1-D4",
+   "evidence": "M2/M4 multi-one-slice/many-slices/mixed; E1 gathered multi",
+   "id": "D2",
+   "note": "",
+   "requirement": "D2 supported gathered multi-row chunks",
+   "source": "Preinstallation contract \u00a75.1",
+   "tier": "QUALIFIED_BY_ACCEPTED_EVIDENCE"
+  },
+  {
+   "area": "D1-D4",
+   "evidence": "M2/M4 multi-dispatch one-command cases; E2.4 MULTI per-slice reconciliation",
+   "id": "D3",
+   "note": "Per-dispatch chains UNAVAILABLE.",
+   "requirement": "D3 gathered multi-dispatch, one-command complete output",
+   "source": "Preinstallation contract \u00a75.1; E2.3 plan C8",
+   "tier": "QUALIFIED_BY_ACCEPTED_EVIDENCE"
+  },
+  {
+   "area": "D1-D4",
+   "evidence": "M2R1 early-refusal; M4 full refusal taxonomy; E2.4 refusal states",
+   "id": "D4",
+   "note": "",
+   "requirement": "D4 per-matrix guard/refusal and full CPU fallback",
+   "source": "Preinstallation contract \u00a75.1",
+   "tier": "QUALIFIED_BY_ACCEPTED_EVIDENCE"
+  },
+  {
+   "area": "INTEGRATED",
+   "evidence": "E2.5 frozen-validator fixture, normal + fail-fast ASan/UBSan",
+   "id": "I01",
+   "note": "Expectations are a source constant, not derived from footage.",
+   "requirement": "Independent drive-time expectation -> frozen-validator interpretation",
+   "source": "validate_c30e_cctv_m5br2_fixture.c (source-pinned expectation plan)",
+   "tier": "QUALIFIED_BY_NEW_INTEGRATED_FIXTURE"
+  },
+  {
+   "area": "INTEGRATED",
+   "evidence": "E2.5 frozen-validator fixture + retained stats/manifest + exported representation",
+   "id": "I02",
+   "note": "Uses accepted interfaces; component-tier reconciliation on retained subject.",
+   "requirement": "Recorder events + final stats + identity/lifecycle + conservation reconciled to a frozen-validator classification",
+   "source": "E2.2f validator v7/v6/v6; E2.3 plan \u00a76",
+   "tier": "QUALIFIED_BY_NEW_INTEGRATED_FIXTURE"
+  },
+  {
+   "area": "INTEGRATED",
+   "evidence": "E2.5 integration reconciliation (25/25 each), eight hashes, two identities",
+   "id": "I03",
+   "note": "Pinned exporter subjects only; no new pin or weakened admission.",
+   "requirement": "Exported representation (A/B/C/D) independently reconciled to source bytes on retained subjects",
+   "source": "E2.4DR1R1 independent checker 25/25 per subject",
+   "tier": "QUALIFIED_BY_NEW_INTEGRATED_FIXTURE"
+  },
+  {
+   "area": "INTEGRATED",
+   "evidence": "E2.5 baseline verification, protected-path verification, isolated-tree run",
+   "id": "I04",
+   "note": "Tested implementation commit recorded separately from evidence publication.",
+   "requirement": "Full chain qualified from an isolated committed tree with protected paths unchanged",
+   "source": "E2.4DR1R1 commit-binding authority",
+   "tier": "QUALIFIED_BY_NEW_INTEGRATED_FIXTURE"
+  },
+  {
+   "area": "INTEGRATED",
+   "evidence": "E2.5 control rerun: 231 tests, 0 failures/errors/skips",
+   "id": "I05",
+   "note": "Counts unchanged; no large historical campaign rerun.",
+   "requirement": "231-control continuity (no accepted control reopened or duplicated)",
+   "source": "E2.4DR1R1 accepted 231-control inventory",
+   "tier": "QUALIFIED_BY_NEW_INTEGRATED_FIXTURE"
+  },
+  {
+   "area": "DEFERRED",
+   "evidence": "No offline fixture is promoted to a production execution guarantee",
+   "id": "E01",
+   "note": "Requires separately authorized E3 runtime qualification.",
+   "requirement": "Actual production CPU/Metal execution and effective path at this baseline",
+   "source": "Preinstallation contract \u00a76; E2.3 plan \u00a76 E3 gate",
+   "tier": "DEFERRED_TO_AUTHORIZED_RUNTIME_GATE"
+  },
+  {
+   "area": "DEFERRED",
+   "evidence": "Trace export refused CLOCK_QUALIFICATION_REQUIRED",
+   "id": "E02",
+   "note": "Clock-domain conversion not qualified; no cross-lane claim.",
+   "requirement": "GPU device intervals, qualified GPU clock error, SCHEDULED state, CPU/GPU overlap",
+   "source": "Preinstallation contract \u00a73; E2.4 contract \u00a76.3",
+   "tier": "DEFERRED_TO_AUTHORIZED_RUNTIME_GATE"
+  },
+  {
+   "area": "DEFERRED",
+   "evidence": "3,902 E1 commands distinct from 32 camera-admitted commands",
+   "id": "E03",
+   "note": "Whole-request coverage UNAVAILABLE; not established offline.",
+   "requirement": "Whole-request coverage and full numerical/KV/recurrent-state/token equivalence",
+   "source": "E2.4 contract F7/F10; E2.4DR1R1 limitations",
+   "tier": "DEFERRED_TO_AUTHORIZED_RUNTIME_GATE"
+  },
+  {
+   "area": "DEFERRED",
+   "evidence": "Accepted schema has no qualified fields for these dimensions",
+   "id": "E04",
+   "note": "UNAVAILABLE dimensions under the accepted profile.",
+   "requirement": "Barrier wait, OS scheduled time, physical core residency, per-dispatch MULTI chains",
+   "source": "E2.3 plan C6/C8; preinstallation contract \u00a74",
+   "tier": "EXPLICIT_SUPPORTED_PROFILE_LIMITATION"
+  },
+  {
+   "area": "DEFERRED",
+   "evidence": "UNKNOWN unconditionally in every accepted result",
+   "id": "E05",
+   "note": "Never derived from a descriptive or truncated trace.",
+   "requirement": "Critical-path eligibility and recoverable-time eligibility",
+   "source": "E2.4 contract \u00a76.3/\u00a76.7; handover resume card",
+   "tier": "EXPLICIT_SUPPORTED_PROFILE_LIMITATION"
+  },
+  {
+   "area": "DEFERRED",
+   "evidence": "Typed/injected terminal fixtures only; real loss untested, fail closed",
+   "id": "E06",
+   "note": "Not provoked by an offline fixture.",
+   "requirement": "Real Metal driver Error / device loss",
+   "source": "Preinstallation contract \u00a75.2; E2.3 plan \u00a76.1",
+   "tier": "EXPLICIT_SUPPORTED_PROFILE_LIMITATION"
+  }
+ ],
+ "schema": "c30e.cctv.e25.requirement-matrix/1",
+ "tiers": [
+  "QUALIFIED_BY_ACCEPTED_EVIDENCE",
+  "QUALIFIED_BY_NEW_INTEGRATED_FIXTURE",
+  "QUALIFIED_BY_COMPONENT_LEVEL_DETERMINISTIC_FIXTURE",
+  "EXPLICIT_SUPPORTED_PROFILE_LIMITATION",
+  "DEFERRED_TO_AUTHORIZED_RUNTIME_GATE",
+  "BLOCKED_UNSUPPORTED_MANDATORY_OBLIGATION"
+ ]
+}

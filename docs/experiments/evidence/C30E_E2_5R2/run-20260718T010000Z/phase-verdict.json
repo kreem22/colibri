@@ -1,0 +1,18 @@
+{
+ "campaign_execution_success": true,
+ "e2_qualified": false,
+ "eligible_for_independent_e2_6_review": true,
+ "evidence_integrity_ok": true,
+ "remaining_mandatory_blockers": [
+  "A04"
+ ],
+ "requirement_matrix_disposition": {
+  "BLOCKED_UNSUPPORTED_MANDATORY_OBLIGATION": 1,
+  "DEFERRED_TO_AUTHORIZED_RUNTIME_GATE": 3,
+  "EXPLICIT_SUPPORTED_PROFILE_LIMITATION": 5,
+  "QUALIFIED_BY_ACCEPTED_EVIDENCE": 32,
+  "QUALIFIED_BY_COMPONENT_LEVEL_DETERMINISTIC_FIXTURE": 2,
+  "QUALIFIED_BY_NEW_INTEGRATED_FIXTURE": 5
+ },
+ "review_scope": "campaign evidence and remaining blockers only; not self-acceptance"
+}
