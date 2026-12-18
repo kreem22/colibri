@@ -96,10 +96,14 @@ PROTECTED_FILES = [
 AUTHORIZED_NEW_FILES = {
     "c/tests/e25_integrated_qualification.py",
     "c/tests/test_c30e_cctv_export_e25r1.py",
+    "c/tests/test_c30e_cctv_export_e25r2.py",
+    "c/tests/e25r2_dependency_fixture.py",
+    "c/tests/test_c30e_cctv_e25r2.c",
     "docs/experiments/C30E_E2_5R1_WORKING.md",
+    "docs/experiments/C30E_E2_5R2_WORKING.md",
     "docs/sessions/COLIBRI_SESSION_HANDOVER.md",
 }
-EVIDENCE_ROOT = "docs/experiments/evidence/C30E_E2_5R1/"
+EVIDENCE_ROOT = "docs/experiments/evidence/C30E_E2_5R2/"
 
 
 def authorized_path(path: str) -> bool:
@@ -112,6 +116,7 @@ def authorized_path(path: str) -> bool:
 # ---------------------------------------------------------------------------
 QUALIFIED_ACCEPTED = "QUALIFIED_BY_ACCEPTED_EVIDENCE"
 QUALIFIED_NEW = "QUALIFIED_BY_NEW_INTEGRATED_FIXTURE"
+QUALIFIED_COMPONENT = "QUALIFIED_BY_COMPONENT_LEVEL_DETERMINISTIC_FIXTURE"
 PROFILE_LIMIT = "EXPLICIT_SUPPORTED_PROFILE_LIMITATION"
 DEFERRED_RUNTIME = "DEFERRED_TO_AUTHORIZED_RUNTIME_GATE"
 BLOCKED = "BLOCKED_UNSUPPORTED_MANDATORY_OBLIGATION"
@@ -123,17 +128,17 @@ REQUIREMENTS = [
          evidence="typed CPU camera fixtures (M1/M4), C30d r2 19-region ledger, M5BR2 OFF/ON matched outputs",
          tier=QUALIFIED_ACCEPTED, note="Offline/logical scope; actual production CPU execution is E3."),
     dict(id="A02", area="A", requirement="Known dependency chain (observed + inferred source edges)",
-         source="C30E_PREINSTALLATION_OBSERVER_CONTRACT.md §2 row 'Logical: ready versus eligible versus assigned?' (lines 90 and 178-187); E0 capability map lines 742-745",
-         evidence="BLOCKED: no accepted dependency-chain fixture. Accepted RelationshipSemanticsControls.test_01_zero_and_nonzero_parent_identities_remain_distinct, test_02_self_referencing_parent_is_not_repaired, test_03_cycle_produces_no_closure_or_transitive_derivation, test_04_missing_endpoint_is_not_invented, and test_06_observed_and_unobserved_edge_records_are_preserved (c/tests/test_c30e_cctv_export_e24dr1.py:725-894) prove containment/typed-edge semantics, not a known dependency chain. Retained evidence has observed dependency edges 0 (docs/experiments/evidence/C30E_E2_4C/run-20261218T050421Z/subject-{17,889}/review.md).",
-         tier=BLOCKED, note="Parent containment is not dependency. No accepted deterministic control establishes the required chain; no edges are fabricated."),
+         source="C30E_PREINSTALLATION_OBSERVER_CONTRACT.md §2 row at line 90; E0 capability map lines 742-745",
+         evidence="E2.5R2 component-level deterministic fixture c/tests/test_c30e_cctv_e25r2.c: producer task 10 computes 41, consumer task 20 genuinely consumes it to compute 42; accepted recorder preserves TASK lifecycle and observed DATA EDGE 10->20; accepted frozen validator qualifies the RELATIONSHIP dimension against independently declared expectations. Negative controls establish missing EDGE fails closed and shared parent/temporal order is not dependency.",
+         tier=QUALIFIED_COMPONENT, note="Component-level recorder/validator qualification only. The accepted descriptor's empty source_rule policy still refuses EDGE end-to-end export; no production emitter or retained production dependency chain is claimed."),
     dict(id="A03", area="A", requirement="Independent ready pair classification (ready vs eligible vs assigned)",
          source="C30E_PREINSTALLATION_OBSERVER_CONTRACT.md §2 row at line 90; E0 capability map lines 742-745",
-         evidence="BLOCKED: M2-F01 case_eligibility_supported, case_eligibility_mtp, case_eligibility_profile_matrix (c/tests/test_qwen36_cctv_metal.c:1527-1600) qualify execution-profile eligibility only. No accepted deterministic control establishes READY versus ASSIGNED versus independently READY.",
-         tier=BLOCKED, note="Eligibility is not readiness or assignment. No READY/ASSIGNED event is fabricated."),
+         evidence="E2.5R2 component-level deterministic fixture c/tests/test_c30e_cctv_e25r2.c records independent tasks 30 and 40: both CREATED+READY; task 30 alone is ASSIGNED+BEGIN while task 40 remains READY. Focused controls test_c30e_cctv_export_e25r2.py test_03_independent_ready_pair_preserves_assignment_distinction and test_04_missing_readiness_is_not_inferred_from_creation reconcile exact state sequences.",
+         tier=QUALIFIED_COMPONENT, note="Qualifies explicit READY/ASSIGNED/BEGIN preservation at component tier. It does not claim production readiness detection or scheduling intelligence; creation and eligibility do not imply readiness."),
     dict(id="A04", area="A", requirement="Resource-ineligible independent work",
          source="C30E_PREINSTALLATION_OBSERVER_CONTRACT.md §2 row at line 90 and readiness/resource distinction at lines 178-187",
-         evidence="BLOCKED: M2-F01 eligibility and early-refusal controls (c/tests/test_qwen36_cctv_metal.c:1527-1600) establish resource/execution-profile refusal, not independent task readiness.",
-         tier=BLOCKED, note="Resource refusal is distinguished from independent readiness; the required combined fact is not established."),
+         evidence="BLOCKED: task 50 independently READY is recorded, but the accepted schema has no task-level resource-eligibility decision and no accepted production observation site combines independently-ready state with a resource refusal for the same task. M2-F01 eligibility/refusal remains execution-profile evidence, not task-readiness evidence.",
+         tier=BLOCKED, note="A refusal alone does not establish independent readiness. No resource availability, contention or scheduler conclusion is fabricated."),
     dict(id="A05", area="A", requirement="OpenMP barrier and uneven worker completion",
          source="E2.3 plan C6; preinstallation contract §4",
          evidence="C30d worker-body/team summaries; M4 19-region fixture; barrier/OS-scheduled fields",
@@ -473,6 +478,19 @@ def run_controls() -> dict:
     return qualify_control_authority(payload, status, inventory)
 
 
+def run_e25r2_controls() -> dict:
+    """Run the focused E2.5R2 component qualification controls."""
+    proc = subprocess.run(
+        [sys.executable, "-m", "unittest", "test_c30e_cctv_export_e25r2"],
+        cwd=str(HERE), capture_output=True, text=True, check=False)
+    return {
+        "command": "python3 -m unittest test_c30e_cctv_export_e25r2",
+        "exit_status": proc.returncode,
+        "ok": proc.returncode == 0,
+        "stderr_tail": proc.stderr.strip().splitlines()[-6:],
+    }
+
+
 def run_focused_controls() -> dict:
     """Run the bounded E2.5R1 integration controls in a fresh child process.
 
@@ -634,12 +652,12 @@ def main(argv: list[str]) -> int:
     write_json(evidence / "requirement-matrix.json", {
         "schema": "c30e.cctv.e25.requirement-matrix/1",
         "master": "Phase E2 + D1-D4",
-        "tiers": [QUALIFIED_ACCEPTED, QUALIFIED_NEW, PROFILE_LIMIT,
+        "tiers": [QUALIFIED_ACCEPTED, QUALIFIED_NEW, QUALIFIED_COMPONENT, PROFILE_LIMIT,
                   DEFERRED_RUNTIME, BLOCKED],
         "requirements": REQUIREMENTS,
         "disposition": {t: sum(1 for r in REQUIREMENTS if r["tier"] == t)
                         for t in [QUALIFIED_ACCEPTED, QUALIFIED_NEW,
-                                  PROFILE_LIMIT, DEFERRED_RUNTIME, BLOCKED]},
+                                  QUALIFIED_COMPONENT, PROFILE_LIMIT, DEFERRED_RUNTIME, BLOCKED]},
     })
     write_json(evidence / "evidence-reuse.json", {
         "schema": "c30e.cctv.e25.evidence-reuse/1",
@@ -651,6 +669,9 @@ def main(argv: list[str]) -> int:
 
     focused = run_focused_controls()
     write_json(evidence / "focused-controls.json", focused)
+
+    r2_controls = run_e25r2_controls()
+    write_json(evidence / "e25r2-controls.json", r2_controls)
 
     recon = reconcile_subjects()
     write_json(evidence / "integration-reconciliation.json", recon)
@@ -664,10 +685,26 @@ def main(argv: list[str]) -> int:
                                      and protected["scope_respected"],
         "controls_231_ok": controls["ok"],
         "focused_controls_ok": focused["ok"],
+        "e25r2_controls_ok": r2_controls["ok"],
         "integrated_reconciliation_ok": recon["ok"],
         "frozen_validator_fixture_ok": fixture["ok"],
     }
     write_json(evidence / "checks.json", checks)
+
+    mandatory_blockers = [r["id"] for r in REQUIREMENTS if r["tier"] == BLOCKED]
+    phase_verdict = {
+        "campaign_execution_success": all(checks.values()),
+        "evidence_integrity_ok": True,  # finalized after checksum verification below
+        "requirement_matrix_disposition": {t: sum(1 for r in REQUIREMENTS if r["tier"] == t)
+                                           for t in [QUALIFIED_ACCEPTED, QUALIFIED_NEW,
+                                                     QUALIFIED_COMPONENT, PROFILE_LIMIT,
+                                                     DEFERRED_RUNTIME, BLOCKED]},
+        "remaining_mandatory_blockers": mandatory_blockers,
+        "e2_qualified": not mandatory_blockers,
+        "eligible_for_independent_e2_6_review": all(checks.values()),
+        "review_scope": "campaign evidence and remaining blockers only; not self-acceptance",
+    }
+    write_json(evidence / "phase-verdict.json", phase_verdict)
 
     manifest = {
         "schema": "c30e.cctv.e25.evidence-manifest/1",
@@ -677,8 +714,11 @@ def main(argv: list[str]) -> int:
         "control_count": controls["tests_run"],
         "matrix_disposition": {t: sum(1 for r in REQUIREMENTS if r["tier"] == t)
                                for t in [QUALIFIED_ACCEPTED, QUALIFIED_NEW,
-                                         PROFILE_LIMIT, DEFERRED_RUNTIME, BLOCKED]},
+                                         QUALIFIED_COMPONENT, PROFILE_LIMIT, DEFERRED_RUNTIME, BLOCKED]},
         "checks": checks,
+        "campaign_execution_success": all(checks.values()),
+        "e2_qualified": not mandatory_blockers,
+        "remaining_mandatory_blockers": mandatory_blockers,
         "qualified": all(checks.values()),
         "note": "Evidence-only publication commit is recorded separately and is "
                 "not part of the tested implementation. No new authority pin, "
