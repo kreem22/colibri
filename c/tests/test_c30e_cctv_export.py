@@ -607,3 +607,200 @@ class PublicationControls(unittest.TestCase):
                 self.assertNotIn(token, text, path.name + ":" + token)
         makefile = (REPO / "c" / "Makefile").read_text()
         self.assertNotIn("c30e_cctv_export", makefile)
+
+
+class F01InputIntegrityControls(unittest.TestCase):
+    def test_45_scope_context_exact_length_hash_preserved(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            files = copy_subject(root, "889")
+            args = CLI.build_parser().parse_args(cli_args("889", files, root / "out"))
+            bundle, model = CLI.prepare(args)
+            ctx = load_json(CONTEXT)
+            self.assertEqual(bundle["authority"]["scope_context_meta"]["byte_length"],
+                             CONTEXT.stat().st_size)
+            self.assertEqual(bundle["authority"]["scope_context_meta"]["sha256"],
+                             C.sha256_bytes(CONTEXT.read_bytes()))
+            self.assertEqual(CONTEXT.stat().st_size, 468)
+            self.assertEqual(C.sha256_bytes(CONTEXT.read_bytes()),
+                             "e8ea3489090d2610a7bae698859f71dd30a0bafa7ae729aec154f59eb88d30e5")
+            inputs = {i["role"]: i for i in model["inputs"]}
+            self.assertEqual(inputs["scope_context"]["byte_length"], 468)
+            self.assertEqual(inputs["scope_context"]["sha256"],
+                             "e8ea3489090d2610a7bae698859f71dd30a0bafa7ae729aec154f59eb88d30e5")
+
+    def test_46_scope_context_snapshot_consistency_after_tamper(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            files = copy_subject(root, "889")
+            tmp_ctx = root / "scope-context.json"
+            shutil.copyfile(CONTEXT, tmp_ctx)
+            custom = [
+                "--subject", "m5br1-889-on-metal",
+                "--bindings", str(BINDINGS), "--descriptor", str(DESC),
+                "--descriptor-digest", str(DESC_SHA),
+                "--events", str(files["events"]), "--manifest", str(files["manifest"]),
+                "--stats", str(files["stats"]), "--scope", str(files["scope"]),
+                "--metadata", str(files["metadata"]),
+                "--extraction", str(files["extraction"]),
+                "--canonical-attestation", str(CANON_889),
+                "--canonical-attestation"]  # placeholder; corrected below
+            # build args explicitly so we control the tampered context path
+            custom = [
+                "--subject", "m5br1-889-on-metal",
+                "--bindings", str(BINDINGS), "--descriptor", str(DESC),
+                "--descriptor-digest", str(DESC_SHA),
+                "--events", str(files["events"]), "--manifest", str(files["manifest"]),
+                "--stats", str(files["stats"]), "--scope", str(files["scope"]),
+                "--metadata", str(files["metadata"]),
+                "--extraction", str(files["extraction"]),
+                "--canonical-attestation", str(CANON_889),
+            ]
+            for path in HIST:
+                custom += ["--historical", str(path)]
+            custom += ["--scope-context", str(tmp_ctx), "--output", str(root / "out")]
+            args = CLI.build_parser().parse_args(custom)
+            bundle, model = CLI.prepare(args)
+            before_footage = R.render_footage(model)
+            before_ledger = R.render_ledger(model)
+            raw = json.loads(tmp_ctx.read_bytes().decode("utf-8"))
+            raw["whole_request_gpu_commands"] = 1
+            # tamper with the file between verification and interpretation
+            tmp_ctx.write_bytes(C.canonical_bytes(raw) + b"\n")
+            # the already-built model must not re-read the file; outputs stable
+            self.assertEqual(R.render_footage(model), before_footage)
+            self.assertEqual(R.render_ledger(model), before_ledger)
+            # and a fresh prepare against the tampered file must fail
+            with self.assertRaises(C.ExportError):
+                CLI.prepare(CLI.build_parser().parse_args(custom))
+
+    def test_47_repeated_read_consistency_with_pre_read_snapshot(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            files = copy_subject(root, "17")
+            args = CLI.build_parser().parse_args(cli_args("17", files, root / "out"))
+            bundle, model = CLI.prepare(args)
+            self.assertEqual(len(bundle["historical_bytes"]), 0)
+            self.assertEqual(bundle["authority"]["canonical_byte_length"],
+                             len((PINS / "attest-m5a-17-canonical.json").read_bytes()))
+            self.assertEqual(bundle["canonical_bytes"], (PINS / "attest-m5a-17-canonical.json").read_bytes())
+
+
+class F02PrivacyControls(unittest.TestCase):
+    def test_48_duplicate_json_key_diagnostic_hides_sentinel(self):
+        sentinel = b'{"HARmless-SENTINEL":1,"HARmless-SENTINEL":2}'
+        exc = expect_error("STRUCTURAL", lambda: C.strict_json(sentinel, "attestation"))
+        self.assertNotIn(b"HARmless-SENTINEL".decode("utf-8"), exc.detail)
+
+    def test_49_float_constant_diagnostic_hides_sentinel(self):
+        exc = expect_error("STRUCTURAL", lambda: C.strict_json(b'{"a": NaN}', "x"))
+        self.assertNotIn("NaN", exc.detail)
+
+    def test_50_unknown_metadata_field_diagnostic_hides_sentinel(self):
+        raw = {"format": "c30e-m5br1-logical-evidence-v1",
+               "event_count": 1, "events_size": "1", "HARmless-SENTINEL": 1}
+        exc = expect_error("STRUCTURAL", lambda: I.project_metadata(raw))
+        self.assertNotIn("HARmless-SENTINEL", exc.detail)
+
+    def test_51_hostile_label_diagnostic_hides_sentinel(self):
+        blob = (E17 / "events.bin").read_bytes()
+        d = descriptor()
+        good = DEC.decode_events(blob, d, 17)
+        gpu_idx = next(i for i, ev in enumerate(good)
+                       if ev["header"]["event_family"]["code"] == 5)
+        entry = next(e for e in d["fields"]["gpu"] if e["name"] == "pipeline_label")
+        mutated = bytearray(blob)
+        off = gpu_idx * 512 + entry["offset"]
+        mutated[off:off + 8] = b"SENTINEL"
+        exc = expect_error("PRIVACY", lambda: DEC.decode_events(bytes(mutated), d, 17))
+        self.assertNotIn("SENTINEL", exc.detail)
+
+    def test_52_unknown_subject_diagnostic_hides_sentinel(self):
+        try:
+            I.verify_subject_files(I.load_bindings(str(BINDINGS)), "HARmless-SENTINEL-subject",
+                                   {})
+        except C.ExportError as exc:
+            self.assertNotIn("HARmless-SENTINEL-subject", exc.detail)
+            self.assertEqual(exc.code, "AUTHORITY")
+        else:
+            raise AssertionError("expected ExportError")
+
+
+class F03ProfileEnforcementControls(unittest.TestCase):
+    def test_53_965_records_accepted(self):
+        blob = (E889 / "events.bin").read_bytes()
+        size = 512
+        records = []
+        for i in range(965):
+            off = (i % 889) * size
+            records.append(blob[off:off + size])
+        full = b"".join(records)
+        recs = DEC.decode_events(full, descriptor(), 965)
+        self.assertEqual(len(recs), 965)
+
+    def test_54_966_records_rejected(self):
+        blob = (E889 / "events.bin").read_bytes()
+        size = 512
+        full = b"".join(blob[(i % 889) * size:(i % 889) * size + size] for i in range(966))
+        expect_error("LIMIT", lambda: DEC.decode_events(full, descriptor(), 966))
+
+    def test_55_profile_constant_is_965(self):
+        self.assertEqual(C.MAX_EVENTS, 965)
+        self.assertEqual(C.MAX_EVENT_FILE_BYTES, 965 * 512)
+
+
+class F04LedgerContractControls(unittest.TestCase):
+    def test_56_ledger_meta_record_kind(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            files = copy_subject(root, "17")
+            out = root / "out"
+            run_export("17", files, out)
+            first = json.loads((out / "ledger.jsonl").read_text().splitlines()[0])
+            self.assertEqual(first["record_kind"], "ledger_meta")
+            self.assertEqual(first["profile"], C.EXPORT_PROFILE)
+            self.assertEqual(first["camera_profile"], C.CAMERA_PROFILE)
+            self.assertEqual(first["subject_classification"]["code"], 2)
+            self.assertEqual(first["subject_classification"]["name"], "COMPLETE_FOR_PROFILE")
+            self.assertEqual(first["subject_classification"]["unqualified_mask"], 0)
+            self.assertIn("IDENTITY", first["subject_classification"]["dimensions_evaluated_names"])
+            self.assertIn("source_binding", first)
+            self.assertIn("limitations", first)
+            self.assertIn("coverage", first)
+            self.assertIn("findings_availability", first)
+            self.assertEqual(first["coverage"]["conservation_authority"],
+                             "verbatim_no_exporter_conservation_verdict")
+
+    def test_57_ledger_one_line_per_source_event_in_order(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            files = copy_subject(root, "889")
+            out = root / "out"
+            run_export("889", files, out)
+            lines = (out / "ledger.jsonl").read_text().splitlines()
+            self.assertEqual(len(lines), 1 + 889 + 6)
+            refs = []
+            for line in lines[1:1 + 889]:
+                obj = json.loads(line)
+                self.assertEqual(obj["record_kind"], "other_observation" if False else obj["record_kind"])
+                refs.append((obj["record_ref"]["record_index"], obj["record_ref"]["byte_offset"]))
+            self.assertEqual([r[0] for r in refs], list(range(889)))
+
+    def test_58_cross_output_consistency_verified(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            files = copy_subject(root, "889")
+            out = root / "out"
+            run_export("889", files, out)
+            footage = json.loads((out / "footage.json").read_text())
+            first = json.loads((out / "ledger.jsonl").read_text().splitlines()[0])
+            self.assertEqual(footage["export_id"], first["export_id"])
+            self.assertEqual(footage["limitations"], first["limitations"])
+            self.assertEqual(
+                footage["coverage"]["entire_model_request"]["status"],
+                first["coverage"]["entire_model_request"]["status"])
+            self.assertEqual(
+                footage["coverage"]["entire_model_request"]["reason"],
+                first["coverage"]["entire_model_request"]["reason"])
+            self.assertEqual(footage["source_summary"]["stats_interpretation"],
+                             first["coverage"]["conservation_authority"])

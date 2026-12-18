@@ -6857,3 +6857,37 @@ containment is not dependency, logical envelopes are not occupancy, and caller
 attestations are unauthenticated integrity-bound assertions. Working record:
 `docs/experiments/C30E_E2_4B_WORKING.md`. STOP for independent review. No
 self-acceptance, E2.4C/D, E2.5, E3, C31 or optimization.
+
+## 59. E2.4BR1 — Export Integrity Closure
+
+Baseline `c614e31a9c00295e29ec07ac947dd471e58cbc71` was verified locally, at
+the tracking ref and actual remote `fork/feature-C30E-CCTV`. Four findings
+were reproduced and corrected:
+
+- **F01:** scope-context input entry preserved exact 468-byte / `e8ea3489…`
+  bytes (previously length 0 / `4fecc74c…`). CLI preparation now reads each
+  role once and carries verified bytes/metadata through the pipeline;
+  historical/canonical byte lengths and digests are propagated consistently.
+- **F02:** all diagnostic paths (duplicate JSON keys, float/constant tokens,
+  unknown metadata/extraction fields/keys, label policy, unknown subject
+  identifiers, invalid numeric values, non-ASCII/detached-digest mismatch)
+  now emit fixed error codes with trusted identifiers only; sentinel controls
+  prove no rejected content is disclosed.
+- **F03:** `MAX_EVENTS=965`, `MAX_EVENT_FILE_BYTES=965*512`,
+  count×record-size checked pre-allocation, `MAX_HISTORICAL_ATTESTATIONS=8`,
+  aggregate input checks before reads, 64 MiB capture ceiling unchanged. Real
+  boundary controls: 965-record acceptance and 966-record rejection.
+- **F04:** ledger meta record is explicitly `record_kind=ledger_meta`,
+  preserves canonical classification/code, evaluated/interrupted/unqualified
+  dimension masks and names, findings availability, source/binding info,
+  coverage authority consistent with footage.json, conservation authority,
+  limitations and evidence classes. Extended cross-output checks and one
+  observation line per source event in exact order are enforced.
+
+Evidence: `docs/experiments/evidence/C30E_E2_4BR1/run-20261218T014754Z`
+(58/58 controls passing). 889 export_id changed
+`1b0f275c…` → `6c42e916…` because the previous input binding was incorrect
+(documented in the working record); the 17 subject export_id is unchanged.
+No historical artifacts, production sources, Makefile, recorder, schema,
+validator or E2.4B artifacts were modified. No model launch, Metal execution
+or C31 work. STOP for independent review.

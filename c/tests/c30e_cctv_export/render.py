@@ -5,6 +5,15 @@ from typing import Any
 
 from . import contract as C
 
+DIMENSION_NAMES = {
+    0: "IDENTITY", 1: "SEQUENCE", 2: "LOSS", 3: "RELATIONSHIP",
+    4: "CLOCK", 5: "CONSERVATION",
+}
+
+
+def _mask_names(mask: int) -> list[str]:
+    return [DIMENSION_NAMES[i] for i in range(6) if mask & (1 << i)]
+
 
 def render_footage(model: dict[str, Any]) -> bytes:
     data = C.canonical_bytes(model) + b"\n"
@@ -15,23 +24,61 @@ def render_footage(model: dict[str, Any]) -> bytes:
 
 def _ledger_meta(model: dict[str, Any]) -> dict[str, Any]:
     canonical = model["interpretation"]["canonical"]
+    historical = model["interpretation"]["historical_attestations"]
+    coverage = model.get("coverage", {})
+    entire = coverage.get("entire_model_request", {}) if isinstance(coverage, dict) else {}
     return {
+        "record_kind": "ledger_meta",
         "schema": C.SCHEMA_D,
         "schema_version": 1,
         "export_id": model["export_id"],
         "canonicalization": "sorted_keys;u64_as_decimal_strings;no_floats",
         "line_order": "record_index_then_historical_attestation_id",
         "profile": C.EXPORT_PROFILE,
+        "camera_profile": C.CAMERA_PROFILE,
         "subject": model["subject"],
+        "source_binding": {
+            "descriptor_id": model["source_summary"]["descriptor"]["descriptor_id"],
+            "descriptor_sha256": model["source_summary"]["descriptor"]["sha256"],
+            "attestation_id": canonical["attestation_id"],
+            "attestation_subject_id": canonical["subject_id"],
+            "attestation_role": canonical["role"],
+            "source_artifact": canonical["source_artifact"],
+            "authority": canonical["authority"],
+        },
         "subject_classification": {
             "code": canonical["classification"]["code"],
             "name": canonical["classification"]["name"],
+            "dimensions_evaluated_mask": canonical["dimensions_evaluated"],
+            "dimensions_evaluated_names": _mask_names(canonical["dimensions_evaluated"]),
+            "dimensions_interrupted_mask": canonical["dimensions_interrupted"],
+            "dimensions_interrupted_names": _mask_names(canonical["dimensions_interrupted"]),
             "unqualified_mask": canonical["unqualified_dimensions"],
+            "unqualified_names": _mask_names(canonical["unqualified_dimensions"]),
+            "implemented_dimensions_valid": canonical["implemented_dimensions_valid"],
+            "completeness_established": canonical["completeness_established"],
+            "analysis_eligibility": canonical["analysis_eligibility"],
         },
         "findings_written": canonical["findings_written"],
         "findings_total": None,
         "findings_truncated": None,
+        "findings_availability": {
+            "findings_total": "UNAVAILABLE_NOT_PRINTED_BY_DRIVER",
+            "findings_truncated": "UNAVAILABLE_NOT_PRINTED_BY_DRIVER",
+        },
+        "coverage": {
+            "entire_model_request": {
+                "status": entire.get("status"),
+                "reason": entire.get("reason"),
+                "caller_context": entire.get("caller_context"),
+            } if entire else None,
+            "eligible_forward_scope": coverage.get("eligible_forward_scope"),
+            "camera_admitted_command_scope": coverage.get("camera_admitted_command_scope"),
+            "observed_records": coverage.get("observed_records"),
+            "conservation_authority": "verbatim_no_exporter_conservation_verdict",
+        },
         "limitations": model["limitations"],
+        "historical_attestation_count": len(historical),
         "record_count": len(model["records"]["events"]),
     }
 

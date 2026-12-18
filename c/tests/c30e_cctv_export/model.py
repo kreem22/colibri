@@ -114,7 +114,7 @@ def build_model(bundle: dict[str, Any]) -> dict[str, Any]:
         "multi_commands": labels.get("iq2_xxs_multi", 0),
     }
     if actual_counts != cfg["expected_counts"]:
-        C.fail("STRUCTURAL", "expected_count_mismatch:" + repr(actual_counts))
+        C.fail("STRUCTURAL", "expected_count_mismatch")
 
     metadata = bundle["metadata_projection"]
     if metadata["exported"]["event_count"] != str(len(events)):
@@ -153,14 +153,17 @@ def build_model(bundle: dict[str, Any]) -> dict[str, Any]:
             meta = {"byte_length": len(bundle["bindings_bytes"]),
                     "sha256": bundle["bindings_sha256"]}
         elif role == "canonical_attestation":
-            meta = {"byte_length": len(bundle["canonical_bytes"]),
+            meta = {"byte_length": bundle.get("canonical_byte_length") or len(bundle["canonical_bytes"]),
                     "sha256": authority["canonical_sha256"]}
         elif role == "historical_attestation":
             by_id = {item["attestation_id"]: item for item in authority["historical"]}
             lengths = bundle["historical_bytes"]
             meta = {"byte_length": lengths[instance], "sha256": by_id[instance]["_sha256"]}
         else:
-            meta = {"byte_length": 0, "sha256": C.sha256_bytes(C.canonical_bytes(authority["scope_context"]))}
+            ctx_meta = authority.get("scope_context_meta")
+            if ctx_meta is None:
+                C.fail("AUTHORITY", "scope_context_meta_missing")
+            meta = ctx_meta
         inputs.append({
             "role": role,
             "instance": instance,

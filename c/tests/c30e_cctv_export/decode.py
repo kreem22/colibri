@@ -37,7 +37,7 @@ def decode_events(blob: bytes, desc: dict[str, Any],
     count = len(blob) // size
     if count < 1 or count > C.MAX_EVENTS:
         C.fail("LIMIT", "event_count_out_of_range")
-    if C.checked_sum(count, size) > C.MAX_EVENT_FILE_BYTES:
+    if count * size > C.MAX_EVENT_FILE_BYTES:
         C.fail("LIMIT", "event_file_bytes")
     if expected_count is not None and count != expected_count:
         C.fail("STRUCTURAL", "event_count_mismatch")

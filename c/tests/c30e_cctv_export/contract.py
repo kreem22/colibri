@@ -23,9 +23,10 @@ CAMERA_PROFILE = "c30e.cctv.camera-profile/965-v1"
 # Reviewed pin for c/tests/c30e_cctv_export_descriptors/bindings.json.
 BINDINGS_SHA256 = "5624c55912a4b9207fd4f5224e834531a724dc9c36043037f6948f3692b064b5"
 
-MAX_EVENTS = 65536
+MAX_EVENTS = 965
 MAX_EVENT_SIZE = 512
-MAX_EVENT_FILE_BYTES = 33554432
+MAX_EVENT_FILE_BYTES = 965 * 512
+MAX_HISTORICAL_ATTESTATIONS = 8
 MAX_MANIFEST_BYTES = 4096
 MAX_STATS_BYTES = 4096
 MAX_SCOPE_BYTES = 4096
@@ -126,13 +127,13 @@ def _duplicate_reject(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     result: dict[str, Any] = {}
     for key, value in pairs:
         if key in result:
-            fail("STRUCTURAL", "duplicate_json_key:" + key)
+            fail("STRUCTURAL", "duplicate_json_key")
         result[key] = value
     return result
 
 
 def _no_float(value: str) -> Any:
-    fail("STRUCTURAL", "json_float_or_constant:" + value)
+    fail("STRUCTURAL", "json_float_or_constant")
 
 
 def strict_json(data: bytes, role: str) -> Any:

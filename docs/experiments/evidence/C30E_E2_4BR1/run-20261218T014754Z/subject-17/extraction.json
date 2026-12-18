@@ -1,0 +1,11 @@
+{
+  "boundary": "M5A m5a_audit entry: finalized evidence before audit, frozen validation and process teardown",
+  "event_count": 17,
+  "events_size": 8704,
+  "serialization": "c30e-m5br1-logical-evidence-v1",
+  "pointer_containing_structures_exported": false,
+  "process_addresses_exported": false,
+  "host_monotonic_ns": 1811168000,
+  "inferior_calls": 0,
+  "inferior_writes": 0
+}

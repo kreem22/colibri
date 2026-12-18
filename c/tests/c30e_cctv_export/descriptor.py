@@ -35,7 +35,7 @@ def verify_detached(digest_path: str, name: str, expected: str) -> None:
     if len(parts) != 2 or parts[1] != name or not re.fullmatch(r"[0-9a-f]{64}", parts[0]):
         C.fail("STRUCTURAL", "detached_digest:malformed")
     if parts[0] != expected:
-        C.fail("AUTHORITY", "detached_digest_mismatch:" + name)
+        C.fail("AUTHORITY", "detached_digest_mismatch")
 
 
 def validate_descriptor(doc: Any) -> dict[str, Any]:
@@ -117,6 +117,15 @@ def validate_descriptor(doc: Any) -> dict[str, Any]:
     return doc
 
 
+def load_descriptor_bytes(data: bytes, expected_sha: str, digest_path: str) -> dict[str, Any]:
+    sha = C.sha256_bytes(data)
+    if sha != expected_sha:
+        C.fail("AUTHORITY", "descriptor_pin_mismatch")
+    verify_detached(digest_path, "c30e-cctv-v1-arm64-darwin-logical.json", sha)
+    doc = C.strict_json(data, "descriptor")
+    return validate_descriptor(doc)
+
+
 def load_descriptor(path: str, digest_path: str, expected_sha: str) -> dict[str, Any]:
     data, sha, length = C.read_role_file(path, "descriptor", C.MAX_DESCRIPTOR_BYTES)
     if sha != expected_sha:
@@ -141,7 +150,7 @@ def _ascii_field(entry: dict[str, Any], raw: bytes, desc: dict[str, Any]) -> str
         C.fail("STRUCTURAL", "ascii_fixed_value")
     policy_name = entry.get("label_policy")
     if policy_name is not None and text not in desc["label_policy"][policy_name]:
-        C.fail("PRIVACY", "label_not_in_source_policy:" + policy_name + ":" + (text or "empty"))
+        C.fail("PRIVACY", "label_not_in_source_policy:" + policy_name)
     return text
 
 

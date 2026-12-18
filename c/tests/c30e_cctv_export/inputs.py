@@ -42,7 +42,7 @@ def project_metadata(raw: Any) -> dict[str, Any]:
     discarded: list[str] = []
     for key, value in raw.items():
         if key not in RECOGNIZED:
-            C.fail("STRUCTURAL", "unknown_metadata_field:" + key)
+            C.fail("STRUCTURAL", "unknown_metadata_field")
         if key in FORMAT_FIELDS:
             if value != "c30e-m5br1-logical-evidence-v1":
                 C.fail("AUTHORITY", "metadata_format")
@@ -82,7 +82,7 @@ def project_extraction(raw: Any | None) -> dict[str, Any] | None:
     discarded: list[str] = []
     for key, value in raw.items():
         if key not in RECOGNIZED:
-            C.fail("STRUCTURAL", "unknown_extraction_field:" + key)
+            C.fail("STRUCTURAL", "unknown_extraction_field")
         if key == "serialization":
             if value != "c30e-m5br1-logical-evidence-v1":
                 C.fail("AUTHORITY", "extraction_serialization")
@@ -96,9 +96,9 @@ def project_extraction(raw: Any | None) -> dict[str, Any] | None:
         elif key in DISCARDED_FIELDS:
             discarded.append(key)
         elif key in EXPORT_INT_FIELDS or key in EXPORT_HEX_FIELDS or key == "format":
-            C.fail("STRUCTURAL", "extraction_field_not_accepted:" + key)
+            C.fail("STRUCTURAL", "extraction_field_not_accepted")
         else:
-            C.fail("STRUCTURAL", "unknown_extraction_field:" + key)
+            C.fail("STRUCTURAL", "unknown_extraction_field")
     return {
         "projection": "c30e.cctv.extraction-projection/1",
         "authority": "caller_supplied_unauthenticated",
@@ -107,8 +107,7 @@ def project_extraction(raw: Any | None) -> dict[str, Any] | None:
     }
 
 
-def load_bindings(path: str) -> dict[str, Any]:
-    data, sha, _length = C.read_role_file(path, "bindings", 65536)
+def load_bindings_bytes(data: bytes, sha: str, path: str) -> dict[str, Any]:
     if sha != C.BINDINGS_SHA256:
         C.fail("AUTHORITY", "bindings_pin_mismatch")
     D.verify_detached(path + ".sha256", "bindings.json", sha)
@@ -116,6 +115,11 @@ def load_bindings(path: str) -> dict[str, Any]:
     if doc.get("schema") != "c30e.cctv.export-bindings/1":
         C.fail("STRUCTURAL", "bindings_schema")
     return doc
+
+
+def load_bindings(path: str) -> dict[str, Any]:
+    data, sha, _length = C.read_role_file(path, "bindings", 65536)
+    return load_bindings_bytes(data, sha, path)
 
 
 def load_attestation(path: str) -> tuple[dict[str, Any], str]:
@@ -139,27 +143,49 @@ def verify_subject_files(bindings: dict[str, Any], subject: str,
                          files: dict[str, tuple[bytes, str, int]]) -> dict[str, Any]:
     cfg = bindings["subjects"].get(subject)
     if cfg is None:
-        C.fail("AUTHORITY", "subject_not_pinned:" + subject)
+        C.fail("AUTHORITY", "subject_not_pinned")
     digests = cfg["subject_digests"]
     verified: dict[str, Any] = {}
     for role, (_data, sha, length) in files.items():
         if role in digests and digests[role] != sha:
-            C.fail("AUTHORITY", "subject_digest_mismatch:" + role)
+            C.fail("AUTHORITY", "subject_digest_mismatch")
         verified[role] = {"byte_length": length, "sha256": sha}
     for role, sha in digests.items():
         if role not in files or files[role][1] != sha:
-            C.fail("AUTHORITY", "subject_digest_missing:" + role)
+            C.fail("AUTHORITY", "subject_digest_missing")
     return verified
 
 
 def bind_attestations(bindings: dict[str, Any], subject: str,
                       canonical_paths: list[str], historical_paths: list[str],
-                      context_path: str | None) -> dict[str, Any]:
+                      context_path: str | None,
+                      canonical_data: tuple[bytes, str, int] | None = None,
+                      historical_data: dict[str, tuple[bytes, str, int]] | None = None,
+                      context_data: tuple[bytes, str, int] | None = None) -> dict[str, Any]:
     cfg = bindings["subjects"][subject]
     if len(canonical_paths) != 1:
         code = "CANONICAL_ATTESTATION_MISSING" if not canonical_paths else "CONFLICTING_CANONICAL_ATTESTATION"
         C.fail("AUTHORITY", code)
-    doc, sha = load_attestation(canonical_paths[0])
+    if len(historical_paths) > C.MAX_HISTORICAL_ATTESTATIONS:
+        C.fail("LIMIT", "historical_attestation_count")
+    if canonical_data is not None:
+        canonical_bytes, sha, canonical_length = canonical_data
+        doc = C.strict_json(canonical_bytes, "attestation")
+        schema = doc.get("schema")
+        if schema != "c30e.cctv.validator-attestation/1":
+            C.fail("STRUCTURAL", "attestation_schema")
+        if doc.get("role") not in ("canonical", "historical"):
+            C.fail("AUTHORITY", "attestation_role")
+        result = doc.get("result")
+        if not isinstance(result, dict):
+            C.fail("STRUCTURAL", "attestation_result")
+        if result.get("findings_total") is not None or result.get("findings_truncated") is not None:
+            C.fail("UNREVIEWED_FIELD", "attestation_findings_unreviewed")
+        for name in ("findings_written", "dimensions_evaluated", "unqualified_dimensions"):
+            C.u64(result.get(name), "attestation." + name)
+    else:
+        doc, sha = load_attestation(canonical_paths[0])
+        canonical_length = None
     pin = cfg["canonical"]
     if sha != pin["sha256"]:
         C.fail("AUTHORITY", "UNPINNED_ATTESTATION")
@@ -172,7 +198,24 @@ def bind_attestations(bindings: dict[str, Any], subject: str,
     seen: set[str] = set()
     historical: list[dict[str, Any]] = []
     for path in historical_paths:
-        item, item_sha = load_attestation(path)
+        if historical_data is not None:
+            if path not in historical_data:
+                C.fail("INPUT", "historical:not_pre_read")
+            item_bytes, item_sha, _item_length = historical_data[path]
+            item = C.strict_json(item_bytes, "historical")
+            if item.get("schema") != "c30e.cctv.validator-attestation/1":
+                C.fail("STRUCTURAL", "attestation_schema")
+            if item.get("role") not in ("canonical", "historical"):
+                C.fail("AUTHORITY", "attestation_role")
+            result = item.get("result")
+            if not isinstance(result, dict):
+                C.fail("STRUCTURAL", "attestation_result")
+            if result.get("findings_total") is not None or result.get("findings_truncated") is not None:
+                C.fail("UNREVIEWED_FIELD", "attestation_findings_unreviewed")
+            for name in ("findings_written", "dimensions_evaluated", "unqualified_dimensions"):
+                C.u64(result.get(name), "attestation." + name)
+        else:
+            item, item_sha = load_attestation(path)
         if item_sha not in pins:
             C.fail("AUTHORITY", "UNPINNED_HISTORICAL_ATTESTATION")
         if item["role"] != "historical" or item["subject_id"] != subject:
@@ -187,14 +230,20 @@ def bind_attestations(bindings: dict[str, Any], subject: str,
     historical.sort(key=lambda item: item["attestation_id"])
 
     context: dict[str, Any] | None = None
+    context_meta: dict[str, Any] | None = None
     if context_path is not None:
-        data, context_sha, _length = C.read_role_file(context_path, "scope_context", 65536)
+        if context_data is not None:
+            data, context_sha, context_length = context_data
+        else:
+            data, context_sha, context_length = C.read_role_file(context_path, "scope_context", 65536)
         allowed = {item["sha256"] for item in cfg["contexts"]}
         if context_sha not in allowed:
             C.fail("AUTHORITY", "UNPINNED_SCOPE_CONTEXT")
         context = C.strict_json(data, "scope_context")
         if context.get("schema") != "c30e.cctv.scope-context/1" or context.get("subject_id") != subject:
             C.fail("AUTHORITY", "SCOPE_CONTEXT_SUBJECT_MISMATCH")
+        context_meta = {"byte_length": context_length, "sha256": context_sha}
     return {"canonical": doc, "canonical_sha256": sha,
             "historical": historical, "historical_sha256": sorted(seen),
-            "scope_context": context}
+            "scope_context": context, "scope_context_meta": context_meta,
+            "canonical_byte_length": canonical_length if canonical_data is not None else None}

@@ -42,7 +42,7 @@ def build_parser() -> argparse.ArgumentParser:
 def prepare(args: argparse.Namespace) -> tuple[dict[str, Any], dict[str, Any]]:
     bindings_bytes, bindings_sha, _ = C.read_role_file(args.bindings, "bindings", 65536)
     descriptor_bytes, descriptor_sha, _ = C.read_role_file(args.descriptor, "descriptor", C.MAX_DESCRIPTOR_BYTES)
-    canonical_bytes, _canonical_sha, _ = C.read_role_file(
+    canonical_bytes, canonical_sha, canonical_length = C.read_role_file(
         args.canonical_attestation, "canonical_attestation", C.MAX_ATTESTATION_BYTES)
 
     files: dict[str, tuple[bytes, str, int]] = {}
@@ -55,31 +55,44 @@ def prepare(args: argparse.Namespace) -> tuple[dict[str, Any], dict[str, Any]]:
         limits["extraction"] = C.MAX_METADATA_BYTES
     for role, limit in limits.items():
         files[role] = C.read_role_file(getattr(args, role), role, limit)
+
+    if len(args.historical) > C.MAX_HISTORICAL_ATTESTATIONS:
+        C.fail("LIMIT", "historical_attestation_count")
+    historical_data: dict[str, tuple[bytes, str, int]] = {}
+    for path in args.historical:
+        historical_data[path] = C.read_role_file(path, "historical", C.MAX_ATTESTATION_BYTES)
+
+    context_data = None
+    if args.scope_context:
+        context_data = C.read_role_file(args.scope_context, "scope_context", 65536)
+
     total = sum(item[2] for item in files.values()) + len(bindings_bytes) + \
         len(descriptor_bytes) + len(canonical_bytes)
-    total += sum(C.read_role_file(path, "historical", C.MAX_ATTESTATION_BYTES)[2]
-                 for path in args.historical)
-    if args.scope_context:
-        total += C.read_role_file(args.scope_context, "scope_context", 65536)[2]
+    if context_data:
+        total += len(context_data[0])
+    total += sum(item[2] for item in historical_data.values())
     if total > C.MAX_INPUT_TOTAL_BYTES:
         C.fail("LIMIT", "total_input_bytes")
 
-    bindings = I.load_bindings(args.bindings)
+    bindings = I.load_bindings_bytes(bindings_bytes, bindings_sha, args.bindings)
     if bindings["descriptor"]["sha256"] != descriptor_sha:
         C.fail("AUTHORITY", "descriptor_pin_mismatch")
-    desc = D.load_descriptor(args.descriptor, args.descriptor_digest, descriptor_sha)
+    desc = D.load_descriptor_bytes(descriptor_bytes, descriptor_sha, args.descriptor_digest)
     verified = I.verify_subject_files(bindings, args.subject, files)
     metadata = I.project_metadata(C.strict_json(files["metadata"][0], "metadata"))
     extraction = I.project_extraction(
         None if args.extraction is None else C.strict_json(files["extraction"][0], "extraction"))
-    authority = I.bind_attestations(bindings, args.subject, [args.canonical_attestation],
-                                    args.historical, args.scope_context)
+    authority = I.bind_attestations(
+        bindings, args.subject, [args.canonical_attestation],
+        args.historical, args.scope_context,
+        canonical_data=(canonical_bytes, canonical_sha, canonical_length),
+        historical_data=historical_data,
+        context_data=context_data)
 
+    length_by_sha = {sha: length for _data, sha, length in historical_data.values()}
     historical_bytes: dict[str, int] = {}
-    for path in args.historical:
-        data, _sha, length = C.read_role_file(path, "historical", C.MAX_ATTESTATION_BYTES)
-        doc = C.strict_json(data, "historical")
-        historical_bytes[doc["attestation_id"]] = length
+    for item in authority["historical"]:
+        historical_bytes[item["attestation_id"]] = length_by_sha[item["_sha256"]]
 
     bundle = {
         "subject": args.subject,
@@ -90,6 +103,7 @@ def prepare(args: argparse.Namespace) -> tuple[dict[str, Any], dict[str, Any]]:
         "descriptor_bytes": descriptor_bytes,
         "descriptor_sha256": descriptor_sha,
         "canonical_bytes": canonical_bytes,
+        "canonical_byte_length": canonical_length,
         "historical_bytes": historical_bytes,
         "files": files,
         "verified": verified,
@@ -118,6 +132,33 @@ def cross_check(footage: bytes, ledger: bytes, model: dict[str, Any]) -> None:
         C.fail("RENDER", "limitations_disagreement")
     if first["record_count"] != len(model["records"]["events"]):
         C.fail("RENDER", "record_count_disagreement")
+    if a["subject"] != first["subject"] or a["subject"] != first["subject"]:
+        C.fail("RENDER", "subject_disagreement")
+    if first["profile"] != a["profile"]:
+        C.fail("RENDER", "profile_disagreement")
+    if first["subject_classification"]["unqualified_mask"] != a["interpretation"]["canonical"]["unqualified_dimensions"]:
+        C.fail("RENDER", "unqualified_mask_disagreement")
+    if first["subject_classification"]["dimensions_evaluated_mask"] != a["interpretation"]["canonical"]["dimensions_evaluated"]:
+        C.fail("RENDER", "evaluated_mask_disagreement")
+    if a["limitations"] != first["limitations"]:
+        C.fail("RENDER", "limitations_disagreement")
+    if first["export_id"] != model["export_id"]:
+        C.fail("RENDER", "export_id_disagreement")
+    if first.get("record_kind") != "ledger_meta":
+        C.fail("RENDER", "ledger_meta_record_kind")
+    if a["coverage"]["entire_model_request"]["status"] != first["coverage"]["entire_model_request"]["status"]:
+        C.fail("RENDER", "coverage_status_disagreement")
+    if a["coverage"]["entire_model_request"]["reason"] != first["coverage"]["entire_model_request"]["reason"]:
+        C.fail("RENDER", "coverage_reason_disagreement")
+    if first["coverage"]["conservation_authority"] != a["source_summary"]["stats_interpretation"]:
+        C.fail("RENDER", "conservation_authority_disagreement")
+    event_lines = lines[1:1 + len(model["records"]["events"])]
+    for line, event in zip(event_lines, model["records"]["events"]):
+        obj = C.strict_json(line.encode("utf-8"), "ledger_line")
+        if obj.get("record_ref") != event["record_ref"]:
+            C.fail("RENDER", "record_ref_disagreement")
+        if obj.get("export_id") != model["export_id"]:
+            C.fail("RENDER", "record_export_id_disagreement")
 
 
 def publish(output: str, footage: bytes, ledger: bytes, model: dict[str, Any]) -> None:
