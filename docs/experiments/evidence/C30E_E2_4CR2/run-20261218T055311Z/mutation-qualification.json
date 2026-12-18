@@ -1,0 +1,20 @@
+{
+  "assignment": "E2.4CR2",
+  "baseline_commit": "8fb06f7d00997b54e05c6bd474799b2eaa12386e",
+  "residual_mutations_reproduced_on_baseline": ["A", "Apub", "B", "C", "D", "E", "F", "G", "H"],
+  "baseline_evidence": "repro-baseline.txt (pristine detached worktree of 8fb06f7d)",
+  "post_correction_rejection_reasons": {
+    "A": "svg_document_mismatch:svg/style[3]:text",
+    "Apub": "svg_document_mismatch:svg/style[3]:text (through CLI.publish; no target, no staging)",
+    "B": "svg_document_mismatch:svg:tag",
+    "C": "svg_document_mismatch:svg:tag",
+    "D": "svg_document_mismatch:svg/g[27]:child_count",
+    "E": "svg_document_mismatch:svg/title[0]:tail",
+    "F": "svg_document_mismatch:svg/g[29]/polygon[2]:attributes",
+    "G": "svg_document_mismatch:svg/text[4]:attributes",
+    "H": "svg_unauthorized_comment"
+  },
+  "corrected_evidence": "repro-corrected.txt",
+  "systematic_matrix_controls": "tests 43-44 of test_c30e_cctv_export_formats.py (41 bounded mutations across both subjects)",
+  "publication_controls": "tests 45-46 (hidden-marks stylesheet and comment injection through CLI.publish; no target, no staging residue)"
+}

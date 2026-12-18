@@ -606,5 +606,288 @@ class IndependentFindingControls(FormatBase):
                 CLI.cross_check_all(model, self.payloads(model))
 
 
+class ClosedDocumentMutationMatrix(FormatBase):
+    """E2.4CR2 systematic bounded mutation matrix over the complete SVG
+    document structure: namespace/document structure, missing/added/
+    duplicated/reordered elements, missing/additional/contradictory
+    attributes, stylesheet manipulation and hidden marks, arbitrary text/
+    comments/processing instructions/tails, canvas/lane/text/graphical
+    geometry, relationship marks, non-finite and malformed coordinates and
+    event-specific semantic contradictions. Every mutation must be rejected
+    by check_svg; the matrix is representative, not mutation-specific
+    verifier logic."""
+
+    MARK_RE = re.compile(r'<g id="mark-(\d+)">')
+
+    def _mark_spans(self, text):
+        spans = []
+        for m in self.MARK_RE.finditer(text):
+            spans.append((m.start(), text.index("</g>", m.start()) + len("</g>")))
+        return spans
+
+    def _reject(self, model, mutated, name):
+        with self.assertRaises(C.ExportError, msg=name) as ctx:
+            F.check_svg(model, mutated.encode("utf-8"))
+        self.assertTrue(ctx.exception.detail.startswith("svg_"),
+                        "%s: %s" % (name, ctx.exception.detail))
+
+    def test_43_svg_mutation_matrix_subject_889(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model = self.prepare(root, "889")
+            text = R.render_svg(model).decode("utf-8")
+            spans = self._mark_spans(text)
+            self.assertGreaterEqual(len(spans), 2)
+            first_span = text[spans[0][0]:spans[0][1]]
+            second_span = text[spans[1][0]:spans[1][1]]
+            lane_rect_m = re.search(
+                r'  <rect x="24" y="\d+" width="1152" height="\d+" rx="4" class="lane" />\n',
+                text)
+            self.assertIsNotNone(lane_rect_m, "889 must have lane plates")
+            lane_rect = lane_rect_m.group(0)
+            polygon_m = re.search(r'    <polygon points="[^"]*" class="mark-containment"[^>]* />\n', text)
+            self.assertIsNotNone(polygon_m, "889 must have containment polygons")
+            polygon = polygon_m.group(0)
+            header_m = re.search(r'  <text x="32" y="\d+" class="note">Export identity: [^<]*</text>\n  <text x="32" y="\d+" class="note">Profile: [^<]*</text>\n', text)
+            self.assertIsNotNone(header_m, "889 must have identity/profile header lines")
+            legend_m = re.search(r'  <rect x="32" y="\d+" width="12" height="12" rx="2" class="mark-task" />\n  <text x="52" y="\d+" class="note">TASK observation \(square\)</text>\n', text)
+            self.assertIsNotNone(legend_m, "889 must have the TASK legend item")
+            # A mark without containment, for fabricated-containment mutation.
+            bare_span = None
+            for span in spans:
+                candidate = text[span[0]:span[1]]
+                if "<polygon" not in candidate:
+                    bare_span = (span, candidate)
+                    break
+            self.assertIsNotNone(bare_span, "889 must have a non-parented mark")
+
+            mutations = {
+                # Namespace and document structure.
+                "namespace_removed": text.replace(
+                    'xmlns="http://www.w3.org/2000/svg" ', "", 1),
+                "namespace_replaced": text.replace(
+                    'xmlns="http://www.w3.org/2000/svg"',
+                    'xmlns="urn:unrelated"', 1),
+                "declaration_removed": text.replace(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n', "", 1),
+                "doctype_added": text.replace("<svg ", "<!DOCTYPE svg>\n<svg ", 1),
+                "root_role_changed": text.replace('role="img"', 'role="graphic"', 1),
+                "aria_label_changed": text.replace(
+                    'aria-label="NO TIME AXIS - ORDER/LIFECYCLE VIEW ONLY"',
+                    'aria-label="view"', 1),
+                # Missing, added, duplicated and reordered elements.
+                "title_removed": text.replace(
+                    "  <title>NO TIME AXIS - ORDER/LIFECYCLE VIEW ONLY</title>\n", "", 1),
+                "metadata_removed": re.sub(
+                    r"  <metadata>[^<]*</metadata>\n", "", text, count=1),
+                "style_removed": re.sub(
+                    r"  <style>\n(?:    [^\n]*\n)+  </style>\n", "", text, count=1),
+                "extra_text_injected": text.replace(
+                    "  <style>",
+                    '  <text x="32" y="20" class="note">injected</text>\n  <style>', 1),
+                "extra_rect_injected": text.replace(
+                    "</svg>",
+                    '  <rect x="0" y="0" width="4" height="4" class="mark-other" />\n</svg>', 1),
+                "mark_duplicated": text[:spans[0][1]] + "\n" + first_span + text[spans[0][1]:],
+                "marks_reordered": (text[:spans[0][0]] + second_span +
+                                    text[spans[0][1]:spans[1][0]] + first_span +
+                                    text[spans[1][1]:]),
+                "mark_removed": text[:spans[0][0]] + text[spans[0][1]:],
+                "header_lines_swapped": (
+                    text[:header_m.start()] +
+                    header_m.group(0).split("\n")[1] + "\n" +
+                    header_m.group(0).split("\n")[0] +
+                    text[header_m.end():]),
+                "legend_item_removed": text.replace(legend_m.group(0), "", 1),
+                "lane_rect_removed": text.replace(lane_rect, "", 1),
+                # Attributes: missing, additional, contradictory.
+                "mark_attribute_removed": self._replace_span(
+                    text, spans[0],
+                    re.sub(r' x="\d+"', "", first_span, count=1)),
+                "mark_attribute_added": self._replace_span(
+                    text, spans[0],
+                    first_span.replace('<g id="', '<g fill="red" id="', 1)),
+                "mark_class_contradictory": self._replace_span(
+                    text, spans[0],
+                    first_span.replace('class="mark-task"', 'class="mark-gpu"', 1)),
+                "mark_family_contradictory": self._replace_span(
+                    text, spans[0],
+                    re.sub(r'data-family="\d+"', 'data-family="5"', first_span, count=1)),
+                # Stylesheet manipulation and hidden marks.
+                "css_hidden_marks_appended": text.replace(
+                    "</style>",
+                    "    .mark-task,.mark-gpu,.mark-other {display:none}\n  </style>", 1),
+                "css_rule_modified": text.replace(
+                    ".mark-task { fill: #2b6cb0; }",
+                    ".mark-task { fill: #000000; }", 1),
+                # Arbitrary text, comments, processing instructions, tails.
+                "tail_text_injected": text.replace(
+                    "</title>\n", "</title>INJECTED-UNAUTHORIZED-TAIL\n", 1),
+                "comment_injected": text.replace(
+                    "</desc>\n",
+                    "</desc>\n  <!-- privacy-sentinel-e24cr2 -->\n", 1),
+                "pi_injected": text.replace(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n',
+                    '<?xml version="1.0" encoding="UTF-8"?>\n<?inject data?>\n', 1),
+                # Canvas, lane, text and graphical geometry.
+                "heading_moved_outside": text.replace(
+                    '<text x="32" y="28" class="title">',
+                    '<text x="999999" y="28" class="title">', 1),
+                "heading_text_changed": text.replace(
+                    'class="title">NO TIME AXIS — ORDER/LIFECYCLE VIEW ONLY</text>',
+                    'class="title">ORDER VIEW ONLY</text>', 1),
+                "canvas_resized": text.replace(
+                    'viewBox="0 0 1200 ', 'viewBox="0 0 1400 ',
+                    1).replace('width="1200" height=', 'width="1400" height=', 1),
+                "lane_rect_moved": text.replace(
+                    lane_rect, lane_rect.replace('x="24"', 'x="9999"', 1), 1),
+                "lane_title_changed": re.sub(
+                    r'(class="h1">Forward \d+ — )\d+( records)',
+                    r"\g<1>999\g<2>", text, count=1),
+                "mark_geometry_changed": self._replace_span(
+                    text, spans[0],
+                    first_span.replace('width="12" height="12"', 'width="14" height="12"', 1)),
+                "mark_moved": self._replace_span(
+                    text, spans[0],
+                    re.sub(r' x="\d+"', ' x="48"', first_span, count=1)),
+                "nonfinite_coordinate": self._replace_span(
+                    text, spans[0],
+                    re.sub(r' x="\d+"', ' x="NaN"', first_span, count=1)),
+                "malformed_coordinate": self._replace_span(
+                    text, spans[0],
+                    re.sub(r' x="\d+"', ' x="abc"', first_span, count=1)),
+                # Relationship marks.
+                "containment_polygon_removed": text.replace(polygon, "", 1),
+                "containment_polygon_moved": text.replace(
+                    polygon,
+                    re.sub(r'points="[^"]*"',
+                           'points="999999,999999 1000004,999999 999999,1000004"',
+                           polygon, count=1), 1),
+                "containment_fabricated": self._replace_span(
+                    text, bare_span[0],
+                    bare_span[1].replace(
+                        "  </g>",
+                        '    <polygon points="0,0 5,5 0,10" class="mark-containment" data-relation="parent_containment_not_dependency" />\n  </g>', 1)),
+                "containment_relation_changed": text.replace(
+                    polygon, polygon.replace(
+                        'data-relation="parent_containment_not_dependency"',
+                        'data-relation="dependency"', 1), 1),
+                # Event-specific semantic contradictions.
+                "record_ref_corrupted": self._replace_span(
+                    text, spans[0],
+                    re.sub(r"index=\d+", "index=1", first_span, count=1)),
+                "state_substituted": self._replace_span(
+                    text, spans[0],
+                    re.sub(r'data-state="[^"]*"', 'data-state="BEGIN"',
+                           first_span, count=1)),
+                "limitation_note_changed": text.replace(
+                    "; no time axis.</text>", "; no time axis. EXTRA</text>", 1),
+            }
+            for name in sorted(mutations):
+                mutated = mutations[name]
+                self.assertNotEqual(mutated, text, "mutation did not apply: " + name)
+                with self.subTest(mutation=name):
+                    self._reject(model, mutated, name)
+
+    def test_44_svg_mutation_matrix_subject_17(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model = self.prepare(root, "17")
+            text = R.render_svg(model).decode("utf-8")
+            spans = self._mark_spans(text)
+            self.assertGreaterEqual(len(spans), 2)
+            first_span = text[spans[0][0]:spans[0][1]]
+            # Record-specific state contradiction: assign mark-0 the observed
+            # state of a different mark (globally valid, wrong for this record).
+            first_state = re.search(r'data-state="([^"]*)"', first_span).group(1)
+            donor_state = None
+            for span in spans[1:]:
+                state = re.search(r'data-state="([^"]*)"',
+                                  text[span[0]:span[1]]).group(1)
+                if state != first_state:
+                    donor_state = state
+                    break
+            self.assertIsNotNone(donor_state, "no distinct observed state found")
+            mutations = {
+                "namespace_removed": text.replace(
+                    'xmlns="http://www.w3.org/2000/svg" ', "", 1),
+                "namespace_replaced": text.replace(
+                    'xmlns="http://www.w3.org/2000/svg"',
+                    'xmlns="urn:unrelated"', 1),
+                "css_hidden_marks_appended": text.replace(
+                    "</style>",
+                    "    .mark-task,.mark-gpu,.mark-other {display:none}\n  </style>", 1),
+                "comment_injected": text.replace(
+                    "</desc>\n",
+                    "</desc>\n  <!-- privacy-sentinel-e24cr2 -->\n", 1),
+                "tail_text_injected": text.replace(
+                    "</title>\n", "</title>INJECTED-UNAUTHORIZED-TAIL\n", 1),
+                "mark_duplicated": text[:spans[0][1]] + "\n" + first_span + text[spans[0][1]:],
+                "mark_removed": text[:spans[0][0]] + text[spans[0][1]:],
+                "mark_state_substituted": self._replace_span(
+                    text, spans[0],
+                    re.sub(r'data-state="[^"]*"', 'data-state="%s"' % donor_state,
+                           first_span, count=1)),
+                "heading_moved_outside": text.replace(
+                    '<text x="32" y="28" class="title">',
+                    '<text x="999999" y="28" class="title">', 1),
+                "metadata_corrupted": re.sub(
+                    r"export_id=[0-9a-f]{64}", "export_id=" + "0" * 64,
+                    text, count=1),
+            }
+            # Lane and containment mutations apply where the 17 fixture has
+            # the corresponding structures.
+            lane_m = re.search(
+                r'  <rect x="24" y="\d+" width="1152" height="\d+" rx="4" class="lane" />\n',
+                text)
+            if lane_m:
+                mutations["lane_rect_removed"] = text.replace(lane_m.group(0), "", 1)
+            polygon_m = re.search(
+                r'    <polygon points="[^"]*" class="mark-containment"[^>]* />\n', text)
+            if polygon_m:
+                mutations["containment_polygon_removed"] = text.replace(
+                    polygon_m.group(0), "", 1)
+            for name in sorted(mutations):
+                mutated = mutations[name]
+                self.assertNotEqual(mutated, text, "mutation did not apply: " + name)
+                with self.subTest(mutation=name):
+                    self._reject(model, mutated, name)
+
+    @staticmethod
+    def _replace_span(text, span, new_span):
+        return text[:span[0]] + new_span + text[span[1]:]
+
+    def test_45_publish_rejects_hidden_marks_stylesheet(self):
+        # Mutation A through the actual four-file publication mechanism.
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model = self.prepare(root)
+            payloads = self.payloads(model)
+            payloads["sequence.svg"] = payloads["sequence.svg"].replace(
+                b"</style>",
+                b"    .mark-task,.mark-gpu,.mark-other {display:none}\n  </style>", 1)
+            out = root / "out"
+            with self.assertRaises(C.ExportError):
+                CLI.publish(str(out), payloads, model)
+            self.assertFalse(out.exists())
+            self.assertEqual([p for p in root.iterdir()
+                              if p.name.startswith(".c30e-export-")], [])
+
+    def test_46_publish_rejects_comment_injection(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model = self.prepare(root)
+            payloads = self.payloads(model)
+            payloads["sequence.svg"] = payloads["sequence.svg"].replace(
+                b"</desc>\n",
+                b"</desc>\n  <!-- privacy-sentinel-e24cr2 -->\n", 1)
+            out = root / "out"
+            with self.assertRaises(C.ExportError):
+                CLI.publish(str(out), payloads, model)
+            self.assertFalse(out.exists())
+            self.assertEqual([p for p in root.iterdir()
+                              if p.name.startswith(".c30e-export-")], [])
+
+
 if __name__ == "__main__":
     unittest.main()

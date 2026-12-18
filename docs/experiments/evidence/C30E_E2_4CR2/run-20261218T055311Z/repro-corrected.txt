@@ -1,0 +1,10 @@
+BASE ACCEPTED  <-- residual gap
+A   REJECTED (RENDER: svg_document_mismatch:svg/style[3]:text)
+Apub REJECTED (RENDER: svg_document_mismatch:svg/style[3]:text)
+B   REJECTED (RENDER: svg_document_mismatch:svg:tag)
+C   REJECTED (RENDER: svg_document_mismatch:svg:tag)
+D   REJECTED (RENDER: svg_document_mismatch:svg/g[27]:child_count)
+E   REJECTED (RENDER: svg_document_mismatch:svg/title[0]:tail)
+F   REJECTED (RENDER: svg_document_mismatch:svg/g[29]/polygon[2]:attributes)
+G   REJECTED (RENDER: svg_document_mismatch:svg/text[4]:attributes)
+H   REJECTED (RENDER: svg_unauthorized_comment)

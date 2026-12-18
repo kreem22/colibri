@@ -1,0 +1,24 @@
+{
+  "layer": "E2.4CR2 closed-document verification (formats.py _check_svg_closed_document)",
+  "coverage": {
+    "xml_declaration": "exact declaration required at document start; count('<?')==1",
+    "comments_and_pis": "raw substring checks plus recording TreeBuilder accounting for parser-discarded content",
+    "doctype": "rejected (svg_unauthorized_doctype)",
+    "namespace_and_root": "exact root tag with SVG namespace URI; role and aria-label bound to contract",
+    "element_hierarchy_order_multiplicity": "recursive node comparison: exact child count, order, tags with namespaces",
+    "attributes": "complete attribute name/value set equality per element",
+    "text_metadata_titles_descriptions": "exact text content per element, model-grounded expected projection",
+    "tail_text": "exact tail comparison per element (parser-normalization accounted for by identical parse of expected projection)",
+    "stylesheet": "fixed 10-rule stylesheet bound in expected projection; any CSS change fails",
+    "canvas_dimensions": "viewBox/width/height consistency plus exact expected canvas height from contract layout",
+    "lane_geometry": "absolute lane rect and lane title positions from deterministic contract layout accumulation",
+    "mark_geometry_placement": "absolute mark coordinates from contract grid (60 columns, 16px steps, lane origin)",
+    "record_references": "per-mark title record_ref role/index/offset/length/state bound to each event",
+    "containment_polygons": "presence iff model containment; exact points geometry; relation attribute",
+    "legend_annotations": "legend items, traceability notes, limitations note in expected text projection",
+    "extra_content": "any added graphical/textual element or attribute fails structural agreement",
+    "coordinates": "finite (math.isfinite), bounded (inside canvas), polygon points and text coordinates checked",
+    "deterministic_serialization": "UTF-8, LF-only, final newline, exact declaration enforced"
+  },
+  "oracle": "independent expected-document projection constructed from the canonical model plus fixed E2.4C presentation contract constants; renderer never invoked as oracle; verified byte-identical to frozen legitimate artifacts for both subjects"
+}

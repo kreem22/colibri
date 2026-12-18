@@ -7012,3 +7012,31 @@ baseline-worktree repro records the pre-correction acceptance. Evidence:
 `docs/experiments/evidence/C30E_E2_4CR1/run-20261218T053554Z`; working record
 `docs/experiments/C30E_E2_4CR1_WORKING.md`. E2.4D, E2.5, E3, C31 and
 self-acceptance not authorized.
+
+## 65. E2.4CR2 — Complete SVG Document Integrity Closure
+
+Baseline `8fb06f7d00997b54e05c6bd474799b2eaa12386e` verified locally, at the
+tracking ref and actual remote `fork/feature-C30E-CCTV`. All eight independent
+residual mutations (A stylesheet-hidden marks, Apub through the real
+publication mechanism, B namespace removed, C namespace replaced, D extra
+shape in a mark group, E tail text injection, F containment polygon moved
+outside the viewBox, G heading moved outside the viewBox, H XML comment with
+privacy sentinel) were reproduced as incorrectly accepted on the committed
+baseline. Root-cause correction adds a comprehensive closed-document
+verification layer in `c/tests/c30e_cctv_export/formats.py`: an independent
+expected document projection is constructed from the canonical model plus the
+fixed E2.4C presentation contract (renderer never used as oracle; projection
+verified byte-identical to frozen legitimate artifacts for both subjects) and
+compared node-by-node — namespace, hierarchy, ordering, multiplicity, complete
+attribute sets, text/metadata/titles/descs, tail text, fixed stylesheet,
+canvas and absolute lane geometry, mark geometry, record references,
+containment polygons, legend/annotations, plus finite/bounded coordinate
+policy and recording-TreeBuilder accounting for parser-discarded comments and
+processing instructions. Renderers unchanged; all eight A/B/C/D hashes and
+both export identities preserved. Controls 132/132 passing (128 preserved +
+41-mutation bounded matrix across both subjects + hidden-marks and comment
+publication controls leaving no target/staging). Post-correction repro rejects
+all residual findings with precise structural diagnostics. Evidence:
+`docs/experiments/evidence/C30E_E2_4CR2/run-20261218T055311Z`; working record
+`docs/experiments/C30E_E2_4CR2_WORKING.md`. E2.4D, E2.5, E3, C31 and
+self-acceptance not authorized.

@@ -1,0 +1,10 @@
+BASE ACCEPTED  <-- residual gap
+A   ACCEPTED  <-- residual gap
+Apub ACCEPTED  <-- residual gap
+B   ACCEPTED  <-- residual gap
+C   ACCEPTED  <-- residual gap
+D   ACCEPTED  <-- residual gap
+E   ACCEPTED  <-- residual gap
+F   ACCEPTED  <-- residual gap
+G   ACCEPTED  <-- residual gap
+H   ACCEPTED  <-- residual gap

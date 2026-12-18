@@ -771,3 +771,338 @@ def check_svg(model: dict[str, Any], data: bytes) -> None:
         state = element.attrib.get("data-state")
         if state is not None and state not in observed_states:
             _fail("svg_unobserved_state")
+
+    # E2.4CR2: comprehensive closed-document verification. The semantic layer
+    # above gives precise per-record diagnostics; this layer establishes
+    # complete agreement between the artifact and an independently
+    # constructed expected document projection (canonical model + fixed
+    # E2.4C presentation contract), covering namespace, hierarchy, ordering,
+    # multiplicity, attributes, text, tails, stylesheet, geometry and
+    # authorization of every document part.
+    _check_svg_closed_document(model, text, vw, vh)
+
+
+# --------------------------------------------------------------------------
+# E2.4CR2 closed-document verification
+# --------------------------------------------------------------------------
+
+SVG_XML_DECLARATION = '<?xml version="1.0" encoding="UTF-8"?>\n'
+
+SVG_STYLESHEET_RULES = (
+    "    text { font-family: monospace; }",
+    "    .title { font-size: 18px; font-weight: bold; }",
+    "    .h1 { font-size: 12px; font-weight: bold; }",
+    "    .note { font-size: 10px; }",
+    "    .lane { fill: #eef2f7; stroke: #cbd5e0; }",
+    "    .mark-task { fill: #2b6cb0; }",
+    "    .mark-gpu { fill: #c05621; }",
+    "    .mark-other { fill: #4a5568; }",
+    "    .mark-dependency { fill: #b83280; }",
+    "    .mark-containment { fill: #2f855a; }",
+)
+
+# Fixed E2.4C presentation contract (canvas and placement constants).
+SVG_CONTRACT_WIDTH = 1200
+SVG_CONTRACT_MARGIN = 32
+SVG_CONTRACT_COL_STEP = 16
+SVG_CONTRACT_ROW_STEP = 16
+SVG_CONTRACT_PER_ROW = 60
+
+
+class _RecordingTreeBuilder(ET.TreeBuilder):
+    """TreeBuilder that records comments and processing instructions so the
+    verifier can account for content that default parsing silently discards."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.comments: list[str] = []
+        self.processing_instructions: list[tuple[str, str | None]] = []
+
+    def comment(self, text: str) -> None:  # noqa: D102
+        self.comments.append(text)
+
+    def pi(self, target: str, text: str | None) -> None:  # noqa: D102
+        self.processing_instructions.append((target, text))
+
+
+def _parse_strict(data: bytes) -> tuple[ET.Element, _RecordingTreeBuilder]:
+    builder = _RecordingTreeBuilder()
+    parser = ET.XMLParser(target=builder)
+    parser.feed(data)
+    parser.close()
+    root = builder.close()
+    if root is None:
+        _fail("svg_not_well_formed")
+    return root, builder
+
+
+def _expected_svg_bytes(model: dict[str, Any]) -> bytes:
+    """Independently construct the expected closed SVG document from the
+    canonical model and the fixed E2.4C presentation contract. The renderer
+    is never invoked; layout follows the contract constants and deterministic
+    lane/ordinal placement rules."""
+    canonical = model["interpretation"]["canonical"]
+    events = model["records"]["events"]
+    tasks = model["presentation_views"]["tasks"]
+    commands = model["presentation_views"]["gpu_commands"]
+    parent_containment = model["relations"]["parent_containment"]
+    dependency_edges = model["relations"]["dependency_edges"]
+    limitations = model["limitations"]
+    classification = canonical["classification"]
+    unqualified = canonical["unqualified_dimensions"]
+    coverage = model.get("coverage", {})
+
+    width = SVG_CONTRACT_WIDTH
+    margin = SVG_CONTRACT_MARGIN
+    col_step = SVG_CONTRACT_COL_STEP
+    row_step = SVG_CONTRACT_ROW_STEP
+    per_row = SVG_CONTRACT_PER_ROW
+
+    parents_by_index = {item["record_ref"]["record_index"]: item
+                        for item in parent_containment}
+    lanes: dict[Any, list] = {}
+    for ev in events:
+        lanes.setdefault(ev["header"]["forward_id"], []).append(ev)
+    lane_ids = sorted(lanes)
+
+    lines: list[str] = []
+    A = lines.append
+    A(SVG_XML_DECLARATION.rstrip("\n"))
+    root_index = len(lines)
+    A('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} 0" '
+      'width="{w}" height="0" role="img" '
+      'aria-label="NO TIME AXIS - ORDER/LIFECYCLE VIEW ONLY">'.format(w=width))
+    A('  <title>NO TIME AXIS - ORDER/LIFECYCLE VIEW ONLY</title>')
+    A('  <desc>Deterministic static order/lifecycle plate derived from the '
+      'shared export model. Ordinal order view only; no time-derived '
+      'geometry and no occupancy claim.</desc>')
+    A('  <metadata>export_id={eid};profile={prof};classification={cls};'
+      'classification_code={code};unqualified_mask={mask};'
+      'limitations={lim}</metadata>'.format(
+          eid=_xml_escape(model["export_id"]),
+          prof=_xml_escape(C.EXPORT_PROFILE),
+          cls=_xml_escape(classification["name"]),
+          code=_xml_escape(classification["code"]),
+          mask=_xml_escape(unqualified),
+          lim=_xml_escape("|".join(limitations))))
+    A('  <style>')
+    for rule in SVG_STYLESHEET_RULES:
+        A(rule)
+    A('  </style>')
+
+    y = 28
+    A('  <text x="{x}" y="{y}" class="title">NO TIME AXIS — '
+      'ORDER/LIFECYCLE VIEW ONLY</text>'.format(x=margin, y=y))
+    y += 20
+    header = [
+        "Export identity: " + model["export_id"],
+        "Profile: " + C.EXPORT_PROFILE,
+        "Canonical classification: %s (code %d)" % (
+            classification["name"], classification["code"]),
+        "Unqualified mask: %d = %s" % (
+            unqualified, "|".join(_mask_names(unqualified)) or "_none_"),
+        "Critical path: UNKNOWN",
+        "Recoverable time: UNKNOWN",
+        "Bounded observation scope: selected forwards %s, camera-admitted "
+        "commands %s of supplied context %s" % (
+            ",".join(str(i) for i in
+                     coverage.get("eligible_forward_scope", {}).get(
+                         "selected_forward_ids", [])),
+            coverage.get("camera_admitted_command_scope", {}).get(
+                "commands_admitted"),
+            (coverage.get("entire_model_request", {}).get(
+                "caller_context") or {}).get(
+                "whole_request_gpu_commands", "UNAVAILABLE")),
+        "Operations outside admission: %s (%s)" % (
+            coverage.get("operations_outside_capture_admission", {}).get(
+                "status"),
+            coverage.get("operations_outside_capture_admission", {}).get(
+                "reason")),
+        "Records represented: %d events, %d task groups, %d GPU commands, "
+        "%d parent containment records" % (
+            len(events), len(tasks), len(commands), len(parent_containment)),
+    ]
+    for line in header:
+        A('  <text x="{x}" y="{y}" class="note">{t}</text>'.format(
+            x=margin, y=y, t=_xml_escape(line)))
+        y += 14
+
+    y += 8
+    A('  <text x="{x}" y="{y}" class="h1">Legend</text>'.format(
+        x=margin, y=y))
+    y += 14
+    legend = (
+        ("mark-task", "TASK observation (square)"),
+        ("mark-gpu", "GPU command lifecycle observation (circle)"),
+        ("mark-other", "other family observation (rectangle)"),
+        ("mark-containment", "parent containment (triangle; not dependency)"),
+        ("mark-dependency", "dependency/relationship evidence (diamond)"),
+    )
+    for cls, label in legend:
+        A('  <rect x="{x}" y="{y}" width="12" height="12" rx="2" '
+          'class="{cls}" />'.format(x=margin, y=y - 9, cls=cls))
+        A('  <text x="{x}" y="{y}" class="note">{t}</text>'.format(
+            x=margin + 20, y=y, t=_xml_escape(label)))
+        y += 16
+
+    y += 10
+    for forward_id in lane_ids:
+        lane_events = lanes[forward_id]
+        rows = (len(lane_events) + per_row - 1) // per_row
+        lane_h = rows * row_step + 34
+        A('  <rect x="{x}" y="{y}" width="{w}" height="{h}" rx="4" '
+          'class="lane" />'.format(x=margin - 8, y=y,
+                                   w=width - 2 * margin + 16, h=lane_h))
+        A('  <text x="{x}" y="{y}" class="h1">Forward {f} — {n} records '
+          '(ordinal, not time)</text>'.format(
+              x=margin, y=y + 16, f=_xml_escape(str(forward_id)),
+              n=len(lane_events)))
+        for ordinal, ev in enumerate(lane_events):
+            col = ordinal % per_row
+            row = ordinal // per_row
+            mx = margin + col * col_step
+            my = y + 26 + row * row_step
+            index = ev["record_ref"]["record_index"]
+            family = ev["header"]["event_family"]["code"]
+            state = _observed_state(ev)
+            ref_text = "record_ref role=%s index=%d offset=%s length=%d state=%s" % (
+                ev["record_ref"]["role"], index,
+                ev["record_ref"]["byte_offset"],
+                ev["record_ref"]["byte_length"], state)
+            A('  <g id="mark-{i}">'.format(i=index))
+            A('    <title>{t}</title>'.format(t=_xml_escape(ref_text)))
+            if family == 5:
+                A('    <circle cx="{cx}" cy="{cy}" r="6" class="mark-gpu" '
+                  'data-family="5" data-state="{s}" />'.format(
+                      cx=mx + 6, cy=my + 6, s=_xml_escape(state)))
+            elif family == 1:
+                A('    <rect x="{x}" y="{y}" width="12" height="12" rx="2" '
+                  'class="mark-task" data-family="1" data-state="{s}" />'.format(
+                      x=mx, y=my, s=_xml_escape(state)))
+            else:
+                A('    <rect x="{x}" y="{y}" width="12" height="12" rx="1" '
+                  'class="mark-other" data-family="{f}" data-state="{s}" />'.format(
+                      x=mx, y=my, f=_xml_escape(str(family)),
+                      s=_xml_escape(state)))
+            if index in parents_by_index:
+                A('    <polygon points="{x},{y} {x2},{y2} {x3},{y3}" '
+                  'class="mark-containment" '
+                  'data-relation="parent_containment_not_dependency" />'.format(
+                      x=mx + 13, y=my + 1, x2=mx + 18, y2=my + 6,
+                      x3=mx + 13, y3=my + 11))
+            A('  </g>')
+        if dependency_edges:
+            A('  <text x="{x}" y="{y}" class="note">Dependency/relationship '
+              'evidence marks: {n} (source-derived, no closure computed)'
+              '</text>'.format(x=margin, y=y + lane_h - 6,
+                               n=len(dependency_edges)))
+        y += lane_h + 14
+
+    A('  <text x="{x}" y="{y}" class="note">Traceability: mark id '
+      'mark-&#91;record_index&#93; resolves to record_ref (role, '
+      'record_index, byte_offset, byte_length) in footage.json; every '
+      'supplied event is represented exactly once.</text>'.format(
+          x=margin, y=y + 6))
+    A('  <text x="{x}" y="{y}" class="note">No inference about unobserved '
+      'periods; no exclusive residency claim; no device interval; no '
+      'scheduled state; no bar lengths; no time axis.</text>'.format(
+          x=margin, y=y + 22))
+    A('  <text x="{x}" y="{y}" class="note">Limitations: {lim}</text>'.format(
+        x=margin, y=y + 38, lim=_xml_escape("; ".join(limitations))))
+    A('</svg>')
+
+    total_height = y + 60
+    lines[root_index] = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" '
+        'width="{w}" height="{h}" role="img" '
+        'aria-label="NO TIME AXIS - ORDER/LIFECYCLE VIEW ONLY">'.format(
+            w=width, h=total_height))
+    return ("\n".join(lines) + "\n").encode("utf-8")
+
+
+def _compare_svg_nodes(expected: ET.Element, actual: ET.Element,
+                       path: str) -> None:
+    if expected.tag != actual.tag:
+        _fail("svg_document_mismatch:%s:tag" % path)
+    if dict(expected.attrib) != dict(actual.attrib):
+        _fail("svg_document_mismatch:%s:attributes" % path)
+    if (expected.text or "") != (actual.text or ""):
+        _fail("svg_document_mismatch:%s:text" % path)
+    if (expected.tail or "") != (actual.tail or ""):
+        _fail("svg_document_mismatch:%s:tail" % path)
+    if len(expected) != len(actual):
+        _fail("svg_document_mismatch:%s:child_count" % path)
+    for index, (expected_child, actual_child) in enumerate(zip(expected, actual)):
+        _compare_svg_nodes(expected_child, actual_child,
+                           "%s/%s[%d]" % (path, _tag(expected_child), index))
+
+
+def _check_svg_closed_document(model: dict[str, Any], text: str,
+                               vw: float, vh: float) -> None:
+    # Deterministic serialization policy: exact declaration, no comments,
+    # processing instructions, doctypes or extra declarations.
+    if not text.startswith(SVG_XML_DECLARATION):
+        _fail("svg_declaration_mismatch")
+    if "<!--" in text:
+        _fail("svg_unauthorized_comment")
+    if "<!DOCTYPE" in text:
+        _fail("svg_unauthorized_doctype")
+    if text.count("<?") != 1:
+        _fail("svg_unauthorized_processing_instruction")
+
+    try:
+        actual_root, builder = _parse_strict(text.encode("utf-8"))
+    except ET.ParseError:
+        _fail("svg_not_well_formed")
+    if builder.comments:
+        _fail("svg_unauthorized_comment")
+    if builder.processing_instructions:
+        _fail("svg_unauthorized_processing_instruction")
+
+    # Complete structural agreement with the independently constructed
+    # expected document projection.
+    expected_root = ET.fromstring(_expected_svg_bytes(model))
+    _compare_svg_nodes(expected_root, actual_root, "svg")
+
+    # Finite, bounded, contract-consistent coordinates: every coordinate
+    # must be finite, and polygons/text must lie inside the canvas (rect and
+    # circle bounds are enforced by the semantic layer above).
+    import math
+    for element in actual_root.iter():
+        tag = _tag(element)
+        if tag == "polygon":
+            pairs = element.attrib.get("points", "").split()
+            if not pairs:
+                _fail("svg_coordinate_malformed:polygon")
+            for pair in pairs:
+                try:
+                    px, py = pair.split(",")
+                    px, py = float(px), float(py)
+                except ValueError:
+                    _fail("svg_coordinate_malformed:polygon")
+                if not (math.isfinite(px) and math.isfinite(py)):
+                    _fail("svg_coordinate_not_finite:polygon")
+                if px < 0 or py < 0 or px > vw or py > vh:
+                    _fail("svg_coordinate_out_of_bounds:polygon")
+        elif tag == "text":
+            try:
+                tx = float(element.attrib["x"])
+                ty = float(element.attrib["y"])
+            except (KeyError, ValueError):
+                _fail("svg_coordinate_malformed:text")
+            if not (math.isfinite(tx) and math.isfinite(ty)):
+                _fail("svg_coordinate_not_finite:text")
+            if tx < 0 or ty < 0 or tx > vw or ty > vh:
+                _fail("svg_coordinate_out_of_bounds:text")
+        elif tag in ("rect", "circle"):
+            names = ("x", "y", "cx", "cy", "r", "width", "height") \
+                if tag == "rect" else ("cx", "cy", "r")
+            for name in names:
+                if name not in element.attrib:
+                    continue
+                try:
+                    value = float(element.attrib[name])
+                except ValueError:
+                    _fail("svg_coordinate_malformed:%s" % tag)
+                if not math.isfinite(value):
+                    _fail("svg_coordinate_not_finite:%s" % tag)
