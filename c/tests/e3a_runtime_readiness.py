@@ -165,17 +165,13 @@ def evaluate(facts: dict) -> dict:
     def valid_rev(rev):
         return isinstance(rev, str) and len(rev) == 40 and all(c in "0123456789abcdef" for c in rev)
     threshold_values = facts.get("thresholds", {})
+    # Exact approved threshold values only. A merely positive but unapproved
+    # value (for example a load ratio of 99) must fail closed.
     threshold_ok = (isinstance(threshold_values, dict)
                     and set(threshold_values) == set(REQUIRED_THRESHOLDS)
-                    and all(isinstance(threshold_values.get(k), (int, float))
-                            and not isinstance(threshold_values.get(k), bool)
-                            and threshold_values.get(k) >= 0 for k in REQUIRED_THRESHOLDS))
-    if threshold_ok:
-        threshold_ok = (threshold_values["capture_allocation_bytes_max"] == 64 * 1024 * 1024
-                        and threshold_values["capture_loss_events_max"] == 0
-                        and threshold_values["outer_arm_runtime_seconds_proposed"] == 120
-                        and threshold_values["launch_free_memory_percent_min"] == 40
-                        and threshold_values["launch_swap_mib_max"] == 2600)
+                    and all(not isinstance(threshold_values.get(k), bool)
+                            and threshold_values.get(k) == THRESHOLDS[k]
+                            for k in REQUIRED_THRESHOLDS))
     checks = {
         "accepted_source_baseline_exact": facts.get("accepted_source_baseline") == BASELINE,
         "baseline_ancestor": facts.get("baseline_is_ancestor") is True,
