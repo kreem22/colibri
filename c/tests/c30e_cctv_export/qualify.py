@@ -148,7 +148,7 @@ def main() -> int:
         pins["historical_r%d" % i] = path
     write_json(evidence / "evidence-manifest.json", {
         "schema": C.SCHEMA_MANIFEST,
-        "baseline": "7945055a39da5c6f0a8d2ca2b3cf54f890aa42d9",
+        "baseline": "cd99dfe50d4da5ead1e5171b893622f2a13f7945",
         "profile": C.EXPORT_PROFILE,
         "controls": {
             "file": "control-results.json",

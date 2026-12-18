@@ -6937,3 +6937,23 @@ byte-identical to E2.4BR2 (889 footage
 identities unchanged. Evidence:
 `docs/experiments/evidence/C30E_E2_4BR3/run-20261218T034801Z`. E2.4C/D, E2.5,
 E3, C31 and self-acceptance not authorized.
+
+## 62. E2.4BR3R1 — Exact Serialization Closure
+
+Baseline `cd99dfe50d4da5ead1e5171b893622f2a13f7945` verified locally, at the
+tracking ref and actual remote `fork/feature-C30E-CCTV`. Five independently
+reproduced serialization-gap findings (completeness_established: false→0;
+does_not_override_canonical: true→1; classification code: 0→false; LF→CRLF;
+final LF removed) were all rejected by a byte-exact serialization gate comparing
+actual ledger bytes against canonical serialization of independently constructed
+expected objects, including exact LF delimiters and exact final-newline
+enforcement. Five new controls (tests 82–86) cover each finding. Controls 86/86
+passing; exports regenerated in disposable storage; hashes verified
+byte-identical against the committed E2.4BR3 manifest (889 footage
+1a3a8cabbf8e52e15caf876f7ec2336af8bcdfb117f0fe8d8aec07a36a6eb3af; 889 ledger
+026d4f56fc2122b48670c46f2cb60faea8ef34252fa2ba6d1ab3761d4d26ada0; 17 footage
+707628098ac31d5dbfcbffdc909970944949c4feb85acc4c4f292283b6ce35dc; 17 ledger
+30ceb95ad066b87ea15aeb58700a25d844c34d1142fb75b316fe17267b4c0d7e). Both export
+identities unchanged. No large output files retained. Evidence:
+`docs/experiments/evidence/C30E_E2_4BR3R1/run-20261218T041512Z`. E2.4C/D, E2.5,
+E3, C31 and self-acceptance not authorized.

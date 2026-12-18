@@ -1149,3 +1149,64 @@ class F04BR3Controls(unittest.TestCase):
                 CLI.publish(str(out), bad_footage, ledger, model)
             self.assertFalse(out.exists())
             self.assertEqual([p for p in root.iterdir() if p.name.startswith(".c30e-export-")], [])
+
+
+class F04BR3R1Controls(unittest.TestCase):
+    def _prepare_889(self, root):
+        files = copy_subject(root, "889")
+        args = cli_args("889", files, root / "out")
+        parsed = CLI.build_parser().parse_args(args)
+        bundle, model = CLI.prepare(parsed)
+        return bundle, model, R.render_footage(model), R.render_ledger(model)
+
+    def test_82_completeness_established_int_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model, footage, ledger = self._prepare_889(root)
+            lines = ledger.decode().splitlines()
+            first = json.loads(lines[0])
+            first["subject_classification"]["completeness_established"] = 0
+            lines[0] = C.canonical_bytes(first).decode().rstrip("\n")
+            bad = ("\n".join(lines) + "\n").encode()
+            with self.assertRaises(C.ExportError):
+                CLI.cross_check(footage, bad, model)
+
+    def test_83_historical_override_int_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model, footage, ledger = self._prepare_889(root)
+            lines = ledger.decode().splitlines()
+            obj = json.loads(lines[-1])
+            obj["does_not_override_canonical"] = 1
+            lines[-1] = C.canonical_bytes(obj).decode().rstrip("\n")
+            bad = ("\n".join(lines) + "\n").encode()
+            with self.assertRaises(C.ExportError):
+                CLI.cross_check(footage, bad, model)
+
+    def test_84_classification_code_false_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model, footage, ledger = self._prepare_889(root)
+            lines = ledger.decode().splitlines()
+            first = json.loads(lines[0])
+            first["subject_classification"]["code"] = False
+            lines[0] = C.canonical_bytes(first).decode().rstrip("\n")
+            bad = ("\n".join(lines) + "\n").encode()
+            with self.assertRaises(C.ExportError):
+                CLI.cross_check(footage, bad, model)
+
+    def test_85_crlf_delimiters_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model, footage, ledger = self._prepare_889(root)
+            bad = ledger.decode().replace("\n", "\r\n").encode()
+            with self.assertRaises(C.ExportError):
+                CLI.cross_check(footage, bad, model)
+
+    def test_86_missing_final_lf_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model, footage, ledger = self._prepare_889(root)
+            bad = ledger.decode().rstrip("\n").encode()
+            with self.assertRaises(C.ExportError):
+                CLI.cross_check(footage, bad, model)

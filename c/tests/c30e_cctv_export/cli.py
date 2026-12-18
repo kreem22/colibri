@@ -220,59 +220,81 @@ def _expected_meta(model):
     }
 
 
+def _expected_event_obj(model, event):
+    return {
+        "schema": C.SCHEMA_D,
+        "schema_version": 1,
+        "export_id": model["export_id"],
+        "record_kind": _expected_record_kind(event["header"]["event_family"]["code"]),
+        "record_ref": event["record_ref"],
+        "evidence_class": event["evidence_class"],
+        "structural_status": event["structural_status"],
+        "header": event["header"],
+        "payload": event["payload"],
+        "semantics": _expected_semantics(event),
+    }
+
+
+def _expected_historical_obj(model, item):
+    return {
+        "schema": C.SCHEMA_D,
+        "schema_version": 1,
+        "export_id": model["export_id"],
+        "record_kind": "historical_attestation_summary",
+        "attestation_id": item["attestation_id"],
+        "classification": item["classification"],
+        "findings_written": item["findings_written"],
+        "does_not_override_canonical": True,
+        "authority": "caller_supplied_unauthenticated",
+    }
+
+
+def _expected_ledger_bytes(model):
+    events = model["records"]["events"]
+    historical = model["interpretation"]["historical_attestations"]
+    objs = [_expected_meta(model)]
+    objs.extend(_expected_event_obj(model, e) for e in events)
+    objs.extend(_expected_historical_obj(model, i) for i in historical)
+    return b"".join(C.canonical_bytes(obj) + b"\n" for obj in objs), objs
+
+
 def cross_check(footage: bytes, ledger: bytes, model: dict[str, Any]) -> None:
     canonical_footage = C.canonical_bytes(model) + b"\n"
     if footage != canonical_footage:
         C.fail("RENDER", "footage_structural_mismatch")
-    lines = ledger.decode("utf-8").splitlines()
     events = model["records"]["events"]
     historical = model["interpretation"]["historical_attestations"]
-    if len(lines) != 1 + len(events) + len(historical):
+    expected_count = 1 + len(events) + len(historical)
+    raw_lines = ledger.split(b"\n")
+    if raw_lines and raw_lines[-1] == b"":
+        raw_lines = raw_lines[:-1]
+    if len(raw_lines) != expected_count or not ledger.endswith(b"\n"):
         C.fail("RENDER", "ledger_line_count")
-    for line in lines:
-        if line.endswith(" ") or line.endswith("\t"):
-            C.fail("RENDER", "ledger_line_trailing_whitespace")
-    first = C.strict_json(lines[0].encode("utf-8"), "ledger_meta_output")
-    if first != _expected_meta(model):
-        C.fail("RENDER", "ledger_meta_structural_mismatch")
-    if C.canonical_bytes(first) != lines[0].encode("utf-8"):
-        C.fail("RENDER", "ledger_meta_serialization")
-    for idx, (line, event) in enumerate(zip(lines[1:1 + len(events)], events)):
-        obj = C.strict_json(line.encode("utf-8"), "ledger_line")
-        expected = {
-            "schema": C.SCHEMA_D,
-            "schema_version": 1,
-            "export_id": model["export_id"],
-            "record_kind": _expected_record_kind(event["header"]["event_family"]["code"]),
-            "record_ref": event["record_ref"],
-            "evidence_class": event["evidence_class"],
-            "structural_status": event["structural_status"],
-            "header": event["header"],
-            "payload": event["payload"],
-            "semantics": _expected_semantics(event),
-        }
-        if obj != expected:
-            C.fail("RENDER", "event_line_structural_mismatch")
-        if C.canonical_bytes(obj) != line.encode("utf-8"):
-            C.fail("RENDER", "event_line_serialization")
-    historical_lines = lines[1 + len(events):]
-    for line, item in zip(historical_lines, historical):
-        obj = C.strict_json(line.encode("utf-8"), "ledger_historical_line")
-        expected = {
-            "schema": C.SCHEMA_D,
-            "schema_version": 1,
-            "export_id": model["export_id"],
-            "record_kind": "historical_attestation_summary",
-            "attestation_id": item["attestation_id"],
-            "classification": item["classification"],
-            "findings_written": item["findings_written"],
-            "does_not_override_canonical": True,
-            "authority": "caller_supplied_unauthenticated",
-        }
-        if obj != expected:
-            C.fail("RENDER", "historical_line_structural_mismatch")
-        if C.canonical_bytes(obj) != line.encode("utf-8"):
-            C.fail("RENDER", "historical_line_serialization")
+    expected_bytes, objs = _expected_ledger_bytes(model)
+    if ledger != expected_bytes:
+        # Per-layer attribution: byte-compare individual expected lines.
+        expected_lines = [C.canonical_bytes(obj) + b"\n" for obj in objs]
+        for idx, expected in enumerate(expected_lines):
+            actual = raw_lines[idx] if idx < len(raw_lines) else b"<missing>"
+            if actual + b"\n" != expected:
+                try:
+                    parsed = C.strict_json(actual, "ledger_line")
+                except C.ExportError:
+                    C.fail("RENDER", "ledger_line_serialization")
+                if parsed != objs[idx]:
+                    if idx == 0:
+                        C.fail("RENDER", "ledger_meta_structural_mismatch")
+                    elif idx <= len(events):
+                        C.fail("RENDER", "event_line_structural_mismatch")
+                    else:
+                        C.fail("RENDER", "historical_line_structural_mismatch")
+                if idx == 0:
+                    C.fail("RENDER", "ledger_meta_serialization")
+                elif idx <= len(events):
+                    C.fail("RENDER", "event_line_serialization")
+                else:
+                    C.fail("RENDER", "historical_line_serialization")
+        C.fail("RENDER", "ledger_line_count")
 
 
 def publish(output: str, footage: bytes, ledger: bytes, model: dict[str, Any]) -> None:
