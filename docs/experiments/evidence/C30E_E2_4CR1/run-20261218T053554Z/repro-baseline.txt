@@ -1,0 +1,10 @@
+BASE-REVIEW ACCEPTED  <-- integrity gap
+BASE-SVG ACCEPTED  <-- integrity gap
+F01  ACCEPTED  <-- integrity gap
+F02  ACCEPTED  <-- integrity gap
+     (first mark index=0 original data-state=CREATED)
+F03  ACCEPTED  <-- integrity gap
+     (first mark index=0)
+F04  ACCEPTED  <-- integrity gap
+     (first mark index=0)
+F05  ACCEPTED  <-- integrity gap

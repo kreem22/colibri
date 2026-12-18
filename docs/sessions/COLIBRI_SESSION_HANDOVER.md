@@ -6986,3 +6986,29 @@ identities unchanged. Retained B/C examples and compact qualification records
 at `docs/experiments/evidence/C30E_E2_4C/run-20261218T050421Z`; working record
 `docs/experiments/C30E_E2_4C_WORKING.md`. E2.4D, E2.5, E3, C31 and
 self-acceptance not authorized.
+
+## 64. E2.4CR1 — Human-Readable and Visual Output Integrity Closure
+
+Baseline `ec5890ea11a8362a81a3a7c411815364ab23c7fa` verified locally, at the
+tracking ref and actual remote `fork/feature-C30E-CCTV`. All five independent
+review mutations (F01 contradictory coverage status, F02 appended raw HTML,
+F03 per-mark state substitution, F04 per-mark record-reference corruption,
+F05 out-of-canvas mark placement) were reproduced as incorrectly accepted on
+the committed baseline. Root-cause correction rewritten in
+`c/tests/c30e_cctv_export/formats.py`: output B is now verified by
+line-by-line comparison against a contract template projection reconstructed
+independently from the canonical model (values bound to their semantic
+context; added/omitted/contradictory content rejected; any raw `<` rejected);
+output C verifies every mark against its own source event (record index, byte
+offset/length, family, own observed state, containment relation), the
+deterministic lane/ordinal mark sequence, in-canvas visibility, and
+model-grounded text/metadata/title content. Renderers unchanged; B/C outputs
+byte-identical to committed E2.4C evidence. Controls 128/128 passing (86
+baseline + 31 E2.4C + 11 new E2.4CR1, including F01–F05 regressions with
+intended diagnostic reasons and B/C publication failure controls leaving no
+target or staging). A/D remain byte-identically pinned for both subjects;
+export identities unchanged. Post-correction repro rejects all five findings;
+baseline-worktree repro records the pre-correction acceptance. Evidence:
+`docs/experiments/evidence/C30E_E2_4CR1/run-20261218T053554Z`; working record
+`docs/experiments/C30E_E2_4CR1_WORKING.md`. E2.4D, E2.5, E3, C31 and
+self-acceptance not authorized.

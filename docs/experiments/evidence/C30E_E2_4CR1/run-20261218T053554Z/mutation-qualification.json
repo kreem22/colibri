@@ -1,0 +1,18 @@
+{
+  "baseline_commit": "ec5890ea11a8362a81a3a7c411815364ab23c7fa",
+  "controls": "tests 32-42 of test_c30e_cctv_export_formats.py",
+  "findings_reproduced_on_baseline": [
+    "F01",
+    "F02",
+    "F03",
+    "F04",
+    "F05"
+  ],
+  "post_correction_rejection_reasons": {
+    "F01": "review_line_contradiction:<line>",
+    "F02": "review_raw_html",
+    "F03": "svg_mark_state_mismatch:0",
+    "F04": "svg_mark_record_ref_mismatch:0",
+    "F05": "svg_mark_out_of_bounds:-1"
+  }
+}

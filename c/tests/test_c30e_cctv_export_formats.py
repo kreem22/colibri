@@ -11,6 +11,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -410,6 +411,199 @@ class CrossFormatControls(FormatBase):
             self.assertIn("COMPLETE_FOR_PROFILE", svg)
             self.assertIn("Critical path: UNKNOWN", review)
             CLI.cross_check_all(model, payloads)
+
+
+class IndependentFindingControls(FormatBase):
+    """E2.4CR1 controls: the five independent review findings (F01-F05),
+    representative omitted/extra content and incorrect record-specific
+    semantics, plus publication failure controls for B and C contradictions.
+    Each control proves rejection for the intended diagnostic reason."""
+
+    MARK_RE = re.compile(r'<g id="mark-(\d+)">')
+
+    def _mark_spans(self, svg_bytes):
+        svg_text = svg_bytes.decode("utf-8")
+        spans = []
+        for m in self.MARK_RE.finditer(svg_text):
+            end = svg_text.index("</g>", m.start()) + len("</g>")
+            spans.append((m.start(), end))
+        return svg_text, spans
+
+    def _replace_span(self, svg_text, span, new_span):
+        start, end = span
+        return svg_text[:start] + new_span + svg_text[end:]
+
+    def test_32_f01_coverage_status_contradiction_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model = self.prepare(root)
+            payloads = self.payloads(model)
+            mutated = payloads["review.md"].replace(
+                b"Status: UNAVAILABLE", b"Status: COMPLETE", 1)
+            self.assertNotEqual(mutated, payloads["review.md"])
+            with self.assertRaises(C.ExportError) as ctx:
+                F.check_review(model, mutated)
+            self.assertTrue(
+                ctx.exception.detail.startswith("review_line_contradiction"),
+                ctx.exception.detail)
+
+    def test_33_f02_raw_html_appended_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model = self.prepare(root)
+            payloads = self.payloads(model)
+            mutated = payloads["review.md"] + b"\n<div>unexpected raw markup</div>\n"
+            with self.assertRaises(C.ExportError) as ctx:
+                F.check_review(model, mutated)
+            self.assertEqual(ctx.exception.detail, "review_raw_html")
+
+    def test_34_f03_mark_state_substitution_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model = self.prepare(root)
+            payloads = self.payloads(model)
+            svg_text, spans = self._mark_spans(payloads["sequence.svg"])
+            start, end = spans[0]
+            span = svg_text[start:end]
+            self.assertIn('data-state="', span)
+            mutated_span = re.sub(r'data-state="[^"]*"',
+                                  'data-state="BEGIN"', span, count=1)
+            self.assertNotEqual(mutated_span, span)
+            mutated = self._replace_span(svg_text, spans[0], mutated_span).encode("utf-8")
+            with self.assertRaises(C.ExportError) as ctx:
+                F.check_svg(model, mutated)
+            # Record identity retained; rejection must be record-specific.
+            self.assertEqual(ctx.exception.detail, "svg_mark_state_mismatch:0")
+
+    def test_35_f04_mark_record_ref_corruption_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model = self.prepare(root)
+            payloads = self.payloads(model)
+            svg_text, spans = self._mark_spans(payloads["sequence.svg"])
+            start, end = spans[0]
+            span = svg_text[start:end]
+            self.assertIn("offset=0 ", span)
+            mutated_span = span.replace("offset=0 ", "offset=512 ", 1)
+            self.assertNotEqual(mutated_span, span)
+            mutated = self._replace_span(svg_text, spans[0], mutated_span).encode("utf-8")
+            with self.assertRaises(C.ExportError) as ctx:
+                F.check_svg(model, mutated)
+            self.assertEqual(ctx.exception.detail, "svg_mark_record_ref_mismatch:0")
+
+    def test_36_f05_mark_outside_viewbox_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model = self.prepare(root)
+            payloads = self.payloads(model)
+            svg_text, spans = self._mark_spans(payloads["sequence.svg"])
+            start, end = spans[0]
+            span = svg_text[start:end]
+            self.assertIn('x="32"', span)
+            mutated_span = span.replace('x="32"', 'x="999999"', 1)
+            self.assertNotEqual(mutated_span, span)
+            mutated = self._replace_span(svg_text, spans[0], mutated_span).encode("utf-8")
+            with self.assertRaises(C.ExportError) as ctx:
+                F.check_svg(model, mutated)
+            self.assertTrue(
+                ctx.exception.detail.startswith("svg_mark_out_of_bounds"),
+                ctx.exception.detail)
+
+    def test_37_omitted_content_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model = self.prepare(root)
+            payloads = self.payloads(model)
+            lines = payloads["review.md"].decode("utf-8").split("\n")
+            idx = lines.index("## 7. Limitations and Privacy")
+            del lines[idx + 2]  # drop the first limitation bullet
+            mutated = "\n".join(lines).encode("utf-8")
+            with self.assertRaises(C.ExportError) as ctx:
+                F.check_review(model, mutated)
+            self.assertTrue(
+                ctx.exception.detail.startswith("review_omitted_content"),
+                ctx.exception.detail)
+
+    def test_38_extra_content_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model = self.prepare(root)
+            payloads = self.payloads(model)
+            mutated = payloads["review.md"] + b"| Injected | row |\n"
+            with self.assertRaises(C.ExportError) as ctx:
+                F.check_review(model, mutated)
+            self.assertTrue(
+                ctx.exception.detail.startswith("review_unauthorized_content"),
+                ctx.exception.detail)
+
+    def test_39_wrong_record_specific_semantics_rejected(self):
+        # Assign mark-0 the observed state of a different mark. The state is
+        # globally valid, so only record-specific verification can reject it.
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model = self.prepare(root)
+            payloads = self.payloads(model)
+            svg_text, spans = self._mark_spans(payloads["sequence.svg"])
+            first_span = svg_text[spans[0][0]:spans[0][1]]
+            first_state = re.search(r'data-state="([^"]*)"', first_span).group(1)
+            donor_span = None
+            donor_state = None
+            for span in spans[1:]:
+                text = svg_text[span[0]:span[1]]
+                state = re.search(r'data-state="([^"]*)"', text).group(1)
+                if state != first_state:
+                    donor_span, donor_state = span, state
+                    break
+            self.assertIsNotNone(donor_span, "no distinct observed state found")
+            mutated_span = re.sub(r'data-state="[^"]*"',
+                                  'data-state="%s"' % donor_state,
+                                  first_span, count=1)
+            mutated = self._replace_span(svg_text, spans[0], mutated_span).encode("utf-8")
+            with self.assertRaises(C.ExportError) as ctx:
+                F.check_svg(model, mutated)
+            self.assertEqual(ctx.exception.detail, "svg_mark_state_mismatch:0")
+
+    def test_40_publish_rejects_markdown_contradiction(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model = self.prepare(root)
+            payloads = self.payloads(model)
+            payloads["review.md"] = payloads["review.md"].replace(
+                b"Status: UNAVAILABLE", b"Status: COMPLETE", 1)
+            out = root / "out"
+            with self.assertRaises(C.ExportError):
+                CLI.publish(str(out), payloads, model)
+            self.assertFalse(out.exists())
+            self.assertEqual([p for p in root.iterdir()
+                              if p.name.startswith(".c30e-export-")], [])
+
+    def test_41_publish_rejects_svg_semantic_contradiction(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model = self.prepare(root)
+            payloads = self.payloads(model)
+            svg_text, spans = self._mark_spans(payloads["sequence.svg"])
+            start, end = spans[0]
+            span = svg_text[start:end]
+            mutated_span = re.sub(r'data-state="[^"]*"',
+                                  'data-state="BEGIN"', span, count=1)
+            payloads["sequence.svg"] = self._replace_span(
+                svg_text, spans[0], mutated_span).encode("utf-8")
+            out = root / "out"
+            with self.assertRaises(C.ExportError):
+                CLI.publish(str(out), payloads, model)
+            self.assertFalse(out.exists())
+            self.assertEqual([p for p in root.iterdir()
+                              if p.name.startswith(".c30e-export-")], [])
+
+    def test_42_both_subjects_pass_full_cross_check(self):
+        # Positive control: the unmutated four-format unit passes complete
+        # cross-format verification for both accepted subjects.
+        for subject in ("889", "17"):
+            with tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                bundle, model = self.prepare(root, subject)
+                CLI.cross_check_all(model, self.payloads(model))
 
 
 if __name__ == "__main__":
