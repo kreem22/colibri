@@ -790,6 +790,21 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
         if not identity["ok"]:
             result["reason"] = f"identity binding failed: {identity['reason']}"
             return result
+        # The real engine identity is recorded when the accepted build artifact
+        # is present; it is never launched here.
+        real_engine = REPO / "c/qwen36"
+        if real_engine.is_file():
+            real_hash = sha256_file(real_engine)
+            result["real_engine_identity"] = {"present": True,
+                                              "matches_approved_identity": real_hash == APPROVED_EXECUTABLE_SHA256,
+                                              "sha256": real_hash}
+            if real_hash != APPROVED_EXECUTABLE_SHA256:
+                result["reason"] = "accepted engine artifact does not match the approved identity"
+                return result
+        else:
+            result["real_engine_identity"] = {"present": False,
+                                              "matches_approved_identity": None,
+                                              "sha256": None}
         child_path = Path(synthetic_child_path or command[0])
         if not child_path.is_file():
             result["reason"] = "synthetic child executable missing"
