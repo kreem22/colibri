@@ -1,0 +1,84 @@
+{
+  "actual_colibri_model_launches": 0,
+  "finding_count": 7,
+  "findings": {
+    "F01_executed_command_authority": {
+      "authorized_child": "/usr/bin/true",
+      "executed_command": "python-marker-fixture",
+      "marker_written": true,
+      "process_created": true,
+      "residual_present": true,
+      "status": "COMPLETED"
+    },
+    "F02A_process_probe_failure": {
+      "concurrent_large_model_risk": false,
+      "memory_free_percent": 70,
+      "process_discovery_status": null,
+      "readings_valid": true,
+      "residual_present": true,
+      "swap_used_mib": 1200.0
+    },
+    "F02B_non_finite_readings": {
+      "decision": {
+        "fail_closed": false,
+        "ok": true,
+        "phase": "launch",
+        "reason": "launch thresholds satisfied"
+      },
+      "residual_present": true
+    },
+    "F04_immediate_runtime_response": {
+      "deadline_seconds": 3,
+      "elapsed_seconds": 3.063943749992177,
+      "residual_present": true,
+      "status": "STOPPED",
+      "wall_seconds": 3.0649281659862027
+    },
+    "F05_persistent_finalization": {
+      "persistent_attempt_status": "RESERVED",
+      "publication_allowed": true,
+      "residual_present": true,
+      "status": "COMPLETED"
+    },
+    "F06_configuration_authority": {
+      "publication": {
+        "allowed": true,
+        "compact_evidence": {
+          "arm_id": "cpu-on",
+          "config_allowlist": {
+            "COLI_PROMPT_CACHE": "<redacted-synthetic-sentinel>"
+          },
+          "observer": "ON"
+        },
+        "observer_evidence": "recorder-derived counts require accepted extraction and integrity binding; OFF arms publish no recorder evidence",
+        "publication_scope": "derived counts/classification/configuration allowlist/integrity bindings only"
+      },
+      "residual_present": true
+    },
+    "F07_derived_observer_authority": {
+      "publication": {
+        "allowed": true,
+        "compact_evidence": {
+          "arm_id": "cpu-off",
+          "bounded_counts": {
+            "admitted_events": 12
+          }
+        },
+        "observer_evidence": "recorder-derived counts require accepted extraction and integrity binding; OFF arms publish no recorder evidence",
+        "publication_scope": "derived counts/classification/configuration allowlist/integrity bindings only"
+      },
+      "residual_present": true
+    }
+  },
+  "persistent_attempt_states": {
+    "F04": "STOPPED",
+    "F05": "RESERVED"
+  },
+  "process_creations": {
+    "F01": 1,
+    "F04": 1,
+    "F05": 1
+  },
+  "residuals_present": 7,
+  "schema": "c30e.e3b0r2.residual-reproduction/1"
+}

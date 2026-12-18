@@ -1,0 +1,15 @@
+{
+  "actual_colibri_model_launches": 0,
+  "m5br2_protocol_controls": {
+    "count": 12,
+    "passed": 12,
+    "summary": "M5BR2_PROTOCOL_CONTROLS_PASS cases=12 elapsed_seconds=2.082"
+  },
+  "protected_paths_unchanged": true,
+  "readiness_negative_controls": {
+    "count": 21,
+    "ok": true,
+    "passed": 21
+  },
+  "schema": "c30e.e3b0r2.readiness-summary/1"
+}

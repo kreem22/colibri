@@ -1,0 +1,69 @@
+{
+  "actual_colibri_model_launches": 0,
+  "finding_count": 7,
+  "findings": {
+    "F01_executed_command_authority": {
+      "authorized_child": "/usr/bin/true",
+      "executed_command": "python-marker-fixture",
+      "marker_written": false,
+      "process_created": false,
+      "residual_present": false,
+      "status": "BLOCKED"
+    },
+    "F02A_process_probe_failure": {
+      "concurrent_large_model_risk": null,
+      "memory_free_percent": 70,
+      "process_discovery_status": "failed",
+      "readings_valid": true,
+      "residual_present": false,
+      "swap_used_mib": 1200.0
+    },
+    "F02B_non_finite_readings": {
+      "decision": {
+        "fail_closed": true,
+        "ok": false,
+        "phase": "launch",
+        "reason": "non-finite or out-of-domain resource reading"
+      },
+      "residual_present": false
+    },
+    "F04_immediate_runtime_response": {
+      "deadline_seconds": 3,
+      "elapsed_seconds": 0.023269375087693334,
+      "residual_present": false,
+      "status": "STOPPED",
+      "wall_seconds": 0.03182879206724465
+    },
+    "F05_persistent_finalization": {
+      "persistent_attempt_status": "RESERVED",
+      "publication_allowed": false,
+      "residual_present": false,
+      "status": "BLOCKED"
+    },
+    "F06_configuration_authority": {
+      "publication": {
+        "allowed": false,
+        "reason": "config_allowlist value is not the canonical authorized value"
+      },
+      "residual_present": false
+    },
+    "F07_derived_observer_authority": {
+      "publication": {
+        "allowed": false,
+        "reason": "observer-OFF arm may not publish recorder-derived counts"
+      },
+      "residual_present": false
+    }
+  },
+  "persistent_attempt_states": {
+    "F04": "STOPPED",
+    "F05": "RESERVED"
+  },
+  "process_creations": {
+    "F01": 0,
+    "F04": 1,
+    "F05": 1
+  },
+  "residuals_present": 0,
+  "schema": "c30e.e3b0r2.residual-reproduction/1"
+}

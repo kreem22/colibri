@@ -1,0 +1,43 @@
+{
+  "actual_colibri_model_launches": 0,
+  "actual_remote_head_at_qualification": "460571e4271b2475d204ed730766f79c37020e63",
+  "authority": "SYNTHETIC_ONLY",
+  "authorized_baseline": "460571e4271b2475d204ed730766f79c37020e63",
+  "baseline_process_creations": 3,
+  "baseline_residuals_reproduced": "7/7",
+  "cleanup_budget": {
+    "budget_seconds": 2,
+    "cleanup_elapsed_seconds": 1.0604703749995679,
+    "status": "TIMEOUT",
+    "surviving_owned": []
+  },
+  "e3b0_synthetic_controls": "8/8",
+  "e3b0r1_integrated_controls": "11/11",
+  "e3b0r2_focused_controls": "17/17",
+  "evidence_publication_revision": "separate later commit",
+  "fixed_process_creations_in_repro": 2,
+  "fixed_residuals_remaining": "0/7",
+  "immediate_breach": {
+    "cleanup_elapsed_seconds": 0.024923958000726998,
+    "elapsed_seconds": 0.025389541988261044,
+    "initiation_latency_seconds": 1.029099803417921e-05,
+    "status": "STOPPED",
+    "surviving_owned": []
+  },
+  "m5br2_protocol_controls": "12/12",
+  "persistent_attempt_states": {
+    "baseline_F05": "RESERVED",
+    "fixed_F05": "RESERVED"
+  },
+  "probe_timeout": {
+    "probe_time_bounded_seconds": 9.624985978007317e-06,
+    "stalled_probe_blocks": true
+  },
+  "protected_paths_unchanged": true,
+  "qualification_tree_head": "12b0d8616b0c0f423ed04583f218cde54b357571",
+  "readiness_negative_controls": "21/21",
+  "schema": "c30e.e3b0r2.implementation-binding/1",
+  "synthetic_process_creations": 7,
+  "tested_implementation_revision": "12b0d8616b0c0f423ed04583f218cde54b357571",
+  "tracking_ref_at_qualification": "460571e4271b2475d204ed730766f79c37020e63"
+}

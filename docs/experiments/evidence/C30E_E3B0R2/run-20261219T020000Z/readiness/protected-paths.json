@@ -1,0 +1,17 @@
+{
+  "baseline": "460571e4271b2475d204ed730766f79c37020e63",
+  "protected": [
+    "c/qwen36.c",
+    "c/Makefile",
+    "c/backend_metal.mm",
+    "c/c30e_cctv_observer.c",
+    "c/c30e_cctv_observer.h",
+    "c/c30e_cctv_capture.c",
+    "c/c30e_cctv_capture.h",
+    "c/c30e_cctv_validator.c",
+    "c/c30e_cctv_validator.h",
+    "c/tests/c30e_cctv_export_descriptors/c30e-cctv-v1-arm64-darwin-logical.json",
+    "c/tests/c30e_cctv_export_descriptors/bindings.json"
+  ],
+  "unchanged": true
+}
