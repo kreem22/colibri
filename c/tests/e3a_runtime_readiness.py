@@ -169,7 +169,7 @@ def evaluate(facts: dict) -> dict:
                     and set(threshold_values) == set(REQUIRED_THRESHOLDS)
                     and all(isinstance(threshold_values.get(k), (int, float))
                             and not isinstance(threshold_values.get(k), bool)
-                            and threshold_values.get(k) > 0 for k in REQUIRED_THRESHOLDS))
+                            and threshold_values.get(k) >= 0 for k in REQUIRED_THRESHOLDS))
     if threshold_ok:
         threshold_ok = (threshold_values["capture_allocation_bytes_max"] == 64 * 1024 * 1024
                         and threshold_values["capture_loss_events_max"] == 0
