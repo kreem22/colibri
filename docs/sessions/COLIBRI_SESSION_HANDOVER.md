@@ -6891,3 +6891,26 @@ Evidence: `docs/experiments/evidence/C30E_E2_4BR1/run-20261218T014754Z`
 No historical artifacts, production sources, Makefile, recorder, schema,
 validator or E2.4B artifacts were modified. No model launch, Metal execution
 or C31 work. STOP for independent review.
+
+## 60. E2.4BR2 — Ledger Binding and Cross-Output Integrity Closure
+
+Baseline `302c22619688599fff2d885da9c558fe76517de0` was verified locally, at
+the tracking ref and actual remote `fork/feature-C30E-CCTV`. Five independently
+reproduced contradictions were newly rejected by cross_check: (A) dimensions_interrupted_mask=32,
+(B) observed_records.events=1, (C) source_binding.descriptor_sha256=zeros,
+(D) first event record_kind=other_observation, (E) final historical attestation
+does_not_override_canonical=false.
+
+Ledger meta now carries standalone verified input bindings (`inputs`: role,
+instance, media_type, byte_length, sha256) derived from the shared model; the
+same roles/instances/lengths/digests appear in footage.json. footage.json
+outputs are byte-identical to retained E2.4BR1 outputs; ledger.jsonl hashes
+changed only due to the authorized binding correction (new top-level `inputs`
+field). Test 57 ineffective self-comparison replaced; mutation controls 59–64
+and a standalone input-digest control prove the five rejections; publication
+failure blocks the output. Resource-description precision corrected in the
+E2.4BR1 record (aggregate checks run after bounded reads, worst-case bound
+5,749,248 bytes). Controls 67/67 passing; 889 export_id unchanged
+6c42e916…; 17 export_id unchanged 88837f45…. Evidence:
+`docs/experiments/evidence/C30E_E2_4BR2/run-20261218T032225Z`. E2.4C/D, E2.5,
+E3, C31 and self-acceptance not authorized.

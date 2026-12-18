@@ -782,9 +782,18 @@ class F04LedgerContractControls(unittest.TestCase):
             refs = []
             for line in lines[1:1 + 889]:
                 obj = json.loads(line)
-                self.assertEqual(obj["record_kind"], "other_observation" if False else obj["record_kind"])
-                refs.append((obj["record_ref"]["record_index"], obj["record_ref"]["byte_offset"]))
+                family = obj["header"]["event_family"]["code"]
+                expected_kind = {
+                    1: "task_observation", 2: "relationship_observation", 3: "cpu_observation",
+                    4: "sync_observation", 5: "gpu_observation", 6: "resource_observation",
+                    7: "observer_observation", 8: "phase_observation", 9: "request_observation",
+                }.get(family, "other_observation")
+                self.assertEqual(obj["record_kind"], expected_kind)
+                refs.append((obj["record_ref"]["record_index"], obj["record_ref"]["byte_offset"],
+                             obj["record_ref"]["byte_length"]))
             self.assertEqual([r[0] for r in refs], list(range(889)))
+            self.assertEqual([int(r[1]) for r in refs], [r[0] * 512 for r in refs])
+            self.assertTrue(all(r[2] == 512 for r in refs))
 
     def test_58_cross_output_consistency_verified(self):
         with tempfile.TemporaryDirectory() as td:
@@ -804,3 +813,140 @@ class F04LedgerContractControls(unittest.TestCase):
                 first["coverage"]["entire_model_request"]["reason"])
             self.assertEqual(footage["source_summary"]["stats_interpretation"],
                              first["coverage"]["conservation_authority"])
+
+
+class F04BR2Controls(unittest.TestCase):
+    def _prepare_889(self, root):
+        files = copy_subject(root, "889")
+        args = cli_args("889", files, root / "out")
+        parsed = CLI.build_parser().parse_args(args)
+        bundle, model = CLI.prepare(parsed)
+        footage = R.render_footage(model)
+        ledger = R.render_ledger(model)
+        return bundle, model, footage, ledger
+
+    def _mutate_first_meta(self, ledger, fn):
+        lines = ledger.decode().splitlines()
+        first = json.loads(lines[0])
+        fn(first)
+        lines[0] = C.canonical_bytes(first).decode().rstrip("\n")
+        return ("\n".join(lines) + "\n").encode()
+
+    def test_59_ledger_interrupted_mask_mutation_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model, footage, ledger = self._prepare_889(root)
+            def fn(first): first["subject_classification"]["dimensions_interrupted_mask"] = 32
+            ledger2 = self._mutate_first_meta(ledger, fn)
+            with self.assertRaises(C.ExportError):
+                CLI.cross_check(footage, ledger2, model)
+
+    def test_60_ledger_observed_events_mutation_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model, footage, ledger = self._prepare_889(root)
+            def fn(first): first["coverage"]["observed_records"]["events"] = 1
+            ledger2 = self._mutate_first_meta(ledger, fn)
+            with self.assertRaises(C.ExportError):
+                CLI.cross_check(footage, ledger2, model)
+
+    def test_61_ledger_descriptor_sha_mutation_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model, footage, ledger = self._prepare_889(root)
+            def fn(first): first["source_binding"]["descriptor_sha256"] = "0" * 64
+            ledger2 = self._mutate_first_meta(ledger, fn)
+            with self.assertRaises(C.ExportError):
+                CLI.cross_check(footage, ledger2, model)
+
+    def test_62_first_event_record_kind_mutation_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model, footage, ledger = self._prepare_889(root)
+            lines = ledger.decode().splitlines()
+            obj = json.loads(lines[1])
+            obj["record_kind"] = "other_observation"
+            lines[1] = C.canonical_bytes(obj).decode().rstrip("\n")
+            ledger2 = ("\n".join(lines) + "\n").encode()
+            with self.assertRaises(C.ExportError):
+                CLI.cross_check(footage, ledger2, model)
+
+    def test_63_historical_override_mutation_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model, footage, ledger = self._prepare_889(root)
+            lines = ledger.decode().splitlines()
+            obj = json.loads(lines[-1])
+            obj["does_not_override_canonical"] = False
+            lines[-1] = C.canonical_bytes(obj).decode().rstrip("\n")
+            ledger2 = ("\n".join(lines) + "\n").encode()
+            with self.assertRaises(C.ExportError):
+                CLI.cross_check(footage, ledger2, model)
+
+    def test_64_standalone_input_digest_bindings_present(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            files = copy_subject(root, "17")
+            out = root / "out"
+            run_export("17", files, out)
+            first = json.loads((out / "ledger.jsonl").read_text().splitlines()[0])
+            self.assertIn("inputs", first)
+            roles = {"role": None}
+            self.assertTrue(len(first["inputs"]) >= 5)
+            by_role = {}
+            for item in first["inputs"]:
+                self.assertIn("instance", item)
+                self.assertIn("byte_length", item)
+                self.assertIn("sha256", item)
+                self.assertEqual(len(item["sha256"]), 64)
+                self.assertIsInstance(item["byte_length"], int)
+                self.assertGreater(item["byte_length"], 0)
+                by_role[item["role"]] = item
+            self.assertIn("events", by_role)
+            self.assertEqual(by_role["events"]["byte_length"], 17 * 512)
+            events_sha = by_role["events"]["sha256"]
+            self.assertEqual(events_sha, C.sha256_bytes(files["events"].read_bytes()))
+
+    def test_65_absent_input_digest_bindings_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model, footage, ledger = self._prepare_889(root)
+            lines = ledger.decode().splitlines()
+            first = json.loads(lines[0])
+            del first["inputs"]
+            lines[0] = C.canonical_bytes(first).decode().rstrip("\n")
+            ledger2 = ("\n".join(lines) + "\n").encode()
+            with self.assertRaises(C.ExportError):
+                CLI.cross_check(footage, ledger2, model)
+
+    def test_66_incorrect_input_digest_bindings_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model, footage, ledger = self._prepare_889(root)
+            def fn(first):
+                first["inputs"][0]["sha256"] = "f" * 64
+            ledger2 = self._mutate_first_meta(ledger, fn)
+            with self.assertRaises(C.ExportError):
+                CLI.cross_check(footage, ledger2, model)
+
+    def test_67_publication_failure_blocks_output(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            files = copy_subject(root, "17")
+            out = root / "out"
+            args = cli_args("17", files, out)
+            parsed = CLI.build_parser().parse_args(args)
+            bundle, model = CLI.prepare(parsed)
+            footage = R.render_footage(model)
+            ledger = R.render_ledger(model)
+            # inject contradiction: helper emits valid-looking ledger but with
+            # mutation, then ensure publish fails and target does not exist.
+            lines = ledger.decode().splitlines()
+            first = json.loads(lines[0])
+            first["coverage"]["observed_records"]["events"] = 999
+            lines[0] = C.canonical_bytes(first).decode().rstrip("\n")
+            bad_ledger = ("\n".join(lines) + "\n").encode()
+            with self.assertRaises(C.ExportError):
+                CLI.publish(str(out), footage, bad_ledger, model)
+            self.assertFalse(out.exists())
+            self.assertEqual([p for p in root.iterdir() if p.name.startswith(".c30e-export-")], [])

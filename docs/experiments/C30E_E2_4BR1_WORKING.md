@@ -32,8 +32,13 @@ actual remote `git ls-remote fork refs/heads/feature-C30E-CCTV` were all
   accepted 966 structurally valid records under the generic 65,536-event limit.
   Correction — `MAX_EVENTS=965`, `MAX_EVENT_FILE_BYTES=965*512`,
   count×record-size checked pre-allocation, `MAX_HISTORICAL_ATTESTATIONS=8`,
-  per-file and aggregate input checks run before reads/allocation, 64 MiB capture
-  ceiling unchanged. Real boundary controls: 965-record acceptance and 966-record
+  per-file limits enforced during individually bounded role reads, followed by an aggregate
+  byte-total check after reads (before decode/allocation), 64 MiB capture ceiling unchanged.
+  Worst-case aggregate bound from existing per-role caps and the historical-attestation cap:
+  965*512 (events) + 4096 (manifest) + 4096 (stats) + 4096 (scope) + 65536 (metadata)
+  + 65536 (extraction, worst case) + 262144 (descriptor) + 524288 (canonical attestation)
+  + 8*524288 (historical attestations) + 65536 (scope_context) + 65536 (bindings)
+  = 5,749,248 bytes, comfortably below the 50,331,648-byte MAX_INPUT_TOTAL_BYTES. Real boundary controls: 965-record acceptance and 966-record
   rejection (built from real retained events, not a mocked constant alone).
 - **F04 — standalone ledger contract:** correction — ledger meta record is now
   explicitly `record_kind=ledger_meta`, carries canonical classification/code,

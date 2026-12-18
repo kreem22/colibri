@@ -37,6 +37,7 @@ def _ledger_meta(model: dict[str, Any]) -> dict[str, Any]:
         "profile": C.EXPORT_PROFILE,
         "camera_profile": C.CAMERA_PROFILE,
         "subject": model["subject"],
+        "inputs": model["inputs"],
         "source_binding": {
             "descriptor_id": model["source_summary"]["descriptor"]["descriptor_id"],
             "descriptor_sha256": model["source_summary"]["descriptor"]["sha256"],
