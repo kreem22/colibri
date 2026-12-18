@@ -473,6 +473,23 @@ def run_controls() -> dict:
     return qualify_control_authority(payload, status, inventory)
 
 
+def run_focused_controls() -> dict:
+    """Run the bounded E2.5R1 integration controls in a fresh child process.
+
+    This is separate from the accepted 231-control authority: its exit status
+    is recorded, but it cannot replace or add to the accepted inventory.
+    """
+    proc = subprocess.run(
+        [sys.executable, "-m", "unittest", "test_c30e_cctv_export_e25r1"],
+        cwd=str(HERE), capture_output=True, text=True, check=False)
+    return {
+        "command": "python3 -m unittest test_c30e_cctv_export_e25r1",
+        "exit_status": proc.returncode,
+        "ok": proc.returncode == 0,
+        "stderr_tail": proc.stderr.strip().splitlines()[-6:],
+    }
+
+
 def reconcile_subjects() -> dict:
     """Accepted exporter over pinned subjects + independent source-grounded
     reconciliation. All work in disposable temp dirs; no evidence copied."""
@@ -632,6 +649,9 @@ def main(argv: list[str]) -> int:
     controls = run_controls()
     write_json(evidence / "controls.json", controls)
 
+    focused = run_focused_controls()
+    write_json(evidence / "focused-controls.json", focused)
+
     recon = reconcile_subjects()
     write_json(evidence / "integration-reconciliation.json", recon)
 
@@ -643,6 +663,7 @@ def main(argv: list[str]) -> int:
         "protected_paths_unchanged": protected["all_protected_identical"]
                                      and protected["scope_respected"],
         "controls_231_ok": controls["ok"],
+        "focused_controls_ok": focused["ok"],
         "integrated_reconciliation_ok": recon["ok"],
         "frozen_validator_fixture_ok": fixture["ok"],
     }
