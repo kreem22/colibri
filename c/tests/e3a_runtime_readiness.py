@@ -375,7 +375,9 @@ def main(argv: list[str]) -> int:
     files = sorted(p for p in out.iterdir() if p.is_file() and p.name != "SHA256SUMS")
     (out / "SHA256SUMS").write_text("".join(f"{sha256(p)}  {p.name}\n" for p in files))
     print(json.dumps(verdict, indent=2, sort_keys=True))
-    return 0 if verdict["launch_eligible"] else 1
+    # Exit status reports readiness for independent review only; it never
+    # reports launch authorization (which this gate always withholds).
+    return 0 if verdict["readiness_eligible"] else 1
 
 
 if __name__ == "__main__":
