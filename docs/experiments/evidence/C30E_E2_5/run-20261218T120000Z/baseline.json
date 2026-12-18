@@ -1,0 +1,10 @@
+{
+ "actual_remote_head": "f11fa4bd930ada89975cc237774ee6834d9adcba",
+ "all_match": true,
+ "authorized_baseline": "23c7c02e016de9b2dc133486b46dab5952c4bf75",
+ "baseline_is_ancestor": true,
+ "branch": "HEAD",
+ "heads_agree": true,
+ "local_head": "f11fa4bd930ada89975cc237774ee6834d9adcba",
+ "tracking_ref": "f11fa4bd930ada89975cc237774ee6834d9adcba"
+}

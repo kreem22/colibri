@@ -7375,3 +7375,59 @@ performance, optimization or production eligibility claim is derived from
 this offline campaign. No architectural redesign, no duplicate qualification
 infrastructure and no new exporter functionality. No self-acceptance. E2.5,
 E3, C31 not authorized.
+
+## 70. E2.5 — Integrated Deterministic Observer Qualification
+
+Authorized baseline `23c7c02e016de9b2dc133486b46dab5952c4bf75` verified locally,
+at the tracking ref and actual remote `fork/feature-C30E-CCTV` before work.
+Additive qualification only: no new observer, recorder, validator, exporter,
+descriptor, authority pin or production behavior; no model launch, Metal
+dispatch, device-loss test, LLDB, network, live service, clock calibration,
+optimization, E3, C31 or runtime KV observation. Accepted E2.1–E2.4 findings
+were not reopened; no material integration defect was found.
+
+New additive tooling and record: `c/tests/e25_integrated_qualification.py`
+(E2.5 campaign / requirement-matrix tool composing accepted interfaces) and
+`docs/experiments/C30E_E2_5_WORKING.md`. The tool drives the accepted 17-event
+frozen-validator C fixture with its source-pinned, independent drive-time
+expectation plan (not derived from footage) under both normal and fail-fast
+ASan+UBSan, exports both reviewed subjects through the pinned exporter, and
+runs the accepted read-only independent reconciliation checker (25/25 each).
+The pinned exporter accepted only its two reviewed subjects; no new pin was
+created and admission was not weakened to force a synthetic end-to-end export.
+Component-tier qualification is combined with retained-subject E2E evidence;
+no offline fixture was promoted into a production or model-state guarantee.
+
+Tested implementation commit `f11fa4bd930ada89975cc237774ee6834d9adcba` was
+committed and pushed first; the campaign was then executed from an isolated
+checkout of that commit with a clean code tree, where HEAD, tracking ref and
+actual remote all equalled the implementation commit and the authorized
+baseline was an ancestor. Results: 231/231 controls passing, 0 failures/errors/
+skips; independent reconciliation 25/25 per subject, 0 failures; eight A/B/C/D
+hashes and both export identities reproduced; 889 INDETERMINATE mask 9 with six
+non-overriding historical attestations and 17 COMPLETE_FOR_PROFILE preserved;
+frozen-validator fixture `class=COMPLETE_FOR_PROFILE dims=63 unqualified=0
+implemented_valid=1 complete=1 findings=19` under both normal and fail-fast
+ASan+UBSan; all protected sources byte-identical to the baseline and changed
+tracked paths limited to the authorized new E2.5 files. Resource, privacy and
+OFF/ON noninterference conclusions are reused from accepted E2.4D/M5BR2
+evidence, not re-derived. Capture ceiling 67,108,864 bytes unchanged.
+
+Source-grounded Phase-E2 + D1–D4 requirement-to-evidence matrix final
+disposition (48 obligations): 35 QUALIFIED_BY_ACCEPTED_EVIDENCE,
+5 QUALIFIED_BY_NEW_INTEGRATED_FIXTURE, 5 EXPLICIT_SUPPORTED_PROFILE_LIMITATION,
+3 DEFERRED_TO_AUTHORIZED_RUNTIME_GATE, 0 BLOCKED. Deferred: actual production
+execution, GPU device intervals/qualified clock error/SCHEDULED/overlap, and
+whole-request/numerical/KV/recurrent-state/token equivalence require E3;
+barrier/OS-scheduled/physical-core/per-dispatch-MULTI dimensions, critical-path
+and recoverable-time eligibility UNKNOWN, and real Metal device loss remain
+accepted limitations. Trace export remains CLOCK_QUALIFICATION_REQUIRED and the
+EDGE refusal under the pinned descriptor remains the supported-profile
+boundary. No performance, optimization or production claim is derived.
+
+Compact evidence: `docs/experiments/evidence/C30E_E2_5/run-20261218T120000Z/`
+(checks.json all true, evidence-manifest.json qualified=true, SHA256SUMS
+verified). Working record: `docs/experiments/C30E_E2_5_WORKING.md`. This is an
+evidence-only publication commit; the tested implementation commit is recorded
+separately above. No self-acceptance. STOP for independent E2.6 review; no E3,
+E4, E5, C31 or optimization.

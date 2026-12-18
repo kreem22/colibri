@@ -1,0 +1,82 @@
+{
+ "deferred_or_unavailable": [
+  {
+   "disposition": "DEFERRED_TO_AUTHORIZED_RUNTIME_GATE",
+   "obligation": "Actual production CPU/Metal execution and effective path at this baseline",
+   "reason": "E3 runtime qualification; offline fixtures do not certify production execution."
+  },
+  {
+   "disposition": "DEFERRED_TO_AUTHORIZED_RUNTIME_GATE",
+   "obligation": "GPU device intervals, qualified GPU clock error, SCHEDULED state, CPU/GPU overlap",
+   "reason": "Clock-domain conversion not qualified; trace export remains CLOCK_QUALIFICATION_REQUIRED."
+  },
+  {
+   "disposition": "DEFERRED_TO_AUTHORIZED_RUNTIME_GATE",
+   "obligation": "Whole-request coverage, full numerical/KV/recurrent-state equivalence, token identity",
+   "reason": "3,902 E1 commands differ from 32 camera-admitted commands; not established offline."
+  },
+  {
+   "disposition": "EXPLICIT_SUPPORTED_PROFILE_LIMITATION",
+   "obligation": "Barrier wait, OS scheduled time, physical core residency, per-dispatch MULTI chains",
+   "reason": "Unavailable dimensions under the accepted schema/profile."
+  },
+  {
+   "disposition": "EXPLICIT_SUPPORTED_PROFILE_LIMITATION",
+   "obligation": "Critical-path eligibility and recoverable-time eligibility",
+   "reason": "UNKNOWN unconditionally in this contract."
+  },
+  {
+   "disposition": "EXPLICIT_SUPPORTED_PROFILE_LIMITATION",
+   "obligation": "Real Metal driver Error / device loss",
+   "reason": "Untested, fail closed; not provoked by an offline fixture."
+  }
+ ],
+ "reused": [
+  {
+   "disposition": "QUALIFIED_BY_ACCEPTED_EVIDENCE",
+   "evidence": "Recorder lifecycle/resource fixtures (E2.1, M0)",
+   "reason": "Owner/registration/collector/lifecycle and bounded admission already accepted; reused, not rerun."
+  },
+  {
+   "disposition": "QUALIFIED_BY_ACCEPTED_EVIDENCE",
+   "evidence": "Frozen validator controls (E2.2e/E2.2f)",
+   "reason": "Contract v7/profile v6/provenance v6 classification authority; reused verbatim."
+  },
+  {
+   "disposition": "QUALIFIED_BY_ACCEPTED_EVIDENCE",
+   "evidence": "Typed computational camera controls (E2.3c1-Q/M4/M4R1)",
+   "reason": "Phase/layer/attention/DeltaNet/MoE/source-placement controls already accepted."
+  },
+  {
+   "disposition": "QUALIFIED_BY_ACCEPTED_EVIDENCE",
+   "evidence": "Qwen logical and CPU adapter qualification",
+   "reason": "Logical CPU observation qualified; no new runtime KV added."
+  },
+  {
+   "disposition": "QUALIFIED_BY_ACCEPTED_EVIDENCE",
+   "evidence": "Accepted Metal stub integration controls (M2/M4)",
+   "reason": "Caller/backend boundary qualified with stub; stub is explicitly not genuine Metal."
+  },
+  {
+   "disposition": "QUALIFIED_BY_ACCEPTED_EVIDENCE",
+   "evidence": "M4/M4R1 qualification",
+   "reason": "Integrated camera/validator/refusal taxonomy accepted."
+  },
+  {
+   "disposition": "QUALIFIED_BY_ACCEPTED_EVIDENCE",
+   "evidence": "Retained M5A genuine model-free Metal evidence",
+   "reason": "Genuine model-free Metal execution evidence; retained, not treated as a new execution."
+  },
+  {
+   "disposition": "QUALIFIED_BY_ACCEPTED_EVIDENCE",
+   "evidence": "Retained M5BR1/M5BR2 bounded observation evidence",
+   "reason": "889 INDETERMINATE mask 9 and 17 COMPLETE_FOR_PROFILE retained; six historical attestations non-overriding."
+  },
+  {
+   "disposition": "QUALIFIED_BY_ACCEPTED_EVIDENCE",
+   "evidence": "Accepted E2.4A-D qualification",
+   "reason": "Exporter A/B/C/D, hashes, identities and 25/25 reconciliation reused; 231 controls re-run only for continuity."
+  }
+ ],
+ "schema": "c30e.cctv.e25.evidence-reuse/1"
+}

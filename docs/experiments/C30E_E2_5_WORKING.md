@@ -7,9 +7,12 @@ Verified before modification: local HEAD, tracking ref `fork/feature-C30E-CCTV`
 and actual remote `git ls-remote fork refs/heads/feature-C30E-CCTV` were all
 `23c7c02e016de9b2dc133486b46dab5952c4bf75` on branch `feature-C30E-CCTV`.
 
-**Tested implementation commit:** `ImplementationCommitPlaceholder`.
-**Evidence-only publication commit:** recorded separately after evidence
-publication; not part of the tested implementation.
+**Tested implementation commit:** `f11fa4bd930ada89975cc237774ee6834d9adcba`
+(committed and pushed, then qualified from an isolated checkout; HEAD,
+tracking ref and actual remote all matched this commit at qualification time).
+**Evidence-only publication commit:** the separate documentation/evidence commit
+containing the finalized results below and the append-only handover §70 entry;
+it is not part of the tested implementation.
 **Evidence directory:** `docs/experiments/evidence/C30E_E2_5/run-20261218T120000Z/`.
 
 This is additive qualification work only. No new observer, recorder, validator,
