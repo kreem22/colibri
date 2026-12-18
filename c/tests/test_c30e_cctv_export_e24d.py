@@ -99,6 +99,44 @@ def prepare(root: Path, subject: str = "889"):
     return CLI.prepare(parsed)
 
 
+def source_evidence_spec(subject: str, workdir: Path) -> dict:
+    """Reviewed authority and source input paths for the independent checker.
+
+    The checker reads these itself and never imports the exporter package, so
+    its expectations are source-grounded rather than artifact-derived."""
+    files = T.copy_subject(workdir, subject)
+    return {
+        "events": files["events"],
+        "descriptor": str(T.DESC),
+        "bindings": str(T.BINDINGS),
+        "canonical": str(T.CANON_889 if subject == "889" else T.CANON_17),
+        "historical": ([str(path) for path in T.HIST]
+                       if subject == "889" else []),
+        "role_files": {role: str(path) for role, path in files.items()
+                       if role != "events"},
+        "scope_context": str(T.CONTEXT) if subject == "889" else None,
+    }
+
+
+def independent_reconcile(subject: str, workdir: Path, out: Path) -> dict:
+    """Run the independent cross-format reconciliation over a publication."""
+    spec = source_evidence_spec(subject, workdir)
+    evidence = E24D.build_evidence(
+        events_path=spec["events"],
+        descriptor_path=spec["descriptor"],
+        bindings_path=spec["bindings"],
+        canonical_path=spec["canonical"],
+        historical_paths=spec["historical"],
+        role_paths=spec["role_files"],
+        scope_context_path=spec["scope_context"])
+    return E24D.reconcile(
+        (out / "footage.json").read_bytes(),
+        (out / "review.md").read_bytes(),
+        (out / "sequence.svg").read_bytes(),
+        (out / "ledger.jsonl").read_bytes(),
+        evidence)
+
+
 def payloads(model: dict) -> dict[str, bytes]:
     return {
         "footage.json": R.render_footage(model),
@@ -920,14 +958,7 @@ class IndependentCrossFormatControls(E24DBase):
         _bundle, model = CLI.prepare(parsed)
         blob = payloads(model)
         CLI.publish(str(root / out_name), blob, model)
-        out = root / out_name
-        source = (T.E17 if subject == "17" else T.E889) / "events.bin"
-        return E24D.reconcile(
-            (out / "footage.json").read_bytes(),
-            (out / "review.md").read_bytes(),
-            (out / "sequence.svg").read_bytes(),
-            (out / "ledger.jsonl").read_bytes(),
-            source.read_bytes(), E24D.load_descriptor(T.DESC))
+        return independent_reconcile(subject, root, root / out_name)
 
     def test_01_independent_checker_passes_both_retained_subjects(self):
         for subject in ("889", "17"):
@@ -954,16 +985,11 @@ class IndependentCrossFormatControls(E24DBase):
             out.mkdir()
             for name, data in tampered.items():
                 (out / name).write_bytes(data)
-            report = E24D.reconcile(
-                (out / "footage.json").read_bytes(),
-                (out / "review.md").read_bytes(),
-                (out / "sequence.svg").read_bytes(),
-                (out / "ledger.jsonl").read_bytes(),
-                (T.E17 / "events.bin").read_bytes(),
-                E24D.load_descriptor(T.DESC))
+            report = independent_reconcile("17", root, out)
             failed = {item["check"] for item in report["checks"]
                       if item["status"] != "PASS"}
-            self.assertIn("export_id_agreement", failed)
+            self.assertTrue(failed & {"export_identity_source_grounded",
+                                       "export_identity_shared"})
 
     def test_03_independent_checker_detects_record_ref_substitution(self):
         with tempfile.TemporaryDirectory() as td:
@@ -980,17 +1006,11 @@ class IndependentCrossFormatControls(E24DBase):
             out.mkdir()
             for name, data in tampered.items():
                 (out / name).write_bytes(data)
-            report = E24D.reconcile(
-                (out / "footage.json").read_bytes(),
-                (out / "review.md").read_bytes(),
-                (out / "sequence.svg").read_bytes(),
-                (out / "ledger.jsonl").read_bytes(),
-                (T.E17 / "events.bin").read_bytes(),
-                E24D.load_descriptor(T.DESC))
+            report = independent_reconcile("17", root, out)
             failed = {item["check"] for item in report["checks"]
                       if item["status"] != "PASS"}
-            self.assertTrue(failed & {"record_ref_resolution",
-                                       "record_ref_agreement"})
+            self.assertTrue(failed & {"record_ref_role_index_offset_size",
+                                       "a_d_event_agreement"})
 
     def test_04_checker_is_independent_of_the_publication_verifier(self):
         source = (TESTS / "e24d_independent_check.py").read_text()

@@ -7159,3 +7159,118 @@ numerical/KV/recurrent-state equivalence; critical-path and recoverable-time
 eligibility UNKNOWN. No performance, optimization or production eligibility
 claim is derived from this offline campaign. Qualification is COMPLETE on the
 recorded evidence; no self-acceptance. E2.5, E3, C31 not authorized.
+
+## 68. E2.4DR1 — Independent Reconciliation and Qualification Authority Closure
+
+Baseline `0ea598b50e2ccd3702f3932f82e2ccbdfa0716af` verified locally, at the
+tracking ref and actual remote `fork/feature-C30E-CCTV`. Qualification-tool
+correction campaign only: no exporter implementation file, accepted control,
+descriptor, binding, authority pin, historical evidence, contract or
+production source was modified; no model launch, Metal execution, LLDB, live
+service, clock calibration, optimization, E2.5, E3 or C31.
+
+F01 — all eight independent-review findings were reproduced against the
+committed baseline: ledger `subject_classification.unqualified_mask` 9→0 with
+contradictory names, ledger event header `task_id`, ledger TASK lifecycle
+code/name, SVG `data-state` CREATED→BEGIN, SVG record-reference title offset
+0→512, Markdown coverage status UNAVAILABLE→COMPLETE, historical ledger
+`export_id`→64 zeroes, and corresponding A/D `record_ref.role` events→stats
+were each incorrectly ACCEPTED with 14/14 checks passing. Root cause: the
+committed checker compared the artifacts with each other and matched loose
+substrings, so two corrupted artifacts that agreed satisfied the obligation.
+Structural correction in `c/tests/e24d_independent_check.py`: every
+expectation is now derived from the source bytes and the reviewed authority
+inputs — the export identity is recomputed from the actual input file digests
+through the documented identity derivation; canonical classification, all
+dimension masks and mask-name lists, names, eligibility, completeness,
+findings semantics and the fixed plus attestation-derived limitation set come
+from the reviewed attestations; per-record identity, lifecycle state and
+record references come from the source event bytes through a minimal
+descriptor-driven reader; Markdown facts are checked inside their own section
+and SVG facts inside their own mark. The checker still does not import the
+exporter package, does not invoke `cross_check`/`cross_check_all`, does not
+invoke the decoder, model builder or any renderer, and is not a second
+production validator, interpretation pipeline or publication authority. It now
+reports 25 obligations per subject, all passing on both retained subjects, and
+rejects all eight findings by their own obligation (A dimension_masks; B/C
+a_d_event_agreement; D/E svg_marks_source_grounded; F
+markdown_coverage_context; G export_identity_shared + historical_identities;
+H record_ref_role_index_offset_size). A 23-case explicitly enumerated bounded
+mutation corpus across the obligation classes is rejected case by case.
+
+F02 — the matrix defect was reproduced: supplying `build_matrix()` with SKIP
+for every individually referenced control returned PASS for all 17 rows, and
+control ranges were recorded as `SEE_RANGE`. Correction in
+`c/tests/e24d_campaign.py`: only an actual PASS qualifies a control (SKIP,
+FAIL, ERROR, missing, unresolved and ambiguous never qualify); every range is
+expanded into exact test identities and an empty expansion is MISSING; the
+twelve focused groups use the same discipline; the expected baseline is
+enforced before any campaign work and a wrong baseline aborts with no control
+run; the control child process exit status and the actual control results are
+both checked; resource-target compliance is an explicit verdict outcome; the
+protected-path scope is enforced rather than merely recorded; the evidence is
+bound to the actual committed range; and the manifest and final verdict are
+computed from one authority function so they cannot disagree. Twelve negative
+controls exercise the qualification mechanism itself in disposable storage
+(deliberately skipped/failed/errored/missing controls, ambiguous identity,
+range expansion, focused-group discipline, wrong baseline, non-zero control
+process, exceeded resource target, unauthorized changed path, and abort
+before work on a wrong baseline). The SKIP-for-everything reproduction now
+yields 0/17 rows PASS.
+
+F03 — remaining focused gaps closed: Q08 relationships exercised through the
+real decoder and the real model/ledger projection on a synthetic bundle
+(self-link preserved verbatim without repair, two-node cycle yielding
+exactly one containment fact per parent-bearing record with no transitive
+closure or synthesised edge, missing endpoint staying missing with no
+invented parent and no derived dependency, zero versus non-zero parent
+identities distinct); Q10 conservation facts (non-zero lost/pending/
+abandoned and the six dropped_* counters decoded verbatim, saturated
+drop_epoch=255 preserved, raw counters carried with
+`verbatim_no_exporter_conservation_verdict`, qualified conclusion
+NOT_ESTABLISHED_BY_EXPORTER and findings_total/findings_truncated still
+unavailable — no conservation success inferred, no attestation manufactured);
+Q13 resource boundaries (the aggregate input cap and each per-role limit
+enforced by the real preparation path at the accepted boundary and refused one
+byte over it with bounded lowered-cap injection, input accounting separating
+copied source-role bytes from the complete authority/descriptor/context input
+set, and the fixed-per-record managed-workspace estimate documented as an
+estimate with its coverage and exclusions rather than as a measurement);
+Q11 file-access audit strengthened across preparation, rendering and
+publication with builtins.open/io.open/os.open/os.stat/os.lstat/os.listdir/
+os.scandir/os.walk instrumented and a deliberate calibration control proving
+the audit observes a forbidden access, six forbidden neighbouring files never
+opened, evidence directory never enumerated, sentinel absent from artifacts,
+stdout, stderr and diagnostics.
+
+Controls 221/221 passing, 0 failures/errors/skips (134 accepted unchanged + 55
+E2.4D obligations preserved + 32 new E2.4DR1), command `python3 -m unittest
+test_c30e_cctv_export test_c30e_cctv_export_formats test_c30e_cctv_export_e24d
+test_c30e_cctv_export_e24dr1`. Campaign verdict 16/16 outcomes true
+(baseline_match, control_process_exit_ok, controls_ok, q01_q17_complete,
+focused_groups_complete, mutation_corpus_clean, privacy_audit_passed,
+execution_boundary_passed, atomic_publication_passed,
+independent_cross_check_passed, output_hashes_match,
+export_identities_match, resource_targets_within_budget,
+protected_path_scope_respected, committed_range_bound). Measurements in fresh
+bounded child processes (Darwin bytes): 889 source-role input 456,779 bytes,
+complete input set 481,415, managed workspace estimate 1,952,896, peak RSS
+57,311,232, 0.137 s; 17 source-role input 10,409 bytes, complete input set
+26,264, managed workspace estimate 36,736, peak RSS 32,047,104, 0.005 s — both
+within the 16 MiB and 128 MiB targets, with the 67,108,864-byte capture
+ceiling unchanged and separate. All eight A/B/C/D hashes and both export
+identities unchanged; 889 INDETERMINATE mask 9 and 17 COMPLETE_FOR_PROFILE
+preserved; all six 889 historical attestations preserved and non-overriding.
+Stated residual: under the accepted descriptor the `source_rule` label policy
+admits no value, so the real decoder refuses an unlabeled EDGE relationship
+observation; the observed/unobserved EDGE distinction is qualified only
+through a locally scoped synthetic descriptor variant, explicitly labelled,
+with the pinned descriptor asserted unchanged, and no accepted subject carries
+an EDGE observation — making it reachable under the accepted descriptor would
+require changing a protected descriptor and is not authorized. Evidence:
+`docs/experiments/evidence/C30E_E2_4DR1/run-20261218T101015Z`; working record
+`docs/experiments/C30E_E2_4DR1_WORKING.md`. Every previously accepted
+limitation remains unchanged; critical-path and recoverable-time eligibility
+UNKNOWN; trace export CLOCK_QUALIFICATION_REQUIRED. No performance,
+optimization or production eligibility claim is derived from this offline
+campaign. No self-acceptance. E2.5, E3, C31 not authorized.

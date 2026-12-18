@@ -30,6 +30,7 @@ import argparse
 import json
 import os
 import platform
+import re
 import resource
 import shutil
 import struct
@@ -173,9 +174,15 @@ MATRIX = [
      "existing": ["base.test_36_parent_containment_not_dependency",
                   "formats.test_16_svg_distinguishes_observation_kinds",
                   "formats.test_12_svg_every_event_represented_and_referenced"],
-     "new": ["e24d.SyntheticLifecycleCorpusControls.test_09_parent_zero_and_nonzero_are_distinct"],
+     "new": ["e24d.SyntheticLifecycleCorpusControls.test_09_parent_zero_and_nonzero_are_distinct",
+              "e24dr1.RelationshipSemanticsControls.test_01_zero_and_nonzero_parent_identities_remain_distinct",
+              "e24dr1.RelationshipSemanticsControls.test_02_self_referencing_parent_is_not_repaired",
+              "e24dr1.RelationshipSemanticsControls.test_03_cycle_produces_no_closure_or_transitive_derivation",
+              "e24dr1.RelationshipSemanticsControls.test_04_missing_endpoint_stays_missing",
+              "e24dr1.RelationshipSemanticsControls.test_05_edge_records_fail_closed_under_the_accepted_descriptor",
+              "e24dr1.RelationshipSemanticsControls.test_06_observed_and_unobserved_edge_records_are_preserved"],
      "tier": "E2E + COMPONENT",
-     "expected": "Parent containment is shown as containment, never as dependency; zero parent identity is not containment",
+     "expected": "Parent containment is shown as containment, never as dependency; zero parent identity is not containment; self-links, cycles and missing endpoints are preserved without repair, closure or inference",
      "evidence": "mutation-corpus.json, independent-cross-format.json",
      "limitations": "Self-links, cycles and missing endpoints are not present in the retained evidence; the exporter does not repair, close or infer edges, so no synthetic end-to-end qualification of those shapes is claimed."},
     {"id": "Q09", "section": "10.2 / 6.5",
@@ -200,7 +207,10 @@ MATRIX = [
      "existing": ["base.test_38_loss_and_conservation_verbatim",
                   "formats.test_05_counts_authority_and_limitations"],
      "new": ["e24d.IndependentCrossFormatControls.test_01_independent_checker_passes_both_retained_subjects",
-             "e24d.ResourceBoundaryControls.test_07_managed_workspace_estimate_within_target"],
+             "e24d.ResourceBoundaryControls.test_07_managed_workspace_estimate_within_target",
+             "e24dr1.ConservationFactsControls.test_01_nonzero_loss_and_drop_counters_are_preserved_verbatim",
+             "e24dr1.ConservationFactsControls.test_02_saturated_drop_epoch_is_preserved",
+             "e24dr1.ConservationFactsControls.test_03_nonzero_stats_do_not_produce_a_conservation_verdict"],
      "tier": "E2E",
      "expected": "Raw stats counters and conservation authority are carried verbatim; the exporter emits no own balanced/complete verdict",
      "evidence": "independent-cross-format.json",
@@ -217,7 +227,10 @@ MATRIX = [
                   "formats.test_10_review_unexpected_forbidden_content_rejected"],
      "new": ["e24d.PrivacyFileAccessAuditControls.test_01_forbidden_files_are_never_opened",
              "e24d.PrivacyFileAccessAuditControls.test_02_sentinel_absent_from_all_artifacts_and_streams",
-             "e24d.PrivacyFileAccessAuditControls.test_03_export_never_reads_the_subject_evidence_directory"],
+             "e24d.PrivacyFileAccessAuditControls.test_03_export_never_reads_the_subject_evidence_directory",
+             "e24dr1.FileAccessAuditControls.test_01_audit_calibration_detects_a_deliberate_forbidden_access",
+             "e24dr1.FileAccessAuditControls.test_02_no_forbidden_file_is_accessed_during_the_whole_export",
+             "e24dr1.FileAccessAuditControls.test_03_sentinel_is_absent_from_artifacts_streams_and_diagnostics"],
      "tier": "E2E",
      "expected": "Forbidden neighbouring files are never opened, the evidence directory is never enumerated, and no sentinel reaches any artifact, stream or diagnostic",
      "evidence": "privacy-audit.json",
@@ -255,9 +268,13 @@ MATRIX = [
              "e24d.ResourceBoundaryControls.test_04_output_b_and_c_caps_exact_and_one_over",
              "e24d.ResourceBoundaryControls.test_05_aggregate_output_cap_enforced_before_publication",
              "e24d.ResourceBoundaryControls.test_06_total_input_bytes_cap_enforced",
-             "e24d.ResourceBoundaryControls.test_07_managed_workspace_estimate_within_target"],
+             "e24d.ResourceBoundaryControls.test_07_managed_workspace_estimate_within_target",
+             "e24dr1.ResourceBoundaryEnforcementControls.test_01_aggregate_input_cap_is_enforced_at_the_boundary",
+             "e24dr1.ResourceBoundaryEnforcementControls.test_02_per_role_limits_are_enforced_at_the_boundary",
+             "e24dr1.ResourceBoundaryEnforcementControls.test_03_input_accounting_separates_role_and_authority_bytes",
+             "e24dr1.ResourceBoundaryEnforcementControls.test_04_managed_workspace_estimate_is_documented_as_an_estimate"],
      "tier": "E2E + COMPONENT",
-     "expected": "Accepted 965-event profile enforced; exact-cap accepted and one-over refused for A/B/C/D and the aggregate; 64 MiB capture ceiling unchanged",
+     "expected": "Accepted 965-event profile enforced; exact-cap accepted and one-over refused for A/B/C/D, the aggregate and each per-role limit; 64 MiB capture ceiling unchanged",
      "evidence": "resource-report.json, mutation-corpus.json",
      "limitations": "Cap controls use the real rendered sizes of the retained subjects; no maximum-size buffer is allocated for a superficial cap test. The managed workspace figure is the exporter's own fixed-per-record estimate, not an RSS measurement."},
     {"id": "Q14", "section": "10.2 / 10.3(11)",
@@ -297,7 +314,11 @@ MATRIX = [
              "e24d.IndependentCrossFormatControls.test_02_independent_checker_detects_export_identity_substitution",
              "e24d.IndependentCrossFormatControls.test_03_independent_checker_detects_record_ref_substitution",
              "e24d.IndependentCrossFormatControls.test_04_checker_is_independent_of_the_publication_verifier",
-             "e24d.RetainedEvidenceCampaignControls.test_02_input_bytes_are_immutable_across_a_full_publication"],
+             "e24d.RetainedEvidenceCampaignControls.test_02_input_bytes_are_immutable_across_a_full_publication",
+             "e24dr1.IndependentReconciliationIntegrityControls.test_01_eight_reproduced_findings_are_rejected",
+             "e24dr1.IndependentReconciliationIntegrityControls.test_02_systematic_bounded_mutation_corpus",
+             "e24dr1.IndependentReconciliationIntegrityControls.test_03_legitimate_artifacts_satisfy_every_obligation",
+             "e24dr1.IndependentReconciliationIntegrityControls.test_04_checker_remains_independent_and_source_grounded"],
      "tier": "E2E",
      "expected": "Every record reference resolves to the exact source record bytes with matching identity and lifecycle-state fields; inputs unchanged byte-for-byte",
      "evidence": "independent-cross-format.json",
@@ -308,9 +329,21 @@ MATRIX = [
      "new": ["e24d.ExecutionBoundaryAuditControls.test_01_runtime_export_launches_no_subprocess_and_no_socket",
              "e24d.ExecutionBoundaryAuditControls.test_02_static_audit_of_the_whole_exporter_package",
              "e24d.ExecutionBoundaryAuditControls.test_03_exporter_package_is_not_linked_into_production",
-             "e24d.ExecutionBoundaryAuditControls.test_04_trace_export_remains_blocked"],
+             "e24d.ExecutionBoundaryAuditControls.test_04_trace_export_remains_blocked",
+             "e24dr1.CampaignVerdictAuthorityControls.test_01_skip_never_qualifies_a_requirement",
+             "e24dr1.CampaignVerdictAuthorityControls.test_02_fail_error_and_missing_never_qualify",
+             "e24dr1.CampaignVerdictAuthorityControls.test_03_ambiguous_control_identity_is_not_qualified",
+             "e24dr1.CampaignVerdictAuthorityControls.test_04_ranges_expand_into_exact_test_identities",
+             "e24dr1.CampaignVerdictAuthorityControls.test_05_focused_groups_use_the_same_discipline",
+             "e24dr1.CampaignVerdictAuthorityControls.test_06_verdict_fails_on_wrong_baseline",
+             "e24dr1.CampaignVerdictAuthorityControls.test_07_verdict_fails_on_non_zero_control_process",
+             "e24dr1.CampaignVerdictAuthorityControls.test_08_verdict_fails_on_exceeded_resource_target",
+             "e24dr1.CampaignVerdictAuthorityControls.test_09_verdict_fails_on_unauthorized_changed_paths",
+             "e24dr1.CampaignVerdictAuthorityControls.test_10_verdict_fails_when_a_control_did_not_pass",
+             "e24dr1.CampaignVerdictAuthorityControls.test_11_manifest_and_verdict_are_computed_from_one_authority",
+             "e24dr1.CampaignVerdictAuthorityControls.test_12_campaign_aborts_before_work_on_a_wrong_baseline"],
      "tier": "E2E",
-     "expected": "No model launch, Metal dispatch, LLDB/debugger, live recorder/service, network access or unauthorized subprocess during a real export; trace export refused",
+     "expected": "No model launch, Metal dispatch, LLDB/debugger, live recorder/service, network access or unauthorized subprocess during a real export; trace export refused; the qualification mechanism qualifies only on actual PASS controls and enforces the baseline, resource targets and protected-path scope",
      "evidence": "execution-boundary.json",
      "limitations": "Harness behaviour is distinguished from exporter behaviour: the campaign runner itself launches bounded offline exporter child processes for measurement."},
 ]
@@ -395,7 +428,17 @@ def git(*args) -> str:
     return proc.stdout.strip() if proc.returncode == 0 else ""
 
 
+def git_ok(*args) -> bool:
+    proc = subprocess.run(["git", "-C", str(REPO)] + list(args),
+                          capture_output=True, text=True, check=False)
+    return proc.returncode == 0
+
+
 def verify_baseline(expected: str) -> dict:
+    """Verify the expected baseline before any campaign work.
+
+    The campaign runs on a tree descended from the authorized baseline, so the
+    baseline must be an ancestor of HEAD and the three heads must agree."""
     local = git("rev-parse", "HEAD")
     tracking = git("rev-parse", "fork/feature-C30E-CCTV")
     remote_proc = subprocess.run(
@@ -403,13 +446,19 @@ def verify_baseline(expected: str) -> dict:
          "refs/heads/feature-C30E-CCTV"],
         capture_output=True, text=True, check=False)
     remote = remote_proc.stdout.split()[0] if remote_proc.stdout.split() else ""
+    ancestor = git_ok("merge-base", "--is-ancestor", expected, "HEAD")
+    count = git("rev-list", "--count", "%s..HEAD" % expected)
     return {
         "authorized_baseline": expected,
         "local_head": local,
         "tracking_ref": tracking,
         "actual_remote_head": remote,
         "branch": git("rev-parse", "--abbrev-ref", "HEAD"),
-        "all_match": local == tracking == remote == expected,
+        "heads_agree": local == tracking == remote,
+        "baseline_is_ancestor": ancestor,
+        "commit_count": int(count or 0),
+        "commits": git("rev-list", "%s..HEAD" % expected).split(),
+        "all_match": bool(local == tracking == remote and ancestor),
     }
 
 
@@ -440,6 +489,12 @@ result = {
     "output_bytes": {name: (out / name).stat().st_size for name in payloads},
     "output_sha256": {name: C.sha256_bytes((out / name).read_bytes()) for name in payloads},
     "managed_workspace_estimate_bytes": model["resource_accounting"]["managed_workspace_estimate_bytes"],
+    "managed_workspace_estimate_method": model["resource_accounting"]["estimate_method"],
+    "managed_workspace_target_bytes": model["resource_accounting"]["managed_workspace_target_bytes"],
+    "published_inputs": [{"role": item["role"], "instance": item["instance"],
+                          "byte_length": item["byte_length"]}
+                         for item in model["inputs"]],
+    "source_role_input_bytes": input_bytes,
     "wall_seconds": elapsed,
     "peak_rss_self": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
     "classification": model["interpretation"]["canonical"]["classification"],
@@ -514,7 +569,7 @@ def run_controls(evidence: Path) -> tuple[dict, dict[str, str]]:
     """Run the accepted regression suite plus the new E2.4D controls in a
     fresh child process and record every control outcome."""
     modules = ["test_c30e_cctv_export", "test_c30e_cctv_export_formats",
-               "test_c30e_cctv_export_e24d"]
+               "test_c30e_cctv_export_e24d", "test_c30e_cctv_export_e24dr1"]
     script = CONTROL_SCRIPT % (str(TESTS), modules)
     proc = subprocess.run([sys.executable, "-c", script], cwd=str(TESTS),
                           capture_output=True, text=True, check=False)
@@ -535,6 +590,8 @@ def normalise_control_id(identifier: str) -> str:
     The accepted base and format suites use unique method names across the
     whole file, so only the method name is retained. The E2.4D suite numbers
     its methods per class, so the class name is retained there."""
+    if identifier.startswith("test_c30e_cctv_export_e24dr1."):
+        return "e24dr1." + identifier.split(".", 1)[1]
     if identifier.startswith("test_c30e_cctv_export_e24d."):
         return "e24d." + identifier.split(".", 1)[1]
     if identifier.startswith("test_c30e_cctv_export_formats."):
@@ -544,25 +601,89 @@ def normalise_control_id(identifier: str) -> str:
     return identifier
 
 
+def expand_control_range(reference: str, status: dict[str, str]) -> list[str] | None:
+    """Expand a range reference such as 'formats.test_01..test_21' into the
+    exact test identities it covers. A range is never a qualification result
+    in its own right."""
+    match = re.fullmatch(r"(.+)\.test_(\d+)\.\.test_(\d+)", reference)
+    if not match:
+        return None
+    prefix = match.group(1)
+    low, high = int(match.group(2)), int(match.group(3))
+    selected = []
+    for key in status:
+        norm = normalise_control_id(key)
+        digits = re.match(re.escape(prefix) + r"\.test_(\d+)", norm)
+        if digits and low <= int(digits.group(1)) <= high:
+            selected.append(norm)
+    return sorted(set(selected))
+
+
+def resolve_control(reference: str, status: dict[str, str],
+                    index: dict[str, list[str]]) -> dict:
+    """Resolve one control reference into exact identities and an outcome.
+
+    Only an actual PASS qualifies a control. SKIP, FAIL, ERROR, missing,
+    unresolved and ambiguous controls never qualify."""
+    expanded = expand_control_range(reference, status)
+    if expanded is not None:
+        if not expanded:
+            return {"reference": reference, "identities": [], "status": "MISSING",
+                    "problems": ["range %r expanded to no test identity"
+                                 % reference]}
+        outcomes = set()
+        identities = []
+        for identity in expanded:
+            raw_ids = index.get(identity, [])
+            if not raw_ids:
+                outcomes.add("MISSING")
+                continue
+            for raw_id in raw_ids:
+                outcomes.add(status[raw_id])
+                identities.append(raw_id)
+        if outcomes == {"PASS"}:
+            return {"reference": reference, "identities": sorted(identities),
+                    "status": "PASS", "problems": []}
+        return {"reference": reference, "identities": sorted(identities),
+                "status": sorted(outcomes)[0],
+                "problems": ["range %r covers non-PASS controls: %s"
+                             % (reference, sorted(outcomes))]}
+    raw = index.get(reference, [])
+    if not raw:
+        return {"reference": reference, "identities": [], "status": "MISSING",
+                "problems": ["control %r was not executed" % reference]}
+    if len(raw) > 1:
+        return {"reference": reference, "identities": [reference],
+                "status": "AMBIGUOUS",
+                "problems": ["control %r matches %d tests" % (reference, len(raw))]}
+    outcome = status[raw[0]]
+    problems = [] if outcome == "PASS" else ["control %r did not pass (%s)"
+                                             % (reference, outcome)]
+    return {"reference": reference, "identities": [reference],
+            "status": outcome, "problems": problems}
+
+
+def build_control_index(status: dict[str, str]) -> dict[str, list[str]]:
+    index: dict[str, list[str]] = {}
+    for key in status:
+        index.setdefault(normalise_control_id(key), []).append(key)
+    return index
+
+
 def build_matrix(status: dict[str, str]) -> list[dict]:
+    """Build the Q01-Q17 matrix. A requirement qualifies only when every
+    referenced control resolved to exact identities and actually passed."""
+    index = build_control_index(status)
     rows = []
     for entry in MATRIX:
-        controls = list(entry["existing"]) + list(entry["new"])
-        outcomes = []
-        for control in controls:
-            if ".." in control:
-                outcomes.append({"control": control, "status": "SEE_RANGE"})
-                continue
-            matched = [value for key, value in status.items()
-                       if normalise_control_id(key) == control]
-            outcomes.append({"control": control,
-                             "status": matched[0] if matched else "NOT_FOUND"})
-        failed = [item for item in outcomes if item["status"] == "FAIL"]
-        missing = [item for item in outcomes if item["status"] == "NOT_FOUND"]
+        controls = []
+        for reference in list(entry["existing"]) + list(entry["new"]):
+            controls.append(resolve_control(reference, status, index))
         row = dict(entry)
-        row["controls"] = outcomes
-        row["actual"] = ("PASS" if not failed and not missing
-                         else ("FAIL" if failed else "INCOMPLETE"))
+        row["controls"] = controls
+        row["actual"] = ("PASS"
+                         if all(item["status"] == "PASS" for item in controls)
+                         else "FAIL")
         row["remaining_limitations"] = entry["limitations"]
         rows.append(row)
     return rows
@@ -879,6 +1000,83 @@ def run_atomic_publication_campaign(evidence: Path) -> dict:
     return report
 
 
+AUTHORIZED_PATH_PREFIXES = (
+    "c/tests/e24d_independent_check.py",
+    "c/tests/e24d_campaign.py",
+    "c/tests/test_c30e_cctv_export_e24d.py",
+    "c/tests/test_c30e_cctv_export_e24dr1.py",
+    "docs/experiments/C30E_E2_4D_WORKING.md",
+    "docs/experiments/C30E_E2_4DR1_WORKING.md",
+    "docs/experiments/evidence/C30E_E2_4D/",
+    "docs/experiments/evidence/C30E_E2_4DR1/",
+    "docs/sessions/COLIBRI_SESSION_HANDOVER.md",
+)
+
+
+def protected_path_scope(changed_paths: list[str]) -> list[str]:
+    """Paths changed outside the authorized scope. The campaign verdict
+    enforces this; recording the changed paths is not enough."""
+    outside = []
+    for path in changed_paths:
+        if any(path == prefix or path.startswith(prefix)
+               for prefix in AUTHORIZED_PATH_PREFIXES):
+            continue
+        outside.append(path)
+    return sorted(outside)
+
+
+def evaluate_campaign_verdict(*, baseline_ok: bool,
+                               control_exit_status: int,
+                               controls_ok: bool,
+                               control_failures: int,
+                               control_errors: int,
+                               matrix: list[dict],
+                               focused: list[dict],
+                               mutation_corpus: dict,
+                               privacy: dict,
+                               boundary: dict,
+                               atomic: dict,
+                               subjects: dict,
+                               resource_ok: bool,
+                               changed_paths: list[str],
+                               committed_range: dict) -> dict:
+    """The single authority for the campaign verdict. Every required outcome
+    must hold; the manifest and the verdict are computed from this same
+    function so they cannot disagree."""
+    outside = protected_path_scope(changed_paths)
+    outcomes = {
+        "baseline_match": bool(baseline_ok),
+        "control_process_exit_ok": control_exit_status == 0,
+        "controls_ok": bool(controls_ok) and control_failures == 0
+                       and control_errors == 0,
+        "q01_q17_complete": all(row["actual"] == "PASS" for row in matrix),
+        "focused_groups_complete": all(item["status"] == "PASS"
+                                        for item in focused),
+        "mutation_corpus_clean": (not mutation_corpus["unexpected"]
+                                  and not mutation_corpus["not_rejected"]
+                                  and not mutation_corpus["unknown_not_preserved"]),
+        "privacy_audit_passed": bool(privacy["passed"]),
+        "execution_boundary_passed": bool(boundary["passed"]),
+        "atomic_publication_passed": bool(atomic["passed"]),
+        "independent_cross_check_passed": all(
+            subjects[subject]["independent_cross_check_passed"]
+            for subject in subjects),
+        "output_hashes_match": all(subjects[subject]["output_hashes_match"]
+                                   for subject in subjects),
+        "export_identities_match": all(
+            subjects[subject]["export_id_match"] for subject in subjects),
+        "resource_targets_within_budget": bool(resource_ok),
+        "protected_path_scope_respected": not outside,
+        "committed_range_bound": bool(committed_range.get("bound")),
+    }
+    return {
+        "outcomes": outcomes,
+        "qualified": all(outcomes.values()),
+        "paths_outside_authorized_scope": outside,
+        "committed_range": committed_range,
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--evidence-dir", required=True)
@@ -892,6 +1090,10 @@ def main() -> int:
 
     baseline = verify_baseline(args.baseline)
     write_json(evidence / "baseline-verification.json", baseline)
+    if not baseline["all_match"]:
+        print("baseline verification failed; no campaign work performed: "
+              + json.dumps(baseline, sort_keys=True), file=sys.stderr)
+        return 3
 
     controls, status = run_controls(evidence)
     matrix = build_matrix(status)
@@ -903,22 +1105,17 @@ def main() -> int:
     })
 
     focused = []
+    index = build_control_index(status)
     for number, title, controls_list in FOCUSED_GROUPS:
         outcomes = []
-        for control in controls_list:
-            if ".." in control:
-                outcomes.append({"control": control, "status": "SEE_RANGE"})
-                continue
-            matched = [value for key, value in status.items()
-                       if normalise_control_id(key) == control]
-            outcomes.append({"control": control,
-                             "status": matched[0] if matched else "NOT_FOUND"})
+        for reference in controls_list:
+            outcomes.append(resolve_control(reference, status, index))
         focused.append({"group": number, "title": title,
                         "controls": outcomes,
-                        "status": "PASS" if all(item["status"] in
-                                                ("PASS", "SEE_RANGE")
-                                                for item in outcomes)
-                        else "FAIL"})
+                        "status": ("PASS"
+                                   if all(item["status"] == "PASS"
+                                          for item in outcomes)
+                                   else "FAIL")})
     write_json(evidence / "focused-control-coverage.json", {
         "schema": "c30e.cctv.e24d.focused-control-coverage/1",
         "contract_section": "10.3",
@@ -933,13 +1130,7 @@ def main() -> int:
             work = Path(td)
             result, exit_status, script = run_child_export(subject, work)
             out = work / "out"
-            source = (T.E17 if subject == "17" else T.E889) / "events.bin"
-            reconciliation = E24D.reconcile(
-                (out / "footage.json").read_bytes(),
-                (out / "review.md").read_bytes(),
-                (out / "sequence.svg").read_bytes(),
-                (out / "ledger.jsonl").read_bytes(),
-                source.read_bytes(), E24D.load_descriptor(T.DESC))
+            reconciliation = E.independent_reconcile(subject, work, out)
             write_json(evidence / ("independent-cross-format-%s.json" % subject),
                        reconciliation)
             expected = EXPECTED_HASHES[subject]
@@ -951,6 +1142,15 @@ def main() -> int:
                 "unqualified_mask": result["unqualified_mask"],
                 "record_count": result["record_count"],
                 "input_bytes": result["input_bytes"],
+                "source_role_input_bytes": result["source_role_input_bytes"],
+                "complete_input_set_bytes": sum(
+                    item["byte_length"] for item in result["published_inputs"]),
+                "authority_and_descriptor_input_bytes": sum(
+                    item["byte_length"] for item in result["published_inputs"]
+                    if item["role"] not in ("events", "manifest", "stats",
+                                            "scope", "metadata", "extraction")),
+                "managed_workspace_estimate_method":
+                    result["managed_workspace_estimate_method"],
                 "output_bytes": result["output_bytes"],
                 "output_sha256": result["output_sha256"],
                 "output_hashes_match": all(
@@ -999,11 +1199,29 @@ def main() -> int:
         "capture_ceiling_note": "camera capture-path obligation; not the "
                                 "offline exporter budget and not conflated "
                                 "with it",
+        "input_accounting_note": "source_role_input_bytes counts the copied "
+                                 "source-role evidence files only; the complete "
+                                 "input set additionally carries the descriptor, "
+                                 "bindings, canonical attestation, historical "
+                                 "attestations and the scope context",
+        "managed_workspace_estimate_note":
+            "managed_workspace_estimate_bytes is the exporter's own "
+            "fixed-per-record estimate of owned decoded structures, indexes, "
+            "render buffers and caches. It is NOT a process measurement: it "
+            "excludes the interpreter and operating-system baseline, the "
+            "retained input bytes on disk and the output bytes, and it must "
+            "not be read as a direct measurement of resident memory. Peak RSS "
+            "is measured separately in fresh bounded child processes.",
         "subjects": {subject: {
-            "input_bytes": subjects[subject]["input_bytes"],
+            "source_role_input_bytes": subjects[subject]["source_role_input_bytes"],
+            "complete_input_set_bytes": subjects[subject]["complete_input_set_bytes"],
+            "authority_and_descriptor_input_bytes":
+                subjects[subject]["authority_and_descriptor_input_bytes"],
             "output_bytes": subjects[subject]["output_bytes"],
             "managed_workspace_estimate_bytes":
                 subjects[subject]["managed_workspace_estimate_bytes"],
+            "managed_workspace_estimate_method":
+                subjects[subject]["managed_workspace_estimate_method"],
             "peak_rss_bytes": subjects[subject]["peak_rss_bytes"],
             "rss_within_target": subjects[subject]["rss_within_target"],
             "wall_seconds": subjects[subject]["wall_seconds"],
@@ -1019,22 +1237,56 @@ def main() -> int:
     boundary = run_execution_boundary_audit(evidence)
     atomic = run_atomic_publication_campaign(evidence)
 
-    changed = git("diff", "--name-only", "HEAD").splitlines()
+    changed = git("diff", "--name-only", args.baseline).splitlines()
+    outside_scope = protected_path_scope(changed)
+    committed_range = {
+        "baseline": args.baseline,
+        "head": git("rev-parse", "HEAD"),
+        "commit_count": baseline["commit_count"],
+        "commits": baseline["commits"],
+        "baseline_is_ancestor": baseline["baseline_is_ancestor"],
+        "changed_paths_since_baseline": changed,
+        "bound": bool(baseline["baseline_is_ancestor"]
+                      and git("rev-parse", "HEAD")),
+    }
     write_json(evidence / "protected-paths.json", {
-        "schema": "c30e.cctv.e24d.protected-paths/1",
-        "authorized_paths": [
-            "c/tests/e24d_independent_check.py",
-            "c/tests/e24d_campaign.py",
-            "c/tests/test_c30e_cctv_export_e24d.py",
-            "docs/experiments/C30E_E2_4D_WORKING.md",
-            "docs/experiments/evidence/C30E_E2_4D/run-<timestamp>/",
-            "docs/sessions/COLIBRI_SESSION_HANDOVER.md (append-only entry)",
-        ],
-        "modified_tracked_paths": changed,
+        "schema": "c30e.cctv.e24dr1.protected-paths/1",
+        "authorized_paths": list(AUTHORIZED_PATH_PREFIXES),
+        "changed_paths_since_baseline": changed,
+        "paths_outside_authorized_scope": outside_scope,
+        "scope_respected": not outside_scope,
+        "campaign_artifacts_written_after_this_check": [
+            "protected-paths.json", "campaign-verdict.json",
+            "evidence-manifest.json"],
         "note": "Existing exporter implementation files, the accepted 134 "
                 "controls, descriptors, bindings, authority pins, historical "
-                "evidence, contracts and production sources are unchanged.",
+                "evidence, contracts and production sources are unchanged. "
+                "The campaign verdict enforces this scope. The three campaign "
+                "artifacts listed above are written after this check and are "
+                "themselves inside the authorized evidence directory.",
     })
+
+    resource_ok = all(
+        subjects[subject]["rss_within_target"]
+        and subjects[subject]["managed_workspace_within_target"]
+        for subject in subjects)
+    verdict = evaluate_campaign_verdict(
+        baseline_ok=baseline["all_match"],
+        control_exit_status=controls["exit_status"],
+        controls_ok=controls["ok"],
+        control_failures=controls["failures"],
+        control_errors=controls["errors"],
+        matrix=matrix,
+        focused=focused,
+        mutation_corpus=mutation_corpus,
+        privacy=privacy,
+        boundary=boundary,
+        atomic=atomic,
+        subjects=subjects,
+        resource_ok=resource_ok,
+        changed_paths=changed,
+        committed_range=committed_range)
+    write_json(evidence / "campaign-verdict.json", verdict)
 
     manifest = {
         "schema": C.SCHEMA_MANIFEST,
@@ -1060,26 +1312,9 @@ def main() -> int:
         "subjects": {subject: {"export_id": subjects[subject]["export_id"],
                                "outputs": subjects[subject]["output_sha256"]}
                      for subject in subjects},
-        "outcomes": {
-            "baseline_match": baseline["all_match"],
-            "controls_ok": controls["ok"],
-            "q01_q17_complete": all(row["actual"] == "PASS" for row in matrix),
-            "focused_groups_complete": all(item["status"] == "PASS"
-                                           for item in focused),
-            "mutation_corpus_clean": not mutation_corpus["unexpected"]
-                                     and not mutation_corpus["not_rejected"]
-                                     and not mutation_corpus["unknown_not_preserved"],
-            "privacy_audit_passed": privacy["passed"],
-            "execution_boundary_passed": boundary["passed"],
-            "atomic_publication_passed": atomic["passed"],
-            "independent_cross_check_passed": all(
-                subjects[subject]["independent_cross_check_passed"]
-                for subject in subjects),
-            "output_hashes_match": all(subjects[subject]["output_hashes_match"]
-                                       for subject in subjects),
-            "export_identities_match": all(
-                subjects[subject]["export_id_match"] for subject in subjects),
-        },
+        "outcomes": verdict["outcomes"],
+        "qualified": verdict["qualified"],
+        "committed_range": committed_range,
     }
     write_json(evidence / "evidence-manifest.json", manifest)
 
