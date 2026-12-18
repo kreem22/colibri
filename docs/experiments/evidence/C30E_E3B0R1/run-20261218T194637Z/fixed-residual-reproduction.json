@@ -1,0 +1,57 @@
+{
+  "actual_colibri_model_launches": 0,
+  "findings": {
+    "A_executable_hash_not_bound": {
+      "observation": {
+        "executable_path_unpublished": true,
+        "executable_sha256": "e98887ad1643bb1483db80e821d6acd0c9c783f340a1cf150b88e0aee3c3d3d6",
+        "gguf_sha256": "62c66a7a5dd70c3146618063c344e531e6d4b59e379808443ce962b3abd63c5a",
+        "ok": false,
+        "reason": "executable identity mismatch",
+        "tokenizer_sha256": "e3b98a4da31a127d4bde6e43033f66ba274cab0eb7eb1c70ec41402bf6273dd8"
+      },
+      "residual_present": false
+    },
+    "B_contradictory_arm_accepted": {
+      "accepted": false,
+      "error": "contradictory arm classification for 'cpu-off': claimed ('METAL_REQUESTED', 'ON'), canonical ('CPU_ONLY', 'OFF')",
+      "residual_present": false
+    },
+    "C_unapproved_threshold_accepted": {
+      "failed_checks": [
+        "acceptance_thresholds",
+        "runtime_execution_authorized"
+      ],
+      "readiness_eligible": false,
+      "residual_present": false
+    },
+    "D_public_authority_and_alternate_ledger": {
+      "error": "reserve_attempt() got an unexpected keyword argument 'authority_token'",
+      "public_constant_accepted": false,
+      "residual_present": false
+    },
+    "E_nested_private_fields_permitted": {
+      "publication": {
+        "allowed": false,
+        "present_classes": [
+          "protocol_result.absolute_path",
+          "protocol_result.absolute_path.absolute_path",
+          "protocol_result.prompt"
+        ],
+        "reason": "private/raw evidence present"
+      },
+      "residual_present": false
+    },
+    "F_missing_competition_status_accepted": {
+      "decision": {
+        "fail_closed": true,
+        "ok": false,
+        "phase": "launch",
+        "reason": "threshold profile is not the approved profile"
+      },
+      "residual_present": false
+    }
+  },
+  "residuals_present": 0,
+  "schema": "c30e.e3b0r1.residual-reproduction/1"
+}

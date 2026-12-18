@@ -1,0 +1,93 @@
+{
+  "actual_remote_head": "cc314990af064edfa25c676ba00397518f9b568b",
+  "baseline": "2c283ab36ed67821ec74130ce9fb2e3613e46516",
+  "executable_sha256": "4945ff4877535272224f2ba111c507c5eece153ececf15d1ee0fa07e5b8dcbf1",
+  "gate": {
+    "authority_summary": {
+      "accepted_source_baseline": "2c283ab36ed67821ec74130ce9fb2e3613e46516",
+      "actual_model_launches": 0,
+      "evidence_revision": "cc314990af064edfa25c676ba00397518f9b568b",
+      "explicit_launch_authorization": false,
+      "fresh_admission_revision": "cc314990af064edfa25c676ba00397518f9b568b",
+      "source_revision": "cc314990af064edfa25c676ba00397518f9b568b",
+      "tested_revision": "cc314990af064edfa25c676ba00397518f9b568b"
+    },
+    "authorized_to_launch": false,
+    "checks": {
+      "acceptance_thresholds": true,
+      "accepted_source_baseline_exact": true,
+      "authority_separation": true,
+      "baseline_ancestor": true,
+      "cleanup_authority": true,
+      "concurrent_large_model": true,
+      "effective_configuration": true,
+      "evidence_revision_valid": true,
+      "executable_identity": true,
+      "extraction_qualification": true,
+      "fresh_admission_revision_valid": true,
+      "isolation_authority": true,
+      "launch_budget": true,
+      "model_identity": true,
+      "protected_paths_unchanged": true,
+      "protocol_handling": true,
+      "resource_disk": true,
+      "resource_free_memory": true,
+      "resource_swap": true,
+      "runtime_execution_authorized": false,
+      "source_revision_valid": true,
+      "tested_revision_valid": true,
+      "tracking_remote_alignment": true
+    },
+    "failed_checks": [
+      "runtime_execution_authorized"
+    ],
+    "independent_acceptance": "NOT_ASSESSED",
+    "launch_eligible": false,
+    "note": "Readiness never grants launch authority. This gate is not an E3 authorization.",
+    "readiness_eligible": true,
+    "runtime_execution": "NOT_PERFORMED",
+    "schema": "c30e.e3a.readiness-gate/2",
+    "status": "READY_FOR_INDEPENDENT_REVIEW_NOT_AUTHORIZED"
+  },
+  "host_facts": {
+    "concurrent_large_model_risk": false,
+    "disk_free_gib": 20.140567779541016,
+    "memory_free_percent": 83,
+    "swap_used_mib": 1213.75
+  },
+  "local_head": "cc314990af064edfa25c676ba00397518f9b568b",
+  "model_identity": {
+    "binding_source": "docs/experiments/evidence/C30E_E2_3C1_M5BR2/run-20261217T215734Z/prelaunch-gate.json",
+    "gguf_sha256": "627e2b05f83088448e27861ec392d56efc2b178783cae5adfa4ad2d988441203",
+    "tokenizer_sha256": "aef33b834eb88f4b341793dea22e04777dad152cc02a144ffb238d15e4d14e10"
+  },
+  "negative_controls": {
+    "count": 21,
+    "ok": true,
+    "passed": 21,
+    "results": {
+      "concurrent_large_model": true,
+      "excessive_launch_budget": true,
+      "failed_resource_free": true,
+      "failed_resource_swap": true,
+      "incompatible_configuration": true,
+      "missing_thresholds": true,
+      "model_identity": true,
+      "negative_thresholds": true,
+      "none_thresholds": true,
+      "protected_change": true,
+      "resource_disk": true,
+      "unauthorized_launch": true,
+      "unqualified_extraction": true,
+      "unqualified_protocol": true,
+      "unresolved_cleanup": true,
+      "unresolved_isolation": true,
+      "wrong_baseline": true,
+      "wrong_baseline_identity": true,
+      "wrong_evidence_revision": true,
+      "wrong_executable": true,
+      "wrong_source_revision": true
+    }
+  },
+  "tracking_head": "cc314990af064edfa25c676ba00397518f9b568b"
+}

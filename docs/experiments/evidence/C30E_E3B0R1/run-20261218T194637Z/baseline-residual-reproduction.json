@@ -1,0 +1,60 @@
+{
+  "actual_colibri_model_launches": 0,
+  "findings": {
+    "A_executable_hash_not_bound": {
+      "observation": {
+        "executable_path_unpublished": true,
+        "executable_sha256": "e98887ad1643bb1483db80e821d6acd0c9c783f340a1cf150b88e0aee3c3d3d6",
+        "gguf_sha256": "62c66a7a5dd70c3146618063c344e531e6d4b59e379808443ce962b3abd63c5a",
+        "ok": true,
+        "reason": null,
+        "tokenizer_sha256": "e3b98a4da31a127d4bde6e43033f66ba274cab0eb7eb1c70ec41402bf6273dd8"
+      },
+      "residual_present": true
+    },
+    "B_contradictory_arm_accepted": {
+      "accepted": true,
+      "effective_metal_flag": "1",
+      "effective_observer_flag": "1",
+      "residual_present": true
+    },
+    "C_unapproved_threshold_accepted": {
+      "failed_checks": [
+        "runtime_execution_authorized"
+      ],
+      "readiness_eligible": true,
+      "residual_present": true
+    },
+    "D_public_authority_and_alternate_ledger": {
+      "alternate_ledger_path_accepted": true,
+      "public_constant_accepted": true,
+      "residual_present": true
+    },
+    "E_nested_private_fields_permitted": {
+      "publication": {
+        "allowed": true,
+        "compact_evidence": {
+          "arm": "cpu-on",
+          "observer": "ON",
+          "protocol_result": {
+            "absolute_path": "/private/model",
+            "prompt": "PRIVATE_SENTINEL"
+          }
+        },
+        "observer_evidence": "recorder-derived or explicit unavailable; no invented OFF evidence",
+        "publication_scope": "derived counts/classification/configuration allowlist/integrity bindings only"
+      },
+      "residual_present": true
+    },
+    "F_missing_competition_status_accepted": {
+      "decision": {
+        "fail_closed": false,
+        "ok": true,
+        "reason": "fresh admission readings within thresholds"
+      },
+      "residual_present": true
+    }
+  },
+  "residuals_present": 6,
+  "schema": "c30e.e3b0r1.residual-reproduction/1"
+}

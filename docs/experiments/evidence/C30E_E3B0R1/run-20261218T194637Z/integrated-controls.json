@@ -1,0 +1,111 @@
+{
+  "actual_colibri_model_launches": 0,
+  "controls": {
+    "integrated_admission_and_budget": {
+      "detail": {
+        "competition": "fresh admission refused: unresolved concurrent model/serving activity",
+        "duplicate_arm": "attempt reservation refused: at most one attempt per arm",
+        "lock_contention": "execution lock unavailable: exclusive campaign execution lock is unavailable",
+        "reading_loss": "fresh admission refused: loss of safety-critical readings"
+      },
+      "passed": true
+    },
+    "integrated_negative_mutations": {
+      "detail": {
+        "ledger_campaign_mismatch": "ledger campaign identity contradicts authorization",
+        "malformed_ledger": "campaign ledger unreadable; refusing to reset budget: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)",
+        "missing_ledger": "campaign ledger missing; refusing to reset budget",
+        "revision_mismatch": "authorization implementation revision mismatch",
+        "tampered_authorization": "authorization refused: authorization record signature invalid",
+        "unapproved_thresholds": "authorization refused: authorization threshold profile is not the approved profile"
+      },
+      "passed": true
+    },
+    "integrated_positive": {
+      "detail": {
+        "actual_colibri_model_launches": 0,
+        "attempt_finalized": true,
+        "cleanup_verified": true,
+        "publication_allowed": true,
+        "status": "COMPLETED"
+      },
+      "passed": true
+    },
+    "integrated_publication": {
+      "detail": {
+        "no_recorder_evidence_for_off_arm": true,
+        "publication_allowlist_enforced": true
+      },
+      "passed": true
+    },
+    "integrated_supervisor": {
+      "detail": {
+        "deadline_expiry": {
+          "status": "TIMEOUT",
+          "surviving_owned": []
+        },
+        "graceful_refusal": {
+          "status": "TIMEOUT",
+          "surviving_owned": []
+        },
+        "parent_exit_orphan": {
+          "reason": "owned child survived parent exit",
+          "status": "FAILED",
+          "surviving_owned": []
+        },
+        "runtime_monitor_failure": {
+          "reason": "runtime monitor stop: loss of safety-critical readings",
+          "status": "STOPPED"
+        },
+        "runtime_threshold_breach": {
+          "reason": "runtime monitor stop: runtime free-memory stop condition",
+          "status": "STOPPED"
+        }
+      },
+      "passed": true
+    },
+    "residual_A_executable_identity": {
+      "detail": {
+        "executable_hash_mismatch_refused": true
+      },
+      "passed": true
+    },
+    "residual_B_canonical_arm": {
+      "detail": {
+        "canonical_arm_derived": true,
+        "contradictory_arm_refused": true
+      },
+      "passed": true
+    },
+    "residual_C_exact_thresholds": {
+      "detail": {
+        "unapproved_threshold_refused": true
+      },
+      "passed": true
+    },
+    "residual_D_external_authority": {
+      "detail": {
+        "alternate_ledger_refused": true,
+        "public_constant_refused": true
+      },
+      "passed": true
+    },
+    "residual_E_typed_publication": {
+      "detail": {
+        "nested_private_fields_refused": true,
+        "off_arm_recorder_counts_refused": true
+      },
+      "passed": true
+    },
+    "residual_F_competition_status": {
+      "detail": {
+        "missing_competition_status_blocks": true
+      },
+      "passed": true
+    }
+  },
+  "count": 11,
+  "ok": true,
+  "passed": 11,
+  "schema": "c30e.e3b0r1.integrated-controls/1"
+}
