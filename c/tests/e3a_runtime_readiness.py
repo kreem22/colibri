@@ -22,7 +22,10 @@ import sys
 import tempfile
 
 REPO = Path(__file__).resolve().parents[2]
-BASELINE = "8ae15ccef6859be7a98a6b065b916fd5382d49f0"
+BASELINE = "2c283ab36ed67821ec74130ce9fb2e3613e46516"
+TESTED_REVISION = BASELINE
+EVIDENCE_REVISION = BASELINE
+FRESH_ADMISSION_REVISION = BASELINE
 EXECUTABLE_SHA256 = "4945ff4877535272224f2ba111c507c5eece153ececf15d1ee0fa07e5b8dcbf1"
 MODEL_GGUF_SHA256 = "627e2b05f83088448e27861ec392d56efc2b178783cae5adfa4ad2d988441203"
 TOKENIZER_SHA256 = "aef33b834eb88f4b341793dea22e04777dad152cc02a144ffb238d15e4d14e10"
@@ -146,9 +149,44 @@ def current_host_facts() -> dict:
 
 
 def evaluate(facts: dict) -> dict:
+    """Fail-closed readiness evaluation.
+
+    Authority is deliberately separated into five facts:
+      * accepted source baseline (exact authorized revision),
+      * tested campaign implementation revision,
+      * evidence-only publication revision,
+      * fresh runtime admission revision,
+      * explicit launch authorization (never granted by this gate).
+    """
+    local = facts.get("local_head")
+    tested = facts.get("tested_revision")
+    evidence = facts.get("evidence_revision")
+    fresh = facts.get("fresh_admission_revision")
+    def valid_rev(rev):
+        return isinstance(rev, str) and len(rev) == 40 and all(c in "0123456789abcdef" for c in rev)
+    threshold_values = facts.get("thresholds", {})
+    threshold_ok = (isinstance(threshold_values, dict)
+                    and set(threshold_values) == set(REQUIRED_THRESHOLDS)
+                    and all(isinstance(threshold_values.get(k), (int, float))
+                            and not isinstance(threshold_values.get(k), bool)
+                            and threshold_values.get(k) > 0 for k in REQUIRED_THRESHOLDS))
+    if threshold_ok:
+        threshold_ok = (threshold_values["capture_allocation_bytes_max"] == 64 * 1024 * 1024
+                        and threshold_values["capture_loss_events_max"] == 0
+                        and threshold_values["outer_arm_runtime_seconds_proposed"] == 120
+                        and threshold_values["launch_free_memory_percent_min"] == 40
+                        and threshold_values["launch_swap_mib_max"] == 2600)
     checks = {
-        "baseline_local_head": facts.get("local_head") == facts.get("tracking_head") == facts.get("remote_head"),
+        "accepted_source_baseline_exact": facts.get("accepted_source_baseline") == BASELINE,
         "baseline_ancestor": facts.get("baseline_is_ancestor") is True,
+        "source_revision_valid": valid_rev(facts.get("source_revision")) and facts.get("source_revision") == local,
+        "tested_revision_valid": valid_rev(tested) and tested == local,
+        "evidence_revision_valid": valid_rev(evidence),
+        "fresh_admission_revision_valid": valid_rev(fresh) and fresh == local,
+        "authority_separation": (facts.get("accepted_source_baseline") == BASELINE
+                                 and tested == fresh == local
+                                 and facts.get("explicit_launch_authorization") is not True),
+        "tracking_remote_alignment": local == facts.get("tracking_head") == facts.get("remote_head"),
         "protected_paths_unchanged": facts.get("protected_paths_unchanged") is True,
         "executable_identity": facts.get("executable_sha256") == EXECUTABLE_SHA256,
         "model_identity": facts.get("model_identity_bound") is True and facts.get("model_present") is True,
@@ -156,41 +194,45 @@ def evaluate(facts: dict) -> dict:
         "protocol_handling": facts.get("protocol_controls_pass") is True,
         "extraction_qualification": facts.get("extraction_controls_pass") is True,
         "launch_budget": facts.get("launch_budget") == MAX_LAUNCH_BUDGET and facts.get("launch_budget") <= 4,
-        "acceptance_thresholds": all(name in facts.get("thresholds", {}) for name in REQUIRED_THRESHOLDS),
+        "acceptance_thresholds": threshold_ok,
         "resource_free_memory": facts.get("memory_free_percent") is not None and facts.get("memory_free_percent") >= 40,
         "resource_swap": facts.get("swap_used_mib") is not None and facts.get("swap_used_mib") <= 2600,
         "resource_disk": facts.get("disk_free_gib") is not None and facts.get("disk_free_gib") >= 2,
         "concurrent_large_model": facts.get("concurrent_large_model_risk") is False,
         "cleanup_authority": facts.get("cleanup_authority") == "OWNED_PROCESS_GROUP_ONLY",
         "isolation_authority": facts.get("isolated_runtime_state") is True,
-        "runtime_execution_authorized": facts.get("runtime_authorized") is True,
+        "runtime_execution_authorized": facts.get("explicit_launch_authorization") is True,
     }
     failed = [name for name, ok in checks.items() if not ok]
-    execution_checks = dict(checks)
-    execution_checks.pop("runtime_execution_authorized")
-    launch_eligible = not [name for name, ok in execution_checks.items() if not ok]
-    if failed == ["runtime_execution_authorized"]:
-        status = "READY_FOR_INDEPENDENT_REVIEW_NOT_AUTHORIZED"
-    elif failed:
-        status = "BLOCKED"
-    else:
-        status = "READY_FOR_INDEPENDENT_REVIEW_NOT_AUTHORIZED"
+    required_failed = [name for name in failed if name != "runtime_execution_authorized"]
+    status = "READY_FOR_INDEPENDENT_REVIEW_NOT_AUTHORIZED" if not required_failed else "BLOCKED"
     return {
-        "schema": "c30e.e3a.readiness-gate/1",
+        "schema": "c30e.e3a.readiness-gate/2",
         "status": status,
-        "launch_eligible": launch_eligible,
+        "readiness_eligible": not required_failed,
+        "launch_eligible": False,
         "authorized_to_launch": False,
         "checks": checks,
         "failed_checks": failed,
         "independent_acceptance": "NOT_ASSESSED",
         "runtime_execution": "NOT_PERFORMED",
-        "note": "A failed gate never permits launch. This tool does not grant runtime authorization.",
+        "note": "Readiness never grants launch authority. This gate is not an E3 authorization.",
+        "authority_summary": {
+            "accepted_source_baseline": facts.get("accepted_source_baseline"),
+            "source_revision": facts.get("source_revision"),
+            "tested_revision": tested,
+            "evidence_revision": evidence,
+            "fresh_admission_revision": fresh,
+            "explicit_launch_authorization": facts.get("explicit_launch_authorization") is True,
+            "actual_model_launches": 0,
+        },
     }
 
 
 def good_facts() -> dict:
     return {
-        "local_head": "x", "tracking_head": "x", "remote_head": "x",
+        "accepted_source_baseline": BASELINE, "source_revision": "a" * 40, "tested_revision": "a" * 40, "evidence_revision": "a" * 40, "fresh_admission_revision": "a" * 40, "explicit_launch_authorization": False,
+        "local_head": "a" * 40, "tracking_head": "a" * 40, "remote_head": "a" * 40,
         "baseline_is_ancestor": True, "protected_paths_unchanged": True,
         "executable_sha256": EXECUTABLE_SHA256, "model_identity_bound": True,
         "model_present": True, "effective_configuration_valid": True,
@@ -199,7 +241,7 @@ def good_facts() -> dict:
         "memory_free_percent": 63, "swap_used_mib": 0, "disk_free_gib": 100,
         "concurrent_large_model_risk": False,
         "cleanup_authority": "OWNED_PROCESS_GROUP_ONLY", "isolated_runtime_state": True,
-        "runtime_authorized": False,
+        "explicit_launch_authorization": False,
     }
 
 
@@ -217,6 +259,12 @@ def negative_controls() -> dict:
         "unresolved_cleanup": ("cleanup_authority", "ANY_PROCESS"),
         "unresolved_isolation": ("isolated_runtime_state", False),
         "wrong_baseline": ("baseline_is_ancestor", False),
+        "wrong_source_revision": ("source_revision", "0" * 40),
+        "wrong_baseline_identity": ("accepted_source_baseline", "0" * 40),
+        "wrong_evidence_revision": ("evidence_revision", "not-a-revision"),
+        "none_thresholds": ("thresholds", {k: None for k in REQUIRED_THRESHOLDS}),
+        "negative_thresholds": ("thresholds", {**THRESHOLDS, "launch_swap_mib_max": -1}),
+        "unauthorized_launch": ("explicit_launch_authorization", True),
         "protected_change": ("protected_paths_unchanged", False),
         "model_identity": ("model_identity_bound", False),
         "resource_disk": ("disk_free_gib", 1),
@@ -226,7 +274,8 @@ def negative_controls() -> dict:
         facts = good_facts()
         facts[key] = value
         result = evaluate(facts)
-        expected = {"incompatible_configuration": "effective_configuration",
+        expected = {"wrong_executable": "executable_identity",
+                    "incompatible_configuration": "effective_configuration",
                     "failed_resource_free": "resource_free_memory",
                     "failed_resource_swap": "resource_swap",
                     "concurrent_large_model": "concurrent_large_model",
@@ -234,16 +283,24 @@ def negative_controls() -> dict:
                     "unqualified_extraction": "extraction_qualification",
                     "excessive_launch_budget": "launch_budget",
                     "missing_thresholds": "acceptance_thresholds",
+                    "none_thresholds": "acceptance_thresholds",
+                    "negative_thresholds": "acceptance_thresholds",
                     "unresolved_cleanup": "cleanup_authority",
                     "unresolved_isolation": "isolation_authority",
                     "wrong_baseline": "baseline_ancestor",
+                    "wrong_baseline_identity": "accepted_source_baseline_exact",
+                    "wrong_source_revision": "source_revision_valid",
+                    "wrong_evidence_revision": "evidence_revision_valid",
+                    "unauthorized_launch": "authority_separation",
                     "protected_change": "protected_paths_unchanged",
                     "model_identity": "model_identity",
                     "resource_disk": "resource_disk"}.get(name)
         if expected is None:
-            results[name] = result["launch_eligible"] is False and "executable_identity" in result["failed_checks"]
+            results[name] = False
         else:
-            results[name] = result["launch_eligible"] is False and expected in result["failed_checks"]
+            results[name] = (result["launch_eligible"] is False
+                             and result["readiness_eligible"] is False
+                             and expected in result["failed_checks"])
     return {"count": len(results), "passed": sum(results.values()), "results": results,
             "ok": all(results.values())}
 
@@ -271,6 +328,8 @@ def main(argv: list[str]) -> int:
     gate_text = M5BR2_GATE.read_text() if M5BR2_GATE.exists() else ""
     host = current_host_facts()
     facts = {
+        "accepted_source_baseline": BASELINE, "source_revision": local, "tested_revision": local, "evidence_revision": local, "fresh_admission_revision": local,
+        "explicit_launch_authorization": False,
         "local_head": local, "tracking_head": tracking, "remote_head": remote,
         "baseline_is_ancestor": subprocess.run(
             ["git", "-C", str(REPO), "merge-base", "--is-ancestor", BASELINE, "HEAD"],
@@ -279,6 +338,8 @@ def main(argv: list[str]) -> int:
         "executable_sha256": sha256(REPO / "c/qwen36"),
         "model_identity_bound": MODEL_GGUF_SHA256 in gate_text and TOKENIZER_SHA256 in gate_text,
         "model_present": MODEL.is_dir(),
+        "accepted_source_baseline": BASELINE, "source_revision": local, "tested_revision": local, "evidence_revision": local, "fresh_admission_revision": local,
+        "explicit_launch_authorization": False,
         "effective_configuration_valid": len(ARMS) == 4 and all(arm_environment(a) for a in ARMS),
         "protocol_controls_pass": False,
         "extraction_controls_pass": '"status": "PASS"' in gate_text,
@@ -286,7 +347,7 @@ def main(argv: list[str]) -> int:
         "thresholds": dict(THRESHOLDS),
         "cleanup_authority": "OWNED_PROCESS_GROUP_ONLY",
         "isolated_runtime_state": True,
-        "runtime_authorized": False,
+        "explicit_launch_authorization": False,
         **host,
     }
     protocol = subprocess.run([sys.executable, str(REPO / "c/tests/test_c30e_cctv_m5br2_protocol.py")],
