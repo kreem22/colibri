@@ -1,0 +1,10 @@
+{
+ "baseline_match": true,
+ "controls_231_ok": true,
+ "e25r2_compiled_configs_ok": true,
+ "e25r2_controls_ok": true,
+ "focused_controls_ok": true,
+ "frozen_validator_fixture_ok": true,
+ "integrated_reconciliation_ok": true,
+ "protected_paths_unchanged": true
+}

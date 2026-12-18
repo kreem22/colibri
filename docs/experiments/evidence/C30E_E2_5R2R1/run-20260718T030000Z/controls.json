@@ -1,0 +1,17 @@
+{
+ "authority": "accepted E2.4DR1R1 e24d_campaign.run_controls + required_control_inventory + required_controls_outcome",
+ "command": "python3 -m unittest test_c30e_cctv_export test_c30e_cctv_export_formats test_c30e_cctv_export_e24d test_c30e_cctv_export_e24dr1",
+ "errors": 0,
+ "exit_status": 0,
+ "expected_tests": 231,
+ "failures": 0,
+ "ok": true,
+ "required_controls": {
+  "complete": true,
+  "executed_controls": 231,
+  "problems": [],
+  "required_controls": 231
+ },
+ "skipped": 0,
+ "tests_run": 231
+}

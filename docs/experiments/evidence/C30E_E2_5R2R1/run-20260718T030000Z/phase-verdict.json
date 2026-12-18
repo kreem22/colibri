@@ -1,0 +1,23 @@
+{
+ "campaign_execution_success": true,
+ "eligible_for_independent_review": true,
+ "evidence_integrity_ok": true,
+ "independent_acceptance": "NOT_ASSESSED_BY_CAMPAIGN",
+ "mandatory_requirement_disposition": "BLOCKED",
+ "remaining_mandatory_blockers": [
+  "A04"
+ ],
+ "requirement_matrix_disposition": {
+  "BLOCKED_UNSUPPORTED_MANDATORY_OBLIGATION": 1,
+  "DEFERRED_TO_AUTHORIZED_RUNTIME_GATE": 3,
+  "EXPLICIT_SUPPORTED_PROFILE_LIMITATION": 5,
+  "QUALIFIED_BY_ACCEPTED_EVIDENCE": 32,
+  "QUALIFIED_BY_COMPONENT_LEVEL_DETERMINISTIC_FIXTURE": 2,
+  "QUALIFIED_BY_NEW_INTEGRATED_FIXTURE": 5
+ },
+ "review_scope": "campaign evidence and remaining blockers only; not self-acceptance",
+ "schema": "c30e.cctv.e25.phase-verdict/1",
+ "technical_phase_qualified": false,
+ "tested_implementation_commit": "3e1f9d36ba266380beabe1bdfee97483ebb32160",
+ "verified_manifest_sha256": "8084eae3bdfe5beed9d30b8261845a5ff877c978b8320a58edf8ea30eeb6c0c3"
+}

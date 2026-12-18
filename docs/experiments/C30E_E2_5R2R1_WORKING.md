@@ -120,9 +120,43 @@ remain UNKNOWN. Trace export remains CLOCK_QUALIFICATION_REQUIRED.
 
 ## 6. Final bounded qualification record
 
-The tested implementation revision, publication revision, full campaign
-results, evidence manifest digest, and verified remote HEAD are recorded
-after the isolated committed-tree campaign. Publication evidence is separate
-from the tested implementation revision.
+**Tested implementation commit:** `3e1f9d36ba266380beabe1bdfee97483ebb32160`
+(the final implementation commit; `fedeedaf` is its immediately preceding
+implementation commit). The implementation was committed and pushed before
+qualification and was exercised from an isolated clean checkout of that
+commit. Local HEAD, tracking ref, and actual remote HEAD agreed at run time;
+the authorized baseline remained an ancestor.
+
+**Qualified compact evidence directory:**
+`docs/experiments/evidence/C30E_E2_5R2R1/run-20260718T030000Z/`.
+
+Final verification:
+
+- accepted E2.4 authority: 231/231 PASS, zero failures/errors/skips;
+- accepted E2.5R1 focused controls: 4/4 PASS;
+- E2.5R2R1 focused controls: 12/12 PASS;
+- eight focused fixture scenarios: all reconciled in normal and fail-fast
+  ASan/UBSan builds; all compile and scenario exit statuses were zero;
+- subjects 17 and 889: 25/25 each;
+- all eight output hashes and both export identities matched;
+- frozen-validator classification matched;
+- protected paths unchanged and changed tracked paths within authorized scope;
+- requirement matrix: 48 obligations retained — 32 accepted-qualified,
+  5 new-integrated-qualified, 2 component-level deterministic, 5 explicit
+  profile limitations, 3 deferred-runtime, and 1 BLOCKED mandatory obligation
+  (A04);
+- campaign execution verdict: success;
+- evidence-integrity verdict: success;
+- mandatory-requirement disposition: BLOCKED (A04);
+- technical phase qualification: **NOT QUALIFIED** (fail closed);
+- independent-review eligibility: yes;
+- independent acceptance: **NOT ASSESSED / NEVER SELF-ASSERTED**.
+
+The evidence manifest contains 12 checksum-covered compact artifacts. The
+excluded final verdict binds the verified manifest SHA-256
+`8084eae3bdfe5beed9d30b8261845a5ff877c978b8320a58edf8ea30eeb6c0c3` and the
+tested implementation revision, avoiding circular hashing. The evidence-only
+publication revision is recorded separately by the publication commit and is
+not part of the tested implementation.
 
 **STOP for independent E2.6 review. No self-acceptance.**

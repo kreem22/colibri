@@ -1,0 +1,215 @@
+{
+ "configs": {
+  "failfast_asan_ubsan": {
+   "compile_command": [
+    "clang",
+    "-std=c11",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-I",
+    "/private/tmp/colibri-e25r2r1/c",
+    "-DC30E_CCTV_ENABLED=1",
+    "-fsanitize=address,undefined",
+    "-fno-omit-frame-pointer",
+    "-fno-sanitize-recover=all",
+    "-o",
+    "/private/tmp/colibri-e25r2r1/c/tests/.e25r2-fixture/e25r2-recorder-san",
+    "/private/tmp/colibri-e25r2r1/c/c30e_cctv_observer.c",
+    "/private/tmp/colibri-e25r2r1/c/c30e_cctv_validator.c",
+    "/private/tmp/colibri-e25r2r1/c/tests/test_c30e_cctv_e25r2.c",
+    "-lpthread",
+    "-fsanitize=address,undefined"
+   ],
+   "compile_exit_status": 0,
+   "compile_stderr": "",
+   "ok": true,
+   "scenarios": [
+    {
+     "command": [
+      "/private/tmp/colibri-e25r2r1/c/tests/.e25r2-fixture/e25r2-recorder-san",
+      "dependency",
+      "/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/e25r2r1-compiled-2iq_lryz/failfast_asan_ubsan-dependency.bin"
+     ],
+     "exit_status": 0,
+     "scenario": "dependency",
+     "stderr": ""
+    },
+    {
+     "command": [
+      "/private/tmp/colibri-e25r2r1/c/tests/.e25r2-fixture/e25r2-recorder-san",
+      "shared_parent",
+      "/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/e25r2r1-compiled-2iq_lryz/failfast_asan_ubsan-shared_parent.bin"
+     ],
+     "exit_status": 0,
+     "scenario": "shared_parent",
+     "stderr": ""
+    },
+    {
+     "command": [
+      "/private/tmp/colibri-e25r2r1/c/tests/.e25r2-fixture/e25r2-recorder-san",
+      "temporal",
+      "/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/e25r2r1-compiled-2iq_lryz/failfast_asan_ubsan-temporal.bin"
+     ],
+     "exit_status": 0,
+     "scenario": "temporal",
+     "stderr": ""
+    },
+    {
+     "command": [
+      "/private/tmp/colibri-e25r2r1/c/tests/.e25r2-fixture/e25r2-recorder-san",
+      "ready_pair",
+      "/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/e25r2r1-compiled-2iq_lryz/failfast_asan_ubsan-ready_pair.bin"
+     ],
+     "exit_status": 0,
+     "scenario": "ready_pair",
+     "stderr": ""
+    },
+    {
+     "command": [
+      "/private/tmp/colibri-e25r2r1/c/tests/.e25r2-fixture/e25r2-recorder-san",
+      "assigned_while_ready",
+      "/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/e25r2r1-compiled-2iq_lryz/failfast_asan_ubsan-assigned_while_ready.bin"
+     ],
+     "exit_status": 0,
+     "scenario": "assigned_while_ready",
+     "stderr": ""
+    },
+    {
+     "command": [
+      "/private/tmp/colibri-e25r2r1/c/tests/.e25r2-fixture/e25r2-recorder-san",
+      "created_without_ready",
+      "/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/e25r2r1-compiled-2iq_lryz/failfast_asan_ubsan-created_without_ready.bin"
+     ],
+     "exit_status": 0,
+     "scenario": "created_without_ready",
+     "stderr": ""
+    },
+    {
+     "command": [
+      "/private/tmp/colibri-e25r2r1/c/tests/.e25r2-fixture/e25r2-recorder-san",
+      "assignment_without_ready",
+      "/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/e25r2r1-compiled-2iq_lryz/failfast_asan_ubsan-assignment_without_ready.bin"
+     ],
+     "exit_status": 0,
+     "scenario": "assignment_without_ready",
+     "stderr": ""
+    },
+    {
+     "command": [
+      "/private/tmp/colibri-e25r2r1/c/tests/.e25r2-fixture/e25r2-recorder-san",
+      "missing_edge",
+      "/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/e25r2r1-compiled-2iq_lryz/failfast_asan_ubsan-missing_edge.bin"
+     ],
+     "exit_status": 0,
+     "scenario": "missing_edge",
+     "stderr": ""
+    }
+   ]
+  },
+  "normal": {
+   "compile_command": [
+    "clang",
+    "-std=c11",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-I",
+    "/private/tmp/colibri-e25r2r1/c",
+    "-DC30E_CCTV_ENABLED=1",
+    "-o",
+    "/private/tmp/colibri-e25r2r1/c/tests/.e25r2-fixture/e25r2-recorder",
+    "/private/tmp/colibri-e25r2r1/c/c30e_cctv_observer.c",
+    "/private/tmp/colibri-e25r2r1/c/c30e_cctv_validator.c",
+    "/private/tmp/colibri-e25r2r1/c/tests/test_c30e_cctv_e25r2.c",
+    "-lpthread"
+   ],
+   "compile_exit_status": 0,
+   "compile_stderr": "",
+   "ok": true,
+   "scenarios": [
+    {
+     "command": [
+      "/private/tmp/colibri-e25r2r1/c/tests/.e25r2-fixture/e25r2-recorder",
+      "dependency",
+      "/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/e25r2r1-compiled-2iq_lryz/normal-dependency.bin"
+     ],
+     "exit_status": 0,
+     "scenario": "dependency",
+     "stderr": ""
+    },
+    {
+     "command": [
+      "/private/tmp/colibri-e25r2r1/c/tests/.e25r2-fixture/e25r2-recorder",
+      "shared_parent",
+      "/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/e25r2r1-compiled-2iq_lryz/normal-shared_parent.bin"
+     ],
+     "exit_status": 0,
+     "scenario": "shared_parent",
+     "stderr": ""
+    },
+    {
+     "command": [
+      "/private/tmp/colibri-e25r2r1/c/tests/.e25r2-fixture/e25r2-recorder",
+      "temporal",
+      "/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/e25r2r1-compiled-2iq_lryz/normal-temporal.bin"
+     ],
+     "exit_status": 0,
+     "scenario": "temporal",
+     "stderr": ""
+    },
+    {
+     "command": [
+      "/private/tmp/colibri-e25r2r1/c/tests/.e25r2-fixture/e25r2-recorder",
+      "ready_pair",
+      "/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/e25r2r1-compiled-2iq_lryz/normal-ready_pair.bin"
+     ],
+     "exit_status": 0,
+     "scenario": "ready_pair",
+     "stderr": ""
+    },
+    {
+     "command": [
+      "/private/tmp/colibri-e25r2r1/c/tests/.e25r2-fixture/e25r2-recorder",
+      "assigned_while_ready",
+      "/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/e25r2r1-compiled-2iq_lryz/normal-assigned_while_ready.bin"
+     ],
+     "exit_status": 0,
+     "scenario": "assigned_while_ready",
+     "stderr": ""
+    },
+    {
+     "command": [
+      "/private/tmp/colibri-e25r2r1/c/tests/.e25r2-fixture/e25r2-recorder",
+      "created_without_ready",
+      "/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/e25r2r1-compiled-2iq_lryz/normal-created_without_ready.bin"
+     ],
+     "exit_status": 0,
+     "scenario": "created_without_ready",
+     "stderr": ""
+    },
+    {
+     "command": [
+      "/private/tmp/colibri-e25r2r1/c/tests/.e25r2-fixture/e25r2-recorder",
+      "assignment_without_ready",
+      "/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/e25r2r1-compiled-2iq_lryz/normal-assignment_without_ready.bin"
+     ],
+     "exit_status": 0,
+     "scenario": "assignment_without_ready",
+     "stderr": ""
+    },
+    {
+     "command": [
+      "/private/tmp/colibri-e25r2r1/c/tests/.e25r2-fixture/e25r2-recorder",
+      "missing_edge",
+      "/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/e25r2r1-compiled-2iq_lryz/normal-missing_edge.bin"
+     ],
+     "exit_status": 0,
+     "scenario": "missing_edge",
+     "stderr": ""
+    }
+   ]
+  }
+ },
+ "ok": true
+}

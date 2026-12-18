@@ -1,0 +1,12 @@
+{
+ "command": "python3 -m unittest test_c30e_cctv_export_e25r2",
+ "exit_status": 0,
+ "ok": true,
+ "stderr_tail": [
+  "............",
+  "----------------------------------------------------------------------",
+  "Ran 12 tests in 0.276s",
+  "",
+  "OK"
+ ]
+}

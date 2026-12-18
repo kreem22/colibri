@@ -1,0 +1,13 @@
+{
+ "command": "python3 -m unittest test_c30e_cctv_export_e25r1",
+ "exit_status": 0,
+ "ok": true,
+ "stderr_tail": [
+  "...evidence directory already exists; refusing to modify it",
+  ".",
+  "----------------------------------------------------------------------",
+  "Ran 4 tests in 0.005s",
+  "",
+  "OK"
+ ]
+}

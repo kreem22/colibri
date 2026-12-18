@@ -1,0 +1,32 @@
+{
+ "authorized_baseline": "fdbf5206c64b031f29de238f3e5fa1f84a9c6cad",
+ "campaign": "C30E E2.5 Integrated Deterministic Observer Qualification",
+ "campaign_execution_success": true,
+ "checks": {
+  "baseline_match": true,
+  "controls_231_ok": true,
+  "e25r2_compiled_configs_ok": true,
+  "e25r2_controls_ok": true,
+  "focused_controls_ok": true,
+  "frozen_validator_fixture_ok": true,
+  "integrated_reconciliation_ok": true,
+  "protected_paths_unchanged": true
+ },
+ "control_count": 231,
+ "mandatory_requirement_disposition": "BLOCKED",
+ "matrix_disposition": {
+  "BLOCKED_UNSUPPORTED_MANDATORY_OBLIGATION": 1,
+  "DEFERRED_TO_AUTHORIZED_RUNTIME_GATE": 3,
+  "EXPLICIT_SUPPORTED_PROFILE_LIMITATION": 5,
+  "QUALIFIED_BY_ACCEPTED_EVIDENCE": 32,
+  "QUALIFIED_BY_COMPONENT_LEVEL_DETERMINISTIC_FIXTURE": 2,
+  "QUALIFIED_BY_NEW_INTEGRATED_FIXTURE": 5
+ },
+ "note": "Final integrity and technical-phase verdict are in the excluded phase-verdict.json, bound to SHA256SUMS and the tested revision. Independent acceptance is not self-asserted.",
+ "remaining_mandatory_blockers": [
+  "A04"
+ ],
+ "schema": "c30e.cctv.e25.evidence-manifest/1",
+ "technical_phase_qualified": false,
+ "tested_implementation_commit": "3e1f9d36ba266380beabe1bdfee97483ebb32160"
+}

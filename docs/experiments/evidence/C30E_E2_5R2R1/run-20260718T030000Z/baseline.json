@@ -1,0 +1,12 @@
+{
+ "actual_remote_head": "3e1f9d36ba266380beabe1bdfee97483ebb32160",
+ "all_match": true,
+ "authorized_baseline": "fdbf5206c64b031f29de238f3e5fa1f84a9c6cad",
+ "baseline_is_ancestor": true,
+ "branch": "HEAD",
+ "heads_agree": true,
+ "implementation_commit_bound": true,
+ "local_head": "3e1f9d36ba266380beabe1bdfee97483ebb32160",
+ "tracked_worktree_clean": true,
+ "tracking_ref": "3e1f9d36ba266380beabe1bdfee97483ebb32160"
+}
