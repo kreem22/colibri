@@ -1,0 +1,471 @@
+{
+ "configs": {
+  "failfast_asan_ubsan": {
+   "compile_command": [
+    "clang",
+    "-std=c11",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-I",
+    "/private/tmp/colibri-e26a/c",
+    "-DC30E_CCTV_ENABLED=1",
+    "-fsanitize=address,undefined",
+    "-fno-omit-frame-pointer",
+    "-fno-sanitize-recover=all",
+    "-o",
+    "/private/tmp/colibri-e26a/c/tests/.e25r2-fixture/e25r2-recorder-san",
+    "/private/tmp/colibri-e26a/c/c30e_cctv_observer.c",
+    "/private/tmp/colibri-e26a/c/c30e_cctv_validator.c",
+    "/private/tmp/colibri-e26a/c/tests/test_c30e_cctv_e25r2.c",
+    "-lpthread",
+    "-fsanitize=address,undefined"
+   ],
+   "compile_exit_status": 0,
+   "compile_stderr": "",
+   "ok": true,
+   "scenarios": [
+    {
+     "command": [
+      "/private/tmp/colibri-e26a/c/tests/.e25r2-fixture/e25r2-recorder-san",
+      "dependency",
+      "/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/e25r2r1-compiled-l96tdtnl/failfast_asan_ubsan-dependency.bin"
+     ],
+     "exit_status": 0,
+     "scenario": "dependency",
+     "stderr": "",
+     "stdout": "{\"scenario\":\"dependency\",\"validator_status\":0,\"unqualified_dimensions\":32,\"findings_total\":6,\"finding_kinds\":[\"REGISTRATION_EVIDENCE_ABSENT\",\"INDEPENDENT_CORROBORATION_ABSENT\",\"RESERVATION_TIME_NOT_OPERATION\",\"TEMPORAL_DEPENDENCY_NO_CONSTRAINT\",\"SNAPSHOT_MISSING\",\"TRACE_COMPLETION_UNQUALIFIED\"],\"corrupt_control\":{\"detected\":true,\"kind\":\"DUPLICATE_KEY\",\"producer_sequence\":1}}",
+     "validator_result": {
+      "corrupt_control": {
+       "detected": true,
+       "kind": "DUPLICATE_KEY",
+       "producer_sequence": 1
+      },
+      "finding_kinds": [
+       "REGISTRATION_EVIDENCE_ABSENT",
+       "INDEPENDENT_CORROBORATION_ABSENT",
+       "RESERVATION_TIME_NOT_OPERATION",
+       "TEMPORAL_DEPENDENCY_NO_CONSTRAINT",
+       "SNAPSHOT_MISSING",
+       "TRACE_COMPLETION_UNQUALIFIED"
+      ],
+      "findings_total": 6,
+      "scenario": "dependency",
+      "unqualified_dimensions": 32,
+      "validator_status": 0
+     }
+    },
+    {
+     "command": [
+      "/private/tmp/colibri-e26a/c/tests/.e25r2-fixture/e25r2-recorder-san",
+      "shared_parent",
+      "/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/e25r2r1-compiled-l96tdtnl/failfast_asan_ubsan-shared_parent.bin"
+     ],
+     "exit_status": 0,
+     "scenario": "shared_parent",
+     "stderr": "",
+     "stdout": "{\"scenario\":\"shared_parent\",\"validator_status\":0,\"unqualified_dimensions\":40,\"findings_total\":9,\"finding_kinds\":[\"REGISTRATION_EVIDENCE_ABSENT\",\"INDEPENDENT_CORROBORATION_ABSENT\",\"EXPECTED_RELATIONSHIP_UNEXPECTED\",\"EXPECTED_RELATIONSHIP_UNEXPECTED\",\"EXPECTED_RELATIONSHIP_UNEXPECTED\",\"EXPECTED_RELATIONSHIP_UNEXPECTED\",\"RESERVATION_TIME_NOT_OPERATION\",\"SNAPSHOT_MISSING\",\"TRACE_COMPLETION_UNQUALIFIED\"]}",
+     "validator_result": {
+      "finding_kinds": [
+       "REGISTRATION_EVIDENCE_ABSENT",
+       "INDEPENDENT_CORROBORATION_ABSENT",
+       "EXPECTED_RELATIONSHIP_UNEXPECTED",
+       "EXPECTED_RELATIONSHIP_UNEXPECTED",
+       "EXPECTED_RELATIONSHIP_UNEXPECTED",
+       "EXPECTED_RELATIONSHIP_UNEXPECTED",
+       "RESERVATION_TIME_NOT_OPERATION",
+       "SNAPSHOT_MISSING",
+       "TRACE_COMPLETION_UNQUALIFIED"
+      ],
+      "findings_total": 9,
+      "scenario": "shared_parent",
+      "unqualified_dimensions": 40,
+      "validator_status": 0
+     }
+    },
+    {
+     "command": [
+      "/private/tmp/colibri-e26a/c/tests/.e25r2-fixture/e25r2-recorder-san",
+      "temporal",
+      "/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/e25r2r1-compiled-l96tdtnl/failfast_asan_ubsan-temporal.bin"
+     ],
+     "exit_status": 0,
+     "scenario": "temporal",
+     "stderr": "",
+     "stdout": "{\"scenario\":\"temporal\",\"validator_status\":0,\"unqualified_dimensions\":32,\"findings_total\":5,\"finding_kinds\":[\"REGISTRATION_EVIDENCE_ABSENT\",\"INDEPENDENT_CORROBORATION_ABSENT\",\"RESERVATION_TIME_NOT_OPERATION\",\"SNAPSHOT_MISSING\",\"TRACE_COMPLETION_UNQUALIFIED\"]}",
+     "validator_result": {
+      "finding_kinds": [
+       "REGISTRATION_EVIDENCE_ABSENT",
+       "INDEPENDENT_CORROBORATION_ABSENT",
+       "RESERVATION_TIME_NOT_OPERATION",
+       "SNAPSHOT_MISSING",
+       "TRACE_COMPLETION_UNQUALIFIED"
+      ],
+      "findings_total": 5,
+      "scenario": "temporal",
+      "unqualified_dimensions": 32,
+      "validator_status": 0
+     }
+    },
+    {
+     "command": [
+      "/private/tmp/colibri-e26a/c/tests/.e25r2-fixture/e25r2-recorder-san",
+      "ready_pair",
+      "/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/e25r2r1-compiled-l96tdtnl/failfast_asan_ubsan-ready_pair.bin"
+     ],
+     "exit_status": 0,
+     "scenario": "ready_pair",
+     "stderr": "",
+     "stdout": "{\"scenario\":\"ready_pair\",\"validator_status\":0,\"unqualified_dimensions\":32,\"findings_total\":5,\"finding_kinds\":[\"REGISTRATION_EVIDENCE_ABSENT\",\"INDEPENDENT_CORROBORATION_ABSENT\",\"RESERVATION_TIME_NOT_OPERATION\",\"SNAPSHOT_MISSING\",\"TRACE_COMPLETION_UNQUALIFIED\"]}",
+     "validator_result": {
+      "finding_kinds": [
+       "REGISTRATION_EVIDENCE_ABSENT",
+       "INDEPENDENT_CORROBORATION_ABSENT",
+       "RESERVATION_TIME_NOT_OPERATION",
+       "SNAPSHOT_MISSING",
+       "TRACE_COMPLETION_UNQUALIFIED"
+      ],
+      "findings_total": 5,
+      "scenario": "ready_pair",
+      "unqualified_dimensions": 32,
+      "validator_status": 0
+     }
+    },
+    {
+     "command": [
+      "/private/tmp/colibri-e26a/c/tests/.e25r2-fixture/e25r2-recorder-san",
+      "assigned_while_ready",
+      "/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/e25r2r1-compiled-l96tdtnl/failfast_asan_ubsan-assigned_while_ready.bin"
+     ],
+     "exit_status": 0,
+     "scenario": "assigned_while_ready",
+     "stderr": "",
+     "stdout": "{\"scenario\":\"assigned_while_ready\",\"validator_status\":0,\"unqualified_dimensions\":32,\"findings_total\":5,\"finding_kinds\":[\"REGISTRATION_EVIDENCE_ABSENT\",\"INDEPENDENT_CORROBORATION_ABSENT\",\"RESERVATION_TIME_NOT_OPERATION\",\"SNAPSHOT_MISSING\",\"TRACE_COMPLETION_UNQUALIFIED\"]}",
+     "validator_result": {
+      "finding_kinds": [
+       "REGISTRATION_EVIDENCE_ABSENT",
+       "INDEPENDENT_CORROBORATION_ABSENT",
+       "RESERVATION_TIME_NOT_OPERATION",
+       "SNAPSHOT_MISSING",
+       "TRACE_COMPLETION_UNQUALIFIED"
+      ],
+      "findings_total": 5,
+      "scenario": "assigned_while_ready",
+      "unqualified_dimensions": 32,
+      "validator_status": 0
+     }
+    },
+    {
+     "command": [
+      "/private/tmp/colibri-e26a/c/tests/.e25r2-fixture/e25r2-recorder-san",
+      "created_without_ready",
+      "/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/e25r2r1-compiled-l96tdtnl/failfast_asan_ubsan-created_without_ready.bin"
+     ],
+     "exit_status": 0,
+     "scenario": "created_without_ready",
+     "stderr": "",
+     "stdout": "{\"scenario\":\"created_without_ready\",\"validator_status\":0,\"unqualified_dimensions\":32,\"findings_total\":5,\"finding_kinds\":[\"REGISTRATION_EVIDENCE_ABSENT\",\"INDEPENDENT_CORROBORATION_ABSENT\",\"RESERVATION_TIME_NOT_OPERATION\",\"SNAPSHOT_MISSING\",\"TRACE_COMPLETION_UNQUALIFIED\"]}",
+     "validator_result": {
+      "finding_kinds": [
+       "REGISTRATION_EVIDENCE_ABSENT",
+       "INDEPENDENT_CORROBORATION_ABSENT",
+       "RESERVATION_TIME_NOT_OPERATION",
+       "SNAPSHOT_MISSING",
+       "TRACE_COMPLETION_UNQUALIFIED"
+      ],
+      "findings_total": 5,
+      "scenario": "created_without_ready",
+      "unqualified_dimensions": 32,
+      "validator_status": 0
+     }
+    },
+    {
+     "command": [
+      "/private/tmp/colibri-e26a/c/tests/.e25r2-fixture/e25r2-recorder-san",
+      "assignment_without_ready",
+      "/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/e25r2r1-compiled-l96tdtnl/failfast_asan_ubsan-assignment_without_ready.bin"
+     ],
+     "exit_status": 0,
+     "scenario": "assignment_without_ready",
+     "stderr": "",
+     "stdout": "{\"scenario\":\"assignment_without_ready\",\"validator_status\":0,\"unqualified_dimensions\":32,\"findings_total\":5,\"finding_kinds\":[\"REGISTRATION_EVIDENCE_ABSENT\",\"INDEPENDENT_CORROBORATION_ABSENT\",\"RESERVATION_TIME_NOT_OPERATION\",\"SNAPSHOT_MISSING\",\"TRACE_COMPLETION_UNQUALIFIED\"]}",
+     "validator_result": {
+      "finding_kinds": [
+       "REGISTRATION_EVIDENCE_ABSENT",
+       "INDEPENDENT_CORROBORATION_ABSENT",
+       "RESERVATION_TIME_NOT_OPERATION",
+       "SNAPSHOT_MISSING",
+       "TRACE_COMPLETION_UNQUALIFIED"
+      ],
+      "findings_total": 5,
+      "scenario": "assignment_without_ready",
+      "unqualified_dimensions": 32,
+      "validator_status": 0
+     }
+    },
+    {
+     "command": [
+      "/private/tmp/colibri-e26a/c/tests/.e25r2-fixture/e25r2-recorder-san",
+      "missing_edge",
+      "/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/e25r2r1-compiled-l96tdtnl/failfast_asan_ubsan-missing_edge.bin"
+     ],
+     "exit_status": 0,
+     "scenario": "missing_edge",
+     "stderr": "",
+     "stdout": "{\"scenario\":\"missing_edge\",\"validator_status\":0,\"unqualified_dimensions\":40,\"findings_total\":6,\"finding_kinds\":[\"REGISTRATION_EVIDENCE_ABSENT\",\"INDEPENDENT_CORROBORATION_ABSENT\",\"EXPECTED_RELATIONSHIP_MISSING\",\"RESERVATION_TIME_NOT_OPERATION\",\"SNAPSHOT_MISSING\",\"TRACE_COMPLETION_UNQUALIFIED\"],\"corrupt_control\":{\"detected\":true,\"kind\":\"DUPLICATE_KEY\",\"producer_sequence\":1}}",
+     "validator_result": {
+      "corrupt_control": {
+       "detected": true,
+       "kind": "DUPLICATE_KEY",
+       "producer_sequence": 1
+      },
+      "finding_kinds": [
+       "REGISTRATION_EVIDENCE_ABSENT",
+       "INDEPENDENT_CORROBORATION_ABSENT",
+       "EXPECTED_RELATIONSHIP_MISSING",
+       "RESERVATION_TIME_NOT_OPERATION",
+       "SNAPSHOT_MISSING",
+       "TRACE_COMPLETION_UNQUALIFIED"
+      ],
+      "findings_total": 6,
+      "scenario": "missing_edge",
+      "unqualified_dimensions": 40,
+      "validator_status": 0
+     }
+    }
+   ]
+  },
+  "normal": {
+   "compile_command": [
+    "clang",
+    "-std=c11",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-I",
+    "/private/tmp/colibri-e26a/c",
+    "-DC30E_CCTV_ENABLED=1",
+    "-o",
+    "/private/tmp/colibri-e26a/c/tests/.e25r2-fixture/e25r2-recorder",
+    "/private/tmp/colibri-e26a/c/c30e_cctv_observer.c",
+    "/private/tmp/colibri-e26a/c/c30e_cctv_validator.c",
+    "/private/tmp/colibri-e26a/c/tests/test_c30e_cctv_e25r2.c",
+    "-lpthread"
+   ],
+   "compile_exit_status": 0,
+   "compile_stderr": "",
+   "ok": true,
+   "scenarios": [
+    {
+     "command": [
+      "/private/tmp/colibri-e26a/c/tests/.e25r2-fixture/e25r2-recorder",
+      "dependency",
+      "/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/e25r2r1-compiled-l96tdtnl/normal-dependency.bin"
+     ],
+     "exit_status": 0,
+     "scenario": "dependency",
+     "stderr": "",
+     "stdout": "{\"scenario\":\"dependency\",\"validator_status\":0,\"unqualified_dimensions\":32,\"findings_total\":6,\"finding_kinds\":[\"REGISTRATION_EVIDENCE_ABSENT\",\"INDEPENDENT_CORROBORATION_ABSENT\",\"RESERVATION_TIME_NOT_OPERATION\",\"TEMPORAL_DEPENDENCY_NO_CONSTRAINT\",\"SNAPSHOT_MISSING\",\"TRACE_COMPLETION_UNQUALIFIED\"],\"corrupt_control\":{\"detected\":true,\"kind\":\"DUPLICATE_KEY\",\"producer_sequence\":1}}",
+     "validator_result": {
+      "corrupt_control": {
+       "detected": true,
+       "kind": "DUPLICATE_KEY",
+       "producer_sequence": 1
+      },
+      "finding_kinds": [
+       "REGISTRATION_EVIDENCE_ABSENT",
+       "INDEPENDENT_CORROBORATION_ABSENT",
+       "RESERVATION_TIME_NOT_OPERATION",
+       "TEMPORAL_DEPENDENCY_NO_CONSTRAINT",
+       "SNAPSHOT_MISSING",
+       "TRACE_COMPLETION_UNQUALIFIED"
+      ],
+      "findings_total": 6,
+      "scenario": "dependency",
+      "unqualified_dimensions": 32,
+      "validator_status": 0
+     }
+    },
+    {
+     "command": [
+      "/private/tmp/colibri-e26a/c/tests/.e25r2-fixture/e25r2-recorder",
+      "shared_parent",
+      "/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/e25r2r1-compiled-l96tdtnl/normal-shared_parent.bin"
+     ],
+     "exit_status": 0,
+     "scenario": "shared_parent",
+     "stderr": "",
+     "stdout": "{\"scenario\":\"shared_parent\",\"validator_status\":0,\"unqualified_dimensions\":40,\"findings_total\":9,\"finding_kinds\":[\"REGISTRATION_EVIDENCE_ABSENT\",\"INDEPENDENT_CORROBORATION_ABSENT\",\"EXPECTED_RELATIONSHIP_UNEXPECTED\",\"EXPECTED_RELATIONSHIP_UNEXPECTED\",\"EXPECTED_RELATIONSHIP_UNEXPECTED\",\"EXPECTED_RELATIONSHIP_UNEXPECTED\",\"RESERVATION_TIME_NOT_OPERATION\",\"SNAPSHOT_MISSING\",\"TRACE_COMPLETION_UNQUALIFIED\"]}",
+     "validator_result": {
+      "finding_kinds": [
+       "REGISTRATION_EVIDENCE_ABSENT",
+       "INDEPENDENT_CORROBORATION_ABSENT",
+       "EXPECTED_RELATIONSHIP_UNEXPECTED",
+       "EXPECTED_RELATIONSHIP_UNEXPECTED",
+       "EXPECTED_RELATIONSHIP_UNEXPECTED",
+       "EXPECTED_RELATIONSHIP_UNEXPECTED",
+       "RESERVATION_TIME_NOT_OPERATION",
+       "SNAPSHOT_MISSING",
+       "TRACE_COMPLETION_UNQUALIFIED"
+      ],
+      "findings_total": 9,
+      "scenario": "shared_parent",
+      "unqualified_dimensions": 40,
+      "validator_status": 0
+     }
+    },
+    {
+     "command": [
+      "/private/tmp/colibri-e26a/c/tests/.e25r2-fixture/e25r2-recorder",
+      "temporal",
+      "/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/e25r2r1-compiled-l96tdtnl/normal-temporal.bin"
+     ],
+     "exit_status": 0,
+     "scenario": "temporal",
+     "stderr": "",
+     "stdout": "{\"scenario\":\"temporal\",\"validator_status\":0,\"unqualified_dimensions\":32,\"findings_total\":5,\"finding_kinds\":[\"REGISTRATION_EVIDENCE_ABSENT\",\"INDEPENDENT_CORROBORATION_ABSENT\",\"RESERVATION_TIME_NOT_OPERATION\",\"SNAPSHOT_MISSING\",\"TRACE_COMPLETION_UNQUALIFIED\"]}",
+     "validator_result": {
+      "finding_kinds": [
+       "REGISTRATION_EVIDENCE_ABSENT",
+       "INDEPENDENT_CORROBORATION_ABSENT",
+       "RESERVATION_TIME_NOT_OPERATION",
+       "SNAPSHOT_MISSING",
+       "TRACE_COMPLETION_UNQUALIFIED"
+      ],
+      "findings_total": 5,
+      "scenario": "temporal",
+      "unqualified_dimensions": 32,
+      "validator_status": 0
+     }
+    },
+    {
+     "command": [
+      "/private/tmp/colibri-e26a/c/tests/.e25r2-fixture/e25r2-recorder",
+      "ready_pair",
+      "/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/e25r2r1-compiled-l96tdtnl/normal-ready_pair.bin"
+     ],
+     "exit_status": 0,
+     "scenario": "ready_pair",
+     "stderr": "",
+     "stdout": "{\"scenario\":\"ready_pair\",\"validator_status\":0,\"unqualified_dimensions\":32,\"findings_total\":5,\"finding_kinds\":[\"REGISTRATION_EVIDENCE_ABSENT\",\"INDEPENDENT_CORROBORATION_ABSENT\",\"RESERVATION_TIME_NOT_OPERATION\",\"SNAPSHOT_MISSING\",\"TRACE_COMPLETION_UNQUALIFIED\"]}",
+     "validator_result": {
+      "finding_kinds": [
+       "REGISTRATION_EVIDENCE_ABSENT",
+       "INDEPENDENT_CORROBORATION_ABSENT",
+       "RESERVATION_TIME_NOT_OPERATION",
+       "SNAPSHOT_MISSING",
+       "TRACE_COMPLETION_UNQUALIFIED"
+      ],
+      "findings_total": 5,
+      "scenario": "ready_pair",
+      "unqualified_dimensions": 32,
+      "validator_status": 0
+     }
+    },
+    {
+     "command": [
+      "/private/tmp/colibri-e26a/c/tests/.e25r2-fixture/e25r2-recorder",
+      "assigned_while_ready",
+      "/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/e25r2r1-compiled-l96tdtnl/normal-assigned_while_ready.bin"
+     ],
+     "exit_status": 0,
+     "scenario": "assigned_while_ready",
+     "stderr": "",
+     "stdout": "{\"scenario\":\"assigned_while_ready\",\"validator_status\":0,\"unqualified_dimensions\":32,\"findings_total\":5,\"finding_kinds\":[\"REGISTRATION_EVIDENCE_ABSENT\",\"INDEPENDENT_CORROBORATION_ABSENT\",\"RESERVATION_TIME_NOT_OPERATION\",\"SNAPSHOT_MISSING\",\"TRACE_COMPLETION_UNQUALIFIED\"]}",
+     "validator_result": {
+      "finding_kinds": [
+       "REGISTRATION_EVIDENCE_ABSENT",
+       "INDEPENDENT_CORROBORATION_ABSENT",
+       "RESERVATION_TIME_NOT_OPERATION",
+       "SNAPSHOT_MISSING",
+       "TRACE_COMPLETION_UNQUALIFIED"
+      ],
+      "findings_total": 5,
+      "scenario": "assigned_while_ready",
+      "unqualified_dimensions": 32,
+      "validator_status": 0
+     }
+    },
+    {
+     "command": [
+      "/private/tmp/colibri-e26a/c/tests/.e25r2-fixture/e25r2-recorder",
+      "created_without_ready",
+      "/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/e25r2r1-compiled-l96tdtnl/normal-created_without_ready.bin"
+     ],
+     "exit_status": 0,
+     "scenario": "created_without_ready",
+     "stderr": "",
+     "stdout": "{\"scenario\":\"created_without_ready\",\"validator_status\":0,\"unqualified_dimensions\":32,\"findings_total\":5,\"finding_kinds\":[\"REGISTRATION_EVIDENCE_ABSENT\",\"INDEPENDENT_CORROBORATION_ABSENT\",\"RESERVATION_TIME_NOT_OPERATION\",\"SNAPSHOT_MISSING\",\"TRACE_COMPLETION_UNQUALIFIED\"]}",
+     "validator_result": {
+      "finding_kinds": [
+       "REGISTRATION_EVIDENCE_ABSENT",
+       "INDEPENDENT_CORROBORATION_ABSENT",
+       "RESERVATION_TIME_NOT_OPERATION",
+       "SNAPSHOT_MISSING",
+       "TRACE_COMPLETION_UNQUALIFIED"
+      ],
+      "findings_total": 5,
+      "scenario": "created_without_ready",
+      "unqualified_dimensions": 32,
+      "validator_status": 0
+     }
+    },
+    {
+     "command": [
+      "/private/tmp/colibri-e26a/c/tests/.e25r2-fixture/e25r2-recorder",
+      "assignment_without_ready",
+      "/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/e25r2r1-compiled-l96tdtnl/normal-assignment_without_ready.bin"
+     ],
+     "exit_status": 0,
+     "scenario": "assignment_without_ready",
+     "stderr": "",
+     "stdout": "{\"scenario\":\"assignment_without_ready\",\"validator_status\":0,\"unqualified_dimensions\":32,\"findings_total\":5,\"finding_kinds\":[\"REGISTRATION_EVIDENCE_ABSENT\",\"INDEPENDENT_CORROBORATION_ABSENT\",\"RESERVATION_TIME_NOT_OPERATION\",\"SNAPSHOT_MISSING\",\"TRACE_COMPLETION_UNQUALIFIED\"]}",
+     "validator_result": {
+      "finding_kinds": [
+       "REGISTRATION_EVIDENCE_ABSENT",
+       "INDEPENDENT_CORROBORATION_ABSENT",
+       "RESERVATION_TIME_NOT_OPERATION",
+       "SNAPSHOT_MISSING",
+       "TRACE_COMPLETION_UNQUALIFIED"
+      ],
+      "findings_total": 5,
+      "scenario": "assignment_without_ready",
+      "unqualified_dimensions": 32,
+      "validator_status": 0
+     }
+    },
+    {
+     "command": [
+      "/private/tmp/colibri-e26a/c/tests/.e25r2-fixture/e25r2-recorder",
+      "missing_edge",
+      "/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/e25r2r1-compiled-l96tdtnl/normal-missing_edge.bin"
+     ],
+     "exit_status": 0,
+     "scenario": "missing_edge",
+     "stderr": "",
+     "stdout": "{\"scenario\":\"missing_edge\",\"validator_status\":0,\"unqualified_dimensions\":40,\"findings_total\":6,\"finding_kinds\":[\"REGISTRATION_EVIDENCE_ABSENT\",\"INDEPENDENT_CORROBORATION_ABSENT\",\"EXPECTED_RELATIONSHIP_MISSING\",\"RESERVATION_TIME_NOT_OPERATION\",\"SNAPSHOT_MISSING\",\"TRACE_COMPLETION_UNQUALIFIED\"],\"corrupt_control\":{\"detected\":true,\"kind\":\"DUPLICATE_KEY\",\"producer_sequence\":1}}",
+     "validator_result": {
+      "corrupt_control": {
+       "detected": true,
+       "kind": "DUPLICATE_KEY",
+       "producer_sequence": 1
+      },
+      "finding_kinds": [
+       "REGISTRATION_EVIDENCE_ABSENT",
+       "INDEPENDENT_CORROBORATION_ABSENT",
+       "EXPECTED_RELATIONSHIP_MISSING",
+       "RESERVATION_TIME_NOT_OPERATION",
+       "SNAPSHOT_MISSING",
+       "TRACE_COMPLETION_UNQUALIFIED"
+      ],
+      "findings_total": 6,
+      "scenario": "missing_edge",
+      "unqualified_dimensions": 40,
+      "validator_status": 0
+     }
+    }
+   ]
+  }
+ },
+ "ok": true
+}

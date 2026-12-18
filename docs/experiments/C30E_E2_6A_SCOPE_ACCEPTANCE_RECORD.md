@@ -98,5 +98,40 @@ unchanged. The 889-event production classification remains INDETERMINATE mask
 Critical-path and recoverable-time eligibility remain UNKNOWN. Trace export
 remains refused with `CLOCK_QUALIFICATION_REQUIRED`.
 
+## 6. Final bounded E2.6A qualification record
+
+**Tested implementation commit:** `08632c99424a40b7802c82c5aad67a45b0aaaf05`.
+The implementation was committed and pushed before qualification and was
+qualified from an isolated clean checkout of that commit.
+
+**Compact evidence directory:**
+`docs/experiments/evidence/C30E_E2_6A/run-20260718T040000Z/`.
+
+Final verification:
+
+- accepted E2.4 controls: 231/231 PASS;
+- accepted E2.5R1 focused controls: 4/4 PASS;
+- prior E2.5R2R1 obligations: all 12 retained and passing;
+- E2.6A additions: 5 focused controls, 17/17 focused controls total;
+- eight fixture scenarios: normal and fail-fast ASan/UBSan compile and exit
+  statuses all zero, with actual validator status, dimensions, and findings
+  retained;
+- subjects 17 and 889: 25/25 each;
+- eight output hashes, two export identities, frozen classifications, and six
+  non-overriding historical attestations preserved;
+- protected paths unchanged and changed tracked paths within authorized scope;
+- requirement matrix: 48 obligations with the exact disposition specified
+  above;
+- campaign execution: **SUCCESS**;
+- evidence integrity: **SUCCESS**;
+- technical verdict: **CURRENT_SUPPORTED_E2_SCOPE_QUALIFIED**;
+- independent acceptance: **NOT ASSESSED / NEVER SELF-ASSERTED**.
+
+The evidence manifest contains 12 checksum-covered compact artifacts. The
+excluded final verdict binds the verified manifest SHA-256
+`f97a1ed990dd7d18006cecc7febbd8bc552235098dd93125960a04bff91d65ae`
+and the tested implementation revision. The separate evidence-publication
+revision is not part of the tested implementation.
+
 **STOP for final independent E2.6 acceptance. No self-acceptance. Do not
 begin E3.**

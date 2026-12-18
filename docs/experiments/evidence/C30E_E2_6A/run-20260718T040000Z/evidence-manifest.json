@@ -1,0 +1,39 @@
+{
+ "authorized_baseline": "2248bf1e07e4eb9618698d00a2f3109698cb2f54",
+ "authorized_scope_amendment": {
+  "decision_authority": "INDEPENDENT_ARCHITECTURAL_REVIEW_E2.6A",
+  "disposition": "DEFERRED_TO_FUTURE_ORCHESTRATION_GATE",
+  "future_gate_discharge_required": true,
+  "qualification": false,
+  "removal_or_waiver": false,
+  "requirement_id": "A04"
+ },
+ "campaign": "C30E E2.5 Integrated Deterministic Observer Qualification",
+ "campaign_execution_success": true,
+ "checks": {
+  "baseline_match": true,
+  "controls_231_ok": true,
+  "e25r2_compiled_configs_ok": true,
+  "e25r2_controls_ok": true,
+  "focused_controls_ok": true,
+  "frozen_validator_fixture_ok": true,
+  "integrated_reconciliation_ok": true,
+  "protected_paths_unchanged": true
+ },
+ "control_count": 231,
+ "mandatory_requirement_disposition": "SATISFIED",
+ "matrix_disposition": {
+  "BLOCKED_UNSUPPORTED_MANDATORY_OBLIGATION": 0,
+  "DEFERRED_TO_AUTHORIZED_RUNTIME_GATE": 3,
+  "DEFERRED_TO_FUTURE_ORCHESTRATION_GATE": 1,
+  "EXPLICIT_SUPPORTED_PROFILE_LIMITATION": 5,
+  "QUALIFIED_BY_ACCEPTED_EVIDENCE": 32,
+  "QUALIFIED_BY_COMPONENT_LEVEL_DETERMINISTIC_FIXTURE": 2,
+  "QUALIFIED_BY_NEW_INTEGRATED_FIXTURE": 5
+ },
+ "note": "Final integrity and technical-phase verdict are in the excluded phase-verdict.json, bound to SHA256SUMS and the tested revision. Independent acceptance is not self-asserted.",
+ "remaining_mandatory_blockers": [],
+ "schema": "c30e.cctv.e25.evidence-manifest/1",
+ "technical_phase_qualified": null,
+ "tested_implementation_commit": "08632c99424a40b7802c82c5aad67a45b0aaaf05"
+}
