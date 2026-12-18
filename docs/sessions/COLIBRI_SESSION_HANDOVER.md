@@ -7453,3 +7453,12 @@ validates with zero mismatches and every check is true. The failed run
 `run-20261218T120000Z` is retained as compact negative evidence. This
 publication commit supersedes the earlier tested-implementation pointer in §70;
 no protected path changed. Still no self-acceptance; STOP for independent E2.6.
+
+## E2.5R1 — Qualification Authority and Evidence Binding Closure (2026-07-18)
+
+- Authorized baseline: `b9539dc9d32086046fa47c68aaf5d4fdf43686c3`; local HEAD, tracking ref and actual remote HEAD agreed before modification.
+- Tested implementation: `e47a82c5`; F01 now reuses the accepted E2.4DR1R1 control execution, static 231-control inventory and fail-closed completeness verdict. Focused negative controls prove skipped, missing, failed, errored and ambiguous controls never qualify.
+- F02: existing evidence destinations are refused byte-identically; baseline and committed implementation are verified before any evidence write; publication is restricted to a new evidence run. Accepted checksum finalization is retained.
+- F03: A02 (known dependency chain), A03 (independent ready pair / ready versus eligible versus assigned), and A04 (resource-ineligible independent work) remain BLOCKED because no accepted deterministic control establishes the required facts. C01 distinguishes outside-admission operations from missing/lost admitted evidence; a capture cap alone does not prove admitted loss.
+- Verification: accepted authority 231/231 PASS; focused E2.5R1 controls 4/4 PASS; subjects 17 and 889 each reconciled 25/25; all eight hashes and both export identities matched; frozen-validator classification matched; protected paths unchanged; compact evidence checksums pass.
+- Evidence: `docs/experiments/evidence/C30E_E2_5R1/run-20260718T000000Z/`. STOP for independent E2.6 review; no self-acceptance, E3 runtime work, model launch, Metal dispatch, clock calibration, optimization or C31.

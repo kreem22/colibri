@@ -116,4 +116,29 @@ campaign is run from an isolated committed checkout. A later evidence-only
 publication commit, if any, is identified separately and is not part of the
 tested implementation. Compact evidence only is retained.
 
+## 5. Final bounded qualification record
+
+**Tested implementation commit:** `e47a82c5` (committed and pushed before the
+isolated run; local HEAD, tracking ref and actual remote HEAD agreed).
+**Qualified compact evidence directory:**
+`docs/experiments/evidence/C30E_E2_5R1/run-20260718T000000Z/`.
+
+Final verification:
+
+- accepted authority: 231/231 controls PASS, required inventory complete,
+  failures/errors/skipped all zero;
+- focused E2.5R1 controls: 4/4 PASS;
+- independent reconciliation: 25/25 for subject 17 and 25/25 for subject 889;
+- all eight output hashes and both export identities matched;
+- frozen-validator classification matched;
+- protected paths were unchanged and authorized scope was respected;
+- `SHA256SUMS` verified every compact evidence artifact with zero mismatches;
+- requirement matrix: 32 accepted-qualified, 5 new-integrated-qualified,
+  5 explicit-profile-limited, 3 deferred-runtime, and 3 BLOCKED mandatory
+  obligations (A02/A03/A04).
+
+The evidence-only publication commit follows the tested implementation and is
+not part of it. No circular self-hashing of the publication commit is
+attempted.
+
 **STOP for independent E2.6 review. No self-acceptance.**

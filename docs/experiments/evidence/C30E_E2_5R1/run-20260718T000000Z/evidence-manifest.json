@@ -1,0 +1,24 @@
+{
+ "authorized_baseline": "b9539dc9d32086046fa47c68aaf5d4fdf43686c3",
+ "campaign": "C30E E2.5 Integrated Deterministic Observer Qualification",
+ "checks": {
+  "baseline_match": true,
+  "controls_231_ok": true,
+  "focused_controls_ok": true,
+  "frozen_validator_fixture_ok": true,
+  "integrated_reconciliation_ok": true,
+  "protected_paths_unchanged": true
+ },
+ "control_count": 231,
+ "matrix_disposition": {
+  "BLOCKED_UNSUPPORTED_MANDATORY_OBLIGATION": 3,
+  "DEFERRED_TO_AUTHORIZED_RUNTIME_GATE": 3,
+  "EXPLICIT_SUPPORTED_PROFILE_LIMITATION": 5,
+  "QUALIFIED_BY_ACCEPTED_EVIDENCE": 32,
+  "QUALIFIED_BY_NEW_INTEGRATED_FIXTURE": 5
+ },
+ "note": "Evidence-only publication commit is recorded separately and is not part of the tested implementation. No new authority pin, no weakened subject admission, no production/model/Metal work.",
+ "qualified": true,
+ "schema": "c30e.cctv.e25.evidence-manifest/1",
+ "tested_implementation_commit": "e47a82c59d23010493ae952496322c04f663ed17"
+}
