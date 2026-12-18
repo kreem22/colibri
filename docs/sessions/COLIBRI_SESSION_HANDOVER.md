@@ -6815,3 +6815,45 @@ proposed contract only, not implemented or self-accepted. STOP for independent
 architectural review, including open decisions D1–D12 (attestation authoring,
 SVG alternative vs trace, qualified-time gate, scope context, layout descriptor
 approval, resource budgets).
+
+## 58. E2.4B — Canonical Footage Decoder and Structured Export
+
+Baseline `dbaa447133778f57ef551766f0105dfe98fde3e2` was verified locally, at
+the tracking ref and actual remote `fork/feature-C30E-CCTV`. The binding
+independent-review amendment (F01–F06, D1–D12) was appended to
+`docs/experiments/C30E_E2_4A_FOOTAGE_EXPORT_CONTRACT.md` before implementation.
+It corrects findings to `findings_written` with total/truncated unavailable,
+the positive.log length to 26,445 bytes, distinct identity counts to
+729/160/243/32/275, the reservation-vs-completed numerical comparison,
+metadata field compatibility and pinned descriptor/attestation authority.
+
+Implemented standalone Python 3 stdlib tooling under `c/tests/c30e_cctv_export/`
+and `c/tests/c30e_cctv_export_descriptors/`, plus
+`c/tests/test_c30e_cctv_export.py`. No production source, Makefile, recorder,
+schema, validator, capture adapter, existing qualification tool, historical
+evidence, model, prompt or credential was changed. No model launch, Metal
+execution, LLDB, network, service, optimization or C31 work occurred.
+
+The exporter consumes explicit pinned roles, verifies detached descriptor and
+bindings digests, decodes bounded fixed-width records with an approved layout
+descriptor, binds reviewed canonical/historical attestations by subject digest,
+and renders exactly `footage.json` and `ledger.jsonl` from one immutable model
+through staged, fsynced, atomic two-file publication. Failures leave no target.
+No Markdown/SVG, trace, second validator or semantic reclassification exists.
+
+Evidence `docs/experiments/evidence/C30E_E2_4B/run-20261218T005619Z` records
+44/44 passing focused controls, retained 889 and 17 exports, descriptors,
+attestations, resource observations and an evidence manifest. The 889 subject
+exports canonical INDETERMINATE mask 9 with six non-overriding historical
+attestations; the independent 17 subject exports COMPLETE_FOR_PROFILE. Peak
+child RSS 41,680,896 bytes and managed workspace estimate 1,952,896 bytes are
+within the approved offline targets; 64 MiB capture ceiling remains unchanged.
+
+All binding limitations are preserved: 965 plan, 16-command cap, two-forward
+limit, single producer, 64 MiB capture ceiling, GPU device intervals/qualified
+clock error/SCHEDULED/per-dispatch MULTI chains/whole-request coverage
+UNAVAILABLE, critical-path and recoverable-time eligibility UNKNOWN. Parent
+containment is not dependency, logical envelopes are not occupancy, and caller
+attestations are unauthenticated integrity-bound assertions. Working record:
+`docs/experiments/C30E_E2_4B_WORKING.md`. STOP for independent review. No
+self-acceptance, E2.4C/D, E2.5, E3, C31 or optimization.

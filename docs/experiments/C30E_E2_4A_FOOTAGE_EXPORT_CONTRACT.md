@@ -1653,3 +1653,170 @@ profile 1, intentional_exclusions `0x1f`, forward limit 2, selected count 2,
 IDs `[2,141]`, opened/closed 1/1, disposition 5 (CLOSED), unexpected_loss/
 timing_unavailable/observation_failure 0; allocation bound 1,581,712 bytes
 (recorder 524,432; sink 523,776; context 8,864; evidence 496).
+
+---
+
+# Appendix B — Binding independent review amendment (E2.4B)
+
+**Status: BINDING CORRECTION TO THE E2.4A ARCHITECTURE.** This appendix is
+append-only. It records the independently reviewed disposition of E2.4A and
+overrides any contradictory example, field label or wording in §§1–13 and
+Appendix A. Branch/baseline for the amendment and its E2.4B implementation:
+`feature-C30E-CCTV` at `dbaa447133778f57ef551766f0105dfe98fde3e2`, verified
+locally, at the tracking reference and at actual
+`git ls-remote fork refs/heads/feature-C30E-CCTV` before work. The architecture
+is accepted subject to F01–F06; D1–D12 are accepted with the dispositions in
+§3 of the E2.4B assignment.
+
+## B.1 F01 — Findings count semantics (corrected)
+
+The validator driver `c/tests/validate_c30e_cctv_m5br2.c:206-212` prints
+`findings=%zu` from `report.findings_written`, not `findings_total` and not
+`findings_truncated`. `c/c30e_cctv_validator.c:1196-1212` shows that
+`findings_total` is incremented for every finding and `findings_truncated` is
+set when the retained-capacity copy is full; neither value is printed by the
+driver. Consequently, for every retained log the only directly established
+structured value is **`findings_written`**:
+
+| Subject / artifact | `findings_written` | `findings_total` | `findings_truncated` |
+|---|---:|---|---|
+| M5BR2 `f01/positive.log` (889 canonical) | 332 | null / UNAVAILABLE | null / UNAVAILABLE |
+| M5BR2 `f01/model-free-fixture.log` (17 canonical) | 19 | null / UNAVAILABLE | null / UNAVAILABLE |
+| M5BR1 `validator-r1.log` (historical) | 2,048 | null / UNAVAILABLE | null / UNAVAILABLE |
+| M5BR1 `validator-r2.log` (historical) | 2,048 | null / UNAVAILABLE | null / UNAVAILABLE |
+| M5BR1 `validator-r3.log` (historical) | 815 | null / UNAVAILABLE | null / UNAVAILABLE |
+| M5BR1 `validator-r4.log` (historical) | 811 | null / UNAVAILABLE | null / UNAVAILABLE |
+| M5BR1 `validator-r5.log` (historical) | 349 | null / UNAVAILABLE | null / UNAVAILABLE |
+| M5BR1 `validator-r6.log` (historical) | 329 | null / UNAVAILABLE | null / UNAVAILABLE |
+
+All §5.3/§7.7/Appendix A phrases "findings=N" are re-read as
+`findings_written=N`. Exported attestation `result` MUST use the field name
+`findings_written` with that value; `findings_total` and `findings_truncated`
+MUST remain `null` with reason `UNAVAILABLE_NOT_PRINTED_BY_DRIVER`. No field is
+invented from the display label. Structured findings detail is included only
+when a reviewed structured attestation supplies it (D9); none is claimed for
+retained logs.
+
+## B.2 F02 — Source artifact length (corrected)
+
+`docs/experiments/evidence/C30E_E2_3C1_M5BR2/run-20261217T215734Z/f01/positive.log`
+is **26,445 bytes**, independently verified both on disk and from the
+committed tree, with SHA-256
+`ea2598cb35719c163bfc7f814d1fb20a51d868b64961a742a6122ffdcfd80754`. The
+34,600-byte value in the §5.3 illustrative attestation was wrong; every
+illustrative attestation and example is corrected to 26,445. The 17-event
+source log is 1,732 bytes, SHA-256
+`7ed415adac9d487e779a7c52182728c2e14329966945d19b0b406da971462117`.
+
+## B.3 F03 — Distinct identities (corrected)
+
+Independently decoded from the retained 889-event `events.bin`:
+729 TASK-family records, 160 GPU-family records, **243 distinct TASK-family
+task IDs**, **32 GPU command task IDs**, and **275 distinct task IDs across
+the two families** (no overlap). TASK-family identities, GPU command
+identities and whole-request computational activity are different populations.
+The exporter MUST NOT conflate them or present 275 as a count of request work:
+the eligible camera scope declares 32 admitted commands (16 per forward),
+while E1 whole-request context (3,902 actual commands) is external caller
+assertion only. 726 of the 729 TASK records carry a nonzero parent value; this
+is containment, not dependency.
+
+## B.4 F04 — Temporal numerical correction
+
+The §2/F4 and §7.7 wording that placed the event-8 recorder reservation
+timestamp before the COMPLETED host value is wrong. Verified values:
+recorder reservation `686161173101000` ns, `host_encode_ns`
+`686161122237000` ns, `host_completed_ns` `686161173098000` ns. The
+reservation value is **3,000 ns later than the host COMPLETED value**, not
+between ENCODE and COMPLETED. This is direct evidence that the header
+`timestamp_ns` is a recorder reservation stamp and must never be used as an
+operation timestamp, stage timestamp, ordering key or interval endpoint. Host
+lifecycle fields are host observations only; GPU device intervals and qualified
+clock error remain UNAVAILABLE.
+
+## B.5 F05 — Metadata compatibility (reconciled)
+
+The retained bundles expose two distinct JSON structures. `metadata.json`
+contains `format`, `boundary`, `host_monotonic_ns`, extraction/accounting
+fields and finalization flags; `extraction.json` contains `serialization`,
+`pointer_containing_structures_exported`, `process_addresses_exported`,
+`host_monotonic_ns`, `inferior_calls`, `inferior_writes`, `event_count` and
+`events_size`. Neither file is a schema dump, and no field is required from
+one merely because it appears in the other.
+
+| Category | Fields (accepted retained profile) | Exporter handling |
+|---|---|---|
+| Recognized input + exported | `format`; `event_count`, `events_size`, `quality_status`, `events_drained`, `emission_attempts`, `emission_refusals`, `aggregate_allocation_bound`, `recorder_allocation_limit`, `recorder_allocated_bytes`, `sink_allocation_bytes`, `context_allocation_bytes`, `evidence_allocation_bytes`, `collect_calls`, `cleanup_error_mask`, `request_sequence`, `forward_id`, `task_id`, `final_snapshot_available`, `abandoned`, `emission_loss`, `collection_failure`, `sink_overflow`, `discarded_events`, `cleanup_failed`, `capture_id_hex`, `snapshot_run_id_hex`; `inferior_calls`, `inferior_writes` | Strict type/range/hex validation; exported verbatim as caller-supplied extraction metadata, no semantic upgrade. `format` (or `serialization` in `extraction.json`) must equal `c30e-m5br1-logical-evidence-v1`. |
+| Recognized but intentionally discarded | `boundary` (free-form prose), `host_monotonic_ns` (host clock sample, not an operation time) | Accepted as recognized input, never copied into any output; recorded in the compatibility report as discarded. |
+| Recognized only in optional `extraction.json` | `pointer_containing_structures_exported`, `process_addresses_exported` | If supplied, must be boolean `false`; exported as a *caller assertion* about the extraction, never re-performed or treated as authentication. Never required from `metadata.json`. |
+| Unknown / forbidden | any other key, nested object, list, float, NaN, string outside fixed allowlisted field | Fail closed with a deterministic error; never copied through as opaque text. |
+
+`quality_status`, `abandoned`, `emission_loss`, `collection_failure`,
+`sink_overflow`, `discarded_events`, `cleanup_failed`,
+`final_snapshot_available`, `inferior_calls` and `inferior_writes` are
+numeric/finalization values and MUST be preserved exactly as recorded,
+including nonzero values. Only the two pointer/process-address booleans in the
+optional `extraction.json` are constrained to `false`; an unexpected value is
+a privacy refusal, not a reason to reject legitimate finalization evidence.
+Both retained positive bundles (889 on-metal and 17 extracted) are compatible
+with this projection; exact field sets are recorded in the E2.4B evidence
+manifest.
+
+## B.6 F06 — Authority and digest binding (corrected)
+
+An explicit role name, a digest computed by the exporter at runtime, or a
+caller label is **integrity evidence only, not approval or authentication**.
+E2.4B therefore uses reviewed, pinned artifacts:
+
+1. A frozen layout descriptor with **no embedded self-digest**, plus a detached
+   SHA-256 file. Its byte digest is pinned in a reviewed bindings artifact.
+   Field offsets, widths, signedness, enum domains, sizes, ABI, endianness,
+   schema revision and approved subject/profile are declared in the descriptor
+   and independently checked in tests against values derived from
+   `c/c30e_cctv_observer.h`, `c/c30e_cctv_capture.h` and retained
+   `layout.json`. Altering descriptor content and recomputing its detached
+   digest MUST still fail because the bindings pin is unchanged.
+2. Reviewed structured validator attestation artifacts for the 889 subject
+   (canonical M5BR2 F01 result) and the independent 17 subject (canonical
+   `COMPLETE_FOR_PROFILE` result), plus distinct historical artifacts for
+   M5BR1 r1–r6. Each artifact pins `attestation_id`, `subject_id`, `role`,
+   source-log logical name/byte length/SHA-256, subject blob digests and the
+   corrected F01 result fields.
+3. A reviewed bindings artifact, itself pinned by a detached digest and a
+   constant in the exporter, that enumerates the approved descriptor digest,
+   each subject's expected blob digests/counts, the single approved canonical
+   attestation digest per subject, and the approved historical/context digests.
+   The exporter accepts an attestation only if its content digest and role are
+   pinned for the selected subject and its subject digests equal the supplied
+   files. A self-computed digest cannot add a new subject or role.
+
+For the 889 subject, an attempt to relabel historical M5BR1 r6 as canonical
+MUST fail (`UNPINNED_ATTESTATION` / `PINNED_ROLE_MISMATCH`) even though its
+displayed class is `COMPLETE_FOR_PROFILE`; r6 remains visible only as a
+historical, non-overriding artifact. The 17 subject retains its independent
+`COMPLETE_FOR_PROFILE` disposition and cannot be attached to 889 bytes. A
+SHA-256 binding proves byte equality with a pinned subject, not cryptographic
+authentication of the validator or caller; every output preserves
+`caller_supplied_unauthenticated` and
+`caller_provenance_authentication: UNAVAILABLE`.
+
+## B.7 Approved decision dispositions incorporated
+
+D1 reviewed structured attestations; D2 no-time ordinal SVG deferred to E2.4C;
+D3 qualified-time/Perfetto deferred; D4 optional whole-request scope context
+as explicit external caller assertion; D5 reviewed frozen descriptors with
+independent offset/type/size verification; D6 non-overriding historical
+attestations; D7 preservation of allowlisted scalar identifiers under a
+source-bound label policy (arbitrary text and printable-character filtering
+alone are not privacy proof); D8 bounded offline budgets scoped to the accepted
+965-event profile, with managed workspace target 16 MiB, separately observed
+process RSS against 128 MiB, bounded output sizes, and the unchanged 64 MiB
+capture ceiling; D9 structured findings only when reviewed; D10 parent identity
+is not dependency/temporal order; D11 one selected subject, no recursive
+ingestion; D12 standalone Python 3 stdlib tooling under authorized test paths,
+no production linkage.
+
+E2.4B publication is exactly `footage.json` and `ledger.jsonl` in one atomic
+publication unit; the four-format obligation remains E2.4C. No model launch,
+Metal execution, LLDB, network, production modification, E2.4C/D, optimization,
+C31 or self-acceptance is authorized by this amendment.
