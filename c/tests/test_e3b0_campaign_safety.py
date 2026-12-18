@@ -90,10 +90,12 @@ def budget_control():
         key = d / "key"; key.write_bytes(b"synthetic-test-key")
         ledger = d / "ledger.json"
         lock = d / "campaign.lock"
+        stand_in = d / "synthetic-engine"; stand_in.write_text("#!/bin/sh\nexit 0\n"); stand_in.chmod(0o755)
         auth = camp.provision_campaign(ledger_path=ledger, lock_path=lock,
                                        campaign_id="camp-1", key_path=key,
                                        implementation_revision="a" * 40,
-                                       synthetic_child_path="/bin/sleep")
+                                       synthetic_child_path="/bin/sleep",
+                                       engine_executable_path=stand_in)
         for arm in ("cpu-off", "cpu-on", "metal-off", "metal-on"):
             camp.reserve_attempt(ledger, arm=arm, campaign_id="camp-1", authorization=auth)
         for bad in (

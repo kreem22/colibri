@@ -43,6 +43,12 @@ class Campaign:
         self.campaign_id = campaign_id
         self.key = root / "authority.key"
         self.key.write_bytes(b"e3b0r1-synthetic-authority-key")
+        # Synthetic engine stand-in: the integrated workflow binds the identity
+        # of the executable it is authorized to exercise. The real engine is
+        # never launched by these controls.
+        self.engine_stand_in = root / "synthetic-engine"
+        self.engine_stand_in.write_text("#!/bin/sh\nexit 0\n")
+        self.engine_stand_in.chmod(0o755)
         self.ledger = root / f"{campaign_id}-ledger.json"
         self.lock = root / "campaign.lock"
         self.revision = revision or subprocess.run(["git", "-C", str(REPO), "rev-parse", "HEAD"],
@@ -50,13 +56,15 @@ class Campaign:
         self.record = camp.provision_campaign(ledger_path=self.ledger, lock_path=self.lock,
                                               campaign_id=campaign_id, key_path=self.key,
                                               implementation_revision=self.revision,
-                                              synthetic_child_path=child)
+                                              synthetic_child_path=child,
+                                              engine_executable_path=self.engine_stand_in)
         self.auth_path = self.ledger.parent / (self.ledger.stem + ".authorization.json")
 
     def run(self, arm="cpu-off", command=(SLEEP, "0.2"), **kwargs):
         params = dict(authorization_path=self.auth_path, key_path=self.key, arm_id=arm,
                       command=list(command), campaign_id=self.campaign_id,
-                      implementation_revision=self.revision, engine_executable=ENGINE,
+                      implementation_revision=self.revision,
+                      engine_executable=self.engine_stand_in,
                       model_gguf=MODEL, tokenizer=TOKENIZER, synthetic_child_path=command[0],
                       resource_probe=lambda: dict(HEALTHY), runtime_probe=lambda: dict(HEALTHY),
                       deadline_seconds=5, graceful_seconds=1, forced_cleanup_seconds=2)

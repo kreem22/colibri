@@ -100,12 +100,29 @@ EXCLUDED_EXACT = {"COLI_PROMPT_CACHE_DIR", "Q36_MTP_FORCE", "Q36_SPEC_FORCE",
                   "COLI_METAL_LIFETIME_TEST"}
 
 
+_HASH_CACHE = {}
+
+
 def sha256_file(path) -> str:
+    """SHA-256 of a file, memoised on (path, size, mtime) to avoid rehashing
+    multi-gigabyte model artifacts during repeated synthetic controls."""
+    path = Path(path)
+    try:
+        stat = path.stat()
+        key = (str(path.resolve()), stat.st_size, stat.st_mtime_ns)
+        cached = _HASH_CACHE.get(key)
+        if cached:
+            return cached
+    except OSError:
+        key = None
     h = hashlib.sha256()
     with open(path, "rb") as f:
         for chunk in iter(lambda: f.read(1024 * 1024), b""):
             h.update(chunk)
-    return h.hexdigest()
+    digest = h.hexdigest()
+    if key is not None:
+        _HASH_CACHE[key] = digest
+    return digest
 
 
 def canonical_json(obj) -> bytes:
@@ -327,6 +344,7 @@ def _sign_record(record: dict, key: bytes) -> str:
 
 def provision_campaign(*, ledger_path, lock_path, campaign_id, key_path,
                         implementation_revision, synthetic_child_path,
+                        engine_executable_path=None,
                         authority=AUTHORITY_KIND, arms=None) -> dict:
     """Establish a campaign: designate its single ledger/lock and authority."""
     if authority != AUTHORITY_KIND:
@@ -347,8 +365,10 @@ def provision_campaign(*, ledger_path, lock_path, campaign_id, key_path,
         "campaign_id": campaign_id,
         "authority": authority,
         "implementation_revision": implementation_revision,
-        "engine_executable_sha256": APPROVED_EXECUTABLE_SHA256,
+        "approved_engine_executable_sha256": APPROVED_EXECUTABLE_SHA256,
         "synthetic_child_sha256": sha256_file(synthetic_child_path),
+        "synthetic_engine_sha256": (sha256_file(engine_executable_path)
+                                    if engine_executable_path else None),
         "arms": list(arms or [a["id"] for a in ARMS]),
         "max_attempts": MAX_ATTEMPTS,
         "thresholds_sha256": thresholds_digest(),
@@ -379,7 +399,13 @@ def load_authorization(auth_path, key_path) -> dict:
         raise RuntimeError("authorization authority kind is not available")
     if not parse_revision(record.get("implementation_revision")):
         raise RuntimeError("authorization implementation revision invalid")
-    if record.get("engine_executable_sha256") != APPROVED_EXECUTABLE_SHA256:
+    if record.get("approved_engine_executable_sha256") != APPROVED_EXECUTABLE_SHA256:
+        raise RuntimeError("authorization executable identity is not the approved identity")
+    if record.get("authority") == AUTHORITY_KIND:
+        synthetic_engine = record.get("synthetic_engine_sha256")
+        if not (isinstance(synthetic_engine, str) and re.fullmatch(r"[0-9a-f]{64}", synthetic_engine)):
+            raise RuntimeError("authorization does not bind a synthetic engine identity")
+    elif record.get("engine_executable_sha256") != APPROVED_EXECUTABLE_SHA256:
         raise RuntimeError("authorization executable identity is not the approved identity")
     if record.get("thresholds_sha256") != thresholds_digest():
         raise RuntimeError("authorization threshold profile is not the approved profile")
@@ -756,7 +782,11 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
         result["reason"] = f"execution lock unavailable: {exc}"
         return result
     try:
-        identity = isolated_identity_binding(engine_executable, model_gguf, tokenizer)
+        expected_engine_hash = (authorization.get("synthetic_engine_sha256")
+                                if authorization.get("authority") == AUTHORITY_KIND
+                                else APPROVED_EXECUTABLE_SHA256)
+        identity = isolated_identity_binding(engine_executable, model_gguf, tokenizer,
+                                             expected_executable_sha256=expected_engine_hash)
         if not identity["ok"]:
             result["reason"] = f"identity binding failed: {identity['reason']}"
             return result
