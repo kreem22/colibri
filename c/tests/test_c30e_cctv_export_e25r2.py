@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""E2.5R2R1 focused deterministic qualification controls.
+"""E2.5R2R1/E2.6A focused deterministic qualification controls.
 
 Component-level only. The fixture is synthetic and is not retained production
 evidence or admitted by the accepted export descriptor.
@@ -45,6 +45,7 @@ class E25R2DeterministicQualificationControls(unittest.TestCase):
         scenario = self.report["scenarios"]["assigned_while_ready"]
         self.assertEqual(scenario["states"]["410"], [1, 2, 3, 4])
         self.assertEqual(scenario["states"]["420"], [1, 2])
+        self.assertTrue(scenario["cross_task_order_valid"])
 
     def test_06_created_without_ready_is_unavailable_not_inferred(self):
         scenario = self.report["scenarios"]["created_without_ready"]
@@ -58,10 +59,17 @@ class E25R2DeterministicQualificationControls(unittest.TestCase):
 
     def test_08_missing_edge_fails_relationship_closed(self):
         self.assertEqual(self.report["missing_edge_scenario"]["edges"], [])
-        self.assertTrue(self.report["validator_results"]["missing_edge_relationship_unqualified"])
+        validator = self.report["missing_edge_scenario"]["validator"]
+        self.assertIn("EXPECTED_RELATIONSHIP_MISSING", validator["finding_kinds"])
+        self.assertTrue(validator["unqualified_dimensions"] & (1 << 3))
 
     def test_09_corrupt_identity_cannot_redefine_expectation(self):
-        self.assertTrue(self.report["validator_results"]["corrupt_identity_or_sequence_control_failed"])
+        control = self.report["dependency_scenario"]["validator"]["corrupt_control"]
+        self.assertTrue(control["detected"])
+        self.assertIn(control["kind"], {"DUPLICATE_KEY", "CONFLICTING_PAYLOAD",
+                                        "EXPECTED_CONFLICT", "EXPECTED_UNEXPECTED",
+                                        "SEQUENCE_GAP"})
+        self.assertEqual(control["producer_sequence"], 1)
 
     def test_11_failed_qualification_with_zero_blockers_fails_closed(self):
         verdict = Q.phase_verdict({"required_control": False}, [], True)
@@ -80,6 +88,62 @@ class E25R2DeterministicQualificationControls(unittest.TestCase):
         self.assertFalse(self.report["scheduler_intelligence_claimed"])
         self.assertFalse(self.report["production_ready_observed"])
         self.assertFalse(self.report["production_assigned_observed"])
+
+    def test_13_controlled_computation_binds_identities_edge_and_payload(self):
+        computation = self.report["controlled_computation"]
+        self.assertEqual(computation["producer_value"], 41)
+        self.assertEqual(computation["consumer_value"], 42)
+        self.assertTrue(computation["consumer_used_producer_result"])
+        self.assertEqual(computation["producer_task_id"], 10)
+        self.assertEqual(computation["consumer_task_id"], 20)
+        edge = self.report["dependency_scenario"]["edges"][0]
+        self.assertEqual((edge["predecessor_task_id"], edge["successor_task_id"]),
+                         (10, 20))
+
+    def test_14_both_ready_precede_first_assignment(self):
+        # The independent plan itself fixes the cross-task order; the C fixture
+        # separately asserts it against collected observations.
+        plan = F.PLANS["assigned_while_ready"]
+        ready = [i for i, item in enumerate(plan)
+                 if item[0] == F.TASK and item[3] == F.READY]
+        assigned = [i for i, item in enumerate(plan)
+                    if item[0] == F.TASK and item[3] == F.ASSIGNED]
+        self.assertEqual(len(ready), 2)
+        self.assertLess(max(ready), min(assigned))
+
+    def test_16_only_authorized_a04_deferral_can_satisfy_current_scope(self):
+        verdict = Q.phase_verdict({"required_control": True}, [], True, ["A04"])
+        self.assertTrue(verdict["technical_phase_qualified"])
+        self.assertEqual(verdict["technical_phase_verdict"],
+                         "CURRENT_SUPPORTED_E2_SCOPE_QUALIFIED")
+        self.assertEqual(verdict["independent_acceptance"],
+                         "NOT_ASSESSED_BY_CAMPAIGN")
+
+    def test_17_arbitrary_future_deferral_fails_closed(self):
+        verdict = Q.phase_verdict({"required_control": True}, [], True, ["A05"])
+        self.assertFalse(verdict["technical_phase_qualified"])
+        self.assertEqual(verdict["unauthorized_future_orchestration_deferrals"],
+                         ["A05"])
+        self.assertIn("A05", verdict["remaining_mandatory_blockers"])
+
+    def test_15_original_incorrect_cross_task_order_fails_control(self):
+        observed = []
+        plan = F.PLANS["assigned_while_ready"]
+        # Build a synthetic mutation with the original incorrect order and the
+        # original state identities. The ordering predicate must reject it.
+        for task, state in ((410, F.CREATED), (410, F.READY),
+                            (410, F.ASSIGNED), (410, F.BEGIN),
+                            (420, F.CREATED), (420, F.READY)):
+            item = next(x for x in plan if x[1] == task and x[3] == state)
+            hdr = F.Header()
+            hdr.event_family = item[0]
+            hdr.task_id = item[1]
+            obj = F.Task()
+            obj.hdr.event_family = item[0]
+            obj.hdr.task_id = item[1]
+            obj.task_state = item[3]
+            observed.append((hdr, obj))
+        self.assertFalse(F.cross_task_order_valid(observed))
 
 
 if __name__ == "__main__":

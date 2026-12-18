@@ -104,9 +104,10 @@ AUTHORIZED_NEW_FILES = {
     "docs/experiments/C30E_E2_5R2_WORKING.md",
     "docs/experiments/C30E_E2_5R2R1_WORKING.md",
     "docs/experiments/C30E_RESOURCE_ELIGIBILITY_ARCHITECTURE_DECISION.md",
+    "docs/experiments/C30E_E2_6A_SCOPE_ACCEPTANCE_RECORD.md",
     "docs/sessions/COLIBRI_SESSION_HANDOVER.md",
 }
-EVIDENCE_ROOT = "docs/experiments/evidence/C30E_E2_5R2R1/"
+EVIDENCE_ROOT = "docs/experiments/evidence/C30E_E2_6A/"
 
 
 def authorized_path(path: str) -> bool:
@@ -122,7 +123,9 @@ QUALIFIED_NEW = "QUALIFIED_BY_NEW_INTEGRATED_FIXTURE"
 QUALIFIED_COMPONENT = "QUALIFIED_BY_COMPONENT_LEVEL_DETERMINISTIC_FIXTURE"
 PROFILE_LIMIT = "EXPLICIT_SUPPORTED_PROFILE_LIMITATION"
 DEFERRED_RUNTIME = "DEFERRED_TO_AUTHORIZED_RUNTIME_GATE"
+DEFERRED_ORCHESTRATION = "DEFERRED_TO_FUTURE_ORCHESTRATION_GATE"
 BLOCKED = "BLOCKED_UNSUPPORTED_MANDATORY_OBLIGATION"
+AUTHORIZED_FUTURE_ORCHESTRATION_DEFERRALS = {"A04"}
 
 REQUIREMENTS = [
     # A. CPU execution and logical task relationships
@@ -140,8 +143,8 @@ REQUIREMENTS = [
          tier=QUALIFIED_COMPONENT, note="Qualifies explicit READY/ASSIGNED/BEGIN preservation at component tier. It does not claim production readiness detection or scheduling intelligence; creation and eligibility do not imply readiness."),
     dict(id="A04", area="A", requirement="Resource-ineligible independent work",
          source="C30E_PREINSTALLATION_OBSERVER_CONTRACT.md §2 row at line 90 and readiness/resource distinction at lines 178-187",
-         evidence="BLOCKED: source-grounded architectural investigation finds no task-level resource-eligibility decision authority. Metal caller decisions are operation-bound; backend refusals are capability/allocation/encode/execution outcomes; capture admission is observation policy; OpenMP dispatch has no named-task decision. No accepted production site binds an independently READY task to its own resource-eligibility decision.",
-         tier=BLOCKED, note="A refusal alone does not establish independent readiness. No resource availability, contention or scheduler conclusion is fabricated."),
+         evidence="AUTHORIZED SCOPE AMENDMENT: independent architectural review accepted Option C and formally deferred A04 from the current supported E2 qualification scope to a future computational orchestration gate. This is not qualification, removal, or waiver. The original obligation remains mandatory within that future gate and must be discharged before any resource-aware scheduling or optimization claim that depends on it.",
+         tier=DEFERRED_ORCHESTRATION, note="Deferred mandatory obligation A04: named independently READY tasks; resource-specific eligibility; authoritative eligibility/refusal reasons; distinction from current availability; task-bound identity and policy authority; decision before assignment/dispatch; missing decisions UNAVAILABLE; independent recorder/validator/exporter qualification; bounded event/resource accounting; authorized runtime verification. No implementation is authorized here."),
     dict(id="A05", area="A", requirement="OpenMP barrier and uneven worker completion",
          source="E2.3 plan C6; preinstallation contract §4",
          evidence="C30d worker-body/team summaries; M4 19-region fixture; barrier/OS-scheduled fields",
@@ -355,6 +358,9 @@ REUSE = [
 ]
 
 DEFERRED = [
+    dict(obligation="A04: resource-ineligible independent work with named READY task and task-bound resource-eligibility decision",
+         disposition=DEFERRED_ORCHESTRATION,
+         reason="Independently authorized E2.6A scope amendment accepts Option C and defers the original mandatory obligation to a future computational orchestration gate; not qualification, removal, or waiver."),
     dict(obligation="Actual production CPU/Metal execution and effective path at this baseline",
          disposition=DEFERRED_RUNTIME, reason="E3 runtime qualification; offline fixtures do not certify production execution."),
     dict(obligation="GPU device intervals, qualified GPU clock error, SCHEDULED state, CPU/GPU overlap",
@@ -482,24 +488,40 @@ def run_controls() -> dict:
 
 
 def phase_verdict(checks: dict, mandatory_blockers: list[str],
-                  evidence_integrity_ok: bool) -> dict:
+                  evidence_integrity_ok: bool,
+                  future_orchestration_deferrals: list[str] | None = None) -> dict:
     """Fail-closed verdict authority for campaign and technical phase.
 
     Campaign execution is distinct from technical qualification. Independent
     acceptance is outside this tool's authority and is never self-asserted.
+    Only the independently authorized A04 future-orchestration deferral is
+    recognized; an arbitrary deferral cannot remove a mandatory blocker.
     """
     campaign_execution_success = bool(checks) and all(checks.values())
-    mandatory_requirements_satisfied = not mandatory_blockers
+    deferrals = set(future_orchestration_deferrals or [])
+    unauthorized_deferrals = sorted(deferrals -
+                                    AUTHORIZED_FUTURE_ORCHESTRATION_DEFERRALS)
+    effective_blockers = sorted(set(mandatory_blockers) | set(unauthorized_deferrals))
+    mandatory_requirements_satisfied = not effective_blockers
     technical_phase_qualified = (campaign_execution_success and
                                   evidence_integrity_ok and
                                   mandatory_requirements_satisfied)
+    technical_verdict = ("CURRENT_SUPPORTED_E2_SCOPE_QUALIFIED"
+                         if technical_phase_qualified else "NOT_QUALIFIED")
     return {
         "campaign_execution_success": campaign_execution_success,
         "evidence_integrity_ok": bool(evidence_integrity_ok),
         "mandatory_requirement_disposition": (
-            "SATISFIED" if mandatory_requirements_satisfied else "BLOCKED"),
-        "remaining_mandatory_blockers": list(mandatory_blockers),
+            "CURRENT_SCOPE_SATISFIED_WITH_AUTHORIZED_A04_DEFERMENT"
+            if mandatory_requirements_satisfied and "A04" in deferrals else
+            ("SATISFIED" if mandatory_requirements_satisfied else "BLOCKED")),
+        "remaining_mandatory_blockers": effective_blockers,
+        "authorized_future_orchestration_deferrals": sorted(deferrals),
+        "unauthorized_future_orchestration_deferrals": unauthorized_deferrals,
         "technical_phase_qualified": technical_phase_qualified,
+        "technical_phase_verdict": technical_verdict,
+        "full_project_readiness": "UNESTABLISHED",
+        "future_orchestration_eligibility": "UNESTABLISHED",
         "eligible_for_independent_review": (campaign_execution_success and
                                             evidence_integrity_ok),
         "independent_acceptance": "NOT_ASSESSED_BY_CAMPAIGN",
@@ -530,6 +552,8 @@ def run_e25r2_compiled_configs() -> dict:
                                           text=True, check=False, env=env)
                     scenario_results.append({"scenario": scenario, "command": cmd,
                                              "exit_status": proc.returncode,
+                                             "stdout": proc.stdout.strip(),
+                                             "validator_result": json.loads(proc.stdout.strip()),
                                              "stderr": proc.stderr.strip()})
             results[name] = {
                 "compile_command": compile_cmd,
@@ -718,11 +742,11 @@ def main(argv: list[str]) -> int:
         "schema": "c30e.cctv.e25.requirement-matrix/1",
         "master": "Phase E2 + D1-D4",
         "tiers": [QUALIFIED_ACCEPTED, QUALIFIED_NEW, QUALIFIED_COMPONENT, PROFILE_LIMIT,
-                  DEFERRED_RUNTIME, BLOCKED],
+                  DEFERRED_RUNTIME, DEFERRED_ORCHESTRATION, BLOCKED],
         "requirements": REQUIREMENTS,
         "disposition": {t: sum(1 for r in REQUIREMENTS if r["tier"] == t)
                         for t in [QUALIFIED_ACCEPTED, QUALIFIED_NEW,
-                                  QUALIFIED_COMPONENT, PROFILE_LIMIT, DEFERRED_RUNTIME, BLOCKED]},
+                                  QUALIFIED_COMPONENT, PROFILE_LIMIT, DEFERRED_RUNTIME, DEFERRED_ORCHESTRATION, BLOCKED]},
     })
     write_json(evidence / "evidence-reuse.json", {
         "schema": "c30e.cctv.e25.evidence-reuse/1",
@@ -764,7 +788,7 @@ def main(argv: list[str]) -> int:
     matrix_disposition = {t: sum(1 for r in REQUIREMENTS if r["tier"] == t)
                           for t in [QUALIFIED_ACCEPTED, QUALIFIED_NEW,
                                     QUALIFIED_COMPONENT, PROFILE_LIMIT,
-                                    DEFERRED_RUNTIME, BLOCKED]}
+                                    DEFERRED_RUNTIME, DEFERRED_ORCHESTRATION, BLOCKED]}
 
     manifest = {
         "schema": "c30e.cctv.e25.evidence-manifest/1",
@@ -778,6 +802,14 @@ def main(argv: list[str]) -> int:
         "mandatory_requirement_disposition": (
             "SATISFIED" if not mandatory_blockers else "BLOCKED"),
         "remaining_mandatory_blockers": mandatory_blockers,
+        "authorized_scope_amendment": {
+            "requirement_id": "A04",
+            "disposition": DEFERRED_ORCHESTRATION,
+            "decision_authority": "INDEPENDENT_ARCHITECTURAL_REVIEW_E2.6A",
+            "qualification": False,
+            "removal_or_waiver": False,
+            "future_gate_discharge_required": True,
+        },
         "technical_phase_qualified": False if mandatory_blockers else None,
         "note": "Final integrity and technical-phase verdict are in the excluded "
                 "phase-verdict.json, bound to SHA256SUMS and the tested revision. "
@@ -802,10 +834,21 @@ def main(argv: list[str]) -> int:
         + "\nevidence_integrity_ok=%s\n" % (str(manifest_ok).lower()),
         encoding="utf-8")
 
-    verdict = phase_verdict(checks, mandatory_blockers, manifest_ok)
+    future_orchestration_deferrals = [r["id"] for r in REQUIREMENTS
+                                      if r["tier"] == DEFERRED_ORCHESTRATION]
+    verdict = phase_verdict(checks, mandatory_blockers, manifest_ok,
+                            future_orchestration_deferrals)
     verdict.update({
         "schema": "c30e.cctv.e25.phase-verdict/1",
         "requirement_matrix_disposition": matrix_disposition,
+        "authorized_scope_amendment": {
+            "requirement_id": "A04",
+            "disposition": DEFERRED_ORCHESTRATION,
+            "decision_authority": "INDEPENDENT_ARCHITECTURAL_REVIEW_E2.6A",
+            "qualification": False,
+            "removal_or_waiver": False,
+            "future_gate_discharge_required": True,
+        },
         "verified_manifest_sha256": sha256_file(evidence / "SHA256SUMS"),
         "tested_implementation_commit": baseline["local_head"],
         "review_scope": "campaign evidence and remaining blockers only; not self-acceptance",

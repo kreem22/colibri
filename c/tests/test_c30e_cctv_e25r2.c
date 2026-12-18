@@ -23,6 +23,7 @@ typedef struct {
     uint8_t state;
     uint8_t edge_type;
     uint8_t observed;
+    uint64_t work_units;
 } emission_plan;
 
 typedef struct {
@@ -30,7 +31,19 @@ typedef struct {
     const emission_plan *plan;
     size_t count;
     int has_dependency;
+    int controlled_computation;
 } scenario;
+
+typedef struct {
+    c30e_v_status status;
+    uint32_t unqualified_dimensions;
+    size_t findings_total;
+    uint32_t finding_kinds[16];
+    size_t finding_count;
+    int corrupt_detected;
+    uint32_t corrupt_kind;
+    uint32_t corrupt_sequence;
+} validation_result;
 
 static int fail(const char *message) {
     fprintf(stderr, "E2.5R2R1 fixture failure: %s\n", message);
@@ -48,86 +61,115 @@ static c30e_cctv_event *reserve_task(uint32_t producer, uint64_t task,
     return event;
 }
 
-static int commit_task(uint32_t producer, uint64_t task, uint64_t parent,
-                       uint8_t state) {
+static int commit_task_units(uint32_t producer, uint64_t task, uint64_t parent,
+                             uint8_t state, uint64_t work_units) {
     c30e_cctv_event *event = reserve_task(producer, task, parent, state);
     if (!event) return -1;
+    event->task.work_units = work_units;
     return c30e_cctv_commit_event(producer, event);
 }
 
+static int run_controlled_computation(void) {
+    const int producer_value = 41;
+    const int consumed_value = producer_value + 1;
+    return consumed_value == 42 ? 0 : -1;
+}
+
+static int cross_task_order_valid(const c30e_cctv_sink *sink,
+                                  const scenario *sc) {
+    if (strcmp(sc->name, "assigned_while_ready") != 0) return 1;
+    int ready_410 = -1, ready_420 = -1, first_assignment = -1;
+    for (uint32_t i = 0; i < sink->count; i++) {
+        const c30e_cctv_event *e = &sink->events[i];
+        if (e->hdr.event_family != C30E_EV_TASK) continue;
+        if (e->task.hdr.task_id == 410 && e->task.task_state == C30E_TASK_READY)
+            ready_410 = (int)i;
+        if (e->task.hdr.task_id == 420 && e->task.task_state == C30E_TASK_READY)
+            ready_420 = (int)i;
+        if (e->task.task_state == C30E_TASK_ASSIGNED && first_assignment < 0)
+            first_assignment = (int)i;
+    }
+    return ready_410 >= 0 && ready_420 >= 0 && first_assignment >= 0 &&
+           ready_410 < first_assignment && ready_420 < first_assignment;
+}
+
 static const emission_plan dependency_plan[] = {
-    {C30E_EV_TASK, 10, 0, C30E_TASK_CREATED, 0, 0},
-    {C30E_EV_TASK, 10, 0, C30E_TASK_READY, 0, 0},
-    {C30E_EV_TASK, 10, 0, C30E_TASK_ASSIGNED, 0, 0},
-    {C30E_EV_TASK, 10, 0, C30E_TASK_BEGIN, 0, 0},
-    {C30E_EV_TASK, 10, 0, C30E_TASK_COMPLETED, 0, 0},
-    {C30E_EV_TASK, 20, 0, C30E_TASK_CREATED, 0, 0},
-    {C30E_EV_TASK, 20, 0, C30E_TASK_READY, 0, 0},
-    {C30E_EV_TASK, 20, 0, C30E_TASK_ASSIGNED, 0, 0},
-    {C30E_EV_TASK, 20, 0, C30E_TASK_BEGIN, 0, 0},
-    {C30E_EV_TASK, 20, 0, C30E_TASK_COMPLETED, 0, 0},
-    {C30E_EV_EDGE, 0, 0, 0, C30E_EDGE_DATA, 1},
-    {C30E_EV_TASK, 30, 0, C30E_TASK_CREATED, 0, 0},
-    {C30E_EV_TASK, 30, 0, C30E_TASK_READY, 0, 0},
-    {C30E_EV_TASK, 30, 0, C30E_TASK_ASSIGNED, 0, 0},
-    {C30E_EV_TASK, 30, 0, C30E_TASK_BEGIN, 0, 0},
-    {C30E_EV_TASK, 40, 0, C30E_TASK_CREATED, 0, 0},
-    {C30E_EV_TASK, 40, 0, C30E_TASK_READY, 0, 0},
+    {C30E_EV_TASK, 10, 0, C30E_TASK_CREATED, 0, 0, 41},
+    {C30E_EV_TASK, 10, 0, C30E_TASK_READY, 0, 0, 41},
+    {C30E_EV_TASK, 10, 0, C30E_TASK_ASSIGNED, 0, 0, 41},
+    {C30E_EV_TASK, 10, 0, C30E_TASK_BEGIN, 0, 0, 41},
+    {C30E_EV_TASK, 10, 0, C30E_TASK_COMPLETED, 0, 0, 41},
+    {C30E_EV_TASK, 20, 0, C30E_TASK_CREATED, 0, 0, 42},
+    {C30E_EV_TASK, 20, 0, C30E_TASK_READY, 0, 0, 42},
+    {C30E_EV_TASK, 20, 0, C30E_TASK_ASSIGNED, 0, 0, 42},
+    {C30E_EV_TASK, 20, 0, C30E_TASK_BEGIN, 0, 0, 42},
+    {C30E_EV_TASK, 20, 0, C30E_TASK_COMPLETED, 0, 0, 42},
+    {C30E_EV_EDGE, 0, 0, 0, C30E_EDGE_DATA, 1, 0},
+    {C30E_EV_TASK, 30, 0, C30E_TASK_CREATED, 0, 0, 0},
+    {C30E_EV_TASK, 30, 0, C30E_TASK_READY, 0, 0, 0},
+    {C30E_EV_TASK, 30, 0, C30E_TASK_ASSIGNED, 0, 0, 0},
+    {C30E_EV_TASK, 30, 0, C30E_TASK_BEGIN, 0, 0, 0},
+    {C30E_EV_TASK, 40, 0, C30E_TASK_CREATED, 0, 0, 0},
+    {C30E_EV_TASK, 40, 0, C30E_TASK_READY, 0, 0, 0},
 };
 static const emission_plan shared_parent_plan[] = {
-    {C30E_EV_TASK, 100, 0, C30E_TASK_CREATED, 0, 0},
-    {C30E_EV_TASK, 110, 100, C30E_TASK_CREATED, 0, 0},
-    {C30E_EV_TASK, 110, 100, C30E_TASK_READY, 0, 0},
-    {C30E_EV_TASK, 120, 100, C30E_TASK_CREATED, 0, 0},
-    {C30E_EV_TASK, 120, 100, C30E_TASK_READY, 0, 0},
+    {C30E_EV_TASK, 100, 0, C30E_TASK_CREATED, 0, 0, 0},
+    {C30E_EV_TASK, 110, 100, C30E_TASK_CREATED, 0, 0, 0},
+    {C30E_EV_TASK, 110, 100, C30E_TASK_READY, 0, 0, 0},
+    {C30E_EV_TASK, 120, 100, C30E_TASK_CREATED, 0, 0, 0},
+    {C30E_EV_TASK, 120, 100, C30E_TASK_READY, 0, 0, 0},
 };
 static const emission_plan temporal_plan[] = {
-    {C30E_EV_TASK, 210, 0, C30E_TASK_CREATED, 0, 0},
-    {C30E_EV_TASK, 210, 0, C30E_TASK_READY, 0, 0},
-    {C30E_EV_TASK, 210, 0, C30E_TASK_COMPLETED, 0, 0},
-    {C30E_EV_TASK, 220, 0, C30E_TASK_CREATED, 0, 0},
-    {C30E_EV_TASK, 220, 0, C30E_TASK_READY, 0, 0},
-    {C30E_EV_TASK, 220, 0, C30E_TASK_COMPLETED, 0, 0},
+    {C30E_EV_TASK, 210, 0, C30E_TASK_CREATED, 0, 0, 0},
+    {C30E_EV_TASK, 210, 0, C30E_TASK_READY, 0, 0, 0},
+    {C30E_EV_TASK, 210, 0, C30E_TASK_COMPLETED, 0, 0, 0},
+    {C30E_EV_TASK, 220, 0, C30E_TASK_CREATED, 0, 0, 0},
+    {C30E_EV_TASK, 220, 0, C30E_TASK_READY, 0, 0, 0},
+    {C30E_EV_TASK, 220, 0, C30E_TASK_COMPLETED, 0, 0, 0},
 };
 static const emission_plan ready_pair_plan[] = {
-    {C30E_EV_TASK, 310, 0, C30E_TASK_CREATED, 0, 0},
-    {C30E_EV_TASK, 310, 0, C30E_TASK_READY, 0, 0},
-    {C30E_EV_TASK, 320, 0, C30E_TASK_CREATED, 0, 0},
-    {C30E_EV_TASK, 320, 0, C30E_TASK_READY, 0, 0},
+    {C30E_EV_TASK, 310, 0, C30E_TASK_CREATED, 0, 0, 0},
+    {C30E_EV_TASK, 310, 0, C30E_TASK_READY, 0, 0, 0},
+    {C30E_EV_TASK, 320, 0, C30E_TASK_CREATED, 0, 0, 0},
+    {C30E_EV_TASK, 320, 0, C30E_TASK_READY, 0, 0, 0},
 };
 static const emission_plan assigned_while_ready_plan[] = {
-    {C30E_EV_TASK, 410, 0, C30E_TASK_CREATED, 0, 0},
-    {C30E_EV_TASK, 410, 0, C30E_TASK_READY, 0, 0},
-    {C30E_EV_TASK, 410, 0, C30E_TASK_ASSIGNED, 0, 0},
-    {C30E_EV_TASK, 410, 0, C30E_TASK_BEGIN, 0, 0},
-    {C30E_EV_TASK, 420, 0, C30E_TASK_CREATED, 0, 0},
-    {C30E_EV_TASK, 420, 0, C30E_TASK_READY, 0, 0},
+    {C30E_EV_TASK, 410, 0, C30E_TASK_CREATED, 0, 0, 0},
+    {C30E_EV_TASK, 410, 0, C30E_TASK_READY, 0, 0, 0},
+    {C30E_EV_TASK, 420, 0, C30E_TASK_CREATED, 0, 0, 0},
+    {C30E_EV_TASK, 420, 0, C30E_TASK_READY, 0, 0, 0},
+    {C30E_EV_TASK, 410, 0, C30E_TASK_ASSIGNED, 0, 0, 0},
+    {C30E_EV_TASK, 410, 0, C30E_TASK_BEGIN, 0, 0, 0},
 };
 static const emission_plan created_without_ready_plan[] = {
-    {C30E_EV_TASK, 510, 0, C30E_TASK_CREATED, 0, 0},
+    {C30E_EV_TASK, 510, 0, C30E_TASK_CREATED, 0, 0, 0},
 };
 static const emission_plan assignment_without_ready_plan[] = {
-    {C30E_EV_TASK, 610, 0, C30E_TASK_CREATED, 0, 0},
-    {C30E_EV_TASK, 610, 0, C30E_TASK_ASSIGNED, 0, 0},
+    {C30E_EV_TASK, 610, 0, C30E_TASK_CREATED, 0, 0, 0},
+    {C30E_EV_TASK, 610, 0, C30E_TASK_ASSIGNED, 0, 0, 0},
 };
 static const emission_plan missing_edge_plan[] = {
-    {C30E_EV_TASK, 10, 0, C30E_TASK_CREATED, 0, 0},
-    {C30E_EV_TASK, 10, 0, C30E_TASK_READY, 0, 0},
-    {C30E_EV_TASK, 10, 0, C30E_TASK_COMPLETED, 0, 0},
-    {C30E_EV_TASK, 20, 0, C30E_TASK_CREATED, 0, 0},
-    {C30E_EV_TASK, 20, 0, C30E_TASK_READY, 0, 0},
-    {C30E_EV_TASK, 20, 0, C30E_TASK_COMPLETED, 0, 0},
+    {C30E_EV_TASK, 10, 0, C30E_TASK_CREATED, 0, 0, 41},
+    {C30E_EV_TASK, 10, 0, C30E_TASK_READY, 0, 0, 41},
+    {C30E_EV_TASK, 10, 0, C30E_TASK_ASSIGNED, 0, 0, 41},
+    {C30E_EV_TASK, 10, 0, C30E_TASK_BEGIN, 0, 0, 41},
+    {C30E_EV_TASK, 10, 0, C30E_TASK_COMPLETED, 0, 0, 41},
+    {C30E_EV_TASK, 20, 0, C30E_TASK_CREATED, 0, 0, 42},
+    {C30E_EV_TASK, 20, 0, C30E_TASK_READY, 0, 0, 42},
+    {C30E_EV_TASK, 20, 0, C30E_TASK_ASSIGNED, 0, 0, 42},
+    {C30E_EV_TASK, 20, 0, C30E_TASK_BEGIN, 0, 0, 42},
+    {C30E_EV_TASK, 20, 0, C30E_TASK_COMPLETED, 0, 0, 42},
 };
 
 static const scenario scenarios[] = {
-    {"dependency", dependency_plan, sizeof(dependency_plan)/sizeof(dependency_plan[0]), 1},
-    {"shared_parent", shared_parent_plan, sizeof(shared_parent_plan)/sizeof(shared_parent_plan[0]), 0},
-    {"temporal", temporal_plan, sizeof(temporal_plan)/sizeof(temporal_plan[0]), 0},
-    {"ready_pair", ready_pair_plan, sizeof(ready_pair_plan)/sizeof(ready_pair_plan[0]), 0},
-    {"assigned_while_ready", assigned_while_ready_plan, sizeof(assigned_while_ready_plan)/sizeof(assigned_while_ready_plan[0]), 0},
-    {"created_without_ready", created_without_ready_plan, sizeof(created_without_ready_plan)/sizeof(created_without_ready_plan[0]), 0},
-    {"assignment_without_ready", assignment_without_ready_plan, sizeof(assignment_without_ready_plan)/sizeof(assignment_without_ready_plan[0]), 0},
-    {"missing_edge", missing_edge_plan, sizeof(missing_edge_plan)/sizeof(missing_edge_plan[0]), 1},
+    {"dependency", dependency_plan, sizeof(dependency_plan)/sizeof(dependency_plan[0]), 1, 1},
+    {"shared_parent", shared_parent_plan, sizeof(shared_parent_plan)/sizeof(shared_parent_plan[0]), 0, 0},
+    {"temporal", temporal_plan, sizeof(temporal_plan)/sizeof(temporal_plan[0]), 0, 0},
+    {"ready_pair", ready_pair_plan, sizeof(ready_pair_plan)/sizeof(ready_pair_plan[0]), 0, 0},
+    {"assigned_while_ready", assigned_while_ready_plan, sizeof(assigned_while_ready_plan)/sizeof(assigned_while_ready_plan[0]), 0, 0},
+    {"created_without_ready", created_without_ready_plan, sizeof(created_without_ready_plan)/sizeof(created_without_ready_plan[0]), 0, 0},
+    {"assignment_without_ready", assignment_without_ready_plan, sizeof(assignment_without_ready_plan)/sizeof(assignment_without_ready_plan[0]), 0, 0},
+    {"missing_edge", missing_edge_plan, sizeof(missing_edge_plan)/sizeof(missing_edge_plan[0]), 1, 1},
 };
 
 static int reconcile(const c30e_cctv_sink *sink, const scenario *sc,
@@ -141,7 +183,8 @@ static int reconcile(const c30e_cctv_sink *sink, const scenario *sc,
         if (p->family == C30E_EV_TASK) {
             if (e->task.hdr.task_id != p->task_id ||
                 e->task.hdr.parent_task_id != p->parent_task_id ||
-                e->task.task_state != p->state) return -1;
+                e->task.task_state != p->state ||
+                e->task.work_units != p->work_units) return -1;
         } else {
             if (e->edge.hdr.task_id != 0 ||
                 e->edge.predecessor_task_id != 10 ||
@@ -154,7 +197,8 @@ static int reconcile(const c30e_cctv_sink *sink, const scenario *sc,
 }
 
 static int validate_scenario(const c30e_cctv_sink *sink, const scenario *sc,
-                             uint32_t producer, int corrupt_control) {
+                             uint32_t producer, int corrupt_control,
+                             validation_result *result) {
     c30e_cctv_run_manifest manifest;
     if (c30e_cctv_get_manifest(&manifest) != C30E_CCTV_OK) return -1;
     c30e_v_event_view views[MAX_EVENTS];
@@ -229,6 +273,13 @@ static int validate_scenario(const c30e_cctv_sink *sink, const scenario *sc,
     report.findings = findings;
     report.findings_capacity = MAX_FINDINGS;
     c30e_v_status status = c30e_v_validate(&input, &report);
+    memset(result, 0, sizeof(*result));
+    result->status = status;
+    result->unqualified_dimensions = report.unqualified_dimensions;
+    result->findings_total = report.findings_total;
+    result->finding_count = report.findings_written < 16 ? report.findings_written : 16;
+    for (size_t i = 0; i < result->finding_count; i++)
+        result->finding_kinds[i] = findings[i].kind;
 
     if (corrupt_control) {
         /* A copied identity/sequence corruption must not be able to redefine
@@ -241,8 +292,23 @@ static int validate_scenario(const c30e_cctv_sink *sink, const scenario *sc,
         report.findings = findings;
         report.findings_capacity = MAX_FINDINGS;
         status = c30e_v_validate(&input, &report);
-        if ((report.unqualified_dimensions & C30E_V_DIM_RELATIONSHIP) == 0 &&
-            report.findings_total == 0) return -1;
+        int relevant = 0;
+        for (size_t i = 0; i < report.findings_written; i++) {
+            uint32_t kind = findings[i].kind;
+            if ((kind == C30E_V_FK_DUPLICATE_KEY ||
+                 kind == C30E_V_FK_CONFLICTING_PAYLOAD ||
+                 kind == C30E_V_FK_EXPECTED_CONFLICT ||
+                 kind == C30E_V_FK_EXPECTED_UNEXPECTED ||
+                 kind == C30E_V_FK_SEQUENCE_GAP) &&
+                findings[i].producer_sequence == corrupted.hdr.producer_sequence) {
+                relevant = 1;
+                result->corrupt_kind = kind;
+                result->corrupt_sequence = findings[i].producer_sequence;
+                break;
+            }
+        }
+        result->corrupt_detected = relevant;
+        if (!relevant) return -1;
     }
     if (sc->has_dependency) {
         int relationship_qualified = status == C30E_V_OK &&
@@ -260,6 +326,8 @@ int main(int argc, char **argv) {
         if (strcmp(argv[1], scenarios[i].name) == 0) { sc = &scenarios[i]; break; }
     }
     if (!sc) return fail("unknown scenario");
+    if (sc->controlled_computation && run_controlled_computation() != 0)
+        return fail("controlled producer/consumer computation");
 
     c30e_cctv_config cfg;
     memset(&cfg, 0, sizeof(cfg));
@@ -274,7 +342,8 @@ int main(int argc, char **argv) {
     for (size_t i = 0; i < sc->count; i++) {
         const emission_plan *p = &sc->plan[i];
         if (p->family == C30E_EV_TASK) {
-            if (commit_task(producer, p->task_id, p->parent_task_id, p->state) != C30E_CCTV_OK)
+            if (commit_task_units(producer, p->task_id, p->parent_task_id, p->state,
+                                  p->work_units) != C30E_CCTV_OK)
                 return fail("task commit");
         } else {
             c30e_cctv_event *edge = c30e_cctv_reserve_event(producer, C30E_EV_EDGE);
@@ -297,7 +366,10 @@ int main(int argc, char **argv) {
     if (collected != sink.count) return fail("collect count");
     if (c30e_cctv_collector_unbind() != C30E_CCTV_OK) return fail("collector unbind");
     if (reconcile(&sink, sc, producer) != 0) return fail("independent reconciliation");
-    if (validate_scenario(&sink, sc, producer, 0) != 0) return fail("validator result");
+    if (!cross_task_order_valid(&sink, sc)) return fail("cross-task ordering");
+    validation_result validation;
+    if (validate_scenario(&sink, sc, producer, 0, &validation) != 0)
+        return fail("validator result");
 
     FILE *out = fopen(argv[2], "wb");
     if (!out) return fail("open output");
@@ -306,7 +378,32 @@ int main(int argc, char **argv) {
     if (written != sink.count || closed != 0) return fail("write output");
 
     if (sc->name[0] == 'd' || sc->name[0] == 'm') {
-        if (validate_scenario(&sink, sc, producer, 1) != 0) return fail("corrupt control");
+        validation_result corruption;
+        if (validate_scenario(&sink, sc, producer, 1, &corruption) != 0)
+            return fail("corrupt control");
+        printf("{\"scenario\":\"%s\",\"validator_status\":%d,"
+               "\"unqualified_dimensions\":%u,\"findings_total\":%zu,"
+               "\"finding_kinds\":[",
+               sc->name, (int)validation.status,
+               validation.unqualified_dimensions, validation.findings_total);
+        for (size_t i = 0; i < validation.finding_count; i++)
+            printf("%s\"%s\"", i ? "," : "",
+                   c30e_v_finding_kind_name((c30e_v_finding_kind)validation.finding_kinds[i]));
+        printf("],\"corrupt_control\":{\"detected\":%s,\"kind\":\"%s\","
+               "\"producer_sequence\":%u}}\n",
+               corruption.corrupt_detected ? "true" : "false",
+               c30e_v_finding_kind_name((c30e_v_finding_kind)corruption.corrupt_kind),
+               corruption.corrupt_sequence);
+    } else {
+        printf("{\"scenario\":\"%s\",\"validator_status\":%d,"
+               "\"unqualified_dimensions\":%u,\"findings_total\":%zu,"
+               "\"finding_kinds\":[",
+               sc->name, (int)validation.status,
+               validation.unqualified_dimensions, validation.findings_total);
+        for (size_t i = 0; i < validation.finding_count; i++)
+            printf("%s\"%s\"", i ? "," : "",
+                   c30e_v_finding_kind_name((c30e_v_finding_kind)validation.finding_kinds[i]));
+        printf("]}\n");
     }
     c30e_cctv_sink_free(&sink);
     if (c30e_cctv_producer_retire(producer) != C30E_CCTV_OK) return fail("retire");
