@@ -7081,3 +7081,81 @@ f60378cc101533819ec3ce278bf0425d67692c7215d3603640504631d471b426; 17 footage
 record `docs/experiments/C30E_E2_4CR2R1_WORKING.md`. Trace export remains
 CLOCK_QUALIFICATION_REQUIRED; critical-path and recoverable-time eligibility
 UNKNOWN. E2.4D, E2.5, E3, C31 and self-acceptance not authorized.
+
+## 67. E2.4D — Footage Export Hardening and Full Qualification
+
+Baseline `3bc9fec07391c58637f33881118baade0e2d38d3` verified locally, at the
+tracking ref and actual remote `fork/feature-C30E-CCTV`. Qualification-only,
+additive campaign; no production change, model launch, Metal execution, LLDB,
+network, live recorder/service, optimization, clock calibration, Perfetto,
+E2.5, E3 or C31. Accepted findings were not reopened: the 134 accepted
+controls are reused unchanged and are not duplicated to raise the count.
+
+New authorized tooling and controls: `c/tests/e24d_independent_check.py`
+(read-only independent cross-format qualification checker — does not import
+the exporter package, does not invoke `cross_check`/`cross_check_all`, is not
+a second production validator or publication authority; 14 obligations per
+subject including every record reference resolving to the exact source record
+bytes with matching identity and lifecycle-state fields);
+`c/tests/e24d_campaign.py` (campaign runner producing the matrix, coverage
+matrix, mutation corpus, privacy/execution audits, resource report, atomic
+publication results, independent reconciliation and evidence manifest);
+`c/tests/test_c30e_cctv_export_e24d.py` (55 new bounded controls).
+Controls 189/189 passing, 0 failures/errors/skips (134 preserved + 55 new).
+Complete Q01–Q17 matrix PASS (17/17) and all twelve contract §10.3 focused
+control groups PASS. Deterministic enumerated hostile/malformed corpus: 18
+mutations, all with expected outcomes, no crash/partial output/leak; unknown
+lifecycle codes stay `UNKNOWN_CODE_n`. Synthetic lifecycle corpus qualified
+TASK states 1–11, GPU states 1–9 and refusal reasons 0–7 with CPU_DIRECT /
+CPU_RECOMPUTED / GPU_COMPLETED / GPU_DISCARDED, ERROR / DISCARDED / REFUSED
+distinct and no settlement, interval, duration or scheduling claim asserted;
+zero vs non-zero host fields, `gpu_time_valid=1`, non-zero
+`host_scheduled_ns`, logical task envelope, reservation-timestamp role and
+zero/non-zero parent identity all qualified without temporal fabrication.
+Privacy audit instrumented `builtins.open` during a genuine export: five
+forbidden neighbouring files were never opened, the evidence directory was
+never enumerated, and the sentinel reached no artifact, stream or diagnostic.
+Execution-boundary audit: static token audit of the exporter implementation
+modules clean, no production linkage, runtime control shows no subprocess and
+no socket during a real export, trace export still refused with
+CLOCK_QUALIFICATION_REQUIRED. Resource qualification used the accepted
+binding profile (965 events, 512-byte records, 494,080-byte event file, 16
+GPU commands per forward, two forwards, single producer, unchanged
+67,108,864-byte capture ceiling; the superseded 65,536-event proposal was not
+restored): fresh bounded child processes report their own
+`getrusage(RUSAGE_SELF).ru_maxrss` and wall time with correct per-platform
+unit handling — 889 peak RSS 57,098,240 bytes, managed workspace estimate
+1,952,896 bytes, 0.133 s; 17 peak RSS 32,014,336 bytes, managed workspace
+estimate 36,736 bytes, 0.004 s; both within the 16 MiB managed-workspace and
+128 MiB RSS targets; the capture ceiling is kept separate from the offline
+exporter budgets. Atomic publication campaign: ten deterministic scenarios
+(success, existing target, invalid destination, write failure for each of the
+four outputs, fsync failure, rename failure, cross-format verification
+failure) — every refusal left no published target and no staging residue, the
+existing target was untouched, protected inputs unchanged. Retained evidence
+campaign across different temp dirs, cwd, input paths and TZ/LC_ALL/HOME: all
+eight A/B/C/D hashes and both export identities unchanged (889 footage
+1a3a8cabbf8e52e15caf876f7ec2336af8bcdfb117f0fe8d8aec07a36a6eb3af; 889 ledger
+026d4f56fc2122b48670c46f2cb60faea8ef34252fa2ba6d1ab3761d4d26ada0; 889 review
+28d4f42dc789b671a460dbd0c11f15eadad6b953295f2e64d465d557b013f01d; 889 svg
+f60378cc101533819ec3ce278bf0425d67692c7215d3603640504631d471b426; 17 footage
+707628098ac31d5dbfcbffdc909970944949c4feb85acc4c4f292283b6ce35dc; 17 ledger
+30ceb95ad066b87ea15aeb58700a25d844c34d1142fb75b316fe17267b4c0d7e; 17 review
+0316ca01a7d91ebda7d5345eb689a3492a8b4327a8eda542d25db949c453988b; 17 svg
+05bc205e88d8a5ecd3be9a78a55711a3f678a535ca4ee7c4d91877ef56bd8615; identities
+6c42e9166d98ede85ef0d4db823c4fa822f2e861d905e2f847f803ca3df3dd98 and
+88837f45994ea83fff527dbfc17db898803dddb7d6e6992d8991552ef9369200); all six
+889 historical attestations preserved and non-overriding; inputs verified
+immutable. Evidence:
+`docs/experiments/evidence/C30E_E2_4D/run-20261218T091556Z`; working record
+`docs/experiments/C30E_E2_4D_WORKING.md`. Component-tier synthetic
+qualification was used only where pinned admission legitimately blocks
+end-to-end synthetic admission; no canonical authority pin was created. Every
+previously accepted limitation is preserved, including 3,902 E1 commands being
+a different population from the 32 admitted commands, unavailable whole-request
+coverage, GPU device intervals, GPU clock error, per-dispatch MULTI chains,
+authenticated caller provenance, findings_total/findings_truncated and full
+numerical/KV/recurrent-state equivalence; critical-path and recoverable-time
+eligibility UNKNOWN. No performance, optimization or production eligibility
+claim is derived from this offline campaign. Qualification is COMPLETE on the
+recorded evidence; no self-acceptance. E2.5, E3, C31 not authorized.
