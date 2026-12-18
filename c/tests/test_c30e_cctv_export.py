@@ -200,7 +200,9 @@ class EvidenceControls(unittest.TestCase):
                 "gpu_commands": 32, "gemv_commands": 29, "multi_commands": 3,
             })
             self.assertEqual(a["coverage"]["camera_admitted_command_scope"]["commands_admitted"], 32)
-            self.assertEqual(sorted(out.iterdir()), sorted([out / "footage.json", out / "ledger.jsonl"]))
+            self.assertEqual(sorted(out.iterdir()), sorted([
+                out / "footage.json", out / "review.md", out / "sequence.svg",
+                out / "ledger.jsonl"]))
 
     def test_06_17_positive_export(self):
         with tempfile.TemporaryDirectory() as td:
@@ -946,8 +948,14 @@ class F04BR2Controls(unittest.TestCase):
             first["coverage"]["observed_records"]["events"] = 999
             lines[0] = C.canonical_bytes(first).decode().rstrip("\n")
             bad_ledger = ("\n".join(lines) + "\n").encode()
+            payloads = {
+                "footage.json": footage,
+                "review.md": R.render_review(model),
+                "sequence.svg": R.render_svg(model),
+                "ledger.jsonl": bad_ledger,
+            }
             with self.assertRaises(C.ExportError):
-                CLI.publish(str(out), footage, bad_ledger, model)
+                CLI.publish(str(out), payloads, model)
             self.assertFalse(out.exists())
             self.assertEqual([p for p in root.iterdir() if p.name.startswith(".c30e-export-")], [])
 
@@ -1127,8 +1135,14 @@ class F04BR3Controls(unittest.TestCase):
                     break
             self.assertTrue(mutated)
             bad_ledger = ("\n".join(lines) + "\n").encode()
+            payloads = {
+                "footage.json": footage,
+                "review.md": R.render_review(model),
+                "sequence.svg": R.render_svg(model),
+                "ledger.jsonl": bad_ledger,
+            }
             with self.assertRaises(C.ExportError):
-                CLI.publish(str(out), footage, bad_ledger, model)
+                CLI.publish(str(out), payloads, model)
             self.assertFalse(out.exists())
             self.assertEqual([p for p in root.iterdir() if p.name.startswith(".c30e-export-")], [])
 
@@ -1145,8 +1159,14 @@ class F04BR3Controls(unittest.TestCase):
             a = json.loads(footage)
             a["inputs"][0]["sha256"] = "0" * 64
             bad_footage = C.canonical_bytes(a) + b"\n"
+            payloads = {
+                "footage.json": bad_footage,
+                "review.md": R.render_review(model),
+                "sequence.svg": R.render_svg(model),
+                "ledger.jsonl": ledger,
+            }
             with self.assertRaises(C.ExportError):
-                CLI.publish(str(out), bad_footage, ledger, model)
+                CLI.publish(str(out), payloads, model)
             self.assertFalse(out.exists())
             self.assertEqual([p for p in root.iterdir() if p.name.startswith(".c30e-export-")], [])
 

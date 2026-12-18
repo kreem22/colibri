@@ -1,0 +1,17 @@
+{
+  "note": "peak_rss_kb is process-wide maxrss; offline stdlib-only, no model/Metal/network",
+  "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "python": "3.14.8",
+  "subjects": {
+    "17": {
+      "peak_rss_kb": 54263808,
+      "total_output_bytes": 92492,
+      "wall_seconds_run1": 0.0032
+    },
+    "889": {
+      "peak_rss_kb": 53248000,
+      "total_output_bytes": 3468496,
+      "wall_seconds_run1": 0.1204
+    }
+  }
+}

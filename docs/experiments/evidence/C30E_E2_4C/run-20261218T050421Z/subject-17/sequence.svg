@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 410" width="1200" height="410" role="img" aria-label="NO TIME AXIS - ORDER/LIFECYCLE VIEW ONLY">
+  <title>NO TIME AXIS - ORDER/LIFECYCLE VIEW ONLY</title>
+  <desc>Deterministic static order/lifecycle plate derived from the shared export model. Ordinal order view only; no time-derived geometry and no occupancy claim.</desc>
+  <metadata>export_id=88837f45994ea83fff527dbfc17db898803dddb7d6e6992d8991552ef9369200;profile=c30e.cctv.export-profile/1;classification=COMPLETE_FOR_PROFILE;classification_code=2;unqualified_mask=0;limitations=async_moe_observation:UNAVAILABLE|caller_provenance_authentication:UNAVAILABLE|caller_supplied_unauthenticated|critical_path_eligibility:UNKNOWN|findings_total:UNAVAILABLE|findings_total_unavailable|findings_truncated:UNAVAILABLE|findings_truncated_unavailable|full_numerical_kv_recurrent_state_equivalence:UNAVAILABLE|gpu_clock_error:UNAVAILABLE|gpu_device_intervals:UNAVAILABLE|parented_per_command_cpu_fallback_tasks:UNAVAILABLE|per_dispatch_multi_chains:UNAVAILABLE|pipeline_hash:UNAVAILABLE|recoverable_time_eligibility:UNKNOWN|scheduled_state:UNAVAILABLE|statistically_reliable_overhead:UNAVAILABLE|token_identity_equivalence:UNAVAILABLE|whole_request_coverage:UNAVAILABLE</metadata>
+  <style>
+    text { font-family: monospace; }
+    .title { font-size: 18px; font-weight: bold; }
+    .h1 { font-size: 12px; font-weight: bold; }
+    .note { font-size: 10px; }
+    .lane { fill: #eef2f7; stroke: #cbd5e0; }
+    .mark-task { fill: #2b6cb0; }
+    .mark-gpu { fill: #c05621; }
+    .mark-other { fill: #4a5568; }
+    .mark-dependency { fill: #b83280; }
+    .mark-containment { fill: #2f855a; }
+  </style>
+  <text x="32" y="28" class="title">NO TIME AXIS — ORDER/LIFECYCLE VIEW ONLY</text>
+  <text x="32" y="48" class="note">Export identity: 88837f45994ea83fff527dbfc17db898803dddb7d6e6992d8991552ef9369200</text>
+  <text x="32" y="62" class="note">Profile: c30e.cctv.export-profile/1</text>
+  <text x="32" y="76" class="note">Canonical classification: COMPLETE_FOR_PROFILE (code 2)</text>
+  <text x="32" y="90" class="note">Unqualified mask: 0 = _none_</text>
+  <text x="32" y="104" class="note">Critical path: UNKNOWN</text>
+  <text x="32" y="118" class="note">Recoverable time: UNKNOWN</text>
+  <text x="32" y="132" class="note">Bounded observation scope: selected forwards 2,0, camera-admitted commands 1 of supplied context UNAVAILABLE</text>
+  <text x="32" y="146" class="note">Operations outside admission: UNOBSERVED (outside_admitted_camera_scope_not_recorded)</text>
+  <text x="32" y="160" class="note">Records represented: 17 events, 4 task groups, 1 GPU commands, 9 parent containment records</text>
+  <text x="32" y="182" class="h1">Legend</text>
+  <rect x="32" y="187" width="12" height="12" rx="2" class="mark-task" />
+  <text x="52" y="196" class="note">TASK observation (square)</text>
+  <rect x="32" y="203" width="12" height="12" rx="2" class="mark-gpu" />
+  <text x="52" y="212" class="note">GPU command lifecycle observation (circle)</text>
+  <rect x="32" y="219" width="12" height="12" rx="2" class="mark-other" />
+  <text x="52" y="228" class="note">other family observation (rectangle)</text>
+  <rect x="32" y="235" width="12" height="12" rx="2" class="mark-containment" />
+  <text x="52" y="244" class="note">parent containment (triangle; not dependency)</text>
+  <rect x="32" y="251" width="12" height="12" rx="2" class="mark-dependency" />
+  <text x="52" y="260" class="note">dependency/relationship evidence (diamond)</text>
+  <rect x="24" y="286" width="1152" height="50" rx="4" class="lane" />
+  <text x="32" y="302" class="h1">Forward 2 — 17 records (ordinal, not time)</text>
+  <g id="mark-0">
+    <title>record_ref role=events index=0 offset=0 length=512 state=CREATED</title>
+    <rect x="32" y="312" width="12" height="12" rx="2" class="mark-task" data-family="1" data-state="CREATED" />
+  </g>
+  <g id="mark-1">
+    <title>record_ref role=events index=1 offset=512 length=512 state=BEGIN</title>
+    <rect x="48" y="312" width="12" height="12" rx="2" class="mark-task" data-family="1" data-state="BEGIN" />
+  </g>
+  <g id="mark-2">
+    <title>record_ref role=events index=2 offset=1024 length=512 state=BEGIN</title>
+    <rect x="64" y="312" width="12" height="12" rx="2" class="mark-task" data-family="1" data-state="BEGIN" />
+    <polygon points="77,313 82,318 77,323" class="mark-containment" data-relation="parent_containment_not_dependency" />
+  </g>
+  <g id="mark-3">
+    <title>record_ref role=events index=3 offset=1536 length=512 state=BEGIN</title>
+    <rect x="80" y="312" width="12" height="12" rx="2" class="mark-task" data-family="1" data-state="BEGIN" />
+    <polygon points="93,313 98,318 93,323" class="mark-containment" data-relation="parent_containment_not_dependency" />
+  </g>
+  <g id="mark-4">
+    <title>record_ref role=events index=4 offset=2048 length=512 state=BEGIN</title>
+    <rect x="96" y="312" width="12" height="12" rx="2" class="mark-task" data-family="1" data-state="BEGIN" />
+    <polygon points="109,313 114,318 109,323" class="mark-containment" data-relation="parent_containment_not_dependency" />
+  </g>
+  <g id="mark-5">
+    <title>record_ref role=events index=5 offset=2560 length=512 state=ENCODE</title>
+    <circle cx="118" cy="318" r="6" class="mark-gpu" data-family="5" data-state="ENCODE" />
+  </g>
+  <g id="mark-6">
+    <title>record_ref role=events index=6 offset=3072 length=512 state=COMMIT</title>
+    <circle cx="134" cy="318" r="6" class="mark-gpu" data-family="5" data-state="COMMIT" />
+  </g>
+  <g id="mark-7">
+    <title>record_ref role=events index=7 offset=3584 length=512 state=COMPLETED</title>
+    <circle cx="150" cy="318" r="6" class="mark-gpu" data-family="5" data-state="COMPLETED" />
+  </g>
+  <g id="mark-8">
+    <title>record_ref role=events index=8 offset=4096 length=512 state=PUBLISHED</title>
+    <circle cx="166" cy="318" r="6" class="mark-gpu" data-family="5" data-state="PUBLISHED" />
+  </g>
+  <g id="mark-9">
+    <title>record_ref role=events index=9 offset=4608 length=512 state=CONSUMED</title>
+    <circle cx="182" cy="318" r="6" class="mark-gpu" data-family="5" data-state="CONSUMED" />
+  </g>
+  <g id="mark-10">
+    <title>record_ref role=events index=10 offset=5120 length=512 state=END</title>
+    <rect x="192" y="312" width="12" height="12" rx="2" class="mark-task" data-family="1" data-state="END" />
+    <polygon points="205,313 210,318 205,323" class="mark-containment" data-relation="parent_containment_not_dependency" />
+  </g>
+  <g id="mark-11">
+    <title>record_ref role=events index=11 offset=5632 length=512 state=COMPLETED</title>
+    <rect x="208" y="312" width="12" height="12" rx="2" class="mark-task" data-family="1" data-state="COMPLETED" />
+    <polygon points="221,313 226,318 221,323" class="mark-containment" data-relation="parent_containment_not_dependency" />
+  </g>
+  <g id="mark-12">
+    <title>record_ref role=events index=12 offset=6144 length=512 state=END</title>
+    <rect x="224" y="312" width="12" height="12" rx="2" class="mark-task" data-family="1" data-state="END" />
+    <polygon points="237,313 242,318 237,323" class="mark-containment" data-relation="parent_containment_not_dependency" />
+  </g>
+  <g id="mark-13">
+    <title>record_ref role=events index=13 offset=6656 length=512 state=COMPLETED</title>
+    <rect x="240" y="312" width="12" height="12" rx="2" class="mark-task" data-family="1" data-state="COMPLETED" />
+    <polygon points="253,313 258,318 253,323" class="mark-containment" data-relation="parent_containment_not_dependency" />
+  </g>
+  <g id="mark-14">
+    <title>record_ref role=events index=14 offset=7168 length=512 state=END</title>
+    <rect x="256" y="312" width="12" height="12" rx="2" class="mark-task" data-family="1" data-state="END" />
+    <polygon points="269,313 274,318 269,323" class="mark-containment" data-relation="parent_containment_not_dependency" />
+  </g>
+  <g id="mark-15">
+    <title>record_ref role=events index=15 offset=7680 length=512 state=COMPLETED</title>
+    <rect x="272" y="312" width="12" height="12" rx="2" class="mark-task" data-family="1" data-state="COMPLETED" />
+    <polygon points="285,313 290,318 285,323" class="mark-containment" data-relation="parent_containment_not_dependency" />
+  </g>
+  <g id="mark-16">
+    <title>record_ref role=events index=16 offset=8192 length=512 state=COMPLETED</title>
+    <rect x="288" y="312" width="12" height="12" rx="2" class="mark-task" data-family="1" data-state="COMPLETED" />
+  </g>
+  <text x="32" y="356" class="note">Traceability: mark id mark-&#91;record_index&#93; resolves to record_ref (role, record_index, byte_offset, byte_length) in footage.json; every supplied event is represented exactly once.</text>
+  <text x="32" y="372" class="note">No inference about unobserved periods; no exclusive residency claim; no device interval; no scheduled state; no bar lengths; no time axis.</text>
+  <text x="32" y="388" class="note">Limitations: async_moe_observation:UNAVAILABLE; caller_provenance_authentication:UNAVAILABLE; caller_supplied_unauthenticated; critical_path_eligibility:UNKNOWN; findings_total:UNAVAILABLE; findings_total_unavailable; findings_truncated:UNAVAILABLE; findings_truncated_unavailable; full_numerical_kv_recurrent_state_equivalence:UNAVAILABLE; gpu_clock_error:UNAVAILABLE; gpu_device_intervals:UNAVAILABLE; parented_per_command_cpu_fallback_tasks:UNAVAILABLE; per_dispatch_multi_chains:UNAVAILABLE; pipeline_hash:UNAVAILABLE; recoverable_time_eligibility:UNKNOWN; scheduled_state:UNAVAILABLE; statistically_reliable_overhead:UNAVAILABLE; token_identity_equivalence:UNAVAILABLE; whole_request_coverage:UNAVAILABLE</text>
+</svg>

@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""E2.4B offline exporter: footage.json + ledger.jsonl as one publication unit."""
+"""E2.4C offline exporter: A/B/C/D published atomically as one publication unit.
+
+Outputs: footage.json (A), review.md (B), sequence.svg (C), ledger.jsonl (D).
+All four derive from one shared interpretation model.
+"""
 from __future__ import annotations
 
 import argparse
@@ -14,6 +18,7 @@ if __package__ in (None, ""):
 
 from c30e_cctv_export import contract as C
 from c30e_cctv_export import descriptor as D
+from c30e_cctv_export import formats as F
 from c30e_cctv_export import inputs as I
 from c30e_cctv_export import model as M
 from c30e_cctv_export import render as R
@@ -36,6 +41,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--historical", action="append", default=[])
     parser.add_argument("--scope-context")
     parser.add_argument("--output", required=True)
+    parser.add_argument("--trace-format", dest="trace_format",
+                        help="qualified trace request; refused without clock qualification")
     return parser
 
 
@@ -297,7 +304,36 @@ def cross_check(footage: bytes, ledger: bytes, model: dict[str, Any]) -> None:
         C.fail("RENDER", "ledger_line_count")
 
 
-def publish(output: str, footage: bytes, ledger: bytes, model: dict[str, Any]) -> None:
+OUTPUT_NAMES = ("footage.json", "review.md", "sequence.svg", "ledger.jsonl")
+
+OUTPUT_CAPS = {
+    "footage.json": 134217728,
+    "review.md": 67108864,
+    "sequence.svg": 67108864,
+    "ledger.jsonl": 134217728,
+}
+
+OUTPUT_TOTAL_CAP = 268435456
+
+
+def cross_check_all(model: dict[str, Any], payloads: dict[str, bytes]) -> None:
+    """Contract-aware verification of all four formats against the shared model."""
+    cross_check(payloads["footage.json"], payloads["ledger.jsonl"], model)
+    F.check_review(model, payloads["review.md"])
+    F.check_svg(model, payloads["sequence.svg"])
+
+
+def publish(output: str, payloads: dict[str, bytes], model: dict[str, Any]) -> None:
+    if set(payloads) != set(OUTPUT_NAMES):
+        C.fail("PUBLICATION", "publication_unit_incomplete")
+    total = 0
+    for name in OUTPUT_NAMES:
+        data = payloads[name]
+        if len(data) > OUTPUT_CAPS[name]:
+            C.fail("LIMIT", "output_size:" + name)
+        total += len(data)
+    if total > OUTPUT_TOTAL_CAP:
+        C.fail("LIMIT", "output_total_bytes")
     target = os.path.abspath(output)
     parent = os.path.dirname(target)
     if not os.path.isdir(parent):
@@ -306,10 +342,8 @@ def publish(output: str, footage: bytes, ledger: bytes, model: dict[str, Any]) -
         C.fail("PUBLICATION", "target_exists")
     staging = tempfile.mkdtemp(prefix=".c30e-export-", dir=parent)
     try:
-        payloads = [("footage.json", footage), ("ledger.jsonl", ledger)]
-        for name, data in payloads:
-            if len(data) > (C.MAX_A_BYTES if name == "footage.json" else C.MAX_D_BYTES):
-                C.fail("LIMIT", "output_size:" + name)
+        for name in OUTPUT_NAMES:
+            data = payloads[name]
             path = os.path.join(staging, name)
             with open(path, "xb") as handle:
                 handle.write(data)
@@ -318,7 +352,7 @@ def publish(output: str, footage: bytes, ledger: bytes, model: dict[str, Any]) -
             with open(path, "rb") as handle:
                 if handle.read() != data:
                     C.fail("PUBLICATION", "staged_bytes_changed")
-        cross_check(footage, ledger, model)
+        cross_check_all(model, payloads)
         dir_fd = os.open(staging, os.O_RDONLY)
         try:
             os.fsync(dir_fd)
@@ -334,12 +368,22 @@ def publish(output: str, footage: bytes, ledger: bytes, model: dict[str, Any]) -
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
+        if args.trace_format:
+            raise C.ExportError("CLOCK_QUALIFICATION_REQUIRED",
+                                "no_accepted_clock_qualification_artifact")
         _bundle, model = prepare(args)
-        footage = R.render_footage(model)
-        ledger = R.render_ledger(model)
-        publish(args.output, footage, ledger, model)
+        payloads = {
+            "footage.json": R.render_footage(model),
+            "review.md": R.render_review(model),
+            "sequence.svg": R.render_svg(model),
+            "ledger.jsonl": R.render_ledger(model),
+        }
+        publish(args.output, payloads, model)
     except C.ExportError as exc:
         print("ERROR " + exc.code + (" " + exc.detail if exc.detail else ""), file=sys.stderr)
+        if exc.code == "CLOCK_QUALIFICATION_REQUIRED":
+            print("ERROR " + exc.code, file=sys.stderr)
+            return 2
         return C.EXIT_CODES.get(exc.code.split(":")[0], 2)
     print(model["export_id"])
     return 0
