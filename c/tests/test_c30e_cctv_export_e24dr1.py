@@ -378,9 +378,11 @@ class IndependentReconciliationIntegrityControls(E.E24DBase):
 # ---------------------------------------------------------------------------
 
 class CampaignVerdictAuthorityControls(unittest.TestCase):
-    """E2.4DR1 F02: only an actual PASS qualifies a control, and the campaign
-    verdict must fail on a wrong baseline, a non-zero control process, an
-    exceeded resource target or an unauthorized changed path."""
+    """E2.4DR1R1 F02: only an actual PASS qualifies a control, every required
+    control resolves to exactly one expected test identity, the required
+    inventory is established independently of execution, and the authorized
+    path scope rejects lookalikes, unauthorized siblings and historical
+    evidence modifications."""
 
     @staticmethod
     def _control_identities():
@@ -407,21 +409,25 @@ class CampaignVerdictAuthorityControls(unittest.TestCase):
         return {K.normalise_control_id(identity): outcome
                 for identity in self._control_identities()}
 
+    def _inventory(self):
+        return K.required_control_inventory()
+
     def test_01_skip_never_qualifies_a_requirement(self):
-        rows = K.build_matrix(self._status_all("SKIP"))
+        rows = K.build_matrix(self._status_all("SKIP"), self._inventory())
         self.assertEqual(len(rows), 17)
         self.assertEqual([row["actual"] for row in rows], ["FAIL"] * 17)
 
     def test_02_fail_error_and_missing_never_qualify(self):
         for outcome in ("FAIL", "ERROR", "SKIP"):
             with self.subTest(outcome=outcome):
-                rows = K.build_matrix(self._status_all(outcome))
+                rows = K.build_matrix(self._status_all(outcome),
+                                      self._inventory())
                 self.assertNotIn("PASS", [row["actual"] for row in rows])
         status = self._status_all("PASS")
         missing = dict(status)
         reference = K.MATRIX[0]["existing"][0]
         missing.pop(reference)
-        rows = K.build_matrix(missing)
+        rows = K.build_matrix(missing, self._inventory())
         self.assertEqual(rows[0]["actual"], "FAIL")
         self.assertIn("MISSING", [item["status"]
                                   for item in rows[0]["controls"]])
@@ -430,29 +436,34 @@ class CampaignVerdictAuthorityControls(unittest.TestCase):
         index = {"base.test_01_descriptor_independent_offsets":
                  ["test_c30e_cctv_export.A.test_01_descriptor_independent_offsets",
                   "test_c30e_cctv_export.B.test_01_descriptor_independent_offsets"]}
-        resolved = K.resolve_control("base.test_01_descriptor_independent_offsets",
-                                     {"test_c30e_cctv_export.A.test_01_descriptor_independent_offsets": "PASS",
-                                      "test_c30e_cctv_export.B.test_01_descriptor_independent_offsets": "PASS"},
-                                     index)
+        inventory = {"base.test_01_descriptor_independent_offsets":
+                     list(index["base.test_01_descriptor_independent_offsets"])}
+        status = {key: "PASS" for key in index[
+            "base.test_01_descriptor_independent_offsets"]}
+        resolved = K.resolve_control(
+            "base.test_01_descriptor_independent_offsets", status, index,
+            inventory)
         self.assertEqual(resolved["status"], "AMBIGUOUS")
 
     def test_04_ranges_expand_into_exact_test_identities(self):
-        status = self._status_all("PASS")
-        resolved = K.resolve_control("formats.test_01..test_03", status,
-                                     K.build_control_index(status))
-        self.assertEqual(resolved["status"], "PASS")
-        self.assertEqual(len(resolved["identities"]), 3)
-        for identity in resolved["identities"]:
+        inventory = self._inventory()
+        status = {identity: "PASS" for identity in status_keys(inventory)}
+        index = K.build_control_index(status)
+        expanded = K.expand_control_range("formats.test_01..test_03", inventory)
+        self.assertIsNotNone(expanded)
+        self.assertEqual(len(expanded), 3)
+        for identity in expanded:
             self.assertRegex(identity, r"^formats\.test_\d+_")
-        empty = K.resolve_control("formats.test_900..test_901", status,
-                                  K.build_control_index(status))
+        empty = K.resolve_control("formats.test_900..test_901", status, index,
+                                   inventory)
         self.assertEqual(empty["status"], "MISSING")
 
     def test_05_focused_groups_use_the_same_discipline(self):
         status = self._status_all("SKIP")
+        inventory = self._inventory()
         index = K.build_control_index(status)
         for number, title, controls in K.FOCUSED_GROUPS:
-            outcomes = [K.resolve_control(reference, status, index)
+            outcomes = [K.resolve_control(reference, status, index, inventory)
                         for reference in controls]
             with self.subTest(group=number):
                 self.assertNotIn("PASS", [item["status"]
@@ -462,11 +473,12 @@ class CampaignVerdictAuthorityControls(unittest.TestCase):
 
     def _verdict(self, **overrides):
         status = self._status_all("PASS")
+        inventory = self._inventory()
         index = K.build_control_index(status)
-        matrix = K.build_matrix(status)
+        matrix = K.build_matrix(status, inventory)
         focused = []
         for number, title, controls in K.FOCUSED_GROUPS:
-            outcomes = [K.resolve_control(reference, status, index)
+            outcomes = [K.resolve_control(reference, status, index, inventory)
                         for reference in controls]
             focused.append({"group": number, "title": title,
                             "controls": outcomes,
@@ -480,12 +492,14 @@ class CampaignVerdictAuthorityControls(unittest.TestCase):
             "17": {"independent_cross_check_passed": True,
                    "output_hashes_match": True, "export_id_match": True},
         }
+        scope = K.get_scope()
         arguments = {
             "baseline_ok": True,
             "control_exit_status": 0,
             "controls_ok": True,
             "control_failures": 0,
             "control_errors": 0,
+            "required_controls": K.required_controls_outcome(status, inventory),
             "matrix": matrix,
             "focused": focused,
             "mutation_corpus": {"unexpected": [], "not_rejected": [],
@@ -496,6 +510,10 @@ class CampaignVerdictAuthorityControls(unittest.TestCase):
             "subjects": subjects,
             "resource_ok": True,
             "changed_paths": ["c/tests/e24d_campaign.py"],
+            "scope": scope,
+            "dirty_outside_scope": [],
+            "dirty_code_paths": [],
+            "handover_append_only": True,
             "committed_range": {"bound": True},
         }
         arguments.update(overrides)
@@ -529,7 +547,7 @@ class CampaignVerdictAuthorityControls(unittest.TestCase):
         status = self._status_all("PASS")
         reference = K.MATRIX[3]["existing"][0]
         status[reference] = "FAIL"
-        rows = K.build_matrix(status)
+        rows = K.build_matrix(status, self._inventory())
         failed = [row["id"] for row in rows if row["actual"] != "PASS"]
         self.assertTrue(failed)
 
@@ -539,6 +557,8 @@ class CampaignVerdictAuthorityControls(unittest.TestCase):
                          set(verdict["outcomes"].keys()))
         self.assertTrue(verdict["qualified"])
         self.assertTrue(all(verdict["outcomes"].values()))
+        self.assertEqual(verdict["outcome_count"],
+                         len(verdict["outcomes"]))
 
     def test_12_campaign_aborts_before_work_on_a_wrong_baseline(self):
         with tempfile.TemporaryDirectory() as td:
@@ -550,6 +570,152 @@ class CampaignVerdictAuthorityControls(unittest.TestCase):
             self.assertNotEqual(proc.returncode, 0)
             self.assertIn("baseline verification failed", proc.stderr)
             self.assertFalse((evidence / "control-results.json").exists())
+
+    # -- F02 residual A: range resolution --------------------------------
+    def _range_fixture(self, executed, required):
+        """Executed status/index and an independently established inventory."""
+        status = {}
+        index = {}
+        inventory = {}
+        for name, outcome in executed.items():
+            raw = "test_c30e_cctv_export_formats.ReviewControls." + name
+            status[raw] = outcome
+            index.setdefault("formats." + name, []).append(raw)
+        for name in required:
+            inventory.setdefault("formats." + name, []).append(
+                "test_c30e_cctv_export_formats.ReviewControls." + name)
+        return status, index, inventory
+
+    def test_13_range_mixed_pass_and_non_pass_does_not_qualify(self):
+        """A1: a range whose members do not all PASS must not qualify."""
+        status, index, inventory = self._range_fixture(
+            {"test_01_a": "PASS", "test_02_b": "SKIP"},
+            ["test_01_a", "test_02_b"])
+        resolved = K.resolve_control("formats.test_01..test_02", status,
+                                     index, inventory)
+        self.assertNotEqual(resolved["status"], "PASS")
+        self.assertEqual(resolved["status"], "SKIP")
+        self.assertTrue(resolved["problems"])
+
+    def test_14_range_missing_required_identity_does_not_qualify(self):
+        """A2: a required member that did not run must not qualify."""
+        status, index, inventory = self._range_fixture(
+            {"test_01_a": "PASS"}, ["test_01_a", "test_02_b"])
+        resolved = K.resolve_control("formats.test_01..test_02", status,
+                                     index, inventory)
+        self.assertNotEqual(resolved["status"], "PASS")
+        self.assertEqual(resolved["status"], "MISSING")
+
+    def test_15_range_ambiguous_identity_does_not_qualify(self):
+        """A3: two test identities behind one required identity must not
+        qualify."""
+        status = {"test_c30e_cctv_export_formats.ReviewControls.test_01_a":
+                  "PASS",
+                  "test_c30e_cctv_export_formats.SvgControls.test_01_a": "PASS"}
+        index = {"formats.test_01_a":
+                 ["test_c30e_cctv_export_formats.ReviewControls.test_01_a",
+                  "test_c30e_cctv_export_formats.SvgControls.test_01_a"]}
+        inventory = {"formats.test_01_a": list(index["formats.test_01_a"])}
+        resolved = K.resolve_control("formats.test_01..test_01", status,
+                                     index, inventory)
+        self.assertNotEqual(resolved["status"], "PASS")
+        self.assertEqual(resolved["status"], "AMBIGUOUS")
+
+    def test_16_range_expansion_uses_the_required_inventory(self):
+        """A4: the required identities of a range come from the independent
+        inventory, not from the executed results."""
+        _status, _index, inventory = self._range_fixture(
+            {"test_01_a": "PASS"}, ["test_01_a", "test_02_b"])
+        expanded = K.expand_control_range("formats.test_01..test_02", inventory)
+        self.assertEqual(len(expanded), 2)
+        self.assertIn("formats.test_02_b", expanded)
+
+    def test_17_required_inventory_must_be_complete_and_pass(self):
+        """A5: every required control must have run exactly once and passed;
+        a skipped required control makes the campaign incomplete."""
+        inventory = self._inventory()
+        status = {raw: "PASS" for raw_list in inventory.values()
+                  for raw in raw_list}
+        outcome = K.required_controls_outcome(status, inventory)
+        self.assertTrue(outcome["complete"])
+        self.assertEqual(outcome["required_controls"], len(inventory))
+        self.assertEqual(outcome["executed_controls"], len(status))
+        skipped = dict(status)
+        skipped[next(iter(skipped))] = "SKIP"
+        outcome = K.required_controls_outcome(skipped, inventory)
+        self.assertFalse(outcome["complete"])
+        self.assertTrue(outcome["problems"])
+
+    # -- F02 residual B: protected path authority ------------------------
+    def test_18_lookalike_filename_is_not_authorized(self):
+        scope = K.get_scope()
+        for path in ("c/tests/e24d_campaign.py.bak",
+                     "c/tests/e24d_campaign.py.orig",
+                     "c/tests/e24d_campaign.py/evil",
+                     "c/tests/e24d_campaign",
+                     "c/tests/test_c30e_cctv_export_e24dr1.pyc"):
+            with self.subTest(path=path):
+                self.assertTrue(K.protected_path_scope([path], scope))
+
+    def test_19_historical_evidence_directories_are_not_authorized(self):
+        scope = K.get_scope()
+        for path in (
+                "docs/experiments/evidence/C30E_E2_4D/run-20261218T091556Z/control-results.json",
+                "docs/experiments/evidence/C30E_E2_4DR1/run-20261218T101015Z/control-results.json",
+                "docs/experiments/evidence/C30E_E2_4DR1/",
+                "docs/experiments/evidence/C30E_E2_4DR1R1R1/run-x/x.json",
+                "docs/experiments/evidence/C30E_E2_4DR1R1/nested/run-x/x.json"):
+            with self.subTest(path=path):
+                self.assertTrue(K.protected_path_scope([path], scope))
+
+    def test_20_unauthorized_sibling_directory_is_not_authorized(self):
+        scope = K.get_scope()
+        for path in ("docs/experiments/evidence/C30E_E2_4DR1R1/extra/x.json",
+                     "docs/experiments/evidence/C30E_E2_4DR1R1/run-x/sub/x.json",
+                     "docs/experiments/evidence/C30E_E2_4DR1R1/run-x/"):
+            with self.subTest(path=path):
+                self.assertTrue(K.protected_path_scope([path], scope))
+        self.assertEqual(K.protected_path_scope(
+            ["docs/experiments/evidence/C30E_E2_4DR1R1/run-20261218T120000Z/x.json"],
+            scope), [])
+
+    def test_21_exact_file_authorization_and_append_only_handover(self):
+        scope = K.get_scope()
+        self.assertEqual(K.protected_path_scope(
+            ["c/tests/e24d_campaign.py",
+             "c/tests/test_c30e_cctv_export_e24dr1.py",
+             "docs/experiments/C30E_E2_4DR1R1_WORKING.md",
+             "docs/sessions/COLIBRI_SESSION_HANDOVER.md"], scope), [])
+        head = ["a", "b", "c"]
+        self.assertTrue(K.handover_content_is_append_only(head, head))
+        self.assertTrue(K.handover_content_is_append_only(
+            head, head + ["d", ""]))
+        self.assertFalse(K.handover_content_is_append_only(head, ["a", "b"]))
+        self.assertFalse(K.handover_content_is_append_only(
+            head, ["a", "x", "c", "d"]))
+
+    def test_22_dirty_protected_content_cannot_qualify(self):
+        scope = K.get_scope()
+        outside, code = K.dirty_paths_outside_scope(
+            scope, ["c/c30e_cctv_validator.c"])
+        self.assertEqual(outside, ["c/c30e_cctv_validator.c"])
+        self.assertEqual(code, [])
+        # The independent reconciliation checker is protected in this
+        # campaign, so dirty checker content is both outside the authorized
+        # scope and a dirty code path.
+        outside, code = K.dirty_paths_outside_scope(
+            scope, ["c/tests/e24d_independent_check.py"])
+        self.assertEqual(outside, ["c/tests/e24d_independent_check.py"])
+        self.assertEqual(code, ["c/tests/e24d_independent_check.py"])
+        verdict = self._verdict(dirty_code_paths=[
+            "c/tests/e24d_independent_check.py"])
+        self.assertFalse(verdict["qualified"])
+        self.assertFalse(verdict["outcomes"]["implementation_commit_bound"])
+        self.assertFalse(verdict["outcomes"]["protected_dirty_content_absent"])
+
+
+def status_keys(inventory: dict) -> list:
+    return [raw for raws in inventory.values() for raw in raws]
 
 
 # ---------------------------------------------------------------------------

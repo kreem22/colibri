@@ -7274,3 +7274,104 @@ limitation remains unchanged; critical-path and recoverable-time eligibility
 UNKNOWN; trace export CLOCK_QUALIFICATION_REQUIRED. No performance,
 optimization or production eligibility claim is derived from this offline
 campaign. No self-acceptance. E2.5, E3, C31 not authorized.
+
+## 69. E2.4DR1R1 — Campaign Fail-Closed Authority Closure
+
+Baseline `173a8110087493d321e34a4912bb550539ff26cd` verified locally, at the
+tracking ref and actual remote `fork/feature-C30E-CCTV`. Qualification-tool
+correction only: the independent reconciliation checker, the exporter
+implementation, the accepted descriptors and authority pins, the production
+sources, the historical evidence and the previously accepted control
+obligations are not modified; no model launch, Metal execution, LLDB,
+optimization, E2.5, E3 or C31. Accepted continuity is not reopened: the 221
+accepted controls, the 25/25 independent reconciliation of both subjects, the
+eight F01 mutations, the accepted F01 and F03 findings, the eight output
+hashes, the two export identities, the 14 committed manifest entries, the
+authorized committed scope and the accepted EDGE refusal under the pinned
+descriptor are carried forward unchanged.
+
+F02 residual A — reproduced against the committed baseline:
+`resolve_control("formats.test_01..test_02", …)` incorrectly qualified in all
+three scenarios — A1 (test 01 PASS, test 02 SKIP) returned PASS, A2 (test 01
+PASS, test 02 missing) returned PASS, and A3 (test 01 ambiguous, test 02
+missing) returned PASS. Two root causes confirmed: range expansion derived
+the required identities from the executed results, so a required control that
+never ran disappeared from the requirement; and the outcome aggregation used
+`sorted(outcomes)[0]`, which selects PASS when a non-passing outcome is also
+present, while ambiguity inside a range was not detected (a related form
+raised an unhandled KeyError instead of failing closed). Structural
+correction in `c/tests/e24d_campaign.py`: the complete 231-control required
+inventory is now derived statically from the declared test methods of the
+four control suites, independently of any execution result; every required
+control must resolve to exactly one expected test identity whose executed
+outcome is an actual PASS, with MISSING, SKIP, FAIL, ERROR, UNKNOWN and
+AMBIGUOUS never qualifying and the most severe non-passing outcome reported;
+ranges expand against the required inventory; the two range references are
+replaced by the complete explicit 32-identity inventory; and a new
+`required_controls_complete` verdict outcome requires every one of the 231
+required controls to have been executed exactly once and to have passed. The
+corrected mechanism returns SKIP, MISSING and AMBIGUOUS for A1, A2 and A3.
+
+F02 residual B — reproduced against the committed baseline:
+`protected_path_scope()` incorrectly permitted `c/tests/e24d_campaign.py.bak`
+and modifications inside the already accepted E2.4D and E2.4DR1 historical
+evidence directories, because unrestricted prefix matching was applied
+uniformly to file and directory authorizations and the directory
+authorizations recursively covered earlier evidence trees. Structural
+correction: file authorizations are matched exactly (lookalike names, extra
+path components and similar siblings are all outside the scope); only the new
+`docs/experiments/evidence/C30E_E2_4DR1R1/` tree is authorized and only at its
+`run-<timestamp>/<file>` level, so sibling directories, nested trees and
+earlier evidence trees are rejected; no dirty tracked path may lie outside the
+authorized scope or in the code tree (`protected_dirty_content_absent`); the
+tested implementation must be exactly the recorded revision
+(`implementation_commit_bound`, derived inside the authority function so it
+cannot be asserted independently of its inputs); and the committed handover
+content must remain an exact prefix of the current content
+(`handover_append_only_respected`). The pre-commit trial run failed closed on
+exactly the implementation-binding and dirty-content outcomes, as intended.
+
+Focused qualification — ten new bounded controls (tests 13–22) cover A1, A2,
+A3, inventory-derived range expansion, required-inventory completeness,
+lookalike filenames, historical evidence directories, unauthorized sibling
+directories, exact file authorization with the append-only handover rule and
+dirty protected content. The twelve previously accepted campaign-verdict
+controls are preserved with their obligations unchanged. Controls 231/231
+passing, 0 failures/errors/skips (134 accepted + 55 E2.4D + 42 E2.4DR1),
+command `python3 -m unittest test_c30e_cctv_export
+test_c30e_cctv_export_formats test_c30e_cctv_export_e24d
+test_c30e_cctv_export_e24dr1`.
+
+Campaign verdict — the authoritative function has **19 outcomes** (the
+pre-correction function had 15). Correction of an earlier miscount: the
+E2.4DR1 handover entry and working record stated "16/16", which did not match
+the authoritative function and was wrong; the actual count is taken from
+`campaign-verdict.json#/outcome_count`. Outcomes: baseline_match,
+control_process_exit_ok, controls_ok, required_controls_complete,
+q01_q17_complete, focused_groups_complete, mutation_corpus_clean,
+privacy_audit_passed, execution_boundary_passed, atomic_publication_passed,
+independent_cross_check_passed, output_hashes_match,
+export_identities_match, resource_targets_within_budget,
+protected_path_scope_respected, protected_dirty_content_absent,
+handover_append_only_respected, implementation_commit_bound,
+committed_range_bound. The campaign is bound to the actual tested
+implementation commit: the implementation is committed first, the campaign is
+then executed from an isolated checkout of that commit with a clean code
+tree, and the subsequent evidence-only publication commit is identified
+separately; no circular self-hashing of the final commit is attempted.
+
+Both genuine independent reconciliations were re-run on both retained
+subjects: 25/25 obligations each, 0 failures. All eight A/B/C/D hashes and
+both export identities unchanged; 889 INDETERMINATE mask 9 and 17
+COMPLETE_FOR_PROFILE preserved; all six 889 historical attestations preserved
+and non-overriding; resource, privacy, execution-boundary and atomic
+publication qualifications unchanged and passing. Evidence:
+`docs/experiments/evidence/C30E_E2_4DR1R1/run-20261218T111520Z`; working record
+`docs/experiments/C30E_E2_4DR1R1_WORKING.md`. Every previously accepted
+limitation remains unchanged; critical-path and recoverable-time eligibility
+UNKNOWN; trace export CLOCK_QUALIFICATION_REQUIRED; the EDGE refusal under
+the pinned descriptor remains the accepted supported-profile boundary. No
+performance, optimization or production eligibility claim is derived from
+this offline campaign. No architectural redesign, no duplicate qualification
+infrastructure and no new exporter functionality. No self-acceptance. E2.5,
+E3, C31 not authorized.

@@ -38,6 +38,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent          # c/tests
@@ -299,7 +300,7 @@ MATRIX = [
      "limitations": "Failure injection is deterministic and local to the publication mechanism; it does not simulate storage-hardware faults."},
     {"id": "Q15", "section": "10.2 / 10.4",
      "requirement": "Format contracts A/B/C/D",
-     "existing": ["formats.test_01..test_21", "base.test_56..test_66"],
+     "existing": ["formats.test_01_all_eight_sections_present", "formats.test_02_identity_classification_masks_and_unknowns", "formats.test_03_six_coverage_layers", "formats.test_04_input_bindings_no_paths", "formats.test_05_counts_authority_and_limitations", "formats.test_06_historical_non_override_and_gpu_notes", "formats.test_07_hostile_markdown_escaping", "formats.test_08_review_mutation_rejected", "formats.test_09_review_missing_section_rejected", "formats.test_10_review_unexpected_forbidden_content_rejected", "formats.test_11_svg_well_formed_and_required_header", "formats.test_12_svg_every_event_represented_and_referenced", "formats.test_13_svg_metadata_block", "formats.test_14_svg_no_time_axis_or_timestamps", "formats.test_15_svg_no_fabricated_gpu_states", "formats.test_16_svg_distinguishes_observation_kinds", "formats.test_17_svg_forbidden_elements_and_external_resources", "formats.test_18_svg_external_reference_rejected", "formats.test_19_svg_malformed_xml_rejected", "formats.test_20_svg_missing_event_mark_rejected", "formats.test_21_four_format_identity_consistency", "base.test_56_ledger_meta_record_kind", "base.test_57_ledger_one_line_per_source_event_in_order", "base.test_58_cross_output_consistency_verified", "base.test_59_ledger_interrupted_mask_mutation_rejected", "base.test_60_ledger_observed_events_mutation_rejected", "base.test_61_ledger_descriptor_sha_mutation_rejected", "base.test_62_first_event_record_kind_mutation_rejected", "base.test_63_historical_override_mutation_rejected", "base.test_64_standalone_input_digest_bindings_present", "base.test_65_absent_input_digest_bindings_rejected", "base.test_66_incorrect_input_digest_bindings_rejected"],
      "new": ["e24d.IndependentCrossFormatControls.test_01_independent_checker_passes_both_retained_subjects"],
      "tier": "E2E",
      "expected": "A canonical schema complete, B required sections and escaping, C deterministic no-time SVG, D meta plus one ordered line per event; cross-format agreement",
@@ -601,66 +602,117 @@ def normalise_control_id(identifier: str) -> str:
     return identifier
 
 
-def expand_control_range(reference: str, status: dict[str, str]) -> list[str] | None:
-    """Expand a range reference such as 'formats.test_01..test_21' into the
-    exact test identities it covers. A range is never a qualification result
-    in its own right."""
+REQUIRED_CONTROL_MODULES = ("test_c30e_cctv_export",
+                            "test_c30e_cctv_export_formats",
+                            "test_c30e_cctv_export_e24d",
+                            "test_c30e_cctv_export_e24dr1")
+
+# Most severe non-PASS outcome first: the reported status must never be a
+# PASS when any required control did not pass.
+NON_PASS_PRIORITY = ("MISSING", "AMBIGUOUS", "UNKNOWN", "ERROR", "FAIL", "SKIP")
+
+
+def _flatten_suite(suite):
+    for item in suite:
+        if isinstance(item, unittest.TestSuite):
+            yield from _flatten_suite(item)
+        else:
+            yield item
+
+
+def required_control_inventory() -> dict[str, list[str]]:
+    """The independently established required control inventory: the declared
+    test identities of the accepted and new control suites. This is a static
+    inventory of declared obligations, not an execution result, so a control
+    that failed to run can never drop out of the requirement."""
+    loader = unittest.TestLoader()
+    inventory: dict[str, list[str]] = {}
+    for module in REQUIRED_CONTROL_MODULES:
+        for test in _flatten_suite(loader.loadTestsFromName(module)):
+            inventory.setdefault(normalise_control_id(test.id()), []).append(
+                test.id())
+    return inventory
+
+
+def expand_control_range(reference: str,
+                          inventory: dict[str, list[str]]) -> list[str] | None:
+    """Expand a range reference such as 'formats.test_01..test_03' into the
+    exact required test identities it covers. Expansion is performed against
+    the independently established required inventory, never against the
+    executed results, so a control that did not run cannot disappear from the
+    requirement. A range is never a qualification result in its own right."""
     match = re.fullmatch(r"(.+)\.test_(\d+)\.\.test_(\d+)", reference)
     if not match:
         return None
     prefix = match.group(1)
     low, high = int(match.group(2)), int(match.group(3))
     selected = []
-    for key in status:
-        norm = normalise_control_id(key)
-        digits = re.match(re.escape(prefix) + r"\.test_(\d+)", norm)
+    for identity in inventory:
+        digits = re.match(re.escape(prefix) + r"\.test_(\d+)", identity)
         if digits and low <= int(digits.group(1)) <= high:
-            selected.append(norm)
+            selected.append(identity)
     return sorted(set(selected))
 
 
-def resolve_control(reference: str, status: dict[str, str],
-                    index: dict[str, list[str]]) -> dict:
-    """Resolve one control reference into exact identities and an outcome.
+def _worst_outcome(outcomes: list[str]) -> str:
+    for candidate in NON_PASS_PRIORITY:
+        if candidate in outcomes:
+            return candidate
+    return "PASS"
 
-    Only an actual PASS qualifies a control. SKIP, FAIL, ERROR, missing,
-    unresolved and ambiguous controls never qualify."""
-    expanded = expand_control_range(reference, status)
+
+def resolve_control(reference: str, status: dict[str, str],
+                    index: dict[str, list[str]],
+                    inventory: dict[str, list[str]]) -> dict:
+    """Resolve one required control reference into exact identities and an
+    outcome.
+
+    Every required control must resolve to exactly one expected test identity
+    and an actual PASS. Missing, skipped, failed, errored, unknown and
+    ambiguous controls never qualify."""
+    expanded = expand_control_range(reference, inventory)
+    identities: list[str] = []
+    outcomes: list[str] = []
+    problems: list[str] = []
     if expanded is not None:
         if not expanded:
             return {"reference": reference, "identities": [], "status": "MISSING",
-                    "problems": ["range %r expanded to no test identity"
+                    "problems": ["range %r covers no required control identity"
                                  % reference]}
-        outcomes = set()
-        identities = []
-        for identity in expanded:
-            raw_ids = index.get(identity, [])
-            if not raw_ids:
-                outcomes.add("MISSING")
-                continue
-            for raw_id in raw_ids:
-                outcomes.add(status[raw_id])
-                identities.append(raw_id)
-        if outcomes == {"PASS"}:
-            return {"reference": reference, "identities": sorted(identities),
-                    "status": "PASS", "problems": []}
-        return {"reference": reference, "identities": sorted(identities),
-                "status": sorted(outcomes)[0],
-                "problems": ["range %r covers non-PASS controls: %s"
-                             % (reference, sorted(outcomes))]}
-    raw = index.get(reference, [])
-    if not raw:
+        candidates = expanded
+    else:
+        if reference not in inventory:
+            return {"reference": reference, "identities": [], "status": "UNKNOWN",
+                    "problems": ["control %r is not in the required inventory"
+                                 % reference]}
+        candidates = [reference]
+    for identity in candidates:
+        required_raw = inventory.get(identity, [])
+        executed_raw = index.get(identity, [])
+        if len(required_raw) > 1 or len(executed_raw) > 1:
+            outcomes.append("AMBIGUOUS")
+            problems.append("control %r resolves to %d test identities"
+                            % (identity, max(len(required_raw),
+                                              len(executed_raw))))
+            continue
+        if not executed_raw:
+            outcomes.append("MISSING")
+            problems.append("required control %r was not executed" % identity)
+            continue
+        raw_id = executed_raw[0]
+        identities.append(raw_id)
+        outcome = status.get(raw_id, "MISSING")
+        outcomes.append(outcome)
+        if outcome != "PASS":
+            problems.append("required control %r did not pass (%s)"
+                            % (identity, outcome))
+    if not outcomes:
         return {"reference": reference, "identities": [], "status": "MISSING",
-                "problems": ["control %r was not executed" % reference]}
-    if len(raw) > 1:
-        return {"reference": reference, "identities": [reference],
-                "status": "AMBIGUOUS",
-                "problems": ["control %r matches %d tests" % (reference, len(raw))]}
-    outcome = status[raw[0]]
-    problems = [] if outcome == "PASS" else ["control %r did not pass (%s)"
-                                             % (reference, outcome)]
-    return {"reference": reference, "identities": [reference],
-            "status": outcome, "problems": problems}
+                "problems": problems or ["no outcome for %r" % reference]}
+    final = "PASS" if all(item == "PASS" for item in outcomes) \
+        else _worst_outcome(outcomes)
+    return {"reference": reference, "identities": sorted(identities),
+            "status": final, "problems": problems}
 
 
 def build_control_index(status: dict[str, str]) -> dict[str, list[str]]:
@@ -670,15 +722,19 @@ def build_control_index(status: dict[str, str]) -> dict[str, list[str]]:
     return index
 
 
-def build_matrix(status: dict[str, str]) -> list[dict]:
+def build_matrix(status: dict[str, str],
+                 inventory: dict[str, list[str]] | None = None) -> list[dict]:
     """Build the Q01-Q17 matrix. A requirement qualifies only when every
-    referenced control resolved to exact identities and actually passed."""
+    referenced control resolved to exactly one expected identity and actually
+    passed."""
+    if inventory is None:
+        inventory = required_control_inventory()
     index = build_control_index(status)
     rows = []
     for entry in MATRIX:
         controls = []
         for reference in list(entry["existing"]) + list(entry["new"]):
-            controls.append(resolve_control(reference, status, index))
+            controls.append(resolve_control(reference, status, index, inventory))
         row = dict(entry)
         row["controls"] = controls
         row["actual"] = ("PASS"
@@ -687,6 +743,30 @@ def build_matrix(status: dict[str, str]) -> list[dict]:
         row["remaining_limitations"] = entry["limitations"]
         rows.append(row)
     return rows
+
+
+def required_controls_outcome(status: dict[str, str],
+                               inventory: dict[str, list[str]]) -> dict:
+    """Every required control must have been executed exactly once and
+    actually passed."""
+    index = build_control_index(status)
+    problems = []
+    for identity, required_raw in sorted(inventory.items()):
+        if len(required_raw) > 1:
+            problems.append("%r is ambiguous" % identity)
+            continue
+        executed = index.get(identity, [])
+        if len(executed) != 1:
+            problems.append("%r was executed %d times" % (identity,
+                                                           len(executed)))
+            continue
+        outcome = status.get(executed[0])
+        if outcome != "PASS":
+            problems.append("%r did not pass (%s)" % (identity, outcome))
+    return {"required_controls": len(inventory),
+            "executed_controls": len(status),
+            "problems": problems,
+            "complete": not problems}
 
 
 def run_mutation_corpus(evidence: Path) -> dict:
@@ -1000,29 +1080,122 @@ def run_atomic_publication_campaign(evidence: Path) -> dict:
     return report
 
 
-AUTHORIZED_PATH_PREFIXES = (
-    "c/tests/e24d_independent_check.py",
-    "c/tests/e24d_campaign.py",
-    "c/tests/test_c30e_cctv_export_e24d.py",
-    "c/tests/test_c30e_cctv_export_e24dr1.py",
-    "docs/experiments/C30E_E2_4D_WORKING.md",
-    "docs/experiments/C30E_E2_4DR1_WORKING.md",
-    "docs/experiments/evidence/C30E_E2_4D/",
-    "docs/experiments/evidence/C30E_E2_4DR1/",
-    "docs/sessions/COLIBRI_SESSION_HANDOVER.md",
-)
+HANDOVER_PATH = "docs/sessions/COLIBRI_SESSION_HANDOVER.md"
+
+# E2.4DR1R1 authorized scope. Exact file authorizations are matched exactly:
+# a lookalike such as "c/tests/e24d_campaign.py.bak" is NOT authorized. Only
+# the NEW evidence directory of this campaign is authorized, and only its
+# run-<timestamp>/<file> level. Earlier evidence trees (E2.4D, E2.4DR1) are
+# historical and are not recursively authorized.
+AUTHORIZED_SCOPES = {
+    "e24dr1r1": {
+        "files": frozenset({
+            "c/tests/e24d_campaign.py",
+            "c/tests/test_c30e_cctv_export_e24dr1.py",
+            "docs/experiments/C30E_E2_4DR1R1_WORKING.md",
+            HANDOVER_PATH,
+        }),
+        "evidence_root": "docs/experiments/evidence/C30E_E2_4DR1R1/",
+    },
+}
+DEFAULT_SCOPE = "e24dr1r1"
 
 
-def protected_path_scope(changed_paths: list[str]) -> list[str]:
+class AuthorizedScope:
+    """Exact file authorizations plus one explicitly authorized new evidence
+    directory boundary. No prefix matching over file names, no recursive
+    authorization of earlier evidence trees."""
+
+    def __init__(self, name: str, files: frozenset[str], evidence_root: str):
+        self.name = name
+        self.files = files
+        self.evidence_root = evidence_root
+
+    def permits(self, path: str) -> bool:
+        if path in self.files:
+            return True
+        if not path.startswith(self.evidence_root):
+            return False
+        remainder = path[len(self.evidence_root):]
+        parts = remainder.split("/")
+        # Exactly run-<timestamp>/<file>: no sibling directories, no nested
+        # trees and no lookalike file names.
+        return (len(parts) == 2 and parts[0].startswith("run-")
+                and bool(parts[1]) and ".." not in parts[1])
+
+    def describe(self) -> dict:
+        return {"scope": self.name,
+                "exact_files": sorted(self.files),
+                "new_evidence_root": self.evidence_root,
+                "evidence_root_rule": "run-<timestamp>/<file> only"}
+
+
+def get_scope(name: str = DEFAULT_SCOPE) -> AuthorizedScope:
+    profile = AUTHORIZED_SCOPES[name]
+    return AuthorizedScope(name, profile["files"], profile["evidence_root"])
+
+
+def protected_path_scope(changed_paths: list[str],
+                         scope: AuthorizedScope | None = None) -> list[str]:
     """Paths changed outside the authorized scope. The campaign verdict
     enforces this; recording the changed paths is not enough."""
+    scope = scope or get_scope()
     outside = []
     for path in changed_paths:
-        if any(path == prefix or path.startswith(prefix)
-               for prefix in AUTHORIZED_PATH_PREFIXES):
+        if scope.permits(path):
             continue
         outside.append(path)
     return sorted(outside)
+
+
+def dirty_paths() -> list[str]:
+    """Tracked paths whose content differs from the recorded revision."""
+    out = []
+    for line in git("status", "--porcelain",
+                     "--untracked-files=all").splitlines():
+        if len(line) < 4:
+            continue
+        path = line[3:].strip()
+        if " -> " in path:
+            path = path.split(" -> ")[-1].strip()
+        out.append(path)
+    return out
+
+
+def dirty_paths_outside_scope(scope: AuthorizedScope | None = None,
+                              dirty: list[str] | None = None
+                              ) -> tuple[list[str], list[str]]:
+    """Dirty tracked content outside the authorized scope, and dirty tracked
+    content inside the code tree. Protected dirty content must never be used
+    to qualify a tree that differs from the recorded revision."""
+    scope = scope or get_scope()
+    if dirty is None:
+        dirty = dirty_paths()
+    outside = sorted({path for path in dirty if not scope.permits(path)})
+    code = sorted({path for path in dirty if path.startswith("c/tests/")})
+    return outside, code
+
+
+def handover_content_is_append_only(head_lines: list[str],
+                                    current_lines: list[str]) -> bool:
+    """Pure append-only rule: the committed content must be an exact prefix of
+    the current content, with nothing removed or rewritten."""
+    if len(current_lines) < len(head_lines):
+        return False
+    return current_lines[:len(head_lines)] == head_lines
+
+
+def handover_append_only_respected() -> bool:
+    """The handover obligation is append-only: the committed content must be
+    an exact prefix of the current content, with nothing removed."""
+    head = git("show", "HEAD:" + HANDOVER_PATH)
+    if not head:
+        return False
+    path = REPO / HANDOVER_PATH
+    if not path.exists():
+        return False
+    return handover_content_is_append_only(
+        head.split("\n"), path.read_text(encoding="utf-8").split("\n"))
 
 
 def evaluate_campaign_verdict(*, baseline_ok: bool,
@@ -1030,6 +1203,7 @@ def evaluate_campaign_verdict(*, baseline_ok: bool,
                                controls_ok: bool,
                                control_failures: int,
                                control_errors: int,
+                               required_controls: dict,
                                matrix: list[dict],
                                focused: list[dict],
                                mutation_corpus: dict,
@@ -1039,16 +1213,21 @@ def evaluate_campaign_verdict(*, baseline_ok: bool,
                                subjects: dict,
                                resource_ok: bool,
                                changed_paths: list[str],
+                               scope: AuthorizedScope,
+                               dirty_outside_scope: list[str],
+                               dirty_code_paths: list[str],
+                               handover_append_only: bool,
                                committed_range: dict) -> dict:
     """The single authority for the campaign verdict. Every required outcome
     must hold; the manifest and the verdict are computed from this same
     function so they cannot disagree."""
-    outside = protected_path_scope(changed_paths)
+    outside = protected_path_scope(changed_paths, scope)
     outcomes = {
         "baseline_match": bool(baseline_ok),
         "control_process_exit_ok": control_exit_status == 0,
         "controls_ok": bool(controls_ok) and control_failures == 0
                        and control_errors == 0,
+        "required_controls_complete": bool(required_controls["complete"]),
         "q01_q17_complete": all(row["actual"] == "PASS" for row in matrix),
         "focused_groups_complete": all(item["status"] == "PASS"
                                         for item in focused),
@@ -1067,12 +1246,21 @@ def evaluate_campaign_verdict(*, baseline_ok: bool,
             subjects[subject]["export_id_match"] for subject in subjects),
         "resource_targets_within_budget": bool(resource_ok),
         "protected_path_scope_respected": not outside,
+        "protected_dirty_content_absent": (not dirty_outside_scope
+                                           and not dirty_code_paths),
+        "handover_append_only_respected": bool(handover_append_only),
+        "implementation_commit_bound": not dirty_code_paths,
         "committed_range_bound": bool(committed_range.get("bound")),
     }
     return {
         "outcomes": outcomes,
+        "outcome_count": len(outcomes),
         "qualified": all(outcomes.values()),
         "paths_outside_authorized_scope": outside,
+        "dirty_paths_outside_authorized_scope": sorted(dirty_outside_scope),
+        "dirty_code_paths": sorted(dirty_code_paths),
+        "authorized_scope": scope.describe(),
+        "required_controls": required_controls,
         "committed_range": committed_range,
     }
 
@@ -1081,6 +1269,8 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--evidence-dir", required=True)
     parser.add_argument("--baseline", required=True)
+    parser.add_argument("--scope", default=DEFAULT_SCOPE,
+                        help="authorized scope profile enforced by the verdict")
     args = parser.parse_args()
     evidence = Path(args.evidence_dir).resolve()
     if evidence.exists():
@@ -1096,7 +1286,10 @@ def main() -> int:
         return 3
 
     controls, status = run_controls(evidence)
-    matrix = build_matrix(status)
+    scope = get_scope(args.scope)
+    inventory = required_control_inventory()
+    required = required_controls_outcome(status, inventory)
+    matrix = build_matrix(status, inventory)
     write_json(evidence / "q01-q17-matrix.json", {
         "schema": "c30e.cctv.e24d.q01-q17-matrix/1",
         "requirements": len(matrix),
@@ -1109,7 +1302,7 @@ def main() -> int:
     for number, title, controls_list in FOCUSED_GROUPS:
         outcomes = []
         for reference in controls_list:
-            outcomes.append(resolve_control(reference, status, index))
+            outcomes.append(resolve_control(reference, status, index, inventory))
         focused.append({"group": number, "title": title,
                         "controls": outcomes,
                         "status": ("PASS"
@@ -1238,23 +1431,32 @@ def main() -> int:
     atomic = run_atomic_publication_campaign(evidence)
 
     changed = git("diff", "--name-only", args.baseline).splitlines()
-    outside_scope = protected_path_scope(changed)
+    outside_scope = protected_path_scope(changed, scope)
+    dirty_outside, dirty_code = dirty_paths_outside_scope(scope)
+    handover_ok = handover_append_only_respected()
+    implementation_commit = git("rev-parse", "HEAD")
     committed_range = {
         "baseline": args.baseline,
-        "head": git("rev-parse", "HEAD"),
+        "head": implementation_commit,
+        "implementation_commit": implementation_commit,
         "commit_count": baseline["commit_count"],
         "commits": baseline["commits"],
         "baseline_is_ancestor": baseline["baseline_is_ancestor"],
         "changed_paths_since_baseline": changed,
-        "bound": bool(baseline["baseline_is_ancestor"]
-                      and git("rev-parse", "HEAD")),
+        "bound": bool(baseline["baseline_is_ancestor"] and implementation_commit),
+        "note": "the evidence qualifies the implementation commit named above; "
+                "a later evidence-only publication commit is identified "
+                "separately and is not part of the tested implementation",
     }
     write_json(evidence / "protected-paths.json", {
         "schema": "c30e.cctv.e24dr1.protected-paths/1",
-        "authorized_paths": list(AUTHORIZED_PATH_PREFIXES),
+        "authorized_scope": scope.describe(),
         "changed_paths_since_baseline": changed,
         "paths_outside_authorized_scope": outside_scope,
         "scope_respected": not outside_scope,
+        "dirty_paths_outside_authorized_scope": dirty_outside,
+        "dirty_code_paths": dirty_code,
+        "handover_append_only_respected": handover_ok,
         "campaign_artifacts_written_after_this_check": [
             "protected-paths.json", "campaign-verdict.json",
             "evidence-manifest.json"],
@@ -1276,6 +1478,7 @@ def main() -> int:
         controls_ok=controls["ok"],
         control_failures=controls["failures"],
         control_errors=controls["errors"],
+        required_controls=required,
         matrix=matrix,
         focused=focused,
         mutation_corpus=mutation_corpus,
@@ -1285,6 +1488,10 @@ def main() -> int:
         subjects=subjects,
         resource_ok=resource_ok,
         changed_paths=changed,
+        scope=scope,
+        dirty_outside_scope=dirty_outside,
+        dirty_code_paths=dirty_code,
+        handover_append_only=handover_ok,
         committed_range=committed_range)
     write_json(evidence / "campaign-verdict.json", verdict)
 
