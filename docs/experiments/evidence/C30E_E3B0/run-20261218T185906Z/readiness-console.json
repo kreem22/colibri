@@ -1,0 +1,47 @@
+{
+  "authority_summary": {
+    "accepted_source_baseline": "2c283ab36ed67821ec74130ce9fb2e3613e46516",
+    "actual_model_launches": 0,
+    "evidence_revision": "8795c1b5f322c66a2184092cc78e38eacd4c9258",
+    "explicit_launch_authorization": false,
+    "fresh_admission_revision": "8795c1b5f322c66a2184092cc78e38eacd4c9258",
+    "source_revision": "8795c1b5f322c66a2184092cc78e38eacd4c9258",
+    "tested_revision": "8795c1b5f322c66a2184092cc78e38eacd4c9258"
+  },
+  "authorized_to_launch": false,
+  "checks": {
+    "acceptance_thresholds": true,
+    "accepted_source_baseline_exact": true,
+    "authority_separation": true,
+    "baseline_ancestor": true,
+    "cleanup_authority": true,
+    "concurrent_large_model": true,
+    "effective_configuration": true,
+    "evidence_revision_valid": true,
+    "executable_identity": true,
+    "extraction_qualification": true,
+    "fresh_admission_revision_valid": true,
+    "isolation_authority": true,
+    "launch_budget": true,
+    "model_identity": true,
+    "protected_paths_unchanged": true,
+    "protocol_handling": true,
+    "resource_disk": true,
+    "resource_free_memory": true,
+    "resource_swap": true,
+    "runtime_execution_authorized": false,
+    "source_revision_valid": true,
+    "tested_revision_valid": true,
+    "tracking_remote_alignment": true
+  },
+  "failed_checks": [
+    "runtime_execution_authorized"
+  ],
+  "independent_acceptance": "NOT_ASSESSED",
+  "launch_eligible": false,
+  "note": "Readiness never grants launch authority. This gate is not an E3 authorization.",
+  "readiness_eligible": true,
+  "runtime_execution": "NOT_PERFORMED",
+  "schema": "c30e.e3a.readiness-gate/2",
+  "status": "READY_FOR_INDEPENDENT_REVIEW_NOT_AUTHORIZED"
+}

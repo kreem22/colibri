@@ -1,0 +1,9 @@
+{
+  "actual_model_launches": 0,
+  "attempts": [],
+  "campaign_id": "E3B0-MODEL-FREE-QUALIFICATION",
+  "max_attempts": 4,
+  "note": "No launch attempt was reserved in E3B0; ledger is empty by construction.",
+  "one_per_arm": true,
+  "schema": "c30e.e3b0.campaign-ledger/1"
+}
