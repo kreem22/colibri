@@ -37,10 +37,15 @@ def check(name, fn):
 
 
 class Campaign:
-    """Provisions one synthetic campaign (single designated ledger and lock)."""
-    def __init__(self, root: Path, campaign_id="camp-e3b0r1", revision=None, child=SLEEP):
+    """Provisions one synthetic campaign (single designated ledger and lock).
+
+    The exact executed invocation is bound at provisioning time.
+    """
+    def __init__(self, root: Path, campaign_id="camp-e3b0r1", revision=None,
+                 command=(SLEEP, "0.2")):
         self.root = root
         self.campaign_id = campaign_id
+        self.command = list(command)
         self.key = root / "authority.key"
         self.key.write_bytes(b"e3b0r1-synthetic-authority-key")
         # Synthetic engine stand-in: the integrated workflow binds the identity
@@ -56,16 +61,18 @@ class Campaign:
         self.record = camp.provision_campaign(ledger_path=self.ledger, lock_path=self.lock,
                                               campaign_id=campaign_id, key_path=self.key,
                                               implementation_revision=self.revision,
-                                              synthetic_child_path=child,
+                                              synthetic_child_path=self.command[0],
+                                              synthetic_child_command=self.command,
                                               engine_executable_path=self.engine_stand_in)
         self.auth_path = self.ledger.parent / (self.ledger.stem + ".authorization.json")
 
-    def run(self, arm="cpu-off", command=(SLEEP, "0.2"), **kwargs):
+    def run(self, arm="cpu-off", command=None, **kwargs):
+        cmd = list(command) if command is not None else self.command
         params = dict(authorization_path=self.auth_path, key_path=self.key, arm_id=arm,
-                      command=list(command), campaign_id=self.campaign_id,
+                      command=cmd, campaign_id=self.campaign_id,
                       implementation_revision=self.revision,
                       engine_executable=self.engine_stand_in,
-                      model_gguf=MODEL, tokenizer=TOKENIZER, synthetic_child_path=command[0],
+                      model_gguf=MODEL, tokenizer=TOKENIZER, synthetic_child_path=cmd[0],
                       resource_probe=lambda: dict(HEALTHY), runtime_probe=lambda: dict(HEALTHY),
                       deadline_seconds=5, graceful_seconds=1, forced_cleanup_seconds=2)
         params.update(kwargs)
@@ -160,7 +167,7 @@ def integrated_positive_control():
     """One integrated positive synthetic control through the full workflow."""
     with tempfile.TemporaryDirectory() as td:
         camp_obj = Campaign(Path(td))
-        result = camp_obj.run(arm="cpu-off", command=(SLEEP, "0.2"))
+        result = camp_obj.run(arm="cpu-off")
         assert result["process_created"] is True, result
         assert result["status"] == "COMPLETED", result
         assert result["actual_colibri_model_launches"] == 0
@@ -263,42 +270,40 @@ def integrated_supervisor_control():
     with tempfile.TemporaryDirectory() as td:
         d = Path(td)
         # Outer deadline expiry.
-        camp_obj = Campaign(d)
-        result = camp_obj.run(command=(SLEEP, "30"), deadline_seconds=1)
+        camp_obj = Campaign(d, command=(SLEEP, "30"))
+        result = camp_obj.run(deadline_seconds=1)
         assert result["status"] == "TIMEOUT", result
         assert result["cleanup"]["ok"] is True and not result["cleanup"]["surviving_owned"]
         observed["deadline_expiry"] = {"status": result["status"],
                                        "surviving_owned": result["cleanup"]["surviving_owned"]}
         # Graceful termination refusal (child ignores SIGTERM).
-        camp_obj2 = Campaign(d, campaign_id="camp-refusal", child=PYTHON)
         refuse = (PYTHON, "-c", "import signal,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);time.sleep(60)")
-        result = camp_obj2.run(command=refuse, deadline_seconds=1)
+        camp_obj2 = Campaign(d, campaign_id="camp-refusal", command=refuse)
+        result = camp_obj2.run(deadline_seconds=1)
         assert result["status"] in {"TIMEOUT", "STOPPED"}, result
         assert result["cleanup"]["ok"] is True and not result["cleanup"]["surviving_owned"]
         observed["graceful_refusal"] = {"status": result["status"],
                                         "surviving_owned": result["cleanup"]["surviving_owned"]}
         # Parent exit with a surviving same-group child.
-        camp_obj3 = Campaign(d, campaign_id="camp-orphan", child=PYTHON)
         orphan = (PYTHON, "-c",
                   "import os,subprocess;subprocess.Popen(['/bin/sleep','60']);os._exit(0)")
-        result = camp_obj3.run(command=orphan, deadline_seconds=5)
+        camp_obj3 = Campaign(d, campaign_id="camp-orphan", command=orphan)
+        result = camp_obj3.run(deadline_seconds=5)
         assert result["status"] == "FAILED", result
         assert result["cleanup"]["ok"] is True and not result["cleanup"]["surviving_owned"]
         observed["parent_exit_orphan"] = {"status": result["status"],
                                           "reason": result["reason"],
                                           "surviving_owned": result["cleanup"]["surviving_owned"]}
         # Runtime resource threshold breach stops the child.
-        camp_obj4 = Campaign(d, campaign_id="camp-runtime-stop")
-        result = camp_obj4.run(command=(SLEEP, "30"),
-                               runtime_probe=lambda: {**HEALTHY, "memory_free_percent": 10},
+        camp_obj4 = Campaign(d, campaign_id="camp-runtime-stop", command=(SLEEP, "30"))
+        result = camp_obj4.run(runtime_probe=lambda: {**HEALTHY, "memory_free_percent": 10},
                                deadline_seconds=5)
         assert result["status"] == "STOPPED", result
         assert result["cleanup"]["ok"] is True and not result["cleanup"]["surviving_owned"]
         observed["runtime_threshold_breach"] = {"status": result["status"], "reason": result["reason"]}
         # Runtime monitor failure stops the child.
-        camp_obj5 = Campaign(d, campaign_id="camp-monitor-failure")
-        result = camp_obj5.run(command=(SLEEP, "30"),
-                               runtime_probe=lambda: {**HEALTHY, "readings_valid": False},
+        camp_obj5 = Campaign(d, campaign_id="camp-monitor-failure", command=(SLEEP, "30"))
+        result = camp_obj5.run(runtime_probe=lambda: {**HEALTHY, "readings_valid": False},
                                deadline_seconds=5)
         assert result["status"] == "STOPPED", result
         assert result["cleanup"]["ok"] is True and not result["cleanup"]["surviving_owned"]

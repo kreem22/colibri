@@ -20,6 +20,7 @@ import errno
 import hashlib
 import hmac
 import json
+import math
 import os
 import re
 import shutil
@@ -52,6 +53,24 @@ AUTHORITY_KIND = "SYNTHETIC_ONLY"
 # Retained only as a compatibility marker for the E3B0 public-constant
 # residual control. It grants nothing.
 DEPRECATED_PUBLIC_TOKEN = "E3B0_INDEPENDENT_EXACT_LAUNCH_AUTHORITY"
+
+# Bounded upper values for publishable numeric counts. These are the accepted
+# campaign bounds (two generated tokens, small protocol record, 965-event
+# capture plan, single 64 MiB capture ceiling).
+COUNT_BOUNDS = {
+    "generated_tokens": 2,
+    "protocol_bytes": 65536,
+    "admitted_events": 965,
+    "lost_events": 965,
+    "capture_bytes": 64 * 1024 * 1024,
+}
+
+# Safety probes are bounded in time; a stalled or missing probe must fail closed.
+PROBE_TIMEOUT_SECONDS = 5.0
+
+# Process groups owned by this campaign. Only these groups may be excluded from
+# competition scanning or signalled during cleanup.
+OWNED_PROCESS_GROUPS = set()
 
 APPROVED_THRESHOLDS = {
     "model_load_watchdog_seconds": 300,
@@ -123,6 +142,38 @@ def sha256_file(path) -> str:
     if key is not None:
         _HASH_CACHE[key] = digest
     return digest
+
+
+def actual_implementation_revision() -> str:
+    """The revision actually checked out, not a caller-supplied string."""
+    try:
+        run = subprocess.run(["git", "-C", str(REPO), "rev-parse", "HEAD"],
+                             capture_output=True, text=True, check=False,
+                             timeout=PROBE_TIMEOUT_SECONDS)
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    rev = run.stdout.strip() if run.returncode == 0 else ""
+    return rev if parse_revision(rev) else ""
+
+
+def invocation_fingerprint(command) -> str:
+    """Bind the exact executed invocation: executable, arguments and the
+    content of any script/file argument (interpreter-based fixtures)."""
+    if not isinstance(command, (list, tuple)) or not command or not all(
+            isinstance(arg, str) for arg in command):
+        return ""
+    pieces = []
+    for arg in command:
+        candidate = Path(arg)
+        if len(arg) <= 4096:
+            try:
+                if candidate.is_file():
+                    pieces.append({"arg": arg, "file_sha256": sha256_file(candidate)})
+                    continue
+            except OSError:
+                pass
+        pieces.append({"arg": arg})
+    return hashlib.sha256(canonical_json(pieces)).hexdigest()
 
 
 def canonical_json(obj) -> bytes:
@@ -236,37 +287,112 @@ def isolated_identity_binding(executable, model, tokenizer,
 # Resource observation and admission
 # --------------------------------------------------------------------------
 
-def resource_facts() -> dict:
-    free = subprocess.run(["memory_pressure", "-Q"], capture_output=True, text=True, check=False).stdout
-    m = re.search(r"System-wide memory free percentage:\s*(\d+)%", free)
-    swap = subprocess.run(["sysctl", "-n", "vm.swapusage"], capture_output=True, text=True, check=False).stdout
-    s = re.search(r"used = ([0-9.]+)M", swap)
-    procs = subprocess.run(["ps", "-axo", "pid=,comm="], capture_output=True, text=True, check=False).stdout
-    risky = []
+def _bounded_probe(command):
+    """Run a safety probe with a hard time bound and exit-status checking."""
+    try:
+        run = subprocess.run(command, capture_output=True, text=True, check=False,
+                             timeout=PROBE_TIMEOUT_SECONDS)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if run.returncode != 0:
+        return None
+    return run.stdout
+
+
+def classify_processes(lines, *, own_pid=None, own_pgid=None,
+                       owned_pgids=None, parent_pid=None) -> dict:
+    """Classify competing processes using process-group/ownership authority.
+
+    Only processes outside the campaign's own process group and outside the
+    explicitly registered owned groups are candidates. Engine names are never
+    used to exempt a process; ownership is.
+    """
+    own_pid = own_pid if own_pid is not None else os.getpid()
+    parent_pid = parent_pid if parent_pid is not None else os.getppid()
+    try:
+        own_pgid = own_pgid if own_pgid is not None else os.getpgrp()
+    except OSError:
+        own_pgid = -1
+    owned = set(int(p) for p in (owned_pgids or ())) | {int(own_pgid)}
     exact = {"ollama", "llama-server", "llama-server.exe", "lms", "lmstudio", "lm-studio",
              "bionic", "mlx", "python", "python3", "python3.11", "python3.12", "python3.13",
              "ollama_llama_server"}
     prefixes = ("qwen", "glm", "olmoe", "kimi", "inkling", "llama-server", "mlx")
-    own = {str(os.getpid()), str(os.getppid())}
-    for line in procs.splitlines():
+    risky = []
+    for line in lines:
         parts = line.split()
-        pid = parts[0] if parts else ""
-        low = line.lower()
-        if pid in own:
+        if not parts:
             continue
-        if "e3b0_campaign" in low or "e3a_runtime_readiness" in low or "python3 -c" in low:
+        if len(parts) < 2:
+            return {"concurrent_large_model_risk": None, "risk_class_names": [],
+                    "process_discovery_status": "malformed"}
+        try:
+            pid, pgid = int(parts[0]), int(parts[1])
+        except ValueError:
+            return {"concurrent_large_model_risk": None, "risk_class_names": [],
+                    "process_discovery_status": "malformed"}
+        comm = parts[2] if len(parts) >= 3 else parts[1]
+        if pid in (own_pid, parent_pid) or pgid in owned:
             continue
-        base = (parts[1] if len(parts) >= 2 else line.strip()).rsplit("/", 1)[-1].lower()
+        base = comm.rsplit("/", 1)[-1].lower()
         if base in exact or base.startswith(prefixes):
             risky.append(base)
+    return {"concurrent_large_model_risk": bool(risky),
+            "risk_class_names": sorted(set(risky)),
+            "process_discovery_status": "ok"}
+
+
+def resource_facts() -> dict:
+    """Fresh, fail-closed resource observation.
+
+    A failed, missing, malformed or unparseable probe yields no usable reading;
+    failed process discovery yields an *unknown* competition status, never an
+    assertion that no competing process exists.
+    """
+    free = _bounded_probe(["memory_pressure", "-Q"])
+    m = re.search(r"System-wide memory free percentage:\s*(\d+)%", free) if free else None
+    swap = _bounded_probe(["sysctl", "-n", "vm.swapusage"])
+    s = re.search(r"used = ([0-9.]+)M", swap) if swap else None
+    mem = int(m.group(1)) if m else None
+    swap_mib = float(s.group(1)) if s else None
+    if mem is not None and not (0 <= mem <= 100):
+        mem = None
+    if swap_mib is not None and (not math.isfinite(swap_mib) or swap_mib < 0 or swap_mib > 1_000_000_000):
+        swap_mib = None
+    try:
+        disk = shutil.disk_usage(REPO).free / (1024 ** 3)
+        if not math.isfinite(disk) or disk < 0:
+            disk = None
+    except OSError:
+        disk = None
+    procs = _bounded_probe(["ps", "-axo", "pid=,pgid=,comm="])
+    if procs is None:
+        process_state = {"concurrent_large_model_risk": None, "risk_class_names": [],
+                         "process_discovery_status": "failed"}
+    else:
+        process_state = classify_processes(procs.splitlines(),
+                                           owned_pgids=OWNED_PROCESS_GROUPS)
     return {
-        "memory_free_percent": int(m.group(1)) if m else None,
-        "swap_used_mib": float(s.group(1)) if s else None,
-        "disk_free_gib": shutil.disk_usage(REPO).free / (1024 ** 3),
-        "concurrent_large_model_risk": bool(risky),
-        "risk_class_names": sorted(set(risky)),
-        "readings_valid": bool(m and s),
+        "memory_free_percent": mem,
+        "swap_used_mib": swap_mib,
+        "disk_free_gib": disk,
+        "concurrent_large_model_risk": process_state["concurrent_large_model_risk"],
+        "risk_class_names": process_state["risk_class_names"],
+        "process_discovery_status": process_state["process_discovery_status"],
+        "readings_valid": mem is not None and swap_mib is not None and disk is not None,
     }
+
+
+def _finite_in_domain(value, minimum, maximum) -> bool:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return False
+    if not math.isfinite(number):
+        return False
+    return minimum <= number <= maximum
 
 
 def monitor_decision(facts, thresholds=APPROVED_THRESHOLDS, phase="launch") -> dict:
@@ -274,28 +400,30 @@ def monitor_decision(facts, thresholds=APPROVED_THRESHOLDS, phase="launch") -> d
 
     `phase="launch"` applies the launch thresholds; `phase="runtime"` applies
     the runtime stop thresholds. Every required reading, including the
-    competition status, must be present.
+    competition status, must be present, finite and in domain.
     """
     if phase not in ("launch", "runtime"):
         raise ValueError("phase must be 'launch' or 'runtime'")
+    def blocked(reason):
+        return {"ok": False, "reason": reason, "fail_closed": True, "phase": phase}
     if not valid_thresholds(thresholds):
-        return {"ok": False, "reason": "threshold profile is not the approved profile",
-                "fail_closed": True, "phase": phase}
+        return blocked("threshold profile is not the approved profile")
     if not isinstance(facts, dict):
-        return {"ok": False, "reason": "resource facts missing", "fail_closed": True, "phase": phase}
+        return blocked("resource facts missing")
     if facts.get("readings_valid") is not True:
-        return {"ok": False, "reason": "loss of safety-critical readings", "fail_closed": True, "phase": phase}
+        return blocked("loss of safety-critical readings")
+    if facts.get("process_discovery_status", "ok") != "ok":
+        return blocked("process discovery status is unavailable")
     if "concurrent_large_model_risk" not in facts or facts.get("concurrent_large_model_risk") is None:
-        return {"ok": False, "reason": "unresolved concurrent model/serving status",
-                "fail_closed": True, "phase": phase}
+        return blocked("unresolved concurrent model/serving status")
     if facts.get("concurrent_large_model_risk") is not False:
-        return {"ok": False, "reason": "unresolved concurrent model/serving activity",
-                "fail_closed": True, "phase": phase}
+        return blocked("unresolved concurrent model/serving activity")
     mem = facts.get("memory_free_percent")
     swap = facts.get("swap_used_mib")
     disk = facts.get("disk_free_gib")
-    if mem is None or swap is None or disk is None:
-        return {"ok": False, "reason": "missing resource reading", "fail_closed": True, "phase": phase}
+    if not (_finite_in_domain(mem, 0, 100) and _finite_in_domain(swap, 0, 1_000_000_000)
+            and _finite_in_domain(disk, 0, 1_000_000)):
+        return blocked("non-finite or out-of-domain resource reading")
     if phase == "launch":
         if mem < thresholds["launch_free_memory_percent_min"]:
             return {"ok": False, "reason": "free memory below launch threshold",
@@ -344,13 +472,24 @@ def _sign_record(record: dict, key: bytes) -> str:
 
 def provision_campaign(*, ledger_path, lock_path, campaign_id, key_path,
                         implementation_revision, synthetic_child_path,
+                        synthetic_child_command=None,
                         engine_executable_path=None,
                         authority=AUTHORITY_KIND, arms=None) -> dict:
-    """Establish a campaign: designate its single ledger/lock and authority."""
+    """Establish a campaign: designate its single ledger/lock and authority.
+
+    The executed synthetic command (executable and arguments) is bound here.
+    `synthetic_child_path` alone is only a compatibility shorthand for a
+    single-element command; it can no longer authorize a different invocation.
+    """
     if authority != AUTHORITY_KIND:
         raise ValueError("only synthetic authority is available in E3B0R1")
     if not parse_revision(implementation_revision):
         raise ValueError("invalid implementation revision")
+    command = [str(a) for a in (synthetic_child_command
+                                if synthetic_child_command is not None
+                                else [synthetic_child_path])]
+    if not command or not command[0] or not Path(command[0]).is_file():
+        raise ValueError("synthetic child command must name an existing executable")
     ledger_path, lock_path = Path(ledger_path), Path(lock_path)
     if ledger_path.exists():
         raise RuntimeError("campaign ledger already exists; refusing to reset")
@@ -366,7 +505,9 @@ def provision_campaign(*, ledger_path, lock_path, campaign_id, key_path,
         "authority": authority,
         "implementation_revision": implementation_revision,
         "approved_engine_executable_sha256": APPROVED_EXECUTABLE_SHA256,
-        "synthetic_child_sha256": sha256_file(synthetic_child_path),
+        "synthetic_child_sha256": sha256_file(command[0]),
+        "synthetic_child_invocation": command,
+        "synthetic_child_fingerprint": invocation_fingerprint(command),
         "synthetic_engine_sha256": (sha256_file(engine_executable_path)
                                     if engine_executable_path else None),
         "arms": list(arms or [a["id"] for a in ARMS]),
@@ -417,6 +558,14 @@ def load_authorization(auth_path, key_path) -> dict:
     for field in ("campaign_id", "ledger_path", "lock_path", "synthetic_child_sha256"):
         if not record.get(field):
             raise RuntimeError(f"authorization record missing {field}")
+    invocation = record.get("synthetic_child_invocation")
+    if (not isinstance(invocation, list) or not invocation
+            or not all(isinstance(arg, str) for arg in invocation)):
+        raise RuntimeError("authorization does not bind the synthetic child invocation")
+    if not re.fullmatch(r"[0-9a-f]{64}", str(record.get("synthetic_child_fingerprint", ""))):
+        raise RuntimeError("authorization does not bind the synthetic child fingerprint")
+    if sha256_file(invocation[0]) != record["synthetic_child_sha256"]:
+        raise RuntimeError("authorization child executable hash contradicts the bound invocation")
     return record
 
 
@@ -498,6 +647,8 @@ def reserve_attempt(ledger_path, *, arm, campaign_id, authorization) -> dict:
         raise RuntimeError("ledger campaign identity contradicts authorization")
     if ledger.get("max_attempts") != MAX_ATTEMPTS:
         raise RuntimeError("ledger attempt budget is not the approved budget")
+    if ledger.get("recovery_required") is True:
+        raise RuntimeError("campaign blocked pending explicit recovery of an unresolved reservation or cleanup failure")
     if len(ledger.get("attempts", [])) >= MAX_ATTEMPTS:
         raise RuntimeError("campaign launch budget exhausted")
     if any(a.get("arm") == canonical["id"] for a in ledger.get("attempts", [])):
@@ -518,6 +669,9 @@ def finalize_attempt(ledger_path, arm, status, evidence=None) -> dict:
             attempt["status"] = status
             attempt["evidence"] = evidence
             attempt["finalized_at"] = datetime.now(timezone.utc).isoformat()
+            recovery = bool((evidence or {}).get("recovery_required"))
+            attempt["recovery_required"] = recovery
+            ledger["recovery_required"] = bool(ledger.get("recovery_required")) or recovery
             atomic_write_json(ledger_path, ledger)
             return attempt
     raise RuntimeError("reservation not found")
@@ -551,6 +705,15 @@ def _group_members(pgid):
     return members
 
 
+def _signal_group(pgid, sig) -> bool:
+    """Signal only an owned process group; never a global process match."""
+    try:
+        os.killpg(int(pgid), sig)
+        return True
+    except (ProcessLookupError, ValueError, OSError):
+        return False
+
+
 def _kill_process_group(pgid, timeout=FORCED_CLEANUP_SECONDS) -> dict:
     try:
         os.killpg(pgid, signal.SIGKILL)
@@ -567,38 +730,56 @@ def _kill_process_group(pgid, timeout=FORCED_CLEANUP_SECONDS) -> dict:
             "surviving_pids": _group_members(pgid)}
 
 
-def stop_child_group(proc, deadline_seconds=OUTER_SECONDS, graceful_seconds=GRACEFUL_SECONDS,
-                     forced_cleanup_seconds=FORCED_CLEANUP_SECONDS) -> dict:
-    """Stop only the owned child group; verify no owned survivor remains."""
+def stop_child_group(proc, deadline_seconds=None, graceful_seconds=GRACEFUL_SECONDS,
+                     forced_cleanup_seconds=FORCED_CLEANUP_SECONDS, immediate=False) -> dict:
+    """Stop only the owned child group and verify group disappearance.
+
+    `immediate=True` is used for safety stops: termination is initiated at once
+    instead of waiting out the remaining arm runtime. The graceful and forced
+    budgets apply to the *complete* cleanup operation, not to repeated waits.
+    """
     started = time.monotonic()
-    deadline = started + deadline_seconds
-    while time.monotonic() < deadline:
-        if proc.poll() is not None:
-            return {"ok": True, "reason": "child exited", "elapsed_seconds": time.monotonic() - started,
-                    "cleanup_reason": None, "bounded": True, "surviving_owned": []}
+    pgid = proc.pid
+    if not immediate and deadline_seconds:
+        wait_until = started + max(0.0, deadline_seconds)
+        while time.monotonic() < wait_until:
+            if proc.poll() is not None and not _group_members(pgid) and not _group_alive(pgid):
+                return {"ok": True, "reason": "child and owned group exited",
+                        "elapsed_seconds": time.monotonic() - started,
+                        "cleanup_elapsed_seconds": 0.0, "termination_initiated": False,
+                        "initiation_latency_seconds": None, "cleanup_reason": None,
+                        "bounded": True, "surviving_owned": []}
+            time.sleep(0.05)
+    cleanup_started = time.monotonic()
+    cleanup_deadline = cleanup_started + max(0.0, graceful_seconds) + max(0.0, forced_cleanup_seconds)
+    _signal_group(pgid, signal.SIGTERM)
+    initiation_latency = time.monotonic() - cleanup_started
+    grace_budget = max(0.0, min(graceful_seconds, cleanup_deadline - time.monotonic()))
+    try:
+        proc.wait(timeout=grace_budget)
+    except Exception:
+        pass
+    if _group_alive(pgid) or _group_members(pgid):
+        _signal_group(pgid, signal.SIGKILL)
+    force_budget = max(0.0, min(forced_cleanup_seconds, cleanup_deadline - time.monotonic()))
+    try:
+        proc.wait(timeout=force_budget)
+    except Exception:
+        pass
+    verify_deadline = time.monotonic() + max(0.0, cleanup_deadline - time.monotonic())
+    while time.monotonic() < verify_deadline:
+        if not _group_alive(pgid) and not _group_members(pgid):
+            break
         time.sleep(0.05)
-    try:
-        os.killpg(proc.pid, signal.SIGTERM)
-    except ProcessLookupError:
-        pass
-    try:
-        proc.wait(timeout=graceful_seconds)
-    except Exception:
-        pass
-    try:
-        os.killpg(proc.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass
-    try:
-        proc.wait(timeout=forced_cleanup_seconds)
-    except Exception:
-        pass
-    cleanup = _kill_process_group(proc.pid, forced_cleanup_seconds)
-    survivors = _group_members(proc.pid)
-    return {"ok": cleanup["ok"] and not survivors,
-            "reason": cleanup["reason"],
+    survivors = _group_members(pgid)
+    ok = not survivors and not _group_alive(pgid)
+    return {"ok": ok,
+            "reason": "bounded owned-group cleanup verified" if ok else "owned group members survived cleanup",
             "elapsed_seconds": time.monotonic() - started,
-            "cleanup_reason": "bounded process-group cleanup",
+            "cleanup_elapsed_seconds": time.monotonic() - cleanup_started,
+            "termination_initiated": True,
+            "initiation_latency_seconds": initiation_latency,
+            "cleanup_reason": "bounded process-group cleanup" if ok else "unverified process-group cleanup",
             "bounded": True, "surviving_owned": survivors}
 
 
@@ -658,64 +839,79 @@ def _scan_private(value, trail="") -> list:
 def prepare_publication(record) -> dict:
     """Explicit typed, bounded publication projection.
 
-    Only recognized fields with fixed types/enumerations are emitted. Nested
-    dictionaries, arbitrary raw strings, private keys and absolute paths are
-    rejected. Observer-OFF arms may not publish recorder-derived counts.
+    Arm, compute and observer authority are derived from the canonical arm ID
+    only; omitted or contradictory redundant fields cannot relax an OFF-arm
+    restriction. Configuration values are checked against the canonical
+    effective environment, not merely bounded strings. Diagnostics are fixed
+    and never echo rejected content.
     """
+    def reject(reason):
+        # Fixed reason strings only: no rejected value is ever reflected into
+        # diagnostics, artifacts or streams.
+        return {"allowed": False, "reason": reason}
     if not isinstance(record, dict):
-        return {"allowed": False, "reason": "publication record must be a mapping"}
+        return reject("publication record must be a mapping")
     private = _scan_private(record)
     if private:
-        return {"allowed": False, "reason": "private/raw evidence present", "present_classes": sorted(set(private))}
-    projection = {}
+        return {"allowed": False, "reason": "private/raw evidence present",
+                "present_classes": sorted(set(private))}
+    arm_id = record.get("arm_id")
+    if not isinstance(arm_id, str) or arm_id not in ARM_BY_ID:
+        return reject("arm identity is required and must be canonical")
+    canonical = canonical_arm(arm_id)
+    canonical_env = sanitized_env(arm_id)
+    projection = {"arm_id": arm_id, "compute": canonical["compute"],
+                  "observer": canonical["observer"]}
+    for field in ("compute", "observer"):
+        if field in record:
+            value = record[field]
+            if not isinstance(value, str) or value not in PUBLICATION_ENUMS[field]:
+                return reject(f"{field} is not an approved value")
+            if value != canonical[field]:
+                return reject(f"{field} contradicts the canonical arm")
     for field, allowed in PUBLICATION_ENUMS.items():
+        if field in ("arm_id", "compute", "observer"):
+            continue
         if field in record:
             value = record[field]
             if not isinstance(value, str) or value not in allowed:
-                return {"allowed": False, "reason": f"field {field} is not an approved value"}
+                return reject(f"{field} is not an approved value")
             projection[field] = value
     counts = record.get("bounded_counts")
     if counts is not None:
         if not isinstance(counts, dict):
-            return {"allowed": False, "reason": "bounded_counts must be a mapping"}
+            return reject("bounded_counts must be a mapping")
         if set(counts) - COUNT_FIELDS:
-            return {"allowed": False, "reason": "bounded_counts contains an unapproved field"}
+            return reject("bounded_counts contains an unapproved field")
         for key, value in counts.items():
-            if not isinstance(value, int) or isinstance(value, bool) or value < 0:
-                return {"allowed": False, "reason": f"bounded_counts[{key}] must be a non-negative integer"}
+            if (not isinstance(value, int) or isinstance(value, bool)
+                    or value < 0 or value > COUNT_BOUNDS[key]):
+                return reject("bounded_counts value is outside its approved bound")
         projection["bounded_counts"] = dict(counts)
     allowlist = record.get("config_allowlist")
     if allowlist is not None:
         if not isinstance(allowlist, dict):
-            return {"allowed": False, "reason": "config_allowlist must be a mapping"}
+            return reject("config_allowlist must be a mapping")
         for key, value in allowlist.items():
-            if key not in COMMON_ENV and key not in {"COLI_METAL_IQ2_XXS", "COLI_METAL_IQ2_ZC_REG",
-                                                      "C30E_CCTV", "C30E_CCTV_METAL"}:
-                return {"allowed": False, "reason": f"config_allowlist key {key} is not allowlisted"}
-            if not isinstance(value, str) or len(value) > 32:
-                return {"allowed": False, "reason": f"config_allowlist[{key}] is not a bounded string"}
+            if key not in canonical_env:
+                return reject("config_allowlist key is not canonical for this arm")
+            if not isinstance(value, str) or len(value) > 32 or value != canonical_env[key]:
+                return reject("config_allowlist value is not the canonical authorized value")
         projection["config_allowlist"] = dict(allowlist)
     bindings = record.get("integrity_bindings")
     if bindings is not None:
         if not isinstance(bindings, list) or len(bindings) > 16:
-            return {"allowed": False, "reason": "integrity_bindings must be a bounded list"}
+            return reject("integrity_bindings must be a bounded list")
         for value in bindings:
             if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value):
-                return {"allowed": False, "reason": "integrity binding must be a sha256 digest"}
+                return reject("integrity binding must be a sha256 digest")
         projection["integrity_bindings"] = list(bindings)
-    arm_id = projection.get("arm_id")
-    observer = projection.get("observer")
-    if observer == "OFF" and COUNT_FIELDS and set(projection.get("bounded_counts", {})) & RECORDER_COUNT_FIELDS:
-        return {"allowed": False, "reason": "observer-OFF arm may not publish recorder-derived counts"}
-    if observer == "ON" and (set(projection.get("bounded_counts", {})) & RECORDER_COUNT_FIELDS) \
-            and not projection.get("integrity_bindings"):
-        return {"allowed": False, "reason": "recorder-derived counts require integrity bindings"}
-    if arm_id is not None:
-        canonical = canonical_arm(arm_id)
-        if "compute" in projection and projection["compute"] != canonical["compute"]:
-            return {"allowed": False, "reason": "publication compute contradicts canonical arm"}
-        if observer is not None and observer != canonical["observer"]:
-            return {"allowed": False, "reason": "publication observer contradicts canonical arm"}
+    recorder_counts = set(projection.get("bounded_counts", {})) & RECORDER_COUNT_FIELDS
+    if recorder_counts:
+        if canonical["observer"] != "ON":
+            return reject("observer-OFF arm may not publish recorder-derived counts")
+        if not projection.get("integrity_bindings"):
+            return reject("recorder-derived counts require accepted evidence bindings")
     return {"allowed": True,
             "compact_evidence": projection,
             "publication_scope": "derived counts/classification/configuration allowlist/integrity bindings only",
@@ -743,25 +939,34 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
     """One bounded execution workflow exercised through synthetic children only.
 
     Every prerequisite is checked before process creation. The real Colibri
-    engine is never launched by this function: `command` must be a synthetic
-    child whose hash is bound by the authorization record. The campaign lock is
-    taken before identity/admission work so that reservation and execution are
-    serialized under one lock.
+    engine is never launched by this function: the *actual* command executable,
+    arguments and script content are bound by the authorization record. The
+    campaign lock is taken before identity/admission work so reservation and
+    execution are serialized under one lock.
     """
     result = {"schema": "c30e.e3b0r1.execution-result/1", "arm_id": arm_id,
               "campaign_id": campaign_id, "process_created": False,
               "actual_colibri_model_launches": 0, "status": "BLOCKED",
-              "reason": None, "cleanup": None, "publication": None}
+              "reason": None, "cleanup": None, "publication": None,
+              "finalization_ok": True, "cleanup_verified": True}
+    finalization_ok = True
+    cleanup_verified = True
+    started = None
+    proc = None
+    canonical = None
+    env = {}
     try:
         authorization = load_authorization(authorization_path, key_path)
     except (RuntimeError, OSError) as exc:
-        result["reason"] = f"authorization refused: {exc}"
+        result["reason"] = f"authorization refused: {type(exc).__name__}"
         return result
     if authorization["campaign_id"] != campaign_id:
         result["reason"] = "authorization campaign identity mismatch"
         return result
-    if authorization["implementation_revision"] != implementation_revision:
-        result["reason"] = "authorization implementation revision mismatch"
+    actual_revision = actual_implementation_revision()
+    if (not actual_revision or authorization["implementation_revision"] != actual_revision
+            or implementation_revision != actual_revision):
+        result["reason"] = "implementation revision is not the actual checked-out revision"
         return result
     canonical = canonical_arm(arm_id)
     if arm_id not in authorization["arms"]:
@@ -771,6 +976,28 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
     if not valid_thresholds(thresholds) or thresholds_digest(thresholds) != authorization["thresholds_sha256"]:
         result["reason"] = "threshold profile not approved"
         return result
+    # F01: bind the executable and arguments that will actually be executed.
+    if (not isinstance(command, (list, tuple)) or not command
+            or not all(isinstance(arg, str) for arg in command)):
+        result["reason"] = "executed command is not a valid argument vector"
+        return result
+    command = list(command)
+    child_path = Path(command[0])
+    if synthetic_child_path is not None and Path(synthetic_child_path).resolve() != child_path.resolve():
+        result["reason"] = "synthetic child identity path differs from the executed command executable"
+        return result
+    if not child_path.is_file():
+        result["reason"] = "synthetic child executable missing"
+        return result
+    if sha256_file(child_path) != authorization["synthetic_child_sha256"]:
+        result["reason"] = "executed command executable is not the authorized executable"
+        return result
+    if command != authorization["synthetic_child_invocation"]:
+        result["reason"] = "executed command arguments are not the authorized invocation"
+        return result
+    if invocation_fingerprint(command) != authorization["synthetic_child_fingerprint"]:
+        result["reason"] = "executed command fingerprint is not the authorized invocation"
+        return result
     ledger_path = Path(authorization["ledger_path"])
     lock_path = Path(authorization["lock_path"])
     probe = resource_probe or resource_facts
@@ -779,7 +1006,7 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
         lock_ctx = campaign_lock(lock_path)
         lock_ctx.__enter__()
     except RuntimeError as exc:
-        result["reason"] = f"execution lock unavailable: {exc}"
+        result["reason"] = f"execution lock unavailable: {type(exc).__name__}"
         return result
     try:
         expected_engine_hash = (authorization.get("synthetic_engine_sha256")
@@ -790,8 +1017,6 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
         if not identity["ok"]:
             result["reason"] = f"identity binding failed: {identity['reason']}"
             return result
-        # The real engine identity is recorded when the accepted build artifact
-        # is present; it is never launched here.
         real_engine = REPO / "c/qwen36"
         if real_engine.is_file():
             real_hash = sha256_file(real_engine)
@@ -805,17 +1030,10 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
             result["real_engine_identity"] = {"present": False,
                                               "matches_approved_identity": None,
                                               "sha256": None}
-        child_path = Path(synthetic_child_path or command[0])
-        if not child_path.is_file():
-            result["reason"] = "synthetic child executable missing"
-            return result
-        if sha256_file(child_path) != authorization["synthetic_child_sha256"]:
-            result["reason"] = "synthetic child identity is not the authorized identity"
-            return result
         try:
             ledger = load_ledger(ledger_path)
         except RuntimeError as exc:
-            result["reason"] = str(exc)
+            result["reason"] = type(exc).__name__
             return result
         if ledger.get("campaign_id") != campaign_id:
             result["reason"] = "ledger campaign identity contradicts authorization"
@@ -829,21 +1047,21 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
             reserve_attempt(ledger_path, arm=canonical["id"], campaign_id=campaign_id,
                             authorization=authorization)
         except RuntimeError as exc:
-            result["reason"] = f"attempt reservation refused: {exc}"
+            result["reason"] = f"attempt reservation refused: {type(exc).__name__}"
             return result
         env = sanitized_env(canonical["id"])
-        result["process_created"] = True
-        started = time.monotonic()
-        deadline = started + deadline_seconds
         status = "COMPLETED"
         reason = None
-        proc = None
         try:
-            proc = subprocess.Popen(list(command), env=env, start_new_session=True,
+            proc = subprocess.Popen(command, env=env, start_new_session=True,
                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            # Only a successfully created process marks this flag.
+            result["process_created"] = True
+            OWNED_PROCESS_GROUPS.add(proc.pid)
+            started = time.monotonic()
+            deadline = started + deadline_seconds
             while proc.poll() is None and time.monotonic() < deadline:
-                runtime_facts = runtime()
-                runtime_decision = monitor_decision(runtime_facts, thresholds, phase="runtime")
+                runtime_decision = monitor_decision(runtime(), thresholds, phase="runtime")
                 if not runtime_decision["ok"]:
                     status = "STOPPED"
                     reason = f"runtime monitor stop: {runtime_decision['reason']}"
@@ -853,48 +1071,74 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
                 status = "TIMEOUT"
                 reason = "outer execution deadline expired"
             elif proc.poll() is not None:
-                # Parent exit alone does not establish group cleanup.
                 survivors = [pid for pid in _group_members(proc.pid) if pid != proc.pid]
                 if survivors:
                     status = "FAILED"
                     reason = "owned child survived parent exit"
-                    try:
-                        os.killpg(proc.pid, signal.SIGTERM)
-                    except ProcessLookupError:
-                        pass
-                    time.sleep(0.1)
-                    _kill_process_group(proc.pid, forced_cleanup_seconds)
-                    try:
-                        proc.wait(timeout=forced_cleanup_seconds)
-                    except Exception:
-                        pass
-            cleanup = stop_child_group(proc, deadline_seconds=max(0.0, deadline - time.monotonic()),
+            # F04: safety stops and deadline expiry terminate the owned group
+            # immediately; no remaining arm runtime is waited out.
+            cleanup = stop_child_group(proc, immediate=True,
                                        graceful_seconds=graceful_seconds,
                                        forced_cleanup_seconds=forced_cleanup_seconds)
             result["cleanup"] = cleanup
-            if cleanup.get("surviving_owned"):
+            cleanup_verified = bool(cleanup.get("ok")) and not cleanup.get("surviving_owned")
+            if not cleanup_verified:
                 status = "FAILED"
-                reason = "owned process group members survived cleanup"
+                reason = reason or "owned process group cleanup could not be verified"
             elif status == "COMPLETED" and proc.returncode != 0:
                 status = "FAILED"
                 reason = f"child exited with status {proc.returncode}"
         except Exception as exc:
             status = "FAILED"
-            reason = f"execution error: {type(exc).__name__}: {exc}"
+            reason = f"execution error: {type(exc).__name__}"
             if proc is not None and proc.poll() is None:
-                result["cleanup"] = stop_child_group(proc, deadline_seconds=0,
-                                                    graceful_seconds=graceful_seconds,
-                                                    forced_cleanup_seconds=forced_cleanup_seconds)
+                result["cleanup"] = stop_child_group(proc, immediate=True,
+                                                     graceful_seconds=graceful_seconds,
+                                                     forced_cleanup_seconds=forced_cleanup_seconds)
+                cleanup_verified = bool((result["cleanup"]).get("ok")) and not (
+                    result["cleanup"]).get("surviving_owned")
         finally:
+            final_status = status
+            evidence = {"reason": reason, "cleanup_ok": cleanup_verified,
+                        "recovery_required": not cleanup_verified}
             try:
-                finalize_attempt(ledger_path, canonical["id"], status,
-                                 {"reason": reason,
-                                  "cleanup_ok": bool((result.get("cleanup") or {}).get("ok"))})
-            except RuntimeError:
-                pass
-        result["status"] = status
-        result["reason"] = reason
-        result["elapsed_seconds"] = time.monotonic() - started
+                finalize_attempt(ledger_path, canonical["id"], final_status, evidence)
+            except RuntimeError as exc:
+                finalization_ok = False
+                finalization_error = type(exc).__name__
+                # Best-effort persistent block; if storage itself failed this
+                # also fails and cannot falsely restore authority.
+                try:
+                    blocked = load_ledger(ledger_path)
+                    blocked["recovery_required"] = True
+                    atomic_write_json(ledger_path, blocked)
+                except Exception:
+                    pass
+            finally:
+                if proc is not None:
+                    OWNED_PROCESS_GROUPS.discard(proc.pid)
+    except Exception as exc:
+        result["status"] = "BLOCKED"
+        result["reason"] = f"execution refused: {type(exc).__name__}"
+    finally:
+        try:
+            lock_ctx.__exit__(None, None, None)
+        except Exception:
+            pass
+    if not cleanup_verified and result["process_created"]:
+        status = "FAILED"
+        reason = reason or "cleanup verification failed"
+    if not finalization_ok:
+        status = "BLOCKED"
+        reason = "persistent finalization failure"
+    result["finalization_ok"] = finalization_ok
+    result["cleanup_verified"] = cleanup_verified
+    result["status"] = status
+    result["reason"] = reason
+    result["elapsed_seconds"] = time.monotonic() - started if started is not None else 0.0
+    if not finalization_ok or not cleanup_verified or canonical is None:
+        result["publication"] = {"allowed": False, "reason": "finalization or cleanup verification failure"}
+    else:
         result["publication"] = prepare_publication({
             "arm_id": canonical["id"],
             "compute": canonical["compute"],
@@ -904,12 +1148,4 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
             "protocol_result": "UNAVAILABLE",
             "config_allowlist": {k: env[k] for k in sorted(env)},
         })
-    except Exception as exc:
-        result["status"] = "BLOCKED"
-        result["reason"] = f"execution refused: {type(exc).__name__}: {exc}"
-    finally:
-        try:
-            lock_ctx.__exit__(None, None, None)
-        except Exception:
-            pass
     return result
