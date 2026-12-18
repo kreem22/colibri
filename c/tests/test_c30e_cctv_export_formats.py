@@ -889,5 +889,75 @@ class ClosedDocumentMutationMatrix(FormatBase):
                               if p.name.startswith(".c30e-export-")], [])
 
 
+class SerializationGateControls(FormatBase):
+    """E2.4CR2R1 canonical SVG serialization closure.
+
+    The E2.4CR2 closed-document verifier compares parsed XML structures, but
+    XML parsing discards or normalizes certain serialization content: an
+    unused namespace declaration is consumed by the parser and never appears
+    in the attribute set, bytes following the root element are not retained,
+    and an equivalent numeric character entity decodes to the same parsed
+    value. Independent reproduction established that three such mutations are
+    invisible to structural comparison and were incorrectly accepted (mutation
+    A also passed the real publication mechanism). The correction requires
+    byte-exact agreement between the artifact and the independently
+    constructed canonical projection, applied only after all structural and
+    semantic checks. These controls prove the three serialization mutations
+    are rejected, that such a mutation cannot pass actual publication, and
+    that positive acceptance for both subjects is preserved.
+    """
+
+    def _serialization_mutations(self, text):
+        # A: additional unused namespace declaration on the root element.
+        mut_a = text.replace(
+            'xmlns="http://www.w3.org/2000/svg" ',
+            'xmlns="http://www.w3.org/2000/svg" '
+            'xmlns:unused="urn:PRIVATE_SENTINEL" ', 1)
+        # B: additional trailing LF after the canonical SVG.
+        mut_b = text + "\n"
+        # C: first "NO TIME AXIS" replaced by its numeric character entity.
+        mut_c = text.replace("NO TIME AXIS", "&#78;O TIME AXIS", 1)
+        return {
+            "unused_namespace_declaration": mut_a,
+            "trailing_lf_appended": mut_b,
+            "numeric_character_entity": mut_c,
+        }
+
+    def test_47_svg_serialization_mutations_rejected(self):
+        for subject in ("889", "17"):
+            with tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                bundle, model = self.prepare(root, subject)
+                text = R.render_svg(model).decode("utf-8")
+                mutations = self._serialization_mutations(text)
+                for name in sorted(mutations):
+                    mutated = mutations[name]
+                    self.assertNotEqual(mutated, text,
+                                        "mutation did not apply: " + name)
+                    with self.subTest(subject=subject, mutation=name):
+                        with self.assertRaises(C.ExportError) as ctx:
+                            F.check_svg(model, mutated.encode("utf-8"))
+                        self.assertEqual(ctx.exception.detail,
+                                         "svg_serialization_mismatch")
+
+    def test_48_publish_rejects_unused_namespace_declaration(self):
+        # Mutation A through the actual four-file publication mechanism must
+        # be refused, leaving no published target and no staging residue.
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle, model = self.prepare(root)
+            payloads = self.payloads(model)
+            payloads["sequence.svg"] = payloads["sequence.svg"].replace(
+                b'xmlns="http://www.w3.org/2000/svg" ',
+                b'xmlns="http://www.w3.org/2000/svg" '
+                b'xmlns:unused="urn:PRIVATE_SENTINEL" ', 1)
+            out = root / "out"
+            with self.assertRaises(C.ExportError):
+                CLI.publish(str(out), payloads, model)
+            self.assertFalse(out.exists())
+            self.assertEqual([p for p in root.iterdir()
+                              if p.name.startswith(".c30e-export-")], [])
+
+
 if __name__ == "__main__":
     unittest.main()

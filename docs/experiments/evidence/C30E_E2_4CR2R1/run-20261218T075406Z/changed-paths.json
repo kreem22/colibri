@@ -1,0 +1,16 @@
+{
+  "authorized_code_paths": [
+    "c/tests/c30e_cctv_export/formats.py",
+    "c/tests/test_c30e_cctv_export_formats.py"
+  ],
+  "changed_outside_authorized_code_scope": [],
+  "changed_tracked_paths": [
+    "c/tests/c30e_cctv_export/formats.py",
+    "c/tests/test_c30e_cctv_export_formats.py"
+  ],
+  "changed_within_authorized_code_scope": [
+    "c/tests/c30e_cctv_export/formats.py",
+    "c/tests/test_c30e_cctv_export_formats.py"
+  ],
+  "note": "Documentation/evidence/handover paths are added separately as authorized deliverables. No other tracked path is modified."
+}

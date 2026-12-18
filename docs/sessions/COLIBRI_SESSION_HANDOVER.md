@@ -7040,3 +7040,44 @@ all residual findings with precise structural diagnostics. Evidence:
 `docs/experiments/evidence/C30E_E2_4CR2/run-20261218T055311Z`; working record
 `docs/experiments/C30E_E2_4CR2_WORKING.md`. E2.4D, E2.5, E3, C31 and
 self-acceptance not authorized.
+
+## 66. E2.4CR2R1 — Canonical SVG Serialization Closure
+
+Baseline `1edd5934e520ebfd3374909121fc72b0d32e711a` verified locally, at the
+tracking ref and actual remote `fork/feature-C30E-CCTV`. Three independent
+serialization-gap mutations were reproduced as incorrectly accepted on the
+committed baseline: A additional unused namespace declaration
+`xmlns:unused="urn:PRIVATE_SENTINEL"` (also accepted through the real
+`CLI.publish` mechanism, publishing a mutated SVG), B additional trailing LF
+after the canonical SVG, C first `NO TIME AXIS` replaced with the numeric
+character entity `&#78;O TIME AXIS`. Root cause: the closed-document verifier
+compares parsed XML structures, and XML parsing discards or normalizes these
+serialization content (parser consumes unused namespace declarations; bytes
+after the root element are not retained; equivalent character entities decode
+to the same parsed value). Root-cause correction in
+`c/tests/c30e_cctv_export/formats.py`: `check_svg` computes the existing
+independent projection `_expected_svg_bytes(model)` once, reuses it for the
+structural comparison, and adds a final canonical serialization gate requiring
+byte-exact agreement between the artifact and the projection
+(`svg_serialization_mismatch`), applied only after every structural and
+semantic check so their precise diagnostics are preserved. No
+mutation-specific rules, no new parser/decoder/validator, renderer unchanged.
+Controls 134/134 passing (132 preserved + tests 47–48: serialization
+mutations A/B/C rejected for both subjects; mutation A refused through actual
+publication leaving no target and no staging residue). Structural diagnostics
+for the E2.4CR2 mutations unchanged (not shadowed by the gate). Positive
+acceptance preserved for both subjects; all eight A/B/C/D hashes and both
+export identities unchanged and deterministic across repeated renders
+(889 footage
+1a3a8cabbf8e52e15caf876f7ec2336af8bcdfb117f0fe8d8aec07a36a6eb3af; 889 ledger
+026d4f56fc2122b48670c46f2cb60faea8ef34252fa2ba6d1ab3761d4d26ada0; 889 review
+28d4f42dc789b671a460dbd0c11f15eadad6b953295f2e64d465d557b013f01d; 889 svg
+f60378cc101533819ec3ce278bf0425d67692c7215d3603640504631d471b426; 17 footage
+707628098ac31d5dbfcbffdc909970944949c4feb85acc4c4f292283b6ce35dc; 17 ledger
+30ceb95ad066b87ea15aeb58700a25d844c34d1142fb75b316fe17267b4c0d7e; 17 review
+0316ca01a7d91ebda7d5345eb689a3492a8b4327a8eda542d25db949c453988b; 17 svg
+05bc205e88d8a5ecd3be9a78a55711a3f678a535ca4ee7c4d91877ef56bd8615). Evidence:
+`docs/experiments/evidence/C30E_E2_4CR2R1/run-20261218T075406Z`; working
+record `docs/experiments/C30E_E2_4CR2R1_WORKING.md`. Trace export remains
+CLOCK_QUALIFICATION_REQUIRED; critical-path and recoverable-time eligibility
+UNKNOWN. E2.4D, E2.5, E3, C31 and self-acceptance not authorized.

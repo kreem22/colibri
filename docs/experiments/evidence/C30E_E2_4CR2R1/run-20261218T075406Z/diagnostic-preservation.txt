@@ -1,0 +1,10 @@
+== structural mutations (must keep precise structural diagnostics) ==
+comment_injected               RENDER: svg_unauthorized_comment
+css_hidden_marks_appended      RENDER: svg_document_mismatch:svg/style[3]:text
+heading_moved_outside          RENDER: svg_document_mismatch:svg/text[4]:attributes
+namespace_removed              RENDER: svg_document_mismatch:svg:tag
+tail_text_injected             RENDER: svg_document_mismatch:svg/title[0]:tail
+== serialization mutations (must hit the final gate) ==
+numeric_character_entity       RENDER: svg_serialization_mismatch
+trailing_lf_appended           RENDER: svg_serialization_mismatch
+unused_namespace_declaration   RENDER: svg_serialization_mismatch

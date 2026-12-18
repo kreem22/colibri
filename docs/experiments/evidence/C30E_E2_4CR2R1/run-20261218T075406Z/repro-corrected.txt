@@ -1,0 +1,7 @@
+BASE  ACCEPTED (legitimate artifact; must be accepted)
+A     REJECTED (RENDER: svg_serialization_mismatch) (unused namespace declaration)
+B     REJECTED (RENDER: svg_serialization_mismatch) (extra trailing LF)
+C     REJECTED (RENDER: svg_serialization_mismatch) (numeric character entity &#78;)
+Apub REJECTED (RENDER: svg_serialization_mismatch)
+      publication target present: False
+      staging residue: none

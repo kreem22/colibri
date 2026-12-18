@@ -1,0 +1,7 @@
+BASE  ACCEPTED (legitimate artifact; must be accepted)
+A     ACCEPTED (unused namespace declaration)
+B     ACCEPTED (extra trailing LF)
+C     ACCEPTED (numeric character entity &#78;)
+Apub ACCEPTED (published; target exists: True)
+      publication target present: True
+      staging residue: none

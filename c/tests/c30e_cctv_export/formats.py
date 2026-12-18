@@ -779,7 +779,23 @@ def check_svg(model: dict[str, Any], data: bytes) -> None:
     # E2.4C presentation contract), covering namespace, hierarchy, ordering,
     # multiplicity, attributes, text, tails, stylesheet, geometry and
     # authorization of every document part.
-    _check_svg_closed_document(model, text, vw, vh)
+    #
+    # E2.4CR2R1: the canonical projection is computed once and reused for
+    # both the structural comparison and the final serialization gate.
+    expected_bytes = _expected_svg_bytes(model)
+    _check_svg_closed_document(model, text, vw, vh, expected_bytes)
+    # E2.4CR2R1: final canonical serialization gate. XML parsing discards or
+    # normalizes serialization content — unused namespace declarations are
+    # consumed by the parser, bytes after the root element are not retained,
+    # and equivalent character entities decode to the same parsed value — so
+    # structural agreement alone does not establish serialization integrity.
+    # Require byte-exact agreement between the artifact and the independently
+    # constructed canonical projection. This gate runs only after every
+    # structural and semantic check above has passed, so their precise
+    # diagnostics are preserved. No mutation-specific rules: any byte-level
+    # divergence from the canonical projection fails.
+    if data != expected_bytes:
+        _fail("svg_serialization_mismatch")
 
 
 # --------------------------------------------------------------------------
@@ -1038,7 +1054,8 @@ def _compare_svg_nodes(expected: ET.Element, actual: ET.Element,
 
 
 def _check_svg_closed_document(model: dict[str, Any], text: str,
-                               vw: float, vh: float) -> None:
+                               vw: float, vh: float,
+                               expected_bytes: bytes) -> None:
     # Deterministic serialization policy: exact declaration, no comments,
     # processing instructions, doctypes or extra declarations.
     if not text.startswith(SVG_XML_DECLARATION):
@@ -1060,8 +1077,9 @@ def _check_svg_closed_document(model: dict[str, Any], text: str,
         _fail("svg_unauthorized_processing_instruction")
 
     # Complete structural agreement with the independently constructed
-    # expected document projection.
-    expected_root = ET.fromstring(_expected_svg_bytes(model))
+    # expected document projection (canonical bytes computed once by the
+    # caller and reused here and by the final serialization gate).
+    expected_root = ET.fromstring(expected_bytes)
     _compare_svg_nodes(expected_root, actual_root, "svg")
 
     # Finite, bounded, contract-consistent coordinates: every coordinate
