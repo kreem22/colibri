@@ -45,9 +45,11 @@ def env_for(camera):
     return env
 
 
-def request_bytes():
-    return (b"SUBMIT 1 0 " + str(len(PROMPT)).encode() +
-            b" 2 0 1\n" + PROMPT + b"\n")
+def request_bytes(prompt=None):
+    """Protocol request frame for `prompt` (the accepted M5BR2 prompt by default)."""
+    payload = PROMPT if prompt is None else prompt
+    return (b"SUBMIT 1 0 " + str(len(payload)).encode() +
+            b" 2 0 1\n" + payload + b"\n")
 
 
 class ProtocolReader:
@@ -124,11 +126,21 @@ def _data_length(parts):
     return length
 
 
-def run_direct(out, camera, load_timeout=300, request_timeout=180, exit_timeout=30):
+def run_direct(out, camera, load_timeout=300, request_timeout=180, exit_timeout=30,
+               *, engine=None, env=None, prompt=None, request=None):
+    """Accepted M5BR2 protocol session.
+
+    The optional `engine`, `env`, `prompt` and `request` parameters exist so
+    that model-free qualification can drive *this* protocol implementation with
+    deterministic stand-ins. The defaults reproduce the accepted production
+    behaviour exactly.
+    """
     out.mkdir(parents=True, exist_ok=False)
-    (out / "request.bin").write_bytes(request_bytes())
-    (out / "prompt.txt").write_bytes(PROMPT + b"\n")
-    env = env_for(camera)
+    engine_path = Path(engine) if engine is not None else ENGINE
+    payload = request if request is not None else request_bytes(prompt)
+    (out / "request.bin").write_bytes(payload)
+    (out / "prompt.txt").write_bytes((PROMPT if prompt is None else prompt) + b"\n")
+    env = env_for(camera) if env is None else env
     (out / "environment.json").write_text(json.dumps(
         {k: env[k] for k in sorted(env) if k in {
             "SNAP", "SERVE", "KV_SLOTS", "Q36_MAXT", "OMP_NUM_THREADS",
@@ -141,7 +153,7 @@ def run_direct(out, camera, load_timeout=300, request_timeout=180, exit_timeout=
     raw_fp = (out / "protocol.raw").open("wb")
     parsed_fp = (out / "protocol.jsonl").open("w")
     stderr_fp = (out / "stderr.log").open("wb")
-    proc = subprocess.Popen([str(ENGINE), "1", "4"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    proc = subprocess.Popen([str(engine_path), "1", "4"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             bufsize=0,
                             stderr=stderr_fp, env=env,
                             cwd=ROOT / "c", start_new_session=True)
@@ -174,7 +186,7 @@ def run_direct(out, camera, load_timeout=300, request_timeout=180, exit_timeout=
                 break
             if line.startswith(b"LOAD_FAIL"):
                 raise RuntimeError(line.decode("utf-8", "replace").strip())
-        proc.stdin.write(request_bytes())
+        proc.stdin.write(payload)
         proc.stdin.flush()
         request_sent = time.monotonic()
         result["request_sent_monotonic_ns"] = time.monotonic_ns()

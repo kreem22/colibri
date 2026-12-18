@@ -27,6 +27,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -48,6 +49,7 @@ FORCED_CLEANUP_SECONDS = 10
 SHUTDOWN_SECONDS = 30
 REV_RE = re.compile(r"^[0-9a-f]{40}$")
 AUTH_SCHEMA = "c30e.e3b0r1.authorization/1"
+RECOVERY_SCHEMA = "c30e.e3b1a.recovery/1"
 AUTHORITY_KIND = "SYNTHETIC_ONLY"
 
 # Retained only as a compatibility marker for the E3B0 public-constant
@@ -66,6 +68,7 @@ COUNT_BOUNDS = {
 }
 
 # Safety probes are bounded in time; a stalled or missing probe must fail closed.
+PROCESS_DISCOVERY_TIMEOUT_SECONDS = 5.0
 PROBE_TIMEOUT_SECONDS = 5.0
 
 # Process groups owned by this campaign. Only these groups may be excluded from
@@ -318,6 +321,11 @@ def classify_processes(lines, *, own_pid=None, own_pgid=None,
              "bionic", "mlx", "python", "python3", "python3.11", "python3.12", "python3.13",
              "ollama_llama_server"}
     prefixes = ("qwen", "glm", "olmoe", "kimi", "inkling", "llama-server", "mlx")
+    if not isinstance(lines, (list, tuple)) or len(lines) == 0:
+        # A successful probe that returns no process rows is incomplete
+        # discovery, not proof that no competing process exists.
+        return {"concurrent_large_model_risk": None, "risk_class_names": [],
+                "process_discovery_status": "empty"}
     risky = []
     for line in lines:
         parts = line.split()
@@ -381,6 +389,31 @@ def resource_facts() -> dict:
         "process_discovery_status": process_state["process_discovery_status"],
         "readings_valid": mem is not None and swap_mib is not None and disk is not None,
     }
+
+
+def call_with_timeout(fn, timeout):
+    """Call `fn` with a hard time bound.
+
+    A blocking probe can never extend the execution deadline: the call is made
+    in a worker thread and abandoned (its result ignored) when the bound
+    expires.
+    """
+    box = {}
+
+    def target():
+        try:
+            box["value"] = fn()
+        except BaseException as exc:  # noqa: BLE001 - propagated to the caller
+            box["error"] = exc
+
+    worker = threading.Thread(target=target, daemon=True)
+    worker.start()
+    worker.join(max(0.0, float(timeout)))
+    if worker.is_alive():
+        return False, None
+    if "error" in box:
+        raise box["error"]
+    return True, box.get("value")
 
 
 def _finite_in_domain(value, minimum, maximum) -> bool:
@@ -649,6 +682,14 @@ def reserve_attempt(ledger_path, *, arm, campaign_id, authorization) -> dict:
         raise RuntimeError("ledger attempt budget is not the approved budget")
     if ledger.get("recovery_required") is True:
         raise RuntimeError("campaign blocked pending explicit recovery of an unresolved reservation or cleanup failure")
+    if ledger.get("campaign_stop") is not None:
+        raise RuntimeError("campaign stopped persistently; further arm admission is refused")
+    unresolved = [a.get("arm") for a in ledger.get("attempts", [])
+                  if a.get("status") == "RESERVED"]
+    if unresolved:
+        # An unresolved reservation blocks every later arm, including after a
+        # process restart, until explicit recovery resolves it.
+        raise RuntimeError("campaign blocked by an unresolved reservation")
     if len(ledger.get("attempts", [])) >= MAX_ATTEMPTS:
         raise RuntimeError("campaign launch budget exhausted")
     if any(a.get("arm") == canonical["id"] for a in ledger.get("attempts", [])):
@@ -660,6 +701,53 @@ def reserve_attempt(ledger_path, *, arm, campaign_id, authorization) -> dict:
     ledger["attempts"].append(attempt)
     atomic_write_json(ledger_path, ledger)
     return attempt
+
+
+def stop_campaign(ledger_path, *, reason, evidence=None) -> dict:
+    """Persistently stop the campaign so later arms are refused.
+
+    The consumed attempt budget is never replenished and no attempt record is
+    removed; recovery must be explicit and separately authorized.
+    """
+    ledger = load_ledger(ledger_path)
+    ledger["campaign_stop"] = {"reason": reason,
+                               "at": datetime.now(timezone.utc).isoformat(),
+                               "evidence": evidence or {}}
+    ledger["recovery_required"] = True
+    atomic_write_json(ledger_path, ledger)
+    return ledger["campaign_stop"]
+
+
+def recover_campaign(ledger_path, *, recovery_record, key_path) -> dict:
+    """Explicitly recover a stopped campaign.
+
+    The recovery record is externally supplied and HMAC-bound, must name the
+    same campaign and state a reason. Recovery never removes attempts and
+    never replenishes the consumed launch budget.
+    """
+    try:
+        record = json.loads(Path(recovery_record).read_text())
+    except Exception as exc:
+        raise RuntimeError(f"recovery record unreadable: {type(exc).__name__}") from exc
+    if not isinstance(record, dict) or record.get("schema") != RECOVERY_SCHEMA:
+        raise RuntimeError("recovery record schema invalid")
+    key = Path(key_path).read_bytes()
+    expected = _sign_record(record, key)
+    if not hmac.compare_digest(expected, str(record.get("signature", ""))):
+        raise RuntimeError("recovery record signature invalid")
+    ledger = load_ledger(ledger_path)
+    if record.get("campaign_id") != ledger.get("campaign_id"):
+        raise RuntimeError("recovery record campaign identity mismatch")
+    if not record.get("reason"):
+        raise RuntimeError("recovery record must state a reason")
+    unresolved = [a for a in ledger.get("attempts", []) if a.get("status") == "RESERVED"]
+    if unresolved:
+        raise RuntimeError("recovery refused while an attempt remains unresolved")
+    ledger.pop("campaign_stop", None)
+    ledger["recovery_required"] = False
+    ledger["recovered_at"] = datetime.now(timezone.utc).isoformat()
+    atomic_write_json(ledger_path, ledger)
+    return ledger
 
 
 def finalize_attempt(ledger_path, arm, status, evidence=None) -> dict:
@@ -695,8 +783,19 @@ def _group_alive(pgid) -> bool:
         return True
 
 
-def _group_members(pgid):
-    out = subprocess.run(["ps", "-axo", "pid=,pgid="], capture_output=True, text=True, check=False).stdout
+def _group_members(pgid, timeout=PROCESS_DISCOVERY_TIMEOUT_SECONDS):
+    """Owned-group members, or None when discovery could not be completed.
+
+    Process discovery is time-bounded: an unbounded or failing discovery can
+    never be used to claim cleanup success.
+    """
+    try:
+        out = subprocess.run(["ps", "-axo", "pid=,pgid="], capture_output=True, text=True,
+                             check=False, timeout=timeout).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if out is None:
+        return None
     members = []
     for line in out.splitlines():
         parts = line.split()
@@ -767,14 +866,24 @@ def stop_child_group(proc, deadline_seconds=None, graceful_seconds=GRACEFUL_SECO
     except Exception:
         pass
     verify_deadline = time.monotonic() + max(0.0, cleanup_deadline - time.monotonic())
+    discovery_ok = True
     while time.monotonic() < verify_deadline:
-        if not _group_alive(pgid) and not _group_members(pgid):
+        members = _group_members(pgid)
+        if members is None:
+            discovery_ok = False
+            break
+        if not _group_alive(pgid) and not members:
             break
         time.sleep(0.05)
     survivors = _group_members(pgid)
-    ok = not survivors and not _group_alive(pgid)
+    if survivors is None:
+        discovery_ok = False
+        survivors = []
+    ok = discovery_ok and not survivors and not _group_alive(pgid)
     return {"ok": ok,
-            "reason": "bounded owned-group cleanup verified" if ok else "owned group members survived cleanup",
+            "reason": ("bounded owned-group cleanup verified" if ok else
+                       ("owned group members survived cleanup" if discovery_ok else
+                        "owned-group cleanup could not be verified: process discovery incomplete")),
             "elapsed_seconds": time.monotonic() - started,
             "cleanup_elapsed_seconds": time.monotonic() - cleanup_started,
             "termination_initiated": True,
@@ -1038,7 +1147,10 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
         if ledger.get("campaign_id") != campaign_id:
             result["reason"] = "ledger campaign identity contradicts authorization"
             return result
-        facts = probe()
+        probe_ok, facts = call_with_timeout(probe, PROBE_TIMEOUT_SECONDS)
+        if not probe_ok:
+            result["reason"] = "fresh admission refused: resource probe did not complete within its bound"
+            return result
         decision = monitor_decision(facts, thresholds, phase="launch")
         if not decision["ok"]:
             result["reason"] = f"fresh admission refused: {decision['reason']}"
@@ -1061,12 +1173,21 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
             started = time.monotonic()
             deadline = started + deadline_seconds
             while proc.poll() is None and time.monotonic() < deadline:
-                runtime_decision = monitor_decision(runtime(), thresholds, phase="runtime")
+                remaining = deadline - time.monotonic()
+                probe_bound = max(0.0, min(PROBE_TIMEOUT_SECONDS, remaining))
+                probe_ok, runtime_facts = call_with_timeout(runtime, probe_bound)
+                if not probe_ok:
+                    status = "STOPPED"
+                    reason = "runtime monitor stop: resource probe exceeded its bounded deadline"
+                    break
+                runtime_decision = monitor_decision(runtime_facts, thresholds, phase="runtime")
                 if not runtime_decision["ok"]:
                     status = "STOPPED"
                     reason = f"runtime monitor stop: {runtime_decision['reason']}"
                     break
-                time.sleep(monitor_interval)
+                sleep_for = min(monitor_interval, max(0.0, deadline - time.monotonic()))
+                if sleep_for > 0:
+                    time.sleep(sleep_for)
             if proc.poll() is None and time.monotonic() >= deadline:
                 status = "TIMEOUT"
                 reason = "outer execution deadline expired"
@@ -1101,9 +1222,18 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
             final_status = status
             evidence = {"reason": reason, "cleanup_ok": cleanup_verified,
                         "recovery_required": not cleanup_verified}
+            if final_status == "STOPPED":
+                # A binding campaign-stop condition persists and refuses any
+                # further arm admission.
+                try:
+                    stop_campaign(ledger_path, reason=reason or "runtime stop condition",
+                                  evidence={"arm": canonical["id"]})
+                except Exception:
+                    finalization_ok = False
             try:
                 finalize_attempt(ledger_path, canonical["id"], final_status, evidence)
-            except RuntimeError as exc:
+            except Exception as exc:
+                # Any persistence failure prevents success and publication.
                 finalization_ok = False
                 finalization_error = type(exc).__name__
                 # Best-effort persistent block; if storage itself failed this
@@ -1111,6 +1241,9 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
                 try:
                     blocked = load_ledger(ledger_path)
                     blocked["recovery_required"] = True
+                    blocked["campaign_stop"] = {"reason": "unresolved attempt finalization",
+                                                "at": datetime.now(timezone.utc).isoformat(),
+                                                "evidence": {}}
                     atomic_write_json(ledger_path, blocked)
                 except Exception:
                     pass

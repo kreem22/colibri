@@ -98,6 +98,10 @@ def budget_control():
                                        engine_executable_path=stand_in)
         for arm in ("cpu-off", "cpu-on", "metal-off", "metal-on"):
             camp.reserve_attempt(ledger, arm=arm, campaign_id="camp-1", authorization=auth)
+            # An attempt that is still unresolved blocks later arms, so each
+            # synthetic attempt is finalized before the next reservation. A
+            # failed or timed-out attempt consumes its reservation permanently.
+            camp.finalize_attempt(ledger, arm, "FAILED_TIMEOUT" if arm == "cpu-off" else "COMPLETED")
         for bad in (
             lambda: camp.reserve_attempt(ledger, arm="cpu-off", campaign_id="camp-1", authorization=auth),
             lambda: camp.reserve_attempt(d / "other-ledger.json", arm="cpu-off", campaign_id="camp-1", authorization=auth),
@@ -112,9 +116,7 @@ def budget_control():
                 pass
         state = json.loads(ledger.read_text())
         assert len(state["attempts"]) == 4
-        camp.finalize_attempt(ledger, "cpu-off", "FAILED_TIMEOUT")
-        state = json.loads(ledger.read_text())
-        assert len(state["attempts"]) == 4 and state["attempts"][0]["status"] == "FAILED_TIMEOUT"
+        assert state["attempts"][0]["status"] == "FAILED_TIMEOUT"
     return {"one_per_arm": True, "campaign_max": 4, "persistent_across_restart": True,
             "failed_attempt_consumes": True, "stale_or_unauthorized_rejected": True,
             "alternate_ledger_path_rejected": True}
