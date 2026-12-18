@@ -57,6 +57,7 @@ import e24d_campaign as CAMP              # accepted campaign runner (read-only)
 import test_c30e_cctv_export_e24d as E    # accepted independent reconciliation
 import e24d_independent_check as E24D     # accepted source-grounded checker
 import test_c30e_cctv_export as T         # accepted subject/pin bindings (read-only)
+import e25r2_dependency_fixture as R2FIX   # focused E2.5R2R1 compiled fixture
 
 # ---------------------------------------------------------------------------
 # Pinned constants reused verbatim from accepted E2.4DR1R1 evidence. These are
@@ -505,6 +506,43 @@ def phase_verdict(checks: dict, mandatory_blockers: list[str],
     }
 
 
+def run_e25r2_compiled_configs() -> dict:
+    """Compile and execute every focused fixture scenario in normal and
+    fail-fast ASan/UBSan configurations, retaining actual commands/statuses."""
+    results = {}
+    with tempfile.TemporaryDirectory(prefix="e25r2r1-compiled-") as td:
+        root = Path(td)
+        for name, sanitizers in (("normal", False), ("failfast_asan_ubsan", True)):
+            compile_cmd = R2FIX.compile_command(sanitizers)
+            build = subprocess.run(compile_cmd, cwd=str(REPO), capture_output=True,
+                                   text=True, check=False)
+            scenario_results = []
+            if build.returncode == 0:
+                binary = Path(compile_cmd[compile_cmd.index("-o") + 1])
+                env = dict(os.environ)
+                if sanitizers:
+                    env["ASAN_OPTIONS"] = "halt_on_error=1:abort_on_error=1:detect_leaks=0"
+                    env["UBSAN_OPTIONS"] = "halt_on_error=1:print_stacktrace=1"
+                for scenario in R2FIX.PLANS:
+                    output = root / f"{name}-{scenario}.bin"
+                    cmd = [str(binary), scenario, str(output)]
+                    proc = subprocess.run(cmd, cwd=str(REPO), capture_output=True,
+                                          text=True, check=False, env=env)
+                    scenario_results.append({"scenario": scenario, "command": cmd,
+                                             "exit_status": proc.returncode,
+                                             "stderr": proc.stderr.strip()})
+            results[name] = {
+                "compile_command": compile_cmd,
+                "compile_exit_status": build.returncode,
+                "compile_stderr": build.stderr.strip(),
+                "scenarios": scenario_results,
+                "ok": build.returncode == 0 and len(scenario_results) == len(R2FIX.PLANS)
+                      and all(r["exit_status"] == 0 for r in scenario_results),
+            }
+    return {"configs": results,
+            "ok": all(r["ok"] for r in results.values())}
+
+
 def run_e25r2_controls() -> dict:
     """Run the focused E2.5R2 component qualification controls."""
     proc = subprocess.run(
@@ -700,6 +738,9 @@ def main(argv: list[str]) -> int:
     r2_controls = run_e25r2_controls()
     write_json(evidence / "e25r2-controls.json", r2_controls)
 
+    r2_compiled = run_e25r2_compiled_configs()
+    write_json(evidence / "e25r2-compiled-configs.json", r2_compiled)
+
     recon = reconcile_subjects()
     write_json(evidence / "integration-reconciliation.json", recon)
 
@@ -713,6 +754,7 @@ def main(argv: list[str]) -> int:
         "controls_231_ok": controls["ok"],
         "focused_controls_ok": focused["ok"],
         "e25r2_controls_ok": r2_controls["ok"],
+        "e25r2_compiled_configs_ok": r2_compiled["ok"],
         "integrated_reconciliation_ok": recon["ok"],
         "frozen_validator_fixture_ok": fixture["ok"],
     }

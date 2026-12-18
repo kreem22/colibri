@@ -85,7 +85,7 @@ class Edge(ctypes.Structure):
                 ("observed", ctypes.c_uint8), ("source_rule", ctypes.c_char * 64)]
 
 
-def build_fixture(sanitizers: bool = False) -> Path:
+def compile_command(sanitizers: bool = False) -> list[str]:
     out = HERE / ".e25r2-fixture"
     out.mkdir(exist_ok=True)
     binary = out / ("e25r2-recorder-san" if sanitizers else "e25r2-recorder")
@@ -99,8 +99,13 @@ def build_fixture(sanitizers: bool = False) -> Path:
             "-lpthread"]
     if sanitizers:
         cmd.append("-fsanitize=address,undefined")
+    return cmd
+
+
+def build_fixture(sanitizers: bool = False) -> Path:
+    cmd = compile_command(sanitizers)
     subprocess.run(cmd, check=True, capture_output=True, text=True)
-    return binary
+    return Path(cmd[cmd.index("-o") + 1])
 
 
 def records(path: Path):
