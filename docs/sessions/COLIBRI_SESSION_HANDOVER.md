@@ -6777,3 +6777,41 @@ working record `docs/experiments/C30E_E2_3C1_M5BR2_WORKING.md`; contract
 limit, single producer and 64 MiB ceiling remain. STOP for independent review.
 No self-acceptance, optimization or C31. Critical-path and recoverable-time
 eligibility: UNKNOWN.
+
+## 57. E2.4A — Footage Export and Interpretation Architecture Contract
+
+Baseline `0d916df1fdf9912cd6bdfd71dcae90344d0b7164` was verified locally, at the
+tracking ref and actual remote `fork/feature-C30E-CCTV` before work. Only this
+append-only entry and the new proposed contract
+`docs/experiments/C30E_E2_4A_FOOTAGE_EXPORT_CONTRACT.md` changed; no production
+source, recorder, schema, validator, capture adapter, existing qualification
+tooling or historical evidence was modified.
+
+The contract defines the standalone deterministic offline export architecture
+for accepted Computational CCTV footage: explicit role/digest-bound inputs and
+fail-closed authority binding, a typed schema/layout descriptor with no native
+C ABI assumptions, a single immutable interpretation model and four traceable
+outputs (A canonical JSON, B Markdown review, C default no-time ordinal SVG
+with gated future Chrome Trace only, D canonical JSONL ledger). It fixes
+observed/source-derived/inferred/unknown evidence classes, temporal and
+relationship non-fabrication rules, six coverage layers, allowlisted output
+fields, resource/privacy/hostile-evidence policies, atomic four-file
+publication, a requirement-to-fixture qualification matrix using the committed
+17-event fixture, 889-event M5BR1 footage, M5BR2 corrected canonical result and
+historical/negative evidence, retained-evidence examples, and the proposed
+E2.4B/C/D decomposition with protected paths and stop conditions.
+
+Preserved limitations: 889-event plan remains canonical INDETERMINATE with
+unqualified mask 9 (IDENTITY|RELATIONSHIP) from M5BR2 F01; M5BR1 r1–r6 remain
+historical and r6 cannot supersede it; the independent 17-event fixture remains
+COMPLETE_FOR_PROFILE; 3,902 E1 GPU commands vs 32 camera-admitted commands
+(with 16/forward, 2 forwards, 965 plan, single producer, 64 MiB capture ceiling)
+are kept distinct; whole-request coverage, GPU device intervals, clock error,
+SCHEDULED state, per-dispatch MULTI chains, parented CPU-fallback tasks,
+caller-provenance authentication, critical-path eligibility and recoverable-time
+eligibility remain UNAVAILABLE/UNKNOWN. No model launch, Metal execution,
+LLDB, network, validation rerun, optimization or C31 work occurred. This is a
+proposed contract only, not implemented or self-accepted. STOP for independent
+architectural review, including open decisions D1–D12 (attestation authoring,
+SVG alternative vs trace, qualified-time gate, scope context, layout descriptor
+approval, resource budgets).
