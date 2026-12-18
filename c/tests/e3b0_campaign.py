@@ -97,11 +97,21 @@ def resource_facts():
     swap=subprocess.run(["sysctl","-n","vm.swapusage"],capture_output=True,text=True,check=False).stdout
     s=re.search(r"used = ([0-9.]+)M",swap)
     procs=subprocess.run(["ps","-axo","pid=,comm="],capture_output=True,text=True,check=False).stdout
-    risky=[]; names=("qwen","glm","olmoe","kimi","inkling","lmstudio","lm-studio","bionic","llama","mlx","python","model","serve")
+    risky=[]
+    exact={"ollama","llama-server","llama-server.exe","lms","lmstudio","lm-studio","bionic","mlx",
+           "python","python3","python3.11","python3.12","python3.13","ollama_llama_server"}
+    prefixes=("qwen","glm","olmoe","kimi","inkling","llama-server","mlx")
+    # Exclude only this monitor and its invoking shell; any other Python/MLX or
+    # model-serving executable remains an unresolved large-model risk.
+    own={str(os.getpid()), str(os.getppid())}
     for line in procs.splitlines():
+        parts=line.split()
+        pid=parts[0] if parts else ""
         low=line.lower()
+        if pid in own: continue
         if "e3b0_campaign" in low or "e3a_runtime_readiness" in low or "python3 -c" in low: continue
-        if any(n in low for n in names): risky.append(line.strip().split()[1] if len(line.split())>=2 else line.strip())
+        base=(parts[1] if len(parts)>=2 else line.strip()).rsplit("/",1)[-1].lower()
+        if base in exact or base.startswith(prefixes): risky.append(base)
     return {"memory_free_percent":int(m.group(1)) if m else None,"swap_used_mib":float(s.group(1)) if s else None,
             "disk_free_gib":shutil.disk_usage(REPO).free/(1024**3),"concurrent_large_model_risk":bool(risky),
             "risk_class_names":sorted(set(risky)),"readings_valid":bool(m and s)}
