@@ -1,6 +1,6 @@
 # C30E E3A — Runtime Observer Qualification Readiness Record
 
-**Status: MODEL-FREE CONTRACT AND GATE EVALUATION COMPLETE — LAUNCH BLOCKED; independent E3A review required.**
+**Status: READY FOR INDEPENDENT E3A REVIEW — runtime execution NOT AUTHORIZED.**
 
 **Authorized baseline:** `8ae15ccef6859be7a98a6b065b916fd5382d49f0`.
 Before modification, local HEAD, `fork/feature-C30E-CCTV` tracking ref and
@@ -134,14 +134,21 @@ Current final gate run:
 | Launch budget = 4 | PASS |
 | Acceptance thresholds present | PASS |
 | Concurrent large-model risk | none detected |
-| Free memory | 65%, ≥40% |
-| Free disk | 18.56 GiB, ≥2 GiB |
-| Absolute swap used | **2671.75 MiB > 2600 MiB — FAIL** |
+| Free memory | 62%, ≥40% |
+| Free disk | 18.37 GiB, ≥2 GiB |
+| Absolute swap used | 2559.75 MiB, ≤2600 MiB |
 | Independent runtime authorization | NOT GRANTED |
 
-**Gate disposition: BLOCKED — resource admission failed (swap) and runtime
-execution is unauthorized.** No launch is permitted. No service was stopped to
-alter this result.
+**Final isolated-tree gate disposition:
+`READY_FOR_INDEPENDENT_REVIEW_NOT_AUTHORIZED`.** All model-free readiness checks
+passed, but no runtime authorization exists and no launch was performed.
+
+Resource conditions changed during local preflight. An earlier run failed closed
+with absolute swap 2671.75 MiB (>2600 MiB); another detected a concurrent-model
+risk due to an argument-matching false positive. Those failures are preserved as
+negative development evidence, not silently replaced. The final isolated run
+used the corrected executable-name-only process check and measured 2559.75 MiB
+swap, within the accepted limit. No service was stopped to alter resources.
 
 The gate's independent process check inspects executable names only and does not
 publish raw process arguments. Host resource observations are point-in-time E3A
@@ -151,11 +158,13 @@ resource admission.
 ## 7. Evidence and protected boundaries
 
 Compact model-free readiness evidence is at
-`docs/experiments/evidence/C30E_E3A/run-20260718T050200Z/` and includes the
+`docs/experiments/evidence/C30E_E3A/run-20260718T050300Z/` and includes the
 profile, gate verdict, host facts, protocol output, 15 negative controls,
-protected-path result and SHA-256 manifest. Two earlier local diagnostic gate
-runs are retained as negative development evidence and are not qualification
-results.
+protected-path result and SHA-256 manifest. It was produced from an isolated
+checkout of tested implementation `ad2f6e239bb84658819424205f0b8bcaabf7f94d`
+with an unmodified isolated copy of the reference executable. Earlier local
+diagnostic gate runs are retained as negative development evidence and are not
+qualification results.
 
 Preserved: 965-event capture allocation, 16-command cap per eligible forward,
 two-forward limit, single producer, 64 MiB ceiling, 889-event INDETERMINATE mask

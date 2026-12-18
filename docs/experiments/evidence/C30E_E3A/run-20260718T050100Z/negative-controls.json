@@ -1,0 +1,22 @@
+{
+  "count": 15,
+  "ok": true,
+  "passed": 15,
+  "results": {
+    "concurrent_large_model": true,
+    "excessive_launch_budget": true,
+    "failed_resource_free": true,
+    "failed_resource_swap": true,
+    "incompatible_configuration": true,
+    "missing_thresholds": true,
+    "model_identity": true,
+    "protected_change": true,
+    "resource_disk": true,
+    "unqualified_extraction": true,
+    "unqualified_protocol": true,
+    "unresolved_cleanup": true,
+    "unresolved_isolation": true,
+    "wrong_baseline": true,
+    "wrong_executable": true
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "actual_remote_head": "ad2f6e239bb84658819424205f0b8bcaabf7f94d",
+  "baseline": "8ae15ccef6859be7a98a6b065b916fd5382d49f0",
+  "executable_sha256": "4945ff4877535272224f2ba111c507c5eece153ececf15d1ee0fa07e5b8dcbf1",
+  "gate": {
+    "authorized_to_launch": false,
+    "checks": {
+      "acceptance_thresholds": true,
+      "baseline_ancestor": true,
+      "baseline_local_head": true,
+      "cleanup_authority": true,
+      "concurrent_large_model": true,
+      "effective_configuration": true,
+      "executable_identity": true,
+      "extraction_qualification": true,
+      "isolation_authority": true,
+      "launch_budget": true,
+      "model_identity": true,
+      "protected_paths_unchanged": true,
+      "protocol_handling": true,
+      "resource_disk": true,
+      "resource_free_memory": true,
+      "resource_swap": true,
+      "runtime_execution_authorized": false
+    },
+    "failed_checks": [
+      "runtime_execution_authorized"
+    ],
+    "independent_acceptance": "NOT_ASSESSED",
+    "launch_eligible": true,
+    "note": "A failed gate never permits launch. This tool does not grant runtime authorization.",
+    "runtime_execution": "NOT_PERFORMED",
+    "schema": "c30e.e3a.readiness-gate/1",
+    "status": "READY_FOR_INDEPENDENT_REVIEW_NOT_AUTHORIZED"
+  },
+  "host_facts": {
+    "concurrent_large_model_risk": false,
+    "disk_free_gib": 18.368301391601562,
+    "memory_free_percent": 62,
+    "swap_used_mib": 2559.75
+  },
+  "local_head": "ad2f6e239bb84658819424205f0b8bcaabf7f94d",
+  "model_identity": {
+    "binding_source": "docs/experiments/evidence/C30E_E2_3C1_M5BR2/run-20261217T215734Z/prelaunch-gate.json",
+    "gguf_sha256": "627e2b05f83088448e27861ec392d56efc2b178783cae5adfa4ad2d988441203",
+    "tokenizer_sha256": "aef33b834eb88f4b341793dea22e04777dad152cc02a144ffb238d15e4d14e10"
+  },
+  "negative_controls": {
+    "count": 15,
+    "ok": true,
+    "passed": 15,
+    "results": {
+      "concurrent_large_model": true,
+      "excessive_launch_budget": true,
+      "failed_resource_free": true,
+      "failed_resource_swap": true,
+      "incompatible_configuration": true,
+      "missing_thresholds": true,
+      "model_identity": true,
+      "protected_change": true,
+      "resource_disk": true,
+      "unqualified_extraction": true,
+      "unqualified_protocol": true,
+      "unresolved_cleanup": true,
+      "unresolved_isolation": true,
+      "wrong_baseline": true,
+      "wrong_executable": true
+    }
+  },
+  "tracking_head": "ad2f6e239bb84658819424205f0b8bcaabf7f94d"
+}
