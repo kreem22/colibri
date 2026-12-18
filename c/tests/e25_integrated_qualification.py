@@ -96,7 +96,13 @@ PROTECTED_FILES = [
 AUTHORIZED_NEW_FILES = {
     "c/tests/e25_integrated_qualification.py",
     "docs/experiments/C30E_E2_5_WORKING.md",
+    "docs/sessions/COLIBRI_SESSION_HANDOVER.md",
 }
+EVIDENCE_ROOT = "docs/experiments/evidence/C30E_E2_5/"
+
+
+def authorized_path(path: str) -> bool:
+    return path in AUTHORIZED_NEW_FILES or path.startswith(EVIDENCE_ROOT)
 
 # ---------------------------------------------------------------------------
 # Source-grounded Phase-E2 requirement-to-evidence matrix. Each row names the
@@ -411,7 +417,7 @@ def verify_protected(baseline: str) -> dict:
                             "sha256": sha256_bytes(cur) if cur is not None else None}
     changed = git("diff", "--name-only", baseline).splitlines()
     changed = [c for c in changed if c]
-    outside = sorted(p for p in changed if p not in AUTHORIZED_NEW_FILES)
+    outside = sorted(p for p in changed if not authorized_path(p))
     return {
         "protected_files": file_status,
         "all_protected_identical": all(v["identical_to_baseline"] for v in file_status.values()),
@@ -644,17 +650,20 @@ def main(argv: list[str]) -> int:
     verify = subprocess.run(["shasum", "-a", "256", "-c", "SHA256SUMS"],
                             cwd=str(evidence), capture_output=True, text=True,
                             check=False)
+    manifest_ok = verify.returncode == 0 and "FAILED" not in verify.stdout
+    # E2.5-F01 correction: the checksum manifest is written only after every
+    # hashed artifact is final. The verification result is recorded in the
+    # (excluded) manifest-verification.txt and in the process verdict; it is
+    # never written back into a file already covered by SHA256SUMS.
     (evidence / "manifest-verification.txt").write_text(
-        verify.stdout + verify.stderr, encoding="utf-8")
-    checks["manifest_verification"] = (verify.returncode == 0
-                                       and "FAILED" not in verify.stdout)
-    write_json(evidence / "checks.json", checks)
-    manifest["qualified"] = all(checks.values())
-    write_json(evidence / "evidence-manifest.json", manifest)
+        verify.stdout + verify.stderr
+        + "\noverall_qualified=%s\n" % (str(all(checks.values()) and manifest_ok).lower()),
+        encoding="utf-8")
 
     print(json.dumps(checks, indent=2, sort_keys=True))
-    print("E2.5 CAMPAIGN", "PASS" if all(checks.values()) else "FAIL")
-    return 0 if all(checks.values()) else 1
+    overall = all(checks.values()) and manifest_ok
+    print("E2.5 CAMPAIGN", "PASS" if overall else "FAIL")
+    return 0 if overall else 1
 
 
 if __name__ == "__main__":
