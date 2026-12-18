@@ -95,10 +95,11 @@ PROTECTED_FILES = [
 # evidence-only publication commit and are written by the tool at run time).
 AUTHORIZED_NEW_FILES = {
     "c/tests/e25_integrated_qualification.py",
-    "docs/experiments/C30E_E2_5_WORKING.md",
+    "c/tests/test_c30e_cctv_export_e25r1.py",
+    "docs/experiments/C30E_E2_5R1_WORKING.md",
     "docs/sessions/COLIBRI_SESSION_HANDOVER.md",
 }
-EVIDENCE_ROOT = "docs/experiments/evidence/C30E_E2_5/"
+EVIDENCE_ROOT = "docs/experiments/evidence/C30E_E2_5R1/"
 
 
 def authorized_path(path: str) -> bool:
@@ -113,6 +114,7 @@ QUALIFIED_ACCEPTED = "QUALIFIED_BY_ACCEPTED_EVIDENCE"
 QUALIFIED_NEW = "QUALIFIED_BY_NEW_INTEGRATED_FIXTURE"
 PROFILE_LIMIT = "EXPLICIT_SUPPORTED_PROFILE_LIMITATION"
 DEFERRED_RUNTIME = "DEFERRED_TO_AUTHORIZED_RUNTIME_GATE"
+BLOCKED = "BLOCKED_UNSUPPORTED_MANDATORY_OBLIGATION"
 
 REQUIREMENTS = [
     # A. CPU execution and logical task relationships
@@ -121,17 +123,17 @@ REQUIREMENTS = [
          evidence="typed CPU camera fixtures (M1/M4), C30d r2 19-region ledger, M5BR2 OFF/ON matched outputs",
          tier=QUALIFIED_ACCEPTED, note="Offline/logical scope; actual production CPU execution is E3."),
     dict(id="A02", area="A", requirement="Known dependency chain (observed + inferred source edges)",
-         source="Preinstallation contract §1; E2.3 plan C2/C3/C4",
-         evidence="E2.2f validator controls; E2.4DR1 F03 Q08 real decoder relation fixtures; M5BR2 parent plan",
-         tier=QUALIFIED_ACCEPTED, note="Static edges remain INFERRED; exporter never creates dependency edges."),
+         source="C30E_PREINSTALLATION_OBSERVER_CONTRACT.md §2 row 'Logical: ready versus eligible versus assigned?' (lines 90 and 178-187); E0 capability map lines 742-745",
+         evidence="BLOCKED: no accepted dependency-chain fixture. Accepted RelationshipSemanticsControls.test_01_zero_and_nonzero_parent_identities_remain_distinct, test_02_self_referencing_parent_is_not_repaired, test_03_cycle_produces_no_closure_or_transitive_derivation, test_04_missing_endpoint_is_not_invented, and test_06_observed_and_unobserved_edge_records_are_preserved (c/tests/test_c30e_cctv_export_e24dr1.py:725-894) prove containment/typed-edge semantics, not a known dependency chain. Retained evidence has observed dependency edges 0 (docs/experiments/evidence/C30E_E2_4C/run-20261218T050421Z/subject-{17,889}/review.md).",
+         tier=BLOCKED, note="Parent containment is not dependency. No accepted deterministic control establishes the required chain; no edges are fabricated."),
     dict(id="A03", area="A", requirement="Independent ready pair classification (ready vs eligible vs assigned)",
-         source="Preinstallation contract §2; E2.3 plan §6.1",
-         evidence="M2/M2R1 eligibility fixtures (component tier); E2.3c1 typed camera controls",
-         tier=QUALIFIED_ACCEPTED, note="Runtime readiness classification on real requests is E3."),
-    dict(id="A04", area="A", requirement="Resource-ineligible work",
-         source="Preinstallation contract §2; C30e master §5",
-         evidence="M2-F01 eligibility x3, M2R1 early-refusal translation, M4 refusal taxonomy",
-         tier=QUALIFIED_ACCEPTED, note="Refusal is explicit, never zero-work."),
+         source="C30E_PREINSTALLATION_OBSERVER_CONTRACT.md §2 row at line 90; E0 capability map lines 742-745",
+         evidence="BLOCKED: M2-F01 case_eligibility_supported, case_eligibility_mtp, case_eligibility_profile_matrix (c/tests/test_qwen36_cctv_metal.c:1527-1600) qualify execution-profile eligibility only. No accepted deterministic control establishes READY versus ASSIGNED versus independently READY.",
+         tier=BLOCKED, note="Eligibility is not readiness or assignment. No READY/ASSIGNED event is fabricated."),
+    dict(id="A04", area="A", requirement="Resource-ineligible independent work",
+         source="C30E_PREINSTALLATION_OBSERVER_CONTRACT.md §2 row at line 90 and readiness/resource distinction at lines 178-187",
+         evidence="BLOCKED: M2-F01 eligibility and early-refusal controls (c/tests/test_qwen36_cctv_metal.c:1527-1600) establish resource/execution-profile refusal, not independent task readiness.",
+         tier=BLOCKED, note="Resource refusal is distinguished from independent readiness; the required combined fact is not established."),
     dict(id="A05", area="A", requirement="OpenMP barrier and uneven worker completion",
          source="E2.3 plan C6; preinstallation contract §4",
          evidence="C30d worker-body/team summaries; M4 19-region fixture; barrier/OS-scheduled fields",
@@ -201,9 +203,9 @@ REQUIREMENTS = [
 
     # C. Recorder and evidence integrity
     dict(id="C01", area="C", requirement="Ring overflow and bounded admission",
-         source="E2.3 plan §2.2; E2.4 contract F6",
-         evidence="E2.1 in-flight guard; M4 cap-16/two-forward; E2.4 965-record boundary control",
-         tier=QUALIFIED_ACCEPTED, note="64 MiB aggregate ceiling preserved; cap hit is explicit loss."),
+         source="E2.3 plan §2.2; E2.4 contract F6; E2.4 contract §5 coverage separation",
+         evidence="Bounded admission: E2.1 in-flight guard; M4 cap-16/two-forward; E2.4 965-record boundary control. Distinct coverage obligation: accepted ConservationFactsControls.test_03_nonzero_stats_do_not_produce_a_conservation_verdict (c/tests/test_c30e_cctv_export_e24dr1.py:933-955) proves capture-cap/resource counters do not alone establish missing/lost admitted evidence; c/tests/c30e_cctv_export/model.py:239-245 distinguishes operations outside admission (UNOBSERVED) from missing/lost admitted evidence (NOT_ESTABLISHED_BY_EXPORTER).",
+         tier=QUALIFIED_ACCEPTED, note="64 MiB aggregate ceiling preserved; a cap hit does not by itself prove admitted evidence loss. Operations outside admission remain UNOBSERVED; missing/lost admitted evidence remains NOT_ESTABLISHED_BY_EXPORTER."),
     dict(id="C02", area="C", requirement="Missing records and sequence gaps",
          source="E2.2 validator contract; E2.3 plan §6.2",
          evidence="E2.2 sequence/loss controls; E2.4DR1 F03 Q08 missing-endpoint fixture",
@@ -394,13 +396,17 @@ def verify_baseline(expected: str) -> dict:
         ["git", "-C", str(REPO), "merge-base", "--is-ancestor", expected, "HEAD"],
         capture_output=True, check=False).returncode == 0
     branch = git("rev-parse", "--abbrev-ref", "HEAD")
+    tracked_dirty = git("status", "--porcelain", "--untracked-files=no")
+    committed = (local == tracking == remote and not tracked_dirty)
     return {
         "authorized_baseline": expected,
         "local_head": local, "tracking_ref": tracking,
         "actual_remote_head": remote, "branch": branch,
         "heads_agree": local == tracking == remote,
+        "tracked_worktree_clean": not bool(tracked_dirty),
         "baseline_is_ancestor": ancestor,
-        "all_match": bool(local == tracking == remote and ancestor),
+        "implementation_commit_bound": committed,
+        "all_match": bool(committed and ancestor),
     }
 
 
@@ -427,34 +433,44 @@ def verify_protected(baseline: str) -> dict:
     }
 
 
-def run_controls() -> dict:
-    proc = subprocess.run([sys.executable, "-m", "unittest", *CONTROL_MODULES],
-                          cwd=str(HERE), capture_output=True, text=True, check=False)
-    tail = (proc.stderr + "\n" + proc.stdout).strip().splitlines()
-    ran = failures = errors = skipped = None
-    for line in tail:
-        if line.startswith("Ran "):
-            ran = int(line.split()[1])
-        if line.startswith("FAILED") or line.startswith("OK"):
-            parts = line.split()
-            if line.startswith("FAILED"):
-                for p in parts:
-                    if p.startswith("failures="):
-                        failures = int(p.split("=", 1)[1])
-                    elif p.startswith("errors="):
-                        errors = int(p.split("=", 1)[1])
-    ok = proc.returncode == 0 and ran == CONTROL_COUNT
+def qualify_control_authority(payload: dict, status: dict[str, str],
+                              inventory: dict[str, list[str]]) -> dict:
+    """Qualify controls through the accepted E2.4DR1R1 fail-closed interfaces."""
+    required = CAMP.required_controls_outcome(status, inventory)
+    complete = (payload.get("exit_status") == 0
+                and payload.get("tests_run") == CONTROL_COUNT
+                and payload.get("failures") == 0
+                and payload.get("errors") == 0
+                and payload.get("skipped") == 0
+                and required.get("required_controls") == CONTROL_COUNT
+                and required.get("complete") is True)
     return {
-        "command": "python3 -m unittest " + " ".join(CONTROL_MODULES),
-        "exit_status": proc.returncode,
-        "tests_run": ran,
+        "authority": "accepted E2.4DR1R1 e24d_campaign.run_controls + "
+                     "required_control_inventory + required_controls_outcome",
+        "command": payload.get("command"),
+        "exit_status": payload.get("exit_status"),
+        "tests_run": payload.get("tests_run"),
         "expected_tests": CONTROL_COUNT,
-        "failures": failures or 0,
-        "errors": errors or 0,
-        "skipped": skipped or 0,
-        "ok": ok,
-        "tail": tail[-6:],
+        "failures": payload.get("failures", 0),
+        "errors": payload.get("errors", 0),
+        "skipped": payload.get("skipped", 0),
+        "required_controls": required,
+        "ok": complete,
     }
+
+
+def run_controls() -> dict:
+    """Run the accepted E2.4DR1R1 control authority unchanged.
+
+    The accepted campaign runner emits the exact outcome per declared control;
+    the accepted static required inventory and fail-closed completeness verdict
+    decide qualification.  E2.5R1 does not parse unittest prose or duplicate
+    qualification infrastructure.
+    """
+    with tempfile.TemporaryDirectory(prefix="e25r1-controls-") as td:
+        payload, status = CAMP.run_controls(Path(td))
+        inventory = CAMP.required_control_inventory()
+    return qualify_control_authority(payload, status, inventory)
 
 
 def reconcile_subjects() -> dict:
@@ -579,14 +595,21 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--evidence-dir", required=True)
     args = parser.parse_args(argv[1:])
 
-    evidence = Path(args.evidence_dir)
-    evidence.mkdir(parents=True, exist_ok=True)
+    evidence = Path(args.evidence_dir).resolve()
+    if evidence.exists():
+        print("evidence directory already exists; refusing to modify it",
+              file=sys.stderr)
+        return 2
 
+    # Verify the authorized baseline and committed implementation before creating
+    # or writing any evidence.  Failure leaves the filesystem untouched.
     baseline = verify_baseline(args.baseline)
-    write_json(evidence / "baseline.json", baseline)
     if not baseline["all_match"]:
-        print("baseline verification failed; no work performed", file=sys.stderr)
+        print("baseline verification failed; no evidence written", file=sys.stderr)
+        print(json.dumps(baseline, indent=2, sort_keys=True), file=sys.stderr)
         return 1
+    evidence.mkdir(parents=True)
+    write_json(evidence / "baseline.json", baseline)
 
     protected = verify_protected(args.baseline)
     write_json(evidence / "protected-paths.json", protected)
@@ -594,11 +617,12 @@ def main(argv: list[str]) -> int:
     write_json(evidence / "requirement-matrix.json", {
         "schema": "c30e.cctv.e25.requirement-matrix/1",
         "master": "Phase E2 + D1-D4",
-        "tiers": [QUALIFIED_ACCEPTED, QUALIFIED_NEW, PROFILE_LIMIT, DEFERRED_RUNTIME],
+        "tiers": [QUALIFIED_ACCEPTED, QUALIFIED_NEW, PROFILE_LIMIT,
+                  DEFERRED_RUNTIME, BLOCKED],
         "requirements": REQUIREMENTS,
         "disposition": {t: sum(1 for r in REQUIREMENTS if r["tier"] == t)
                         for t in [QUALIFIED_ACCEPTED, QUALIFIED_NEW,
-                                  PROFILE_LIMIT, DEFERRED_RUNTIME]},
+                                  PROFILE_LIMIT, DEFERRED_RUNTIME, BLOCKED]},
     })
     write_json(evidence / "evidence-reuse.json", {
         "schema": "c30e.cctv.e25.evidence-reuse/1",
@@ -632,7 +656,7 @@ def main(argv: list[str]) -> int:
         "control_count": controls["tests_run"],
         "matrix_disposition": {t: sum(1 for r in REQUIREMENTS if r["tier"] == t)
                                for t in [QUALIFIED_ACCEPTED, QUALIFIED_NEW,
-                                         PROFILE_LIMIT, DEFERRED_RUNTIME]},
+                                         PROFILE_LIMIT, DEFERRED_RUNTIME, BLOCKED]},
         "checks": checks,
         "qualified": all(checks.values()),
         "note": "Evidence-only publication commit is recorded separately and is "
