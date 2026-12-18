@@ -1,0 +1,11 @@
+baseline.json: OK
+checks.json: OK
+controls.json: OK
+evidence-manifest.json: OK
+evidence-reuse.json: OK
+frozen-validator-fixture.json: OK
+integration-reconciliation.json: OK
+protected-paths.json: OK
+requirement-matrix.json: OK
+
+overall_qualified=true

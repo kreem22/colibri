@@ -1,0 +1,26 @@
+{
+ "configurations": {
+  "failfast_asan_ubsan": {
+   "build_exit": 0,
+   "build_stderr_tail": [],
+   "expected_validator_line": "VALIDATOR api=OK class=COMPLETE_FOR_PROFILE dims=63 unqualified=0 implemented_valid=1 complete=1 findings=19",
+   "run_exit": 0,
+   "validator_line": "VALIDATOR api=OK class=COMPLETE_FOR_PROFILE dims=63 unqualified=0 implemented_valid=1 complete=1 findings=19",
+   "validator_match": true
+  },
+  "normal": {
+   "build_exit": 0,
+   "build_stderr_tail": [],
+   "expected_validator_line": "VALIDATOR api=OK class=COMPLETE_FOR_PROFILE dims=63 unqualified=0 implemented_valid=1 complete=1 findings=19",
+   "run_exit": 0,
+   "validator_line": "VALIDATOR api=OK class=COMPLETE_FOR_PROFILE dims=63 unqualified=0 implemented_valid=1 complete=1 findings=19",
+   "validator_match": true
+  }
+ },
+ "expectation_plan_pinned_to_baseline": true,
+ "expectation_provenance": "source-pinned drive-time constant in the accepted fixture; independent of footage",
+ "fixture_source": "c/tests/validate_c30e_cctv_m5br2_fixture.c",
+ "fixture_source_sha256": "b52dcbb0225e81914e42d77053d48737a6b7b785a813916fd3722e8331b7616c",
+ "ok": true,
+ "subject": "17-event independent model-free fixture (retained)"
+}

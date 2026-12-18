@@ -7431,3 +7431,25 @@ verified). Working record: `docs/experiments/C30E_E2_5_WORKING.md`. This is an
 evidence-only publication commit; the tested implementation commit is recorded
 separately above. No self-acceptance. STOP for independent E2.6 review; no E3,
 E4, E5, C31 or optimization.
+
+### 70.1 E2.5-F01 — E2.5 tooling evidence-checksum correction
+
+The first E2.5 implementation (`f11fa4bd`) wrote `manifest_verification` into
+`checks.json` and recomputed `qualified` into `evidence-manifest.json` after
+computing `SHA256SUMS`, so two published evidence digests did not validate
+(`checks.json: FAILED`, `evidence-manifest.json: FAILED`). This was a defect in
+the new, additive E2.5 campaign tooling only; no accepted or protected
+implementation was involved and the substantive results (231/231 controls,
+25/25 reconciliations, eight hashes, two identities, normal and fail-fast
+ASan/UBSan frozen-validator fixture) were unaffected and are not reopened.
+Minimum correction: compute the checksum manifest only after all hashed
+artifacts are final and record verification only in the excluded
+`manifest-verification.txt` plus the process verdict; widen the authorized-path
+predicate to the handover and E2.5 evidence tree. Corrected implementation
+`64a1d0b3ab8c5c43dc1211b274774a2e2e452b4e` was committed, pushed and
+re-qualified from an isolated checkout into
+`docs/experiments/evidence/C30E_E2_5/run-20261218T121000Z/`, where SHA256SUMS
+validates with zero mismatches and every check is true. The failed run
+`run-20261218T120000Z` is retained as compact negative evidence. This
+publication commit supersedes the earlier tested-implementation pointer in §70;
+no protected path changed. Still no self-acceptance; STOP for independent E2.6.

@@ -1,0 +1,18 @@
+{
+ "command": "python3 -m unittest test_c30e_cctv_export test_c30e_cctv_export_formats test_c30e_cctv_export_e24d test_c30e_cctv_export_e24dr1",
+ "errors": 0,
+ "exit_status": 0,
+ "expected_tests": 231,
+ "failures": 0,
+ "ok": true,
+ "skipped": 0,
+ "tail": [
+  "........ERROR AUTHORITY descriptor_pin_mismatch",
+  "...............................................................................................................................................................................................................................",
+  "----------------------------------------------------------------------",
+  "Ran 231 tests in 15.657s",
+  "",
+  "OK"
+ ],
+ "tests_run": 231
+}

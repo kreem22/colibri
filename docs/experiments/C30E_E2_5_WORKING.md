@@ -7,13 +7,17 @@ Verified before modification: local HEAD, tracking ref `fork/feature-C30E-CCTV`
 and actual remote `git ls-remote fork refs/heads/feature-C30E-CCTV` were all
 `23c7c02e016de9b2dc133486b46dab5952c4bf75` on branch `feature-C30E-CCTV`.
 
-**Tested implementation commit:** `f11fa4bd930ada89975cc237774ee6834d9adcba`
+**Tested implementation commit:** `64a1d0b3ab8c5c43dc1211b274774a2e2e452b4e`
 (committed and pushed, then qualified from an isolated checkout; HEAD,
 tracking ref and actual remote all matched this commit at qualification time).
+This supersedes the earlier `f11fa4bd` implementation, which was qualified but
+carried the E2.5-F01 evidence-checksum defect recorded in §9.
 **Evidence-only publication commit:** the separate documentation/evidence commit
-containing the finalized results below and the append-only handover §70 entry;
-it is not part of the tested implementation.
-**Evidence directory:** `docs/experiments/evidence/C30E_E2_5/run-20261218T120000Z/`.
+containing the finalized results below and the append-only handover §70/§71
+entries; it is not part of the tested implementation.
+**Qualified evidence directory:** `docs/experiments/evidence/C30E_E2_5/run-20261218T121000Z/`.
+**Retained negative evidence:** `docs/experiments/evidence/C30E_E2_5/run-20261218T120000Z/`
+(E2.5-F01 reproduction; not overwritten).
 
 This is additive qualification work only. No new observer, recorder, validator,
 exporter, descriptor, authority pin or production behavior is introduced. No
@@ -245,7 +249,7 @@ final commit is attempted.
 
 ## 7. Compact evidence manifest
 
-`docs/experiments/evidence/C30E_E2_5/run-20261218T120000Z/` contains only
+`docs/experiments/evidence/C30E_E2_5/run-20261218T121000Z/` contains only
 compact JSON artifacts and checksums (no copied large historical evidence and
 no regenerated export artifacts): `baseline.json`, `protected-paths.json`,
 `requirement-matrix.json`, `evidence-reuse.json`, `controls.json`,
@@ -267,6 +271,29 @@ dependency and logical envelopes are not occupancy; trace export remains
 the accepted supported-profile boundary; critical-path eligibility UNKNOWN;
 recoverable-time eligibility UNKNOWN. No performance, optimization or
 production eligibility claim is derived from this offline campaign.
+
+## 9. Defect found in E2.5 tooling and correction (E2.5-F01)
+
+Reproduced against the first implementation (`f11fa4bd`): the campaign computed
+`SHA256SUMS` and `manifest-verification.txt`, then wrote `manifest_verification`
+into `checks.json` and recomputed `qualified` in `evidence-manifest.json`. Those
+two files were therefore modified after their digest was recorded, and
+`shasum -a 256 -c SHA256SUMS` reported `checks.json: FAILED` and
+`evidence-manifest.json: FAILED` (2 mismatches). This is a qualification-evidence
+integrity defect in the new, additive E2.5 campaign tooling, not in any accepted
+or protected implementation; the substantive controls (231/231, 25/25, hashes,
+identities, fixture) were unaffected and are not reopened.
+
+Minimum corrective scope: compute the checksum manifest only after every hashed
+artifact is final, record the verification result only in the excluded
+`manifest-verification.txt` and the process verdict, and never write it back
+into an already-hashed file. Also widen the tool's authorized-path predicate to
+cover the append-only handover entry and the E2.5 evidence tree. Corrected
+implementation `64a1d0b3` was committed, pushed and re-qualified from an
+isolated checkout producing `run-20261218T121000Z`, where `SHA256SUMS` validates
+with zero mismatches and all checks are true. The failed run
+`run-20261218T120000Z` is retained as compact negative evidence and is not
+overwritten. No protected path was changed by the correction.
 
 **No blockers. STOP for independent E2.6 review. No self-acceptance. No E3
 runtime work, model launch, Metal dispatch, clock calibration, optimization,
