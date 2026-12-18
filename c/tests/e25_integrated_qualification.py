@@ -101,9 +101,11 @@ AUTHORIZED_NEW_FILES = {
     "c/tests/test_c30e_cctv_e25r2.c",
     "docs/experiments/C30E_E2_5R1_WORKING.md",
     "docs/experiments/C30E_E2_5R2_WORKING.md",
+    "docs/experiments/C30E_E2_5R2R1_WORKING.md",
+    "docs/experiments/C30E_RESOURCE_ELIGIBILITY_ARCHITECTURE_DECISION.md",
     "docs/sessions/COLIBRI_SESSION_HANDOVER.md",
 }
-EVIDENCE_ROOT = "docs/experiments/evidence/C30E_E2_5R2/"
+EVIDENCE_ROOT = "docs/experiments/evidence/C30E_E2_5R2R1/"
 
 
 def authorized_path(path: str) -> bool:
@@ -129,15 +131,15 @@ REQUIREMENTS = [
          tier=QUALIFIED_ACCEPTED, note="Offline/logical scope; actual production CPU execution is E3."),
     dict(id="A02", area="A", requirement="Known dependency chain (observed + inferred source edges)",
          source="C30E_PREINSTALLATION_OBSERVER_CONTRACT.md §2 row at line 90; E0 capability map lines 742-745",
-         evidence="E2.5R2 component-level deterministic fixture c/tests/test_c30e_cctv_e25r2.c: producer task 10 computes 41, consumer task 20 genuinely consumes it to compute 42; accepted recorder preserves TASK lifecycle and observed DATA EDGE 10->20; accepted frozen validator qualifies the RELATIONSHIP dimension against independently declared expectations. Negative controls establish missing EDGE fails closed and shared parent/temporal order is not dependency.",
+         evidence="E2.5R2R1 component-level deterministic fixture c/tests/test_c30e_cctv_e25r2.c: independently declared controlled plan; accepted recorder preserves TASK lifecycle and observed DATA EDGE 10->20; accepted frozen validator qualifies RELATIONSHIP against that plan. Missing EDGE, shared-parent and temporal-order counterexamples establish that neither containment nor order redefines dependency.",
          tier=QUALIFIED_COMPONENT, note="Component-level recorder/validator qualification only. The accepted descriptor's empty source_rule policy still refuses EDGE end-to-end export; no production emitter or retained production dependency chain is claimed."),
     dict(id="A03", area="A", requirement="Independent ready pair classification (ready vs eligible vs assigned)",
          source="C30E_PREINSTALLATION_OBSERVER_CONTRACT.md §2 row at line 90; E0 capability map lines 742-745",
-         evidence="E2.5R2 component-level deterministic fixture c/tests/test_c30e_cctv_e25r2.c records independent tasks 30 and 40: both CREATED+READY; task 30 alone is ASSIGNED+BEGIN while task 40 remains READY. Focused controls test_c30e_cctv_export_e25r2.py test_03_independent_ready_pair_preserves_assignment_distinction and test_04_missing_readiness_is_not_inferred_from_creation reconcile exact state sequences.",
+         evidence="E2.5R2R1 component-level deterministic fixture c/tests/test_c30e_cctv_e25r2.c independently declares and reconciles: two independent tasks both READY before assignment; one becomes ASSIGNED+BEGIN while the other remains READY. Separate scenarios preserve CREATED without READY and ASSIGNMENT without READY without inferring missing readiness.",
          tier=QUALIFIED_COMPONENT, note="Qualifies explicit READY/ASSIGNED/BEGIN preservation at component tier. It does not claim production readiness detection or scheduling intelligence; creation and eligibility do not imply readiness."),
     dict(id="A04", area="A", requirement="Resource-ineligible independent work",
          source="C30E_PREINSTALLATION_OBSERVER_CONTRACT.md §2 row at line 90 and readiness/resource distinction at lines 178-187",
-         evidence="BLOCKED: task 50 independently READY is recorded, but the accepted schema has no task-level resource-eligibility decision and no accepted production observation site combines independently-ready state with a resource refusal for the same task. M2-F01 eligibility/refusal remains execution-profile evidence, not task-readiness evidence.",
+         evidence="BLOCKED: source-grounded architectural investigation finds no task-level resource-eligibility decision authority. Metal caller decisions are operation-bound; backend refusals are capability/allocation/encode/execution outcomes; capture admission is observation policy; OpenMP dispatch has no named-task decision. No accepted production site binds an independently READY task to its own resource-eligibility decision.",
          tier=BLOCKED, note="A refusal alone does not establish independent readiness. No resource availability, contention or scheduler conclusion is fabricated."),
     dict(id="A05", area="A", requirement="OpenMP barrier and uneven worker completion",
          source="E2.3 plan C6; preinstallation contract §4",
@@ -478,6 +480,31 @@ def run_controls() -> dict:
     return qualify_control_authority(payload, status, inventory)
 
 
+def phase_verdict(checks: dict, mandatory_blockers: list[str],
+                  evidence_integrity_ok: bool) -> dict:
+    """Fail-closed verdict authority for campaign and technical phase.
+
+    Campaign execution is distinct from technical qualification. Independent
+    acceptance is outside this tool's authority and is never self-asserted.
+    """
+    campaign_execution_success = bool(checks) and all(checks.values())
+    mandatory_requirements_satisfied = not mandatory_blockers
+    technical_phase_qualified = (campaign_execution_success and
+                                  evidence_integrity_ok and
+                                  mandatory_requirements_satisfied)
+    return {
+        "campaign_execution_success": campaign_execution_success,
+        "evidence_integrity_ok": bool(evidence_integrity_ok),
+        "mandatory_requirement_disposition": (
+            "SATISFIED" if mandatory_requirements_satisfied else "BLOCKED"),
+        "remaining_mandatory_blockers": list(mandatory_blockers),
+        "technical_phase_qualified": technical_phase_qualified,
+        "eligible_for_independent_review": (campaign_execution_success and
+                                            evidence_integrity_ok),
+        "independent_acceptance": "NOT_ASSESSED_BY_CAMPAIGN",
+    }
+
+
 def run_e25r2_controls() -> dict:
     """Run the focused E2.5R2 component qualification controls."""
     proc = subprocess.run(
@@ -692,19 +719,10 @@ def main(argv: list[str]) -> int:
     write_json(evidence / "checks.json", checks)
 
     mandatory_blockers = [r["id"] for r in REQUIREMENTS if r["tier"] == BLOCKED]
-    phase_verdict = {
-        "campaign_execution_success": all(checks.values()),
-        "evidence_integrity_ok": True,  # finalized after checksum verification below
-        "requirement_matrix_disposition": {t: sum(1 for r in REQUIREMENTS if r["tier"] == t)
-                                           for t in [QUALIFIED_ACCEPTED, QUALIFIED_NEW,
-                                                     QUALIFIED_COMPONENT, PROFILE_LIMIT,
-                                                     DEFERRED_RUNTIME, BLOCKED]},
-        "remaining_mandatory_blockers": mandatory_blockers,
-        "e2_qualified": not mandatory_blockers,
-        "eligible_for_independent_e2_6_review": all(checks.values()),
-        "review_scope": "campaign evidence and remaining blockers only; not self-acceptance",
-    }
-    write_json(evidence / "phase-verdict.json", phase_verdict)
+    matrix_disposition = {t: sum(1 for r in REQUIREMENTS if r["tier"] == t)
+                          for t in [QUALIFIED_ACCEPTED, QUALIFIED_NEW,
+                                    QUALIFIED_COMPONENT, PROFILE_LIMIT,
+                                    DEFERRED_RUNTIME, BLOCKED]}
 
     manifest = {
         "schema": "c30e.cctv.e25.evidence-manifest/1",
@@ -712,41 +730,49 @@ def main(argv: list[str]) -> int:
         "authorized_baseline": args.baseline,
         "tested_implementation_commit": baseline["local_head"],
         "control_count": controls["tests_run"],
-        "matrix_disposition": {t: sum(1 for r in REQUIREMENTS if r["tier"] == t)
-                               for t in [QUALIFIED_ACCEPTED, QUALIFIED_NEW,
-                                         QUALIFIED_COMPONENT, PROFILE_LIMIT, DEFERRED_RUNTIME, BLOCKED]},
+        "matrix_disposition": matrix_disposition,
         "checks": checks,
         "campaign_execution_success": all(checks.values()),
-        "e2_qualified": not mandatory_blockers,
+        "mandatory_requirement_disposition": (
+            "SATISFIED" if not mandatory_blockers else "BLOCKED"),
         "remaining_mandatory_blockers": mandatory_blockers,
-        "qualified": all(checks.values()),
-        "note": "Evidence-only publication commit is recorded separately and is "
-                "not part of the tested implementation. No new authority pin, "
-                "no weakened subject admission, no production/model/Metal work.",
+        "technical_phase_qualified": False if mandatory_blockers else None,
+        "note": "Final integrity and technical-phase verdict are in the excluded "
+                "phase-verdict.json, bound to SHA256SUMS and the tested revision. "
+                "Independent acceptance is not self-asserted.",
     }
     write_json(evidence / "evidence-manifest.json", manifest)
 
+    # The finalized verdict is deliberately excluded from SHA256SUMS to avoid
+    # circular hashing. Every other compact artifact is final before hashing.
+    excluded = {"SHA256SUMS", "manifest-verification.txt", "phase-verdict.json"}
     lines = []
     for path in sorted(p for p in evidence.iterdir()
-                       if p.is_file() and p.name not in ("SHA256SUMS",
-                                                          "manifest-verification.txt")):
+                       if p.is_file() and p.name not in excluded):
         lines.append("%s  %s" % (sha256_file(path), path.name))
     (evidence / "SHA256SUMS").write_text("\n".join(lines) + "\n", encoding="utf-8")
     verify = subprocess.run(["shasum", "-a", "256", "-c", "SHA256SUMS"],
                             cwd=str(evidence), capture_output=True, text=True,
                             check=False)
     manifest_ok = verify.returncode == 0 and "FAILED" not in verify.stdout
-    # E2.5-F01 correction: the checksum manifest is written only after every
-    # hashed artifact is final. The verification result is recorded in the
-    # (excluded) manifest-verification.txt and in the process verdict; it is
-    # never written back into a file already covered by SHA256SUMS.
     (evidence / "manifest-verification.txt").write_text(
         verify.stdout + verify.stderr
-        + "\noverall_qualified=%s\n" % (str(all(checks.values()) and manifest_ok).lower()),
+        + "\nevidence_integrity_ok=%s\n" % (str(manifest_ok).lower()),
         encoding="utf-8")
 
+    verdict = phase_verdict(checks, mandatory_blockers, manifest_ok)
+    verdict.update({
+        "schema": "c30e.cctv.e25.phase-verdict/1",
+        "requirement_matrix_disposition": matrix_disposition,
+        "verified_manifest_sha256": sha256_file(evidence / "SHA256SUMS"),
+        "tested_implementation_commit": baseline["local_head"],
+        "review_scope": "campaign evidence and remaining blockers only; not self-acceptance",
+    })
+    write_json(evidence / "phase-verdict.json", verdict)
+
     print(json.dumps(checks, indent=2, sort_keys=True))
-    overall = all(checks.values()) and manifest_ok
+    print(json.dumps(verdict, indent=2, sort_keys=True))
+    overall = verdict["campaign_execution_success"] and manifest_ok
     print("E2.5 CAMPAIGN", "PASS" if overall else "FAIL")
     return 0 if overall else 1
 

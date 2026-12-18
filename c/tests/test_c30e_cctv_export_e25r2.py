@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""E2.5R2 focused deterministic qualification controls.
+"""E2.5R2R1 focused deterministic qualification controls.
 
 Component-level only. The fixture is synthetic and is not retained production
 evidence or admitted by the accepted export descriptor.
@@ -9,6 +9,7 @@ from __future__ import annotations
 import unittest
 
 import e25r2_dependency_fixture as F
+import e25_integrated_qualification as Q
 
 
 class E25R2DeterministicQualificationControls(unittest.TestCase):
@@ -16,46 +17,69 @@ class E25R2DeterministicQualificationControls(unittest.TestCase):
     def setUpClass(cls):
         cls.report = F.run()
 
-    def test_01_known_dependency_is_observed_and_directed(self):
-        self.assertTrue(self.report["controlled_computation"]["consumer_used_producer_result"])
-        self.assertEqual(self.report["dependency_direction"]["producer_task_id"], 10)
-        self.assertEqual(self.report["dependency_direction"]["consumer_task_id"], 20)
-        self.assertEqual(self.report["dependency_direction"]["edge_type"], "DATA")
-        self.assertTrue(self.report["dependency_direction"]["observed"])
-        self.assertTrue(self.report["validator_relationship_qualified"])
+    def test_01_dependency_direction_binds_to_actual_edge_payload(self):
+        edge = self.report["dependency_scenario"]["edges"][0]
+        self.assertEqual(edge, {"predecessor_task_id": 10,
+                                 "successor_task_id": 20,
+                                 "edge_type": "DATA", "observed": True})
+        self.assertTrue(self.report["validator_results"]["dependency_relationship_qualified"])
 
-    def test_02_parent_or_temporal_order_is_not_dependency(self):
-        self.assertTrue(self.report["parent_containment_is_not_dependency"])
-        self.assertTrue(self.report["temporal_order_is_not_dependency"])
-        self.assertTrue(self.report["missing_edge_counterexample_failed_closed"])
+    def test_02_shared_parent_is_not_dependency(self):
+        scenario = self.report["scenarios"]["shared_parent"]
+        self.assertEqual(scenario["edges"], [])
+        self.assertEqual(scenario["states"]["110"], [1, 2])
+        self.assertEqual(scenario["states"]["120"], [1, 2])
 
-    def test_03_independent_ready_pair_preserves_assignment_distinction(self):
-        states = self.report["task_states"]
-        self.assertEqual(states["30"], [1, 2, 3, 4])
-        self.assertEqual(states["40"], [1, 2])
-        self.assertNotIn(3, states["40"])
-        self.assertNotIn(4, states["40"])
+    def test_03_temporal_order_is_not_dependency(self):
+        scenario = self.report["scenarios"]["temporal"]
+        self.assertEqual(scenario["edges"], [])
+        self.assertEqual(scenario["states"]["210"], [1, 2, 6])
+        self.assertEqual(scenario["states"]["220"], [1, 2, 6])
 
-    def test_04_missing_readiness_is_not_inferred_from_creation(self):
-        states = self.report["task_states"]
-        self.assertEqual(states["40"], [1, 2])
-        self.assertNotEqual(states["40"], [1])
+    def test_04_two_tasks_become_ready_before_assignment(self):
+        scenario = self.report["scenarios"]["ready_pair"]
+        self.assertEqual(scenario["states"]["310"], [1, 2])
+        self.assertEqual(scenario["states"]["320"], [1, 2])
 
-    def test_05_contradictory_assignment_state_is_rejected_by_fixture_contract(self):
-        # The recorder fixture accepts only the controlled enumerated sequence;
-        # assignment without READY is not constructed as a valid fixture.
-        states = self.report["task_states"]
-        for sequence in states.values():
-            if 3 in sequence:
-                self.assertIn(2, sequence)
-                self.assertLess(sequence.index(2), sequence.index(3))
+    def test_05_one_ready_task_is_assigned_while_other_remains_ready(self):
+        scenario = self.report["scenarios"]["assigned_while_ready"]
+        self.assertEqual(scenario["states"]["410"], [1, 2, 3, 4])
+        self.assertEqual(scenario["states"]["420"], [1, 2])
 
-    def test_06_resource_ineligible_ready_is_not_claimed(self):
-        # READY is preserved for task 50, but the schema has no accepted
-        # task-level resource-eligibility decision. No resource conclusion is
-        # fabricated, so A04 remains blocked rather than falsely qualified.
-        self.assertEqual(self.report["task_states"]["50"], [1, 2])
+    def test_06_created_without_ready_is_unavailable_not_inferred(self):
+        scenario = self.report["scenarios"]["created_without_ready"]
+        self.assertEqual(scenario["states"]["510"], [1])
+        self.assertNotIn(2, scenario["states"]["510"])
+
+    def test_07_assignment_without_ready_is_preserved_without_inference(self):
+        scenario = self.report["scenarios"]["assignment_without_ready"]
+        self.assertEqual(scenario["states"]["610"], [1, 3])
+        self.assertNotIn(2, scenario["states"]["610"])
+
+    def test_08_missing_edge_fails_relationship_closed(self):
+        self.assertEqual(self.report["missing_edge_scenario"]["edges"], [])
+        self.assertTrue(self.report["validator_results"]["missing_edge_relationship_unqualified"])
+
+    def test_09_corrupt_identity_cannot_redefine_expectation(self):
+        self.assertTrue(self.report["validator_results"]["corrupt_identity_or_sequence_control_failed"])
+
+    def test_11_failed_qualification_with_zero_blockers_fails_closed(self):
+        verdict = Q.phase_verdict({"required_control": False}, [], True)
+        self.assertFalse(verdict["campaign_execution_success"])
+        self.assertFalse(verdict["technical_phase_qualified"])
+
+    def test_12_failed_evidence_integrity_fails_closed(self):
+        verdict = Q.phase_verdict({"required_control": True}, [], False)
+        self.assertTrue(verdict["campaign_execution_success"])
+        self.assertFalse(verdict["evidence_integrity_ok"])
+        self.assertFalse(verdict["technical_phase_qualified"])
+        self.assertFalse(verdict["eligible_for_independent_review"])
+
+    def test_10_scope_does_not_claim_production_or_scheduler_intelligence(self):
         self.assertFalse(self.report["production_evidence"])
+        self.assertFalse(self.report["scheduler_intelligence_claimed"])
+        self.assertFalse(self.report["production_ready_observed"])
+        self.assertFalse(self.report["production_assigned_observed"])
 
 
 if __name__ == "__main__":
