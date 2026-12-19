@@ -1,0 +1,76 @@
+{
+  "actual_colibri_model_launches": 0,
+  "controls": {
+    "campaign_lock": {
+      "detail": {
+        "exclusive_campaign_lock": true
+      },
+      "passed": true
+    },
+    "environment": {
+      "detail": {
+        "cpu_arm_explicit": true,
+        "cpu_memory_profile_unchanged": true,
+        "hostile_inheritance_removed": true,
+        "metal_arm_explicit": true
+      },
+      "passed": true
+    },
+    "identity": {
+      "detail": {
+        "directory_presence_is_not_identity": true,
+        "executable_identity_bound": true,
+        "fresh_hash_mismatch_rejected": true
+      },
+      "passed": true
+    },
+    "launch_budget": {
+      "detail": {
+        "alternate_ledger_path_rejected": true,
+        "campaign_max": 4,
+        "failed_attempt_consumes": true,
+        "one_per_arm": true,
+        "persistent_across_restart": true,
+        "stale_or_unauthorized_rejected": true
+      },
+      "passed": true
+    },
+    "privacy": {
+      "detail": {
+        "off_arm_no_invented_recorder_evidence": true,
+        "private_fields_blocked": true,
+        "publication_allowlist_enforced": true
+      },
+      "passed": true
+    },
+    "resource_monitor": {
+      "detail": {
+        "competition_blocks": true,
+        "launch_and_runtime_phases_distinct": true,
+        "missing_competition_status_blocks": true,
+        "missing_reading_blocks": true,
+        "threshold_breach_blocks": true
+      },
+      "passed": true
+    },
+    "supervisor": {
+      "detail": {
+        "graceful_refusal_forced_cleanup": true,
+        "no_surviving_owned_child": true,
+        "orphan_owned_child_cleanup": true,
+        "outer_deadline": true
+      },
+      "passed": true
+    },
+    "thresholds": {
+      "detail": {
+        "none_negative_missing_unapproved_rejected": true
+      },
+      "passed": true
+    }
+  },
+  "count": 8,
+  "ok": true,
+  "passed": 8,
+  "schema": "c30e.e3b0.synthetic-safety-controls/2"
+}

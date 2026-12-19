@@ -1,0 +1,35 @@
+{
+  "controls": {
+    "four_arm_settings_unchanged": true,
+    "arms": {
+      "cpu-off": [
+        "CPU_ONLY",
+        "OFF"
+      ],
+      "cpu-on": [
+        "CPU_ONLY",
+        "ON"
+      ],
+      "metal-off": [
+        "METAL_REQUESTED",
+        "OFF"
+      ],
+      "metal-on": [
+        "METAL_REQUESTED",
+        "ON"
+      ]
+    },
+    "all_standin_authority_cases_refuse": true,
+    "gate_never_launches": true,
+    "no_production_process_path": true,
+    "authority_not_granted": true,
+    "cpu_on_blocked": true,
+    "metal_on_fresh_blocked": true,
+    "stop_before_launch": true,
+    "cpu_gpu_chain_citation": true,
+    "reader_event_count_citation": true,
+    "resource_read_only": true
+  },
+  "passed": true,
+  "actual_colibri_model_launches": 0
+}

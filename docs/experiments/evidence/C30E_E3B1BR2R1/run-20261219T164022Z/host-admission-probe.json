@@ -1,0 +1,20 @@
+{
+ "facts": {
+  "memory_free_percent": 20,
+  "swap_used_mib": 1133.62,
+  "disk_free_gib": 127.79233169555664,
+  "concurrent_large_model_risk": true,
+  "risk_class_names": [
+   "ollama",
+   "python"
+  ],
+  "process_discovery_status": "ok",
+  "readings_valid": true
+ },
+ "launch_admission": {
+  "ok": false,
+  "reason": "unresolved concurrent model/serving activity",
+  "fail_closed": true,
+  "phase": "launch"
+ }
+}
