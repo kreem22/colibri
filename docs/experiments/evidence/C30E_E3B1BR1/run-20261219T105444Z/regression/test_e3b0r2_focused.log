@@ -1,0 +1,196 @@
+{
+  "actual_colibri_model_launches": 0,
+  "controls": {
+    "f01_actual_revision": {
+      "detail": {
+        "actual_checkout_verified": true,
+        "caller_revision_mismatch_refused": true,
+        "forged_revision_refused": true
+      },
+      "passed": true,
+      "process_creations": 0
+    },
+    "f01_command_binding": {
+      "detail": {
+        "argument_substitution_refused": true,
+        "identity_substitution_refused": true,
+        "interpreter_invocation_bound": true,
+        "reservation_never_reached": true
+      },
+      "passed": true,
+      "process_creations": 0
+    },
+    "f02_ownership_authority": {
+      "detail": {
+        "engine_name_not_globally_excluded": true,
+        "external_equivalent_competes": true,
+        "malformed_discovery_unknown": true,
+        "owned_child_does_not_block": true
+      },
+      "passed": true,
+      "process_creations": 0
+    },
+    "f02_probe_status": {
+      "detail": {
+        "memory_probe_failure_blocks": true,
+        "process_probe_failure_is_unknown": true,
+        "unknown_never_becomes_absence": true
+      },
+      "passed": true,
+      "process_creations": 0
+    },
+    "f02_reading_domain": {
+      "detail": {
+        "boolean_rejected": true,
+        "negative_rejected": true,
+        "non_finite_rejected": true,
+        "out_of_domain_rejected": true,
+        "valid_reading_accepted": true
+      },
+      "passed": true,
+      "process_creations": 0
+    },
+    "f03_probe_timeout": {
+      "detail": {
+        "probe_time_bounded_seconds": 9.00006853044033e-06,
+        "stalled_probe_blocks": true
+      },
+      "passed": true,
+      "process_creations": 0
+    },
+    "f04_cleanup_budget": {
+      "detail": {
+        "budget_seconds": 2,
+        "cleanup_elapsed_seconds": 1.0407160830218345,
+        "status": "TIMEOUT",
+        "surviving_owned": []
+      },
+      "passed": true,
+      "process_creations": 1
+    },
+    "f04_immediate_breach": {
+      "detail": {
+        "cleanup_elapsed_seconds": 0.012346291914582253,
+        "elapsed_seconds": 0.013103874982334673,
+        "initiation_latency_seconds": 9.95793379843235e-06,
+        "status": "STOPPED",
+        "surviving_owned": []
+      },
+      "passed": true,
+      "process_creations": 1
+    },
+    "f04_monitor_failure": {
+      "detail": {
+        "elapsed_seconds": 0.011556875077076256,
+        "status": "STOPPED",
+        "surviving_owned": []
+      },
+      "passed": true,
+      "process_creations": 1
+    },
+    "f04_parent_exit_survivor": {
+      "detail": {
+        "reason": "owned child survived parent exit",
+        "status": "FAILED",
+        "surviving_owned": []
+      },
+      "passed": true,
+      "process_creations": 1
+    },
+    "f04_unverified_cleanup_blocks": {
+      "detail": {
+        "further_admission_refused": true,
+        "publication_allowed": false,
+        "recovery_required": true,
+        "status": "FAILED"
+      },
+      "passed": true,
+      "process_creations": 1
+    },
+    "f05_finalization_failure": {
+      "detail": {
+        "further_admission_refused": true,
+        "persistent_attempt_status": "RESERVED",
+        "publication_allowed": false,
+        "status": "BLOCKED"
+      },
+      "passed": true,
+      "process_creations": 1
+    },
+    "f05_process_creation_failure": {
+      "detail": {
+        "actual_colibri_model_launches": 0,
+        "attempt_consumed": "FAILED",
+        "process_created": false,
+        "status": "FAILED"
+      },
+      "passed": true,
+      "process_creations": 0
+    },
+    "f06_configuration_authority": {
+      "detail": {
+        "canonical_values_accepted": true,
+        "numeric_bounds_enforced": true,
+        "sentinel_absent_from_diagnostics": true,
+        "sentinel_rejected": true
+      },
+      "passed": true,
+      "process_creations": 0
+    },
+    "f06_recorder_evidence_bindings": {
+      "detail": {
+        "binding_content_not_leaked": true,
+        "bindings_required": true,
+        "on_arm_with_bindings_allowed": true
+      },
+      "passed": true,
+      "process_creations": 0
+    },
+    "f07_derived_observer_authority": {
+      "detail": {
+        "contradictory_facts_rejected": true,
+        "derived_observer_enforced": true,
+        "off_arm_no_recorder_counts": true,
+        "omitted_observer_cannot_bypass": true
+      },
+      "passed": true,
+      "process_creations": 0
+    },
+    "integrated_authority_boundary": {
+      "detail": {
+        "actual_colibri_model_launches": 0,
+        "cleanup_verified": true,
+        "config_continuity": true,
+        "persistent_attempt_status": "COMPLETED",
+        "publication_allowed": true,
+        "status": "COMPLETED"
+      },
+      "passed": true,
+      "process_creations": 1
+    }
+  },
+  "count": 17,
+  "ok": true,
+  "passed": 17,
+  "process_creation_counts": {
+    "f01_actual_revision": 0,
+    "f01_command_binding": 0,
+    "f02_ownership_authority": 0,
+    "f02_probe_status": 0,
+    "f02_reading_domain": 0,
+    "f03_probe_timeout": 0,
+    "f04_cleanup_budget": 1,
+    "f04_immediate_breach": 1,
+    "f04_monitor_failure": 1,
+    "f04_parent_exit_survivor": 1,
+    "f04_unverified_cleanup_blocks": 1,
+    "f05_finalization_failure": 1,
+    "f05_process_creation_failure": 0,
+    "f06_configuration_authority": 0,
+    "f06_recorder_evidence_bindings": 0,
+    "f07_derived_observer_authority": 0,
+    "integrated_authority_boundary": 1
+  },
+  "process_creations_total": 7,
+  "schema": "c30e.e3b0r2.focused-controls/1"
+}

@@ -1,0 +1,29 @@
+{
+  "baseline": "28d7859866a40f12880af3bf0e1547d4a6ae038a",
+  "implementation_revision": "b23d7225963e042eda43757a7cc3bd5476b5ad7a",
+  "publication_corrections_revision": "7293a4e4b902e15d49a1d885537befd87a565608",
+  "tested_revision": "7293a4e4b902e15d49a1d885537befd87a565608",
+  "qualification_tree": "isolated git worktree at the tested revision (clean tracked source)",
+  "changed_paths": [
+    ".gitignore",
+    "c/tests/c30e_cctv_fresh_reader.py",
+    "c/tests/e3b1br1_fresh_integration.py",
+    "c/tests/test_e3b1br1_fresh_reader.py",
+    "c/tests/validate_c30e_cctv_fresh.c",
+    "docs/experiments/C30E_E3B1BR1_WORKING.md",
+    "docs/experiments/evidence/C30E_E3B1B/run-20261219T091154Z/SHA256SUMS",
+    "docs/experiments/evidence/C30E_E3B1B/run-20261219T091154Z/preflight-record.json",
+    "docs/experiments/evidence/C30E_E3B1B/run-20261219T091154Z/regression/",
+    "docs/experiments/evidence/C30E_E3B1B/run-20261219T091154Z/resource-snapshot.json",
+    "docs/experiments/evidence/C30E_E3B1BR1/run-20261219T105444Z/",
+    "docs/sessions/COLIBRI_SESSION_HANDOVER.md"
+  ],
+  "sha256": {
+    "c/tests/c30e_cctv_fresh_reader.py": "d53e9cb9767c81d4224d880343cae8540828e54d3ff8e6e64804347c3e2090dd",
+    "c/tests/validate_c30e_cctv_fresh.c": "c996a3ec39944f92ce8cb26acfeb306baa7c2323d47bde4f04053a5169585053",
+    "c/tests/e3b1br1_fresh_integration.py": "9555ca036add0ace5826d3a970b8793791742441e0da43dfd40f3812b79c1f84",
+    "c/tests/test_e3b1br1_fresh_reader.py": "174eea7d95f145da7d4778827c30d2dc18ab7aca262d0dc05ca29e2bf22c6236"
+  },
+  "model_launches": 0,
+  "protected_and_historical_paths_unchanged": true
+}

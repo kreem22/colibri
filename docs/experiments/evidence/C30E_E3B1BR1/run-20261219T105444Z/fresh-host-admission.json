@@ -1,0 +1,27 @@
+{
+  "schema": "c30e.e3b1br1.fresh-host-admission/1",
+  "mode": "READ_ONLY_PREFLIGHT",
+  "facts": {
+    "memory_free_percent": 75,
+    "swap_used_mib": 1435.44,
+    "disk_free_gib": 127.45500183105469,
+    "concurrent_large_model_risk": true,
+    "risk_class_names": [
+      "ollama"
+    ],
+    "process_discovery_status": "ok",
+    "readings_valid": true
+  },
+  "launch_admission": {
+    "ok": false,
+    "reason": "unresolved concurrent model/serving activity",
+    "fail_closed": true,
+    "phase": "launch"
+  },
+  "competing_application_names": [
+    "ollama"
+  ],
+  "no_process_terminated": true,
+  "closure_requires_explicit_user_confirmation_and_fresh_admission": true,
+  "note": "Privacy-safe: process names only; no absolute local paths. Resource inspection is read-only during this preparation assignment."
+}

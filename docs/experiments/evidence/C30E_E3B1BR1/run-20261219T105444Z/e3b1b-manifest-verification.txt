@@ -1,0 +1,16 @@
+commands.txt: OK
+fresh-extraction-readiness.json: OK
+implementation.json: OK
+manifest-verification.json: OK
+preflight-record.json: OK
+protected-path-verification.json: OK
+regression/e3a_runtime_readiness.py.log: OK
+regression/e3b1ar1_repro.py.log: OK
+regression/test_c30e_cctv_m5br2_protocol.py.log: OK
+regression/test_e3b0_campaign_safety.py.log: OK
+regression/test_e3b0r1_integrated.py.log: OK
+regression/test_e3b0r2_focused.py.log: OK
+regression/test_e3b1a_adapter.py.log: OK
+regression/test_e3b1ar1_integration.py.log: OK
+regression/test_e3b1b_preflight.py.log: OK
+resource-snapshot.json: OK

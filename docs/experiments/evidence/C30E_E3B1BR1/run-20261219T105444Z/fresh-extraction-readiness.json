@@ -1,0 +1,44 @@
+{
+  "schema": "c30e.e3b1br1.fresh-extraction-readiness/1",
+  "status": "READY_FOR_INDEPENDENT_REVIEW_IN_MODEL_FREE_SCOPE",
+  "historical_replay_role": "FIXTURE_REPLAY",
+  "historical_replay_must_not_substitute_for_fresh_evidence": true,
+  "cpu_on_supported": true,
+  "metal_on_fresh_supported": true,
+  "scope_statement": "Qualification is model-free: bounded synthetic controls, the committed 17-event accepted fixture and the historical 889-event replay. End-to-end fresh production extraction requires an authorized launch; zero launches were consumed.",
+  "e3b1b_blocker_resolution": {
+    "cpu_on_blocker": "The historical reader's 889-event/32-chain pins applied to every binding role. The new reader validates fresh profiles without prescribing historical counts; CPU footage is accepted with zero GPU command chains (source gating: C30E_CCTV_METAL != 1 excludes GPU camera observation, qwen36.c Q36_CCTV_GPU_EXCL_NO_OPTIN; canonical CPU arms set C30E_CCTV_METAL=0).",
+    "metal_on_blocker": "No fresh expectation plan is manufactured. GPU command counts, routes and task identities are recorded as observed facts only; capacity bounds (16 commands/forward, 2 forwards, 160 GPU events, 965-event extraction bound, 64 MiB allocation) are the accepted source bounds. The frozen validator runs with zero independent expectations and returns its honest classification.",
+    "historical_reader": "Unchanged; still enforces the 889-event/32-chain FIXTURE_REPLAY obligations and rejects fresh manifests. Role separation is verified in both directions.",
+    "frozen_validator": "c/c30e_cctv_validator.c unmodified; the new test-side wrapper calls its public API only."
+  },
+  "frozen_validator_modified": false,
+  "expectation_authority": {
+    "source_profile_expectations": "Independently established and cited: event record size 512 (c30e_cctv_observer.h), families 1-9, extraction bound 965 (m5b_lldb.py + 805+160 allocation plan, c30e_cctv_capture.h), GPU capacity 16/forward x 2 forwards x 5 events (c30e_cctv_capture.h), 64 MiB allocation ceiling (c30e_cctv_observer.h), four conservation equations (c30e_cctv_observer.h), single accepted producer (qwen36.c CCTV registration).",
+    "runtime_observed_facts": "Event counts, GPU command counts, per-forward command counts, families present, allocation: recorded under observations; never prescribed.",
+    "unknowns_preserved": "Route-dependent expectations UNAVAILABLE; task identities UNAVAILABLE; completeness NOT_ESTABLISHED; fresh evidence classifies INDETERMINATE because no independent expectation set exists for a fresh run; Metal-requested footage does not establish GPU participation (authority remains the accepted E1 accounting interpretation)."
+  },
+  "qualification_summary": {
+    "fresh_controls": "11/11 (test_e3b1br1_fresh_reader.py)",
+    "cpu_footage_bound_without_gpu_chains": true,
+    "metal_footage_accepted_at_different_valid_command_counts": true,
+    "capacity_and_profile_bounds_enforced": true,
+    "missing_malformed_substituted_refused": true,
+    "role_separation_preserved": true,
+    "incomplete_settlement_and_admitted_loss_refused": true,
+    "allocation_ceiling_and_component_violations_refused": true,
+    "identity_mismatches_and_off_arms_refused": true,
+    "accepted_17_event_fixture_qualified_honestly": true,
+    "supervised_lifecycle_standins": "COMPLETED with fresh binding for CPU-ON and Metal-ON stand-ins; FAILED with persistent campaign stop for absent extraction, profile-violating footage and nonzero exit; no process created after stop",
+    "production_entry": "Extended boundary binding (fresh extraction toolchain digest) verified; even a correctly signed stand-in authorization yields may_launch=false, process_created=false, zero launches; base-digest-only authority refused",
+    "retained_regressions": "E3A 21/21, M5BR2 protocol 12/12, E3B0 8/8, E3B0R1 11/11, E3B0R2 17/17, E3B1A 15/15, E3B1AR1 10/10, E3B1B preflight controls PASS, E3B1AR1 repro 0/8 defects at tested revision"
+  },
+  "limitations": [
+    "Fresh evidence is structurally and conservatively verified but not completeness-qualified; INDETERMINATE is the honest classification and is never upgraded by the reader.",
+    "The debugger-bound supervised launch plan (lldb + m5b_lldb.py at the accepted release symbol) is prepared and fail-closed but not end-to-end qualified; that requires an authorized launch.",
+    "No real CPU/Metal participation, timing, RSS or capture fact is established by this preparation.",
+    "Fresh host admission remains REFUSED by competing ollama activity (untouched)."
+  ],
+  "stop_before_launch": true,
+  "model_launches": 0
+}

@@ -1,0 +1,32 @@
+All commands ran from the isolated committed qualification tree: a git worktree
+at tested revision 7293a4e4b902e15d49a1d885537befd87a565608 (clean tracked
+source), created from the main repository.
+
+No Colibri model launch, backend dispatch, service start/stop, clock
+calibration or optimization. Actual Colibri model launches: ZERO.
+
+Regression suites (each exited 0; logs in regression/):
+
+python3 c/tests/e3a_runtime_readiness.py
+python3 c/tests/test_c30e_cctv_m5br2_protocol.py
+python3 c/tests/test_e3b0_campaign_safety.py
+python3 c/tests/test_e3b0r1_integrated.py
+python3 c/tests/test_e3b0r2_focused.py
+python3 c/tests/test_e3b1a_adapter.py
+python3 c/tests/test_e3b1ar1_integration.py
+python3 c/tests/test_e3b1br1_fresh_reader.py
+python3 c/tests/test_e3b1b_preflight.py
+python3 c/tests/e3b1ar1_repro.py
+
+Corrected-publication verification (from the same isolated committed tree):
+
+cd docs/experiments/evidence/C30E_E3B1B/run-20261219T091154Z && shasum -a 256 -c SHA256SUMS
+  -> 16/16 entries OK (e3b1b-manifest-verification.txt)
+
+Protected-path hashes were computed from the qualification tree and compared
+against the authorized baseline 28d7859866a40f12880af3bf0e1547d4a6ae038a
+(protected-path-verification.json).
+
+The fresh-reader control log is also retained as fresh-reader-controls.json.
+Synthetic fixture outputs used by the controls are bounded model-free test
+artifacts, never production footage, and are not published as evidence.

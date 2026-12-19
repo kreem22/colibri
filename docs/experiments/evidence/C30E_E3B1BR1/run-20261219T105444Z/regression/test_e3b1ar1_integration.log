@@ -1,0 +1,90 @@
+{
+  "controls": {
+    "accounting_domains": {
+      "passed": true,
+      "detail": {
+        "invalid_values_rejected": 35,
+        "missing_not_zero": true
+      }
+    },
+    "accounting_scope": {
+      "passed": true,
+      "detail": {
+        "cumulative_not_summed_or_relabelled": true,
+        "historical_M5BR2_phases_parsed": true,
+        "whole_request_metal_absence": "UNAVAILABLE"
+      }
+    },
+    "recorder_authority": {
+      "passed": true,
+      "detail": {
+        "real_artifacts_verified": true,
+        "caller_labels_ignored": true,
+        "identities_and_missing_or_substituted_artifacts_refused": true,
+        "classification": "INDETERMINATE",
+        "unqualified_dimensions": 9
+      }
+    },
+    "recorder_reconciliation": {
+      "passed": true,
+      "detail": {
+        "resealed_metadata_stats_and_task_substitution_rejected": true,
+        "frozen_validator_executed_not_log_trusted": true
+      }
+    },
+    "accepted_fixture_verification": {
+      "passed": true,
+      "detail": {
+        "accepted_17_event_extraction_verified": true
+      }
+    },
+    "comparisons_domains": {
+      "passed": true,
+      "detail": {
+        "invalid_measurements_or_counts_rejected": 48,
+        "zero_denominator_unavailable": true
+      }
+    },
+    "comparisons_identity": {
+      "passed": true,
+      "detail": {
+        "mismatch_distinct_from_unavailable": true,
+        "OFF_recorder_facts_not_invented": true
+      }
+    },
+    "timeout_and_failed_stop_persistence": {
+      "passed": true,
+      "detail": [
+        {
+          "first": "TIMEOUT",
+          "next": "BLOCKED",
+          "stop_persisted": true
+        },
+        {
+          "first": "BLOCKED",
+          "next": "BLOCKED",
+          "stop_persisted": true
+        }
+      ]
+    },
+    "cleanup_discovery_and_budget": {
+      "passed": true,
+      "detail": {
+        "discovery_failure_stays_unknown": true,
+        "elapsed_seconds": 0.20187479199375957,
+        "remaining_cleanup_budget_passed_to_probes": true
+      }
+    },
+    "production_boundary": {
+      "passed": true,
+      "detail": {
+        "standin_boundary_bound": true,
+        "backend_substitution_and_nonfresh_state_refused": true,
+        "production_process_creation_exposed": false
+      }
+    }
+  },
+  "count": 10,
+  "passed": 10,
+  "actual_colibri_model_launches": 0
+}

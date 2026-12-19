@@ -1,0 +1,114 @@
+{
+  "actual_colibri_model_launches": 0,
+  "controls": {
+    "accepted_17_event_fixture": {
+      "detail": {
+        "accepted_fixture_qualified": true,
+        "classification": "INDETERMINATE",
+        "historical_completeness_not_inherited": true
+      },
+      "passed": true
+    },
+    "allocation_violations": {
+      "detail": {
+        "ceiling_violation_refused": true,
+        "component_mismatch_refused": true
+      },
+      "passed": true
+    },
+    "cpu_footage_without_gpu_chains": {
+      "detail": {
+        "classification": "INDETERMINATE",
+        "complete": false,
+        "cpu_footage_bound_without_gpu_chains": true
+      },
+      "passed": true
+    },
+    "historical_replay_obligations_preserved": {
+      "detail": {
+        "fresh_manifest_rejected_by_historical_path": true,
+        "historical_889_profile_unchanged": true
+      },
+      "passed": true
+    },
+    "incomplete_settlement_and_loss": {
+      "detail": {
+        "admitted_loss_refused": true,
+        "incomplete_settlement_refused": true,
+        "unclean_metadata_refused": true
+      },
+      "passed": true
+    },
+    "metal_footage_different_command_counts": {
+      "detail": {
+        "capacity_and_profile_bounds_enforced": true,
+        "commands_1": "INDETERMINATE",
+        "commands_3": "INDETERMINATE"
+      },
+      "passed": true
+    },
+    "missing_malformed_substituted": {
+      "detail": {
+        "missing_malformed_substituted_refused": true,
+        "role_separation_preserved": true
+      },
+      "passed": true
+    },
+    "production_entry_standin": {
+      "detail": {
+        "base_digest_authority_refused": "actual isolated launch boundary is not bound",
+        "extended_digest_verified_but_no_launch": true,
+        "prepared_plan_never_executed": true,
+        "substitution_and_nonfresh_refused": true
+      },
+      "passed": true
+    },
+    "route_dependent_expectations_unavailable": {
+      "detail": {
+        "no_manufactured_counts": true,
+        "participation_not_claimed_from_footage": true,
+        "route_expectations_unavailable": true
+      },
+      "passed": true
+    },
+    "supervised_lifecycle_standin": {
+      "detail": {
+        "cpu_on": {
+          "admitted_events": 12,
+          "gpu_command_count": 0,
+          "publication_allowed": true,
+          "status": "COMPLETED"
+        },
+        "gpu_in_cpu": {
+          "status": "FAILED"
+        },
+        "metal_multi": {
+          "observed_gpu_commands": 3,
+          "status": "COMPLETED"
+        },
+        "no_extraction": {
+          "first": "FAILED",
+          "second": "BLOCKED",
+          "second_created": false,
+          "stop_persisted": true
+        },
+        "nonzero_exit": {
+          "status": "FAILED"
+        }
+      },
+      "passed": true
+    },
+    "wrong_identity": {
+      "detail": {
+        "identity_mismatches_refused": true,
+        "off_arm_refused": true,
+        "single_producer_enforced": true
+      },
+      "passed": true
+    }
+  },
+  "count": 11,
+  "ok": true,
+  "passed": 11,
+  "schema": "c30e.e3b1br1.fresh-controls/1"
+}

@@ -1,0 +1,41 @@
+{
+  "schema": "c30e.e3b1br1.publication-corrections/1",
+  "assignment": "E3B1BR1 - Fresh Evidence Qualification",
+  "corrected_publication": "docs/experiments/evidence/C30E_E3B1B/run-20261219T091154Z/ (corrected in place by a forward commit; Git history not rewritten)",
+  "findings": [
+    {
+      "finding": "Nine regression logs referenced by the E3B1B SHA256SUMS are absent from the committed repository.",
+      "root_cause": "The pre-existing global '*.log' ignore rule excluded evidence regression logs from the original commit.",
+      "correction": "Added a narrowly scoped negation '!docs/experiments/evidence/**/*.log' to .gitignore and committed the nine logs unchanged.",
+      "verification": "All 16 E3B1B manifest entries verify from the committed tree in the isolated qualification tree (e3b1b-manifest-verification.txt)."
+    },
+    {
+      "finding": "Only seven manifest entries verify from the committed repository.",
+      "correction": "With the nine logs committed, the regenerated E3B1B SHA256SUMS covers every file in the corrected directory; 16/16 entries verify.",
+      "manifest_note": "The regenerated SHA256SUMS is the authoritative corrected manifest. The superseded pre-correction manifest remains in Git history (commit 28d78598)."
+    },
+    {
+      "finding": "Published records contain absolute local paths and raw configuration values.",
+      "correction": {
+        "preflight-record.json": [
+          "SNAP model directory values (4 arms) replaced with [REDACTED_MODEL_DIRECTORY]",
+          "engine argv absolute repository paths (4 arms) replaced with [REDACTED_REPO]/c/qwen36",
+          "record self-digest recomputed over the corrected record (pre-correction digest 84abdfe4a9a727d1cd289d78ed981507d76fac13ce0af97f49b69ebb395a195a; corrected digest recorded in the corrected file)"
+        ],
+        "resource-snapshot.json": [
+          "home-relative process names (llama-server backend path, opencode-cli path, iTerm path) replaced with basenames"
+        ],
+        "scope": "Redaction is limited to fields newly exposed by the E3B1B publication. Pre-existing historical references in older records (E1/E2 era) and the handover's historical sections are untouched.",
+        "history": "Original values remain readable in Git history (commit 28d78598); no history rewrite was performed or authorized."
+      }
+    },
+    {
+      "finding": "Handover header content was modified by the E3B1B session, breaking append-only discipline.",
+      "correction": "The revision line, the immediate-next-action line and the E3B1B revision-pointer row were reverted to the last accepted header state (f6344c57); the appended E3B1B section itself is retained as history. Append-only discipline is restored: future updates append sections only.",
+      "verification": "The first 60 lines of the handover are byte-identical to the f6344c57 state."
+    }
+  ],
+  "stale_historical_artifact_note": "manifest-verification.json inside the E3B1B directory is retained unchanged as the historical artifact of the original E3B1B run; its pre-correction digest references are superseded by this record and by the corrected preflight-record.json self-digest.",
+  "git_history_rewritten": false,
+  "model_launches": 0
+}
