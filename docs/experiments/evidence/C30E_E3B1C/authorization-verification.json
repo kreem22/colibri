@@ -1,0 +1,68 @@
+{
+  "actual_colibri_model_launches": 0,
+  "all_checks_pass": true,
+  "authorization": {
+    "arm": "cpu-off",
+    "authority_production": true,
+    "authorized": true,
+    "binding_ok": true,
+    "campaign_id": "e3b1c-b14b9c9c61ca",
+    "engine_ok": true,
+    "implementation_revision": "150e93f656e24efeb5bdcc605a4efa02cb765b33",
+    "launch_authorized_flag": true,
+    "model_ok": true,
+    "reason": null,
+    "record_binding_sha256": "d54e8e3914f6b16f07b0609e3073ec9737e63e3b5c2cfedf390c5f802c74dbc9",
+    "remaining_budget": 4,
+    "revision_matches_head": true,
+    "schema_ok": true,
+    "signature_valid": true,
+    "tokenizer_ok": true
+  },
+  "boundary": {
+    "base_ok": true,
+    "base_reason": null,
+    "extended_binding_sha256": "d54e8e3914f6b16f07b0609e3073ec9737e63e3b5c2cfedf390c5f802c74dbc9",
+    "extended_ok": true,
+    "extended_reason": null
+  },
+  "files": {
+    "key_exists": true,
+    "outside_repository": true,
+    "record_exists": true,
+    "record_sha256": "e3d614ed07b3538ed9d39b2f32040a175fa34c49dbacb82021e3d8cc80ff718b"
+  },
+  "files_committed": false,
+  "fresh_admission": {
+    "facts": {
+      "concurrent_large_model_risk": false,
+      "disk_free_gib": 129.53328323364258,
+      "memory_free_percent": 81,
+      "process_discovery_status": "ok",
+      "readings_valid": true,
+      "risk_class_names": [],
+      "swap_used_mib": 459.81
+    },
+    "fail_closed": false,
+    "ok": true,
+    "phase": "launch",
+    "reason": "launch thresholds satisfied"
+  },
+  "head_unchanged": "150e93f656e24efeb5bdcc605a4efa02cb765b33",
+  "next": "STOP - no launch until explicit execution instruction",
+  "no_campaign_state_modified": true,
+  "persistent_ledger": {
+    "attempts_recorded": 0,
+    "campaign_id": "e3b1c-b14b9c9c61ca",
+    "campaign_stop": null,
+    "ledger_sha256": "e219d0c48a7bde6f2e5acfaca68af0f6be46e226058928b115b1ffa4dca22a18",
+    "max_attempts": 4,
+    "recovery_required": null,
+    "remaining_budget": 4
+  },
+  "process_created": false,
+  "read_only": true,
+  "schema": "c30e.e3b1c.authorization-verification/2",
+  "signing_key_displayed": false,
+  "status": "READY_AWAITING_EXECUTION_INSTRUCTION"
+}

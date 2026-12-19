@@ -1,0 +1,39 @@
+{
+  "actual_colibri_model_launches": 0,
+  "admission": {
+    "ok": true,
+    "reason": "launch thresholds satisfied"
+  },
+  "all_pass": true,
+  "attempt_root": "/private/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/opencode/e3b1c-prelaunch-20261220/attempts/cpu-off",
+  "authorization_record_sha256": "e3d614ed07b3538ed9d39b2f32040a175fa34c49dbacb82021e3d8cc80ff718b",
+  "checks": {
+    "attempt_dir_unused": true,
+    "authority_binding_matches": true,
+    "authorization_verified": true,
+    "boundary_base_ok": true,
+    "boundary_extended_ok": true,
+    "fresh_admission_ok": true,
+    "head_is_expected": true,
+    "ledger_budget_4": true,
+    "ledger_identity": true,
+    "ledger_no_stop": true,
+    "ledger_zero_attempts": true,
+    "no_competing_large_model": true,
+    "readings_valid": true,
+    "runtime_state_fresh": true
+  },
+  "extended_binding_sha256": "d54e8e3914f6b16f07b0609e3073ec9737e63e3b5c2cfedf390c5f802c74dbc9",
+  "facts": {
+    "concurrent_large_model_risk": false,
+    "disk_free_gib": 129.57100296020508,
+    "memory_free_percent": 80,
+    "process_discovery_status": "ok",
+    "readings_valid": true,
+    "risk_class_names": [],
+    "swap_used_mib": 451.81
+  },
+  "ledger_sha256": "e219d0c48a7bde6f2e5acfaca68af0f6be46e226058928b115b1ffa4dca22a18",
+  "process_created": false,
+  "schema": "c30e.e3b1c.launch-preflight/1"
+}

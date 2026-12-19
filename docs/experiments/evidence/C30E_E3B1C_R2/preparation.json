@@ -1,0 +1,49 @@
+{
+  "actual_colibri_model_launches": 0,
+  "authority_files_committed": false,
+  "campaign_id": "e3b1c-r2-1a4edac8",
+  "isolation": {
+    "all_states_fresh": true,
+    "per_arm_state_directories": [
+      "state-cpu-off",
+      "state-cpu-on",
+      "state-metal-off",
+      "state-metal-on"
+    ],
+    "shared_backend_basename": "backend_metal.o",
+    "shared_backend_sha256": "e4c77e3e2421d9736ead5a329d488bed7e8ffc19674361eb16482a9ccb9a65d1",
+    "shared_executable_basename": "qwen36",
+    "shared_executable_sha256": "4945ff4877535272224f2ba111c507c5eece153ececf15d1ee0fa07e5b8dcbf1"
+  },
+  "ledger": {
+    "authority": "SYNTHETIC_ONLY",
+    "campaign_id": "e3b1c-r2-1a4edac8",
+    "ledger_sha256": "3e3f47ea0f45c52e87328b16fc7e6e1171c044594199d87031ca0e6989e51ddb",
+    "max_attempts": 4,
+    "synthetic_child_fingerprint": "7c7aa05ac77d731d6209f6faa37f3a5852945acd7218b00124f3bde468a9d368"
+  },
+  "observation_plan": {
+    "command_argument_vector_basenames": [
+      "lldb",
+      "--batch",
+      "--source",
+      "lldb.commands"
+    ],
+    "command_file_basename": "lldb.commands",
+    "command_file_sha256": "46bca26bbc30dc8d19245821f61b5e0fd992fcb8c50282b777353dfc1f3717a6",
+    "engine_path_basename": "qwen36",
+    "executed": false,
+    "extraction_mechanism_sha256": "d8c058897ce867ed266574313cb71cf27656e66a87b67608215806ee5db44f47",
+    "fifo_endpoints": [
+      "fifo_in",
+      "fifo_out",
+      "fifo_err"
+    ],
+    "invocation_fingerprint_recomputed": "7c7aa05ac77d731d6209f6faa37f3a5852945acd7218b00124f3bde468a9d368",
+    "layout_facts_sha256": "e36c383bd77aba278b1585de9a6488a4fd97f7f76c107269ac2aaa8506020f13",
+    "release_symbol": "c30e_cctv_capture_evidence_release"
+  },
+  "prepared_at_revision": "150e93f656e24efeb5bdcc605a4efa02cb765b33",
+  "production_execution_entry_invoked": false,
+  "schema": "c30e.e3b1c-r2.preparation/1"
+}

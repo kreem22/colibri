@@ -1,0 +1,31 @@
+{
+  "actual_colibri_model_launches": 0,
+  "combined_launch_budget": 4,
+  "corrected_campaign": {
+    "attempts": 0,
+    "campaign_id": "e3b1c-r2-1a4edac8",
+    "campaign_stop": null,
+    "ledger_sha256": "3e3f47ea0f45c52e87328b16fc7e6e1171c044594199d87031ca0e6989e51ddb",
+    "max_attempts": 4,
+    "plan_engine_parent_label": "shared-isolated-runtime",
+    "plan_engine_path_basename": "qwen36",
+    "recovery_required": null
+  },
+  "note": "Both campaigns share one combined budget of FOUR actual model launches. The original campaign consumed none and is superseded; its negative evidence is preserved and it cannot be resumed.",
+  "original_campaign": {
+    "attempts": 0,
+    "campaign_id": "e3b1c-b14b9c9c61ca",
+    "campaign_stop": null,
+    "deleted_or_reset": false,
+    "execution_refusal_reason": "engine executable differs from the prepared campaign plan",
+    "ineligible_for_further_execution": true,
+    "ledger_sha256": "e219d0c48a7bde6f2e5acfaca68af0f6be46e226058928b115b1ffa4dca22a18",
+    "max_attempts": 4,
+    "plan_engine_parent_label": "original-repository-reference",
+    "plan_engine_path_basename": "qwen36",
+    "preserved": true,
+    "recovery_required": null,
+    "superseded_by": "e3b1c-r2-1a4edac8"
+  },
+  "schema": "c30e.e3b1c-r2.supersession/1"
+}

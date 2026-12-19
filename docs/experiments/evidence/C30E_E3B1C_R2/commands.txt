@@ -1,0 +1,10 @@
+All commands at baseline 150e93f656e24efeb5bdcc605a4efa02cb765b33.
+No model launch, no production execution entry, no build, no authority signing.
+
+python3 c/tests/e3b1c_r2_correction.py --prepare <new-root> <campaign-id>
+python3 c/tests/e3b1c_r2_correction.py --verify <root> <campaign-id> preparation.json
+python3 c/tests/e3b1c_r2_correction.py --final-binding <root> <campaign-id>   # after publication only
+
+Original campaign ledger, refusal evidence and negative evidence preserved unchanged.
+External PRODUCTION authority not generated or signed.
+Sanitized evidence only: no credentials, raw environments, private model paths or authority files.

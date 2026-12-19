@@ -1,0 +1,151 @@
+{
+  "arm": "cpu-off",
+  "attempts_this_invocation": 1,
+  "campaign_id": "e3b1c-b14b9c9c61ca",
+  "result": {
+    "actual_colibri_model_launches": 0,
+    "authority_reason": null,
+    "authority_verified": true,
+    "binding": {
+      "bindings": {
+        "arm_id": "cpu-off",
+        "backend_object_sha256": "e4c77e3e2421d9736ead5a329d488bed7e8ffc19674361eb16482a9ccb9a65d1",
+        "campaign_id": "e3b1c-b14b9c9c61ca",
+        "campaign_observation": {
+          "command_file_sha256": "fc7e26cb2992eefccc7766d1e83780bae822ecc0fb64b2c5fccc9b72551819cf",
+          "layout_facts_sha256": "e36c383bd77aba278b1585de9a6488a4fd97f7f76c107269ac2aaa8506020f13",
+          "schema": "c30e.e3b1br2.observation-plan/1",
+          "target_executable_sha256": "4945ff4877535272224f2ba111c507c5eece153ececf15d1ee0fa07e5b8dcbf1",
+          "transport": {
+            "debugger_invocation_fingerprint": "f94338fbe511aeb4cdbde008931af516040fe1f58b6ea38f30e5b54febbc0a1f",
+            "extraction_mechanism_sha256": "d8c058897ce867ed266574313cb71cf27656e66a87b67608215806ee5db44f47",
+            "fifo_endpoints": [
+              "fifo_in",
+              "fifo_out",
+              "fifo_err"
+            ],
+            "release_symbol": "c30e_cctv_capture_evidence_release"
+          }
+        },
+        "debugger_connection": {
+          "extraction_mechanism": {
+            "path": "c/tests/m5b_lldb.py",
+            "sha256": "d8c058897ce867ed266574313cb71cf27656e66a87b67608215806ee5db44f47"
+          },
+          "module": {
+            "path": "c/tests/e3b1br2_observation_connection.py",
+            "sha256": "ad3fcaf3c565f734b2aad7154e39ded212cb4b70675dc260c9d257041047efd3"
+          },
+          "pipe_transport": "FIFO pipe endpoints (live bytes; no file redirection)",
+          "protocol_driver": {
+            "path": "c/tests/run_c30e_cctv_m5b.py",
+            "sha256": "11d15cc4a01b8ccad67f0e65d86977cd9f17840ddcbab706d153af2ff8dec0f7"
+          },
+          "release_symbol": "c30e_cctv_capture_evidence_release",
+          "schema": "c30e.e3b1br2.observation-connection/1",
+          "supervisor": {
+            "path": "c/tests/e3b0_campaign.py",
+            "sha256": "10ddde03711bd18da80891dc5583193091dbdaa5602a7c58b43b7f3a8043ffc5"
+          },
+          "timing_validity": {
+            "debugger_observed": true,
+            "note": "Debugger observation perturbs wall-clock timing of the observed arm; unmatched debugger overhead must never be presented as camera overhead.",
+            "on_vs_off_wall_clock": "NOT_VALID_AS_CAMERA_OVERHEAD",
+            "valid_comparisons": [
+              "within_path_protocol_counts_and_bytes",
+              "event_and_allocation_and_settlement_facts",
+              "accounting_presence"
+            ]
+          }
+        },
+        "environment_sha256": "e9c2dde8070f5a478a6c036e5d0c8be6da7da7403136d8f4f1d05b3891af8704",
+        "executable_sha256": "4945ff4877535272224f2ba111c507c5eece153ececf15d1ee0fa07e5b8dcbf1",
+        "fresh_extraction": {
+          "extraction_mechanism": {
+            "path": "c/tests/m5b_lldb.py",
+            "sha256": "d8c058897ce867ed266574313cb71cf27656e66a87b67608215806ee5db44f47"
+          },
+          "fresh_role": "FRESH_LOCAL_EXTRACTION",
+          "frozen_validator": {
+            "path": "c/c30e_cctv_validator.c",
+            "sha256": "124ab1ceac5f29a0a543c9abe45ef4e2f38bc18cdd1d08b2571166689c4cd298"
+          },
+          "historical_replay_role": "FIXTURE_REPLAY",
+          "never_substitutes_for": "fresh computational evidence",
+          "output_contract": "extracted/ under the observation root of the supervised execution",
+          "reader_module": {
+            "path": "c/tests/c30e_cctv_fresh_reader.py",
+            "sha256": "7b9f0415a88c2a0dd47bdc85996fc7f3893d9b889911af4f5f617749ffadbc64"
+          },
+          "release_symbol": "c30e_cctv_capture_evidence_release",
+          "validator_wrapper": {
+            "path": "c/tests/validate_c30e_cctv_fresh.c",
+            "sha256": "c996a3ec39944f92ce8cb26acfeb306baa7c2323d47bde4f04053a5169585053"
+          }
+        },
+        "implementation_revision": "150e93f656e24efeb5bdcc605a4efa02cb765b33",
+        "invocation_sha256": "f3fa5712f3e90d9ad8f25a22ea5f7aa55d7b6d1ca8b3a3be33c65e98f949b7fa",
+        "ledger_identity": "e25f28a9151c3fe87a1c99bc39c0b98c1eeeb8c0e47b7eaeb166de91714f238c",
+        "ledger_sha256": "e219d0c48a7bde6f2e5acfaca68af0f6be46e226058928b115b1ffa4dca22a18",
+        "model_sha256": "627e2b05f83088448e27861ec392d56efc2b178783cae5adfa4ad2d988441203",
+        "remaining_budget": 4,
+        "runtime_state_identity": "6b4ab9e97e6e45ce8b0afb9d4962b80c2adbaec7e18f114293cf92fe630d9beb",
+        "source_interfaces": {
+          "c/c30e_cctv_capture.c": {
+            "present": true,
+            "sha256": "81519ffcf1f458e204965a8590202e27c74117a40b1ebf5386794311648e4383"
+          },
+          "c/c30e_cctv_observer.c": {
+            "present": true,
+            "sha256": "8b8cafdd612d08bbd3029ffdaa6b90d4005bf56931c08f734f39895e6eebe922"
+          },
+          "c/c30e_cctv_validator.c": {
+            "present": true,
+            "sha256": "124ab1ceac5f29a0a543c9abe45ef4e2f38bc18cdd1d08b2571166689c4cd298"
+          },
+          "c/qwen36.c": {
+            "present": true,
+            "sha256": "2a4b10281a11c42ce3057b848c1f8f0fc14dcfac7ae9d4d2fc1dffecccf57970"
+          },
+          "c/tests/m5b_lldb.py": {
+            "present": true,
+            "sha256": "d8c058897ce867ed266574313cb71cf27656e66a87b67608215806ee5db44f47"
+          },
+          "c/tests/run_c30e_cctv_m5b.py": {
+            "present": true,
+            "sha256": "11d15cc4a01b8ccad67f0e65d86977cd9f17840ddcbab706d153af2ff8dec0f7"
+          },
+          "c/tests/validate_c30e_cctv_m5br2.c": {
+            "present": true,
+            "sha256": "361f06d8793f91967c81ed245a7d23accabffbd7191f72c92517ef7d1be0fc23"
+          },
+          "c/tests/verify_c30e_cctv_m5br1.py": {
+            "present": true,
+            "sha256": "f3d3b229779e57aa6ee97e9d9701c5a05a237a6f7b06e5b3197cfafca30156d7"
+          }
+        },
+        "tokenizer_sha256": "aef33b834eb88f4b341793dea22e04777dad152cc02a144ffb238d15e4d14e10",
+        "workload_sha256": "0c5fc309ef4ed8f0af66ba882e81c234152b0d187b5fd86870a1fab208c14d8a"
+      },
+      "ok": true,
+      "sha256": "d54e8e3914f6b16f07b0609e3073ec9737e63e3b5c2cfedf390c5f802c74dbc9"
+    },
+    "execution": {
+      "actual_colibri_model_launches": 0,
+      "process_created": false,
+      "reason": "engine executable differs from the prepared campaign plan",
+      "schema": "c30e.e3b1br2.execution-result/1",
+      "status": "BLOCKED"
+    },
+    "fresh_host_admission": {
+      "fail_closed": false,
+      "ok": true,
+      "phase": "launch",
+      "reason": "launch thresholds satisfied"
+    },
+    "may_launch": false,
+    "process_created": false,
+    "schema": "c30e.e3b1br2.production-entry/1"
+  },
+  "schema": "c30e.e3b1c.arm-execution/1"
+}
