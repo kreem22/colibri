@@ -1,0 +1,136 @@
+{
+  "actual_colibri_model_launches": 0,
+  "controls": {
+    "allocation_controls_f03": {
+      "detail": {
+        "allocated_over_limit_refused": true,
+        "boundary_64mib_inclusive": true,
+        "boundary_allocated_eq_limit_bound": true,
+        "ceiling_refused": true,
+        "evidence_layout_refused": true,
+        "positive_bound": true,
+        "sink_multiple_refused": true,
+        "zero_limit_refused": true
+      },
+      "passed": true
+    },
+    "authority_refusal_controls": {
+      "detail": {
+        "admission_refusal_no_process": true,
+        "binding_mismatch_refused": true,
+        "engine_identity_guard": true,
+        "missing_authorization_refused": true
+      },
+      "passed": true
+    },
+    "authorized_stand_in_execution": {
+      "detail": {
+        "authorized_stand_in": {
+          "entry_reported_launch_count": 1,
+          "may_launch": true,
+          "note": "The stand-in child is the model-free fixture; the approved-identity hashes are patched control values. No Colibri model was launched.",
+          "stand_in_is_model_free": true,
+          "status": "COMPLETED"
+        }
+      },
+      "passed": true
+    },
+    "extraction_failure_and_campaign_stop": {
+      "detail": {
+        "no_release": {
+          "first": "FAILED",
+          "second": "BLOCKED",
+          "second_created": false,
+          "stop_persisted": true
+        }
+      },
+      "passed": true
+    },
+    "inferior_exit_status_control": {
+      "detail": {
+        "bad_exit": {
+          "inferior_exit_status": 7,
+          "lldb_rc_is_never_the_inferior_status": true,
+          "status": "FAILED"
+        }
+      },
+      "passed": true
+    },
+    "metal_on_workflow": {
+      "detail": {
+        "metal_on": {
+          "observed_gpu_commands": 0,
+          "participation": "accounting report only",
+          "status": "COMPLETED"
+        }
+      },
+      "passed": true
+    },
+    "observer_off_arm_no_recorder_evidence": {
+      "detail": {
+        "cpu_off": {
+          "recorder": {
+            "bound": false,
+            "role": "NONE"
+          },
+          "status": "COMPLETED"
+        }
+      },
+      "passed": true
+    },
+    "owned_cleanup_hang_control": {
+      "detail": {
+        "hang": {
+          "cleanup_verified": true,
+          "status": "TIMEOUT",
+          "surviving_owned": []
+        }
+      },
+      "passed": true
+    },
+    "prepared_plan_describes_executable_connection": {
+      "detail": {
+        "plan_describes_live_pipes": true,
+        "plan_never_executed_by_planning": true,
+        "plan_requires_layout_generation": true
+      },
+      "passed": true
+    },
+    "protocol_failure_control": {
+      "detail": {
+        "protocol_break": {
+          "reason_class": "protocol failure",
+          "status": "FAILED"
+        }
+      },
+      "passed": true
+    },
+    "provenance_refusal_controls": {
+      "detail": {
+        "attempt_bound_binding": true,
+        "authority_exclusivity": true,
+        "cross_attempt_reseal_refused": true,
+        "fixture_authority_labelled": true,
+        "no_authority_refused": true,
+        "stale_boundary_refused": true
+      },
+      "passed": true
+    },
+    "real_debugger_workflow_success": {
+      "detail": {
+        "cpu_on": {
+          "admitted_events": 3,
+          "cleanup_verified": true,
+          "publication_allowed": true,
+          "status": "COMPLETED",
+          "verdict": "INDETERMINATE"
+        }
+      },
+      "passed": true
+    }
+  },
+  "count": 12,
+  "ok": true,
+  "passed": 12,
+  "schema": "c30e.e3b1br2.connection-controls/1"
+}

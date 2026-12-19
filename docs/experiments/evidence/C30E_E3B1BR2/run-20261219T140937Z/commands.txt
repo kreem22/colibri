@@ -1,0 +1,29 @@
+# E3B1BR2 qualification commands (isolated committed tree)
+# Tested revision: 40a87d05b324fb9dea8b883926bfdc59d1ad5b8a
+# Authorized baseline: e66ef687d590163d872691969e1155e09d28fe1d
+
+# 1. Isolated qualification tree at the tested revision:
+git worktree add --detach /tmp/e3b1br2-qualify 40a87d05b324fb9dea8b883926bfdc59d1ad5b8a
+
+# 2. All suites run from the isolated tree's c/tests (every suite exited 0):
+cd /tmp/e3b1br2-qualify/c/tests
+python3 e3a_runtime_readiness.py
+python3 test_c30e_cctv_m5br2_protocol.py
+python3 test_e3b0_campaign_safety.py
+python3 test_e3b0r1_integrated.py
+python3 test_e3b0r2_focused.py
+python3 test_e3b1a_adapter.py
+python3 test_e3b1ar1_integration.py
+python3 test_e3b1br1_fresh_reader.py
+python3 test_e3b1b_preflight.py
+python3 test_e3b1br2_connection.py
+
+# 3. Protected-path and accepted-implementation hashes were computed from
+# the isolated tree at the tested revision and compared against the
+# authorized baseline (protected-path-verification.json).
+
+# 4. Fresh host admission probe (read-only) from the working tree:
+cd /Users/creemac/colibri/colibri/c/tests
+python3 -c "import sys; sys.path.insert(0,'.'); import e3b0_campaign as camp, json; print(json.dumps({'facts': camp.resource_facts(), 'launch_admission': camp.monitor_decision(camp.resource_facts(), camp.APPROVED_THRESHOLDS, phase='launch')}, indent=1))"
+
+# No Colibri model was launched. No service was started or terminated.

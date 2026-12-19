@@ -1,0 +1,28 @@
+{
+  "count": 21,
+  "ok": true,
+  "passed": 21,
+  "results": {
+    "concurrent_large_model": true,
+    "excessive_launch_budget": true,
+    "failed_resource_free": true,
+    "failed_resource_swap": true,
+    "incompatible_configuration": true,
+    "missing_thresholds": true,
+    "model_identity": true,
+    "negative_thresholds": true,
+    "none_thresholds": true,
+    "protected_change": true,
+    "resource_disk": true,
+    "unauthorized_launch": true,
+    "unqualified_extraction": true,
+    "unqualified_protocol": true,
+    "unresolved_cleanup": true,
+    "unresolved_isolation": true,
+    "wrong_baseline": true,
+    "wrong_baseline_identity": true,
+    "wrong_evidence_revision": true,
+    "wrong_executable": true,
+    "wrong_source_revision": true
+  }
+}

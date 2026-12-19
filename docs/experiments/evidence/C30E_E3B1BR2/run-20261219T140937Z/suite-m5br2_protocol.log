@@ -1,0 +1,16 @@
+{"camera": "OFF", "pid": 76842, "start_monotonic_ns": 695902919842041, "prompt_bytes": 56, "max_tokens": 2, "temperature": 0, "top_p": 1, "context": 64, "ready": true, "load_seconds": 0.11962191702332348, "request_sent_monotonic_ns": 695903037531250, "prompt_tokens": 12, "accepted": true, "ttft_seconds": 6.0582999140024185e-05, "generated_token_count": 2, "request_seconds": 8.966599125415087e-05, "done_line": "DONE 1 STAT 2 0.632 0.0 1.45 12 1 decode_engine_tokens=1", "exit_code": 0, "total_seconds": 0.12164874991867691, "max_rss_bytes_children": 14925824, "generated_hex": "0a0a3c7468696e6b3e", "generated_utf8": "\n\n<think>"}
+PASS coalesced
+{"camera": "OFF", "pid": 76843, "start_monotonic_ns": 695903041997875, "prompt_bytes": 56, "max_tokens": 2, "temperature": 0, "top_p": 1, "context": 64, "ready": true, "load_seconds": 0.018123249989002943, "request_sent_monotonic_ns": 695903058603375, "prompt_tokens": 12, "accepted": true, "ttft_seconds": 0.017801750102080405, "generated_token_count": 2, "request_seconds": 0.07432066602632403, "done_line": "DONE 1 STAT 2 0.632 0.0 1.45 12 1 decode_engine_tokens=1", "exit_code": 0, "total_seconds": 0.10337237501516938, "max_rss_bytes_children": 14925824, "generated_hex": "0a0a3c7468696e6b3e", "generated_utf8": "\n\n<think>"}
+PASS fragmented
+{"camera": "OFF", "pid": 76844, "start_monotonic_ns": 695903146736750, "prompt_bytes": 56, "max_tokens": 2, "temperature": 0, "top_p": 1, "context": 64, "ready": true, "load_seconds": 0.18977625004481524, "request_sent_monotonic_ns": 695903334824416, "prompt_tokens": 12, "accepted": true, "ttft_seconds": 0.3565463749691844, "generated_token_count": 2, "request_seconds": 0.5622279159724712, "done_line": "DONE 1 STAT 2 0.632 0.0 1.45 12 1 decode_engine_tokens=1", "exit_code": 0, "total_seconds": 0.8993685420136899, "max_rss_bytes_children": 15171584, "generated_hex": "0a0a3c7468696e6b3e", "generated_utf8": "\n\n<think>"}
+PASS delayed
+PASS early_eof rejected: EOF
+PASS eof rejected: EOF
+PASS truncated rejected: EOF
+PASS malformed_length rejected: malformed DATA length
+PASS negative_length rejected: negative DATA length
+PASS wrong_accept rejected: unexpected request identity
+PASS wrong_data rejected: unexpected request identity
+PASS wrong_done rejected: unexpected request identity
+PASS missing_done rejected: protocol deadline exceeded
+M5BR2_PROTOCOL_CONTROLS_PASS cases=12 elapsed_seconds=1.951

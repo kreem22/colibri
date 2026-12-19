@@ -1,0 +1,36 @@
+{
+  "facts": [
+    {
+      "decision": "inferior stdio must be explicit pipe endpoints",
+      "fact": "lldb --batch with inherited stdio makes the inferior's stdout terminal-like (isatty=1) with ONLCR conversion (\\n -> \\r\\n) and does not relay the debugger's stdin in batch mode; the strict accepted protocol driver cannot use this path.",
+      "id": "T1"
+    },
+    {
+      "decision": "named pipes (FIFOs) are the addressing mechanism",
+      "fact": "/dev/fd/N redirection is refused by lldb (Permission denied) although the fds are inherited and openable from the parent.",
+      "id": "T2"
+    },
+    {
+      "decision": "FIFO pipe endpoints for the supervised transport",
+      "fact": "FIFO redirection delivers exact bytes, live EOF/backpressure semantics, and persists no file content; macOS O_RDWR FIFO opens succeed immediately while O_WRONLY|O_NONBLOCK without a reader fails ENXIO.",
+      "id": "T3"
+    },
+    {
+      "decision": "completion is gated on the nonce-checked debugger exit record; endpoints persist until then; a stuck-spawn group can also block killpg, so owned cleanup treats unverified cleanup as recovery-required",
+      "fact": "A read on a FIFO endpoint EOFs while no writer has opened it yet. The stderr collector's first empty read therefore looked like completion and released the only read endpoint before the debugger launched the inferior; the inferior's file-action open then blocked inside posix_spawn, stalling the spawn (and process enumeration).",
+      "id": "T4"
+    },
+    {
+      "decision": "the inferior exit status is interpreted from the debugger-recorded report, never the debugger RC",
+      "fact": "lldb --batch always exits 0, even when the inferior exits 7; SBProcess.GetExitStatus() after batch launch returns the true inferior status (verified 7).",
+      "id": "T5"
+    },
+    {
+      "decision": "the accepted m5b_lldb.dump remains the extraction mechanism unchanged",
+      "fact": "A one-shot breakpoint with the accepted dump callback (returns False) auto-continues the inferior and writes the extraction at the release boundary.",
+      "id": "T6"
+    }
+  ],
+  "note": "Empirical facts established with model-free probes before implementing the connection; each drove a design decision.",
+  "schema": "c30e.e3b1br2.debugger-transport-facts/1"
+}
