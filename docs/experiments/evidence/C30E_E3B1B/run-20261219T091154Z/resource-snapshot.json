@@ -17,7 +17,7 @@
       "cpu_pct": "0.1",
       "mem_pct": "19.9",
       "rss_kib": "3339824",
-      "name": "/Users/creemac/.lmstudio/extensions/backends/llama.cpp-mac-arm64-apple-metal-advsimd-2.89.0/llama-server"
+      "name": "llama-server"
     },
     {
       "pid": "44373",
@@ -33,7 +33,7 @@
       "cpu_pct": "0.5",
       "mem_pct": "1.2",
       "rss_kib": "200752",
-      "name": "/Users/creemac/Library/Application Support/rune-opencode.stable/cli/2.6.4-arm64-48eeb5f63da1/opencode-cli"
+      "name": "opencode-cli"
     },
     {
       "pid": "78964",
@@ -97,7 +97,7 @@
       "cpu_pct": "8.6",
       "mem_pct": "0.4",
       "rss_kib": "59904",
-      "name": "/Users/creemac/Applications/iTerm.app/Contents/MacOS/iTerm2"
+      "name": "iTerm2"
     },
     {
       "pid": "21585",
@@ -176,7 +176,7 @@
     {
       "pid": "24455",
       "pgid": "19580",
-      "comm": "/Users/creemac/.lmstudio/extensions/backends/llama.cpp-mac-arm64-apple-metal-advsimd-2.89.0/llama-server"
+      "comm": "llama-server"
     },
     {
       "pid": "98856",

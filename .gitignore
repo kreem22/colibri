@@ -115,6 +115,10 @@ c/bench/
 *.safetensors
 stats*.txt
 *.log
+# E3B1BR1 publication correction: regression logs inside committed evidence
+# directories are evidence artifacts, not local run artifacts, and must be
+# committable so every manifest entry is independently verifiable.
+!docs/experiments/evidence/**/*.log
 
 # script di ricerca stadio-0 (esperimenti locali, non parte del motore)
 /engine.py

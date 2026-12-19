@@ -41,13 +41,13 @@
           "COLI_METAL_IQ2_ZC_REG": "0",
           "C30E_CCTV": "0",
           "C30E_CCTV_METAL": "0",
-          "SNAP": "/Users/creemac/.lmstudio/models/unsloth/Qwen3.6-35B-A3B-MTP-GGUF/Qwen3.6-35B-A3B-UD-IQ2_XXS.colibri",
+          "SNAP": "[REDACTED_MODEL_DIRECTORY]",
           "Q36_MTP": "0"
         },
         "invocation": {
           "arm_id": "cpu-off",
           "argv": [
-            "/Users/creemac/colibri/colibri/c/qwen36",
+            "[REDACTED_REPO]/c/qwen36",
             "1",
             "4"
           ],
@@ -153,13 +153,13 @@
           "COLI_METAL_IQ2_ZC_REG": "0",
           "C30E_CCTV": "1",
           "C30E_CCTV_METAL": "0",
-          "SNAP": "/Users/creemac/.lmstudio/models/unsloth/Qwen3.6-35B-A3B-MTP-GGUF/Qwen3.6-35B-A3B-UD-IQ2_XXS.colibri",
+          "SNAP": "[REDACTED_MODEL_DIRECTORY]",
           "Q36_MTP": "0"
         },
         "invocation": {
           "arm_id": "cpu-on",
           "argv": [
-            "/Users/creemac/colibri/colibri/c/qwen36",
+            "[REDACTED_REPO]/c/qwen36",
             "1",
             "4"
           ],
@@ -265,13 +265,13 @@
           "COLI_METAL_IQ2_ZC_REG": "1",
           "C30E_CCTV": "0",
           "C30E_CCTV_METAL": "1",
-          "SNAP": "/Users/creemac/.lmstudio/models/unsloth/Qwen3.6-35B-A3B-MTP-GGUF/Qwen3.6-35B-A3B-UD-IQ2_XXS.colibri",
+          "SNAP": "[REDACTED_MODEL_DIRECTORY]",
           "Q36_MTP": "0"
         },
         "invocation": {
           "arm_id": "metal-off",
           "argv": [
-            "/Users/creemac/colibri/colibri/c/qwen36",
+            "[REDACTED_REPO]/c/qwen36",
             "1",
             "4"
           ],
@@ -377,13 +377,13 @@
           "COLI_METAL_IQ2_ZC_REG": "1",
           "C30E_CCTV": "1",
           "C30E_CCTV_METAL": "1",
-          "SNAP": "/Users/creemac/.lmstudio/models/unsloth/Qwen3.6-35B-A3B-MTP-GGUF/Qwen3.6-35B-A3B-UD-IQ2_XXS.colibri",
+          "SNAP": "[REDACTED_MODEL_DIRECTORY]",
           "Q36_MTP": "0"
         },
         "invocation": {
           "arm_id": "metal-on",
           "argv": [
-            "/Users/creemac/colibri/colibri/c/qwen36",
+            "[REDACTED_REPO]/c/qwen36",
             "1",
             "4"
           ],
@@ -640,5 +640,5 @@
   },
   "launch_authorization_status": "NOT_GRANTED",
   "stop_before_actual_execution": true,
-  "record_sha256": "84abdfe4a9a727d1cd289d78ed981507d76fac13ce0af97f49b69ebb395a195a"
+  "record_sha256": "374cee1a3b32c1aac16ae4fb309e0375ee09f2fb750cad03d7610e415cc96bea"
 }

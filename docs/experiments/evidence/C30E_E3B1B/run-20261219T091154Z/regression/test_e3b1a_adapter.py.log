@@ -1,0 +1,970 @@
+{
+  "actual_colibri_model_launches": 0,
+  "controls": {
+    "accepted_interface_inventory": {
+      "detail": {
+        "accounting_source": "c/qwen36.c",
+        "extraction": "c/tests/m5b_lldb.py",
+        "extraction_verification": "c/tests/verify_c30e_cctv_m5br1.py",
+        "frozen_validator": "c/c30e_cctv_validator.c",
+        "interfaces_bound": 8,
+        "protocol_driver": "c/tests/run_c30e_cctv_m5b.py"
+      },
+      "passed": true
+    },
+    "adapter_arm_plan": {
+      "detail": {
+        "cpu-off": {
+          "compute": "CPU_ONLY",
+          "environment_digest": "e9c2dde8070f5a478a6c036e5d0c8be6da7da7403136d8f4f1d05b3891af8704",
+          "observer": "OFF"
+        },
+        "cpu-on": {
+          "compute": "CPU_ONLY",
+          "environment_digest": "704d08e715d67113be60249783fe981ceac999be0d9513533f59e95e22e89923",
+          "observer": "ON"
+        },
+        "metal-off": {
+          "compute": "METAL_REQUESTED",
+          "environment_digest": "90df889c5fea6dafef588f255a886e79299fb61d13a9070c9f2ae41203027f4b",
+          "observer": "OFF"
+        },
+        "metal-on": {
+          "compute": "METAL_REQUESTED",
+          "environment_digest": "e1369871c7688a0771c322cee7d14c4d05e4262d6cbe12c3bd0c386e051a94ee",
+          "observer": "ON"
+        }
+      },
+      "passed": true
+    },
+    "adapter_source_semantics": {
+      "detail": {
+        "explicit_zeros_required": [
+          "COLI_PROMPT_CACHE",
+          "COLI_LOOKUP"
+        ],
+        "lookup_default_on": true,
+        "observer_requires_exact_one": true,
+        "prompt_cache_default_on_when_serving": true
+      },
+      "passed": true
+    },
+    "comparison_logic": {
+      "detail": {
+        "byte_equality_claim_limited": true,
+        "capture_allocation_and_loss_compared": true,
+        "generated_counts_compared": true,
+        "thresholds_applied_as_reviewed": true,
+        "unavailable_never_pass": true
+      },
+      "passed": true
+    },
+    "e1_accounting_interface": {
+      "detail": {
+        "absence_interface": true,
+        "absence_of_report_is_unavailable": true,
+        "cpu_positive_interface": true,
+        "failed_registration_refused": true,
+        "metal_positive_interface": true,
+        "missing_registration_state_refused": true
+      },
+      "passed": true
+    },
+    "four_arm_model_free_rehearsal": {
+      "detail": {
+        "comparisons": {
+          "cpu": {
+            "claim_limits": [
+              "One OFF/ON pair is a diagnostic screen, not statistical performance qualification.",
+              "Unavailable comparisons remain unavailable and are never PASS."
+            ],
+            "comparisons": {
+              "capture_allocation": {
+                "reason": "OFF recorder facts unavailable",
+                "status": "UNAVAILABLE"
+              },
+              "capture_loss": {
+                "reason": "OFF recorder facts unavailable",
+                "status": "UNAVAILABLE"
+              },
+              "cleanup_and_restoration": {
+                "status": "OBSERVED"
+              },
+              "decode_throughput_loss": {
+                "loss_fraction": null,
+                "status": "UNAVAILABLE"
+              },
+              "e1_accounting_equality": {
+                "status": "OBSERVED"
+              },
+              "generated_count_equality": {
+                "count": 2,
+                "status": "OBSERVED"
+              },
+              "load_seconds": {
+                "ratio": 0.04791609936374049,
+                "status": "PASS"
+              },
+              "output_byte_equality": {
+                "claim_limit": "Byte equality is not token identity, numerical equivalence, KV state equivalence or recurrent-state equivalence.",
+                "status": "OBSERVED"
+              },
+              "peak_rss_overhead": {
+                "overhead_fraction": null,
+                "status": "UNAVAILABLE"
+              },
+              "request_seconds": {
+                "ratio": 28.08952450894423,
+                "status": "FAIL"
+              },
+              "ttft_seconds": {
+                "ratio": 37.9681405875407,
+                "status": "FAIL"
+              }
+            },
+            "schema": "c30e.e3b1a.within-path-comparison/1",
+            "thresholds": {
+              "capture_allocation_bytes_max": 67108864,
+              "capture_loss_events_max": 0,
+              "decode_throughput_loss_fraction_max": 0.2,
+              "load_on_off_ratio_max": 1.25,
+              "peak_rss_overhead_fraction_max": 0.1,
+              "request_on_off_ratio_max": 1.25,
+              "ttft_on_off_ratio_max": 1.25
+            }
+          },
+          "metal": {
+            "claim_limits": [
+              "One OFF/ON pair is a diagnostic screen, not statistical performance qualification.",
+              "Unavailable comparisons remain unavailable and are never PASS."
+            ],
+            "comparisons": {
+              "capture_allocation": {
+                "reason": "OFF recorder facts unavailable",
+                "status": "UNAVAILABLE"
+              },
+              "capture_loss": {
+                "reason": "OFF recorder facts unavailable",
+                "status": "UNAVAILABLE"
+              },
+              "cleanup_and_restoration": {
+                "status": "OBSERVED"
+              },
+              "decode_throughput_loss": {
+                "loss_fraction": null,
+                "status": "UNAVAILABLE"
+              },
+              "e1_accounting_equality": {
+                "status": "OBSERVED"
+              },
+              "generated_count_equality": {
+                "count": 2,
+                "status": "OBSERVED"
+              },
+              "load_seconds": {
+                "ratio": 1.0072573873966313,
+                "status": "PASS"
+              },
+              "output_byte_equality": {
+                "claim_limit": "Byte equality is not token identity, numerical equivalence, KV state equivalence or recurrent-state equivalence.",
+                "status": "OBSERVED"
+              },
+              "peak_rss_overhead": {
+                "overhead_fraction": null,
+                "status": "UNAVAILABLE"
+              },
+              "request_seconds": {
+                "ratio": 11.143974738041193,
+                "status": "FAIL"
+              },
+              "ttft_seconds": {
+                "ratio": 14.069623296326661,
+                "status": "FAIL"
+              }
+            },
+            "schema": "c30e.e3b1a.within-path-comparison/1",
+            "thresholds": {
+              "capture_allocation_bytes_max": 67108864,
+              "capture_loss_events_max": 0,
+              "decode_throughput_loss_fraction_max": 0.2,
+              "load_on_off_ratio_max": 1.25,
+              "peak_rss_overhead_fraction_max": 0.1,
+              "request_on_off_ratio_max": 1.25,
+              "ttft_on_off_ratio_max": 1.25
+            }
+          }
+        },
+        "extractions": {
+          "cpu-on": {
+            "artifact_reference": "docs/experiments/evidence/C30E_E2_3C1_M5BR1/run-20261217T180122Z/on-metal",
+            "frozen_validator_log": "VALIDATOR mode=positive api=OK class=INDETERMINATE dims=63 unqualified=9 implemented_valid=0 complete=0 findings=332\nFINDING TASK_COVERAGE_UNQUALIFIED severity=1 basis=1 index=18446744073709551615 task=0 detail=2\nFINDING REGISTRATION_EVIDENCE_ABSENT severity=0 basis=1 index=18446744073709551615 task=0 detail=0\nFINDING INDEPENDENT_CORROBORATION_ABSENT severity=0 basis=2 index=18446744073709551615 task=0 detail=0\nFINDING EXPECTED_PROVENANCE_WEAK severity=1 basis=1 index=18446744073709551615 task=0 detail=1\nFINDING RESERVATION_TIME_NOT_OPERATION severity=0 basis=2 index=18446744073709551615 task=0 detail=686161104007000\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=8 task=8 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=8 task=8 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=9 task=8 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=9 task=8 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=10 task=8 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=10 task=8 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=11 task=8 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=11 task=8 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=12 task=9 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=12 task=9 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=13 task=9 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=13 task=9 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=14 task=9 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=14 task=9 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=15 task=9 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=15 task=9 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=16 task=8 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=16 task=8 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=17 task=9 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=17 task=9 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=18 task=10 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=18 task=10 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=19 task=10 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=19 task=10 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=20 task=10 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=20 task=10 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=21 task=10 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=21 task=10 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=22 task=11 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=22 task=11 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=23 task=11 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=23 task=11 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=24 task=11 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=24 task=11 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=25 task=11 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=25 task=11 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=26 task=10 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=26 task=10 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=27 task=11 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=27 task=11 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=28 task=12 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=28 task=12 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=29 task=12 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=29 task=12 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=30 task=12 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=30 task=12 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=31 task=12 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=31 task=12 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=32 task=12 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=32 task=12 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=33 task=13 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=33 task=13 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=34 task=13 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=34 task=13 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=35 task=13 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=35 task=13 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=36 task=13 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=36 task=13 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=37 task=13 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=37 task=13 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=38 task=14 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=38 task=14 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=39 task=14 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=39 task=14 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=40 task=14 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=40 task=14 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=41 task=14 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=41 task=14 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=42 task=14 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=42 task=14 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=43 task=15 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=43 task=15 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=44 task=15 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=44 task=15 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=45 task=15 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=45 task=15 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=46 task=15 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=46 task=15 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=47 task=16 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=47 task=16 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=48 task=16 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=48 task=16 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=49 task=16 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=49 task=16 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=50 task=16 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=50 task=16 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=51 task=15 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=51 task=15 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=52 task=16 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=52 task=16 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=53 task=17 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=53 task=17 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=54 task=17 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=54 task=17 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=55 task=17 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=55 task=17 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=56 task=17 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=56 task=17 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=57 task=18 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=57 task=18 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=58 task=18 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=58 task=18 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=59 task=18 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=59 task=18 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=60 task=18 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=60 task=18 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=61 task=17 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=61 task=17 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=62 task=18 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=62 task=18 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=63 task=19 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=63 task=19 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=64 task=19 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=64 task=19 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=65 task=19 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=65 task=19 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=66 task=19 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=66 task=19 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=67 task=20 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=67 task=20 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=68 task=20 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=68 task=20 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=69 task=20 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=69 task=20 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=70 task=20 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=70 task=20 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=71 task=19 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=71 task=19 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=72 task=20 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=72 task=20 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=73 task=21 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=73 task=21 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=74 task=21 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=74 task=21 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=75 task=21 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=75 task=21 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=76 task=21 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=76 task=21 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=77 task=22 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=77 task=22 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=78 task=22 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=78 task=22 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=79 task=22 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=79 task=22 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=80 task=22 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=80 task=22 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=81 task=21 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=81 task=21 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=82 task=22 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=82 task=22 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=83 task=23 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=83 task=23 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=84 task=23 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=84 task=23 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=85 task=23 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=85 task=23 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=86 task=23 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=86 task=23 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=87 task=23 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=87 task=23 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=451 task=146 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=451 task=146 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=452 task=146 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=452 task=146 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=453 task=146 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=453 task=146 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=454 task=146 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=454 task=146 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=455 task=147 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=455 task=147 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=456 task=147 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=456 task=147 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=457 task=147 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=457 task=147 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=458 task=147 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=458 task=147 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=459 task=146 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=459 task=146 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=460 task=147 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=460 task=147 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=461 task=148 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=461 task=148 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=462 task=148 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=462 task=148 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=463 task=148 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=463 task=148 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=464 task=148 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=464 task=148 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=465 task=149 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=465 task=149 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=466 task=149 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=466 task=149 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=467 task=149 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=467 task=149 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=468 task=149 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=468 task=149 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=469 task=148 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=469 task=148 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=470 task=149 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=470 task=149 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=471 task=150 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=471 task=150 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=472 task=150 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=472 task=150 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=473 task=150 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=473 task=150 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=474 task=150 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=474 task=150 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=475 task=151 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=475 task=151 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=476 task=151 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=476 task=151 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=477 task=151 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=477 task=151 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=478 task=151 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=478 task=151 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=479 task=150 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=479 task=150 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=480 task=151 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=480 task=151 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=481 task=152 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=481 task=152 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=482 task=152 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=482 task=152 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=483 task=152 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=483 task=152 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=484 task=152 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=484 task=152 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=485 task=153 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=485 task=153 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=486 task=153 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=486 task=153 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=487 task=153 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=487 task=153 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=488 task=153 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=488 task=153 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=489 task=152 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=489 task=152 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=490 task=153 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=490 task=153 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=491 task=154 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=491 task=154 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=492 task=154 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=492 task=154 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=493 task=154 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=493 task=154 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=494 task=154 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=494 task=154 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=495 task=155 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=495 task=155 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=496 task=155 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=496 task=155 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=497 task=155 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=497 task=155 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=498 task=155 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=498 task=155 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=499 task=154 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=499 task=154 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=500 task=155 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=500 task=155 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=501 task=156 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=501 task=156 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=502 task=156 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=502 task=156 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=503 task=156 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=503 task=156 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=504 task=156 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=504 task=156 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=505 task=157 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=505 task=157 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=506 task=157 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=506 task=157 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=507 task=157 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=507 task=157 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=508 task=157 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=508 task=157 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=509 task=156 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=509 task=156 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=510 task=157 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=510 task=157 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=511 task=158 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=511 task=158 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=512 task=158 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=512 task=158 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=513 task=158 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=513 task=158 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=514 task=158 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=514 task=158 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=515 task=159 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=515 task=159 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=516 task=159 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=516 task=159 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=517 task=159 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=517 task=159 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=518 task=159 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=518 task=159 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=519 task=158 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=519 task=158 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=520 task=159 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=520 task=159 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=521 task=160 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=521 task=160 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=522 task=160 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=522 task=160 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=523 task=160 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=523 task=160 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=524 task=160 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=524 task=160 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=525 task=161 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=525 task=161 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=526 task=161 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=526 task=161 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=527 task=161 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=527 task=161 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=528 task=161 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=528 task=161 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=529 task=160 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=529 task=160 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=530 task=161 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=530 task=161 detail=124\nFINDING EXPECTED_PROVENANCE_WEAK severity=1 basis=1 index=18446744073709551615 task=0 detail=0\nFINDING CONSERVATION_BALANCED severity=0 basis=1 index=18446744073709551615 task=0 detail=1\nFINDING CONSERVATION_BALANCED severity=0 basis=1 index=18446744073709551615 task=0 detail=2\nFINDING CONSERVATION_BALANCED severity=0 basis=1 index=18446744073709551615 task=0 detail=3\nFINDING CONSERVATION_BALANCED severity=0 basis=1 index=18446744073709551615 task=0 detail=4\nFINDING RECONCILIATION_BALANCED severity=0 basis=1 index=18446744073709551615 task=0 detail=889\nFINDING TRACE_COMPLETION_UNQUALIFIED severity=0 basis=2 index=18446744073709551615 task=0 detail=9\nF01_POSITIVE supported_structure=PASS independence_limit=DECLARED\n",
+            "manifest": {
+              "files": {
+                "events.bin": "34905ef249996d6dc4f1a2bb51782781e819ae6320c2a0225059ce334e45856f",
+                "extraction.status": "a12b7cb43c9d9134b5bb1b35e9096b66775d9e92e7611d1cc92b02edd6782a87",
+                "layout.json": "f61b68d655256f3c657e50572587989148be209da54b45d8493a552c55196a33",
+                "manifest.bin": "d98abf19308f00a249618bab9bec88cda864b5864b9d9a5a366e7020b4266300",
+                "metadata.json": "11a527b4a3e2cacf21888313e4b9da1c97c7ef7508225cf6f7a073a044040a77",
+                "scope.bin": "01367350b6b6b8a75c6199dcd23c16ac8d186f6c4afb9c519b431ec74c6d5249",
+                "stats.bin": "268327e5fdfae8f1912a6ee3105038be5fc0f57661557047445b9aae9841bc0f"
+              },
+              "identity": {
+                "arm_id": "cpu-on",
+                "attempt_id": "2026-12-19T09:12:46.012261+00:00",
+                "campaign_id": "camp-rehearsal-success",
+                "request_id": 1
+              },
+              "role": "FIXTURE_REPLAY"
+            }
+          },
+          "metal-on": {
+            "artifact_reference": "docs/experiments/evidence/C30E_E2_3C1_M5BR1/run-20261217T180122Z/on-metal",
+            "frozen_validator_log": "VALIDATOR mode=positive api=OK class=INDETERMINATE dims=63 unqualified=9 implemented_valid=0 complete=0 findings=332\nFINDING TASK_COVERAGE_UNQUALIFIED severity=1 basis=1 index=18446744073709551615 task=0 detail=2\nFINDING REGISTRATION_EVIDENCE_ABSENT severity=0 basis=1 index=18446744073709551615 task=0 detail=0\nFINDING INDEPENDENT_CORROBORATION_ABSENT severity=0 basis=2 index=18446744073709551615 task=0 detail=0\nFINDING EXPECTED_PROVENANCE_WEAK severity=1 basis=1 index=18446744073709551615 task=0 detail=1\nFINDING RESERVATION_TIME_NOT_OPERATION severity=0 basis=2 index=18446744073709551615 task=0 detail=686161104007000\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=8 task=8 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=8 task=8 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=9 task=8 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=9 task=8 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=10 task=8 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=10 task=8 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=11 task=8 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=11 task=8 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=12 task=9 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=12 task=9 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=13 task=9 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=13 task=9 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=14 task=9 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=14 task=9 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=15 task=9 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=15 task=9 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=16 task=8 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=16 task=8 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=17 task=9 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=17 task=9 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=18 task=10 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=18 task=10 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=19 task=10 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=19 task=10 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=20 task=10 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=20 task=10 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=21 task=10 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=21 task=10 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=22 task=11 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=22 task=11 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=23 task=11 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=23 task=11 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=24 task=11 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=24 task=11 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=25 task=11 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=25 task=11 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=26 task=10 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=26 task=10 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=27 task=11 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=27 task=11 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=28 task=12 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=28 task=12 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=29 task=12 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=29 task=12 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=30 task=12 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=30 task=12 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=31 task=12 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=31 task=12 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=32 task=12 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=32 task=12 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=33 task=13 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=33 task=13 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=34 task=13 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=34 task=13 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=35 task=13 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=35 task=13 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=36 task=13 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=36 task=13 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=37 task=13 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=37 task=13 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=38 task=14 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=38 task=14 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=39 task=14 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=39 task=14 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=40 task=14 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=40 task=14 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=41 task=14 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=41 task=14 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=42 task=14 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=42 task=14 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=43 task=15 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=43 task=15 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=44 task=15 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=44 task=15 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=45 task=15 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=45 task=15 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=46 task=15 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=46 task=15 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=47 task=16 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=47 task=16 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=48 task=16 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=48 task=16 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=49 task=16 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=49 task=16 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=50 task=16 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=50 task=16 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=51 task=15 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=51 task=15 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=52 task=16 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=52 task=16 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=53 task=17 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=53 task=17 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=54 task=17 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=54 task=17 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=55 task=17 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=55 task=17 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=56 task=17 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=56 task=17 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=57 task=18 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=57 task=18 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=58 task=18 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=58 task=18 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=59 task=18 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=59 task=18 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=60 task=18 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=60 task=18 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=61 task=17 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=61 task=17 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=62 task=18 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=62 task=18 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=63 task=19 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=63 task=19 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=64 task=19 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=64 task=19 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=65 task=19 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=65 task=19 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=66 task=19 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=66 task=19 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=67 task=20 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=67 task=20 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=68 task=20 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=68 task=20 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=69 task=20 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=69 task=20 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=70 task=20 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=70 task=20 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=71 task=19 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=71 task=19 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=72 task=20 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=72 task=20 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=73 task=21 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=73 task=21 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=74 task=21 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=74 task=21 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=75 task=21 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=75 task=21 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=76 task=21 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=76 task=21 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=77 task=22 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=77 task=22 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=78 task=22 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=78 task=22 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=79 task=22 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=79 task=22 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=80 task=22 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=80 task=22 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=81 task=21 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=81 task=21 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=82 task=22 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=82 task=22 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=83 task=23 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=83 task=23 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=84 task=23 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=84 task=23 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=85 task=23 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=85 task=23 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=86 task=23 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=86 task=23 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=87 task=23 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=87 task=23 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=451 task=146 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=451 task=146 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=452 task=146 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=452 task=146 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=453 task=146 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=453 task=146 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=454 task=146 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=454 task=146 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=455 task=147 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=455 task=147 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=456 task=147 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=456 task=147 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=457 task=147 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=457 task=147 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=458 task=147 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=458 task=147 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=459 task=146 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=459 task=146 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=460 task=147 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=460 task=147 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=461 task=148 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=461 task=148 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=462 task=148 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=462 task=148 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=463 task=148 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=463 task=148 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=464 task=148 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=464 task=148 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=465 task=149 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=465 task=149 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=466 task=149 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=466 task=149 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=467 task=149 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=467 task=149 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=468 task=149 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=468 task=149 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=469 task=148 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=469 task=148 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=470 task=149 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=470 task=149 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=471 task=150 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=471 task=150 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=472 task=150 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=472 task=150 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=473 task=150 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=473 task=150 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=474 task=150 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=474 task=150 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=475 task=151 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=475 task=151 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=476 task=151 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=476 task=151 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=477 task=151 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=477 task=151 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=478 task=151 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=478 task=151 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=479 task=150 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=479 task=150 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=480 task=151 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=480 task=151 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=481 task=152 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=481 task=152 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=482 task=152 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=482 task=152 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=483 task=152 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=483 task=152 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=484 task=152 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=484 task=152 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=485 task=153 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=485 task=153 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=486 task=153 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=486 task=153 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=487 task=153 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=487 task=153 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=488 task=153 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=488 task=153 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=489 task=152 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=489 task=152 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=490 task=153 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=490 task=153 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=491 task=154 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=491 task=154 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=492 task=154 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=492 task=154 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=493 task=154 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=493 task=154 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=494 task=154 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=494 task=154 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=495 task=155 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=495 task=155 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=496 task=155 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=496 task=155 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=497 task=155 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=497 task=155 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=498 task=155 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=498 task=155 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=499 task=154 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=499 task=154 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=500 task=155 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=500 task=155 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=501 task=156 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=501 task=156 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=502 task=156 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=502 task=156 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=503 task=156 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=503 task=156 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=504 task=156 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=504 task=156 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=505 task=157 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=505 task=157 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=506 task=157 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=506 task=157 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=507 task=157 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=507 task=157 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=508 task=157 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=508 task=157 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=509 task=156 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=509 task=156 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=510 task=157 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=510 task=157 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=511 task=158 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=511 task=158 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=512 task=158 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=512 task=158 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=513 task=158 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=513 task=158 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=514 task=158 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=514 task=158 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=515 task=159 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=515 task=159 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=516 task=159 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=516 task=159 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=517 task=159 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=517 task=159 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=518 task=159 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=518 task=159 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=519 task=158 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=519 task=158 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=520 task=159 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=520 task=159 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=521 task=160 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=521 task=160 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=522 task=160 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=522 task=160 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=523 task=160 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=523 task=160 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=524 task=160 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=524 task=160 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=525 task=161 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=525 task=161 detail=4\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=526 task=161 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=526 task=161 detail=12\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=527 task=161 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=527 task=161 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=528 task=161 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=528 task=161 detail=60\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=529 task=160 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=529 task=160 detail=124\nFINDING TEMPORAL_TASK_UNRESOLVED severity=0 basis=2 index=530 task=161 detail=0\nFINDING GPU_TIMING_UNAVAILABLE severity=0 basis=2 index=530 task=161 detail=124\nFINDING EXPECTED_PROVENANCE_WEAK severity=1 basis=1 index=18446744073709551615 task=0 detail=0\nFINDING CONSERVATION_BALANCED severity=0 basis=1 index=18446744073709551615 task=0 detail=1\nFINDING CONSERVATION_BALANCED severity=0 basis=1 index=18446744073709551615 task=0 detail=2\nFINDING CONSERVATION_BALANCED severity=0 basis=1 index=18446744073709551615 task=0 detail=3\nFINDING CONSERVATION_BALANCED severity=0 basis=1 index=18446744073709551615 task=0 detail=4\nFINDING RECONCILIATION_BALANCED severity=0 basis=1 index=18446744073709551615 task=0 detail=889\nFINDING TRACE_COMPLETION_UNQUALIFIED severity=0 basis=2 index=18446744073709551615 task=0 detail=9\nF01_POSITIVE supported_structure=PASS independence_limit=DECLARED\n",
+            "manifest": {
+              "files": {
+                "events.bin": "34905ef249996d6dc4f1a2bb51782781e819ae6320c2a0225059ce334e45856f",
+                "extraction.status": "a12b7cb43c9d9134b5bb1b35e9096b66775d9e92e7611d1cc92b02edd6782a87",
+                "layout.json": "f61b68d655256f3c657e50572587989148be209da54b45d8493a552c55196a33",
+                "manifest.bin": "d98abf19308f00a249618bab9bec88cda864b5864b9d9a5a366e7020b4266300",
+                "metadata.json": "11a527b4a3e2cacf21888313e4b9da1c97c7ef7508225cf6f7a073a044040a77",
+                "scope.bin": "01367350b6b6b8a75c6199dcd23c16ac8d186f6c4afb9c519b431ec74c6d5249",
+                "stats.bin": "268327e5fdfae8f1912a6ee3105038be5fc0f57661557047445b9aae9841bc0f"
+              },
+              "identity": {
+                "arm_id": "metal-on",
+                "attempt_id": "2026-12-19T09:12:46.772355+00:00",
+                "campaign_id": "camp-rehearsal-success",
+                "request_id": 1
+              },
+              "role": "FIXTURE_REPLAY"
+            }
+          }
+        },
+        "incomplete_evidence": {
+          "cleanup_verified": true,
+          "first": "FAILED",
+          "ledger": {
+            "attempts": [
+              {
+                "arm": "cpu-on",
+                "campaign_id": "camp-incomplete_evidence",
+                "evidence": {
+                  "cleanup_ok": true,
+                  "observation": {
+                    "protocol": "UNAVAILABLE",
+                    "recorder": {
+                      "bound": false
+                    }
+                  },
+                  "reason": "observation qualification failed",
+                  "recovery_required": false
+                },
+                "finalized_at": "2026-12-19T09:12:50.010313+00:00",
+                "implementation_revision": "f6344c57a1ec894481f68c5b52665ca1ba42a4f8",
+                "recovery_required": false,
+                "reserved_at": "2026-12-19T09:12:49.773465+00:00",
+                "status": "FAILED"
+              }
+            ],
+            "campaign_id": "camp-incomplete_evidence",
+            "campaign_stop": {
+              "at": "2026-12-19T09:12:50.009922+00:00",
+              "evidence": {
+                "arm": "cpu-on"
+              },
+              "reason": "observation qualification failed"
+            },
+            "max_attempts": 4,
+            "one_per_arm": 1,
+            "recovery_required": true,
+            "schema": "c30e.e3b0.campaign-ledger/2"
+          },
+          "protocol_storage_bytes": 79,
+          "publication_allowed": false,
+          "second": "BLOCKED",
+          "second_created": false
+        },
+        "line_overflow": {
+          "cleanup_verified": true,
+          "first": "FAILED",
+          "ledger": {
+            "attempts": [
+              {
+                "arm": "cpu-on",
+                "campaign_id": "camp-line_overflow",
+                "evidence": {
+                  "cleanup_ok": true,
+                  "observation": {
+                    "protocol": "UNAVAILABLE",
+                    "recorder": {
+                      "bound": false
+                    }
+                  },
+                  "reason": "observation qualification failed",
+                  "recovery_required": false
+                },
+                "finalized_at": "2026-12-19T09:12:53.026729+00:00",
+                "implementation_revision": "f6344c57a1ec894481f68c5b52665ca1ba42a4f8",
+                "recovery_required": false,
+                "reserved_at": "2026-12-19T09:12:51.350401+00:00",
+                "status": "FAILED"
+              }
+            ],
+            "campaign_id": "camp-line_overflow",
+            "campaign_stop": {
+              "at": "2026-12-19T09:12:53.025345+00:00",
+              "evidence": {
+                "arm": "cpu-on"
+              },
+              "reason": "observation qualification failed"
+            },
+            "max_attempts": 4,
+            "one_per_arm": 1,
+            "recovery_required": true,
+            "schema": "c30e.e3b0.campaign-ledger/2"
+          },
+          "protocol_storage_bytes": 10000,
+          "publication_allowed": false,
+          "second": "BLOCKED",
+          "second_created": false
+        },
+        "malformed": {
+          "cleanup_verified": true,
+          "first": "FAILED",
+          "ledger": {
+            "attempts": [
+              {
+                "arm": "cpu-on",
+                "campaign_id": "camp-malformed",
+                "evidence": {
+                  "cleanup_ok": true,
+                  "observation": {
+                    "protocol": "UNAVAILABLE",
+                    "recorder": {
+                      "bound": false
+                    }
+                  },
+                  "reason": "observation qualification failed",
+                  "recovery_required": false
+                },
+                "finalized_at": "2026-12-19T09:12:48.616669+00:00",
+                "implementation_revision": "f6344c57a1ec894481f68c5b52665ca1ba42a4f8",
+                "recovery_required": false,
+                "reserved_at": "2026-12-19T09:12:47.344325+00:00",
+                "status": "FAILED"
+              }
+            ],
+            "campaign_id": "camp-malformed",
+            "campaign_stop": {
+              "at": "2026-12-19T09:12:48.615682+00:00",
+              "evidence": {
+                "arm": "cpu-on"
+              },
+              "reason": "observation qualification failed"
+            },
+            "max_attempts": 4,
+            "one_per_arm": 1,
+            "recovery_required": true,
+            "schema": "c30e.e3b0.campaign-ledger/2"
+          },
+          "protocol_storage_bytes": 43,
+          "publication_allowed": false,
+          "second": "BLOCKED",
+          "second_created": false
+        },
+        "nonzero_exit": {
+          "cleanup_verified": true,
+          "first": "FAILED",
+          "ledger": {
+            "attempts": [
+              {
+                "arm": "cpu-on",
+                "campaign_id": "camp-nonzero_exit",
+                "evidence": {
+                  "cleanup_ok": true,
+                  "observation": {
+                    "protocol": "UNAVAILABLE",
+                    "recorder": {
+                      "bound": false
+                    }
+                  },
+                  "reason": "observation qualification failed",
+                  "recovery_required": false
+                },
+                "finalized_at": "2026-12-19T09:12:47.318980+00:00",
+                "implementation_revision": "f6344c57a1ec894481f68c5b52665ca1ba42a4f8",
+                "recovery_required": false,
+                "reserved_at": "2026-12-19T09:12:47.085484+00:00",
+                "status": "FAILED"
+              }
+            ],
+            "campaign_id": "camp-nonzero_exit",
+            "campaign_stop": {
+              "at": "2026-12-19T09:12:47.318331+00:00",
+              "evidence": {
+                "arm": "cpu-on"
+              },
+              "reason": "observation qualification failed"
+            },
+            "max_attempts": 4,
+            "one_per_arm": 1,
+            "recovery_required": true,
+            "schema": "c30e.e3b0.campaign-ledger/2"
+          },
+          "protocol_storage_bytes": 79,
+          "publication_allowed": false,
+          "second": "BLOCKED",
+          "second_created": false
+        },
+        "payload_overflow": {
+          "cleanup_verified": true,
+          "first": "FAILED",
+          "ledger": {
+            "attempts": [
+              {
+                "arm": "cpu-on",
+                "campaign_id": "camp-payload_overflow",
+                "evidence": {
+                  "cleanup_ok": true,
+                  "observation": {
+                    "protocol": "UNAVAILABLE",
+                    "recorder": {
+                      "bound": false
+                    }
+                  },
+                  "reason": "observation qualification failed",
+                  "recovery_required": false
+                },
+                "finalized_at": "2026-12-19T09:12:51.307960+00:00",
+                "implementation_revision": "f6344c57a1ec894481f68c5b52665ca1ba42a4f8",
+                "recovery_required": false,
+                "reserved_at": "2026-12-19T09:12:50.038366+00:00",
+                "status": "FAILED"
+              }
+            ],
+            "campaign_id": "camp-payload_overflow",
+            "campaign_stop": {
+              "at": "2026-12-19T09:12:51.306948+00:00",
+              "evidence": {
+                "arm": "cpu-on"
+              },
+              "reason": "observation qualification failed"
+            },
+            "max_attempts": 4,
+            "one_per_arm": 1,
+            "recovery_required": true,
+            "schema": "c30e.e3b0.campaign-ledger/2"
+          },
+          "protocol_storage_bytes": 60,
+          "publication_allowed": false,
+          "second": "BLOCKED",
+          "second_created": false
+        },
+        "refusal": "no production launch authorization supplied",
+        "resource_stop": {
+          "cleanup_verified": true,
+          "first": "STOPPED",
+          "ledger": {
+            "attempts": [
+              {
+                "arm": "cpu-on",
+                "campaign_id": "camp-resource_stop",
+                "evidence": {
+                  "cleanup_ok": true,
+                  "observation": {
+                    "protocol": "UNAVAILABLE",
+                    "recorder": {
+                      "bound": false
+                    }
+                  },
+                  "reason": "runtime monitor stop: runtime free-memory stop condition",
+                  "recovery_required": false
+                },
+                "finalized_at": "2026-12-19T09:12:49.746376+00:00",
+                "implementation_revision": "f6344c57a1ec894481f68c5b52665ca1ba42a4f8",
+                "recovery_required": false,
+                "reserved_at": "2026-12-19T09:12:49.732827+00:00",
+                "status": "STOPPED"
+              }
+            ],
+            "campaign_id": "camp-resource_stop",
+            "campaign_stop": {
+              "at": "2026-12-19T09:12:49.746065+00:00",
+              "evidence": {
+                "arm": "cpu-on"
+              },
+              "reason": "runtime monitor stop: runtime free-memory stop condition"
+            },
+            "max_attempts": 4,
+            "one_per_arm": 1,
+            "recovery_required": true,
+            "schema": "c30e.e3b0.campaign-ledger/2"
+          },
+          "protocol_storage_bytes": 0,
+          "publication_allowed": false,
+          "second": "BLOCKED",
+          "second_created": false
+        },
+        "stderr_overflow": {
+          "cleanup_verified": true,
+          "first": "FAILED",
+          "ledger": {
+            "attempts": [
+              {
+                "arm": "cpu-on",
+                "campaign_id": "camp-stderr_overflow",
+                "evidence": {
+                  "cleanup_ok": true,
+                  "observation": {
+                    "protocol": "UNAVAILABLE",
+                    "recorder": {
+                      "bound": false
+                    }
+                  },
+                  "reason": "observation qualification failed",
+                  "recovery_required": false
+                },
+                "finalized_at": "2026-12-19T09:12:53.559726+00:00",
+                "implementation_revision": "f6344c57a1ec894481f68c5b52665ca1ba42a4f8",
+                "recovery_required": false,
+                "reserved_at": "2026-12-19T09:12:53.328658+00:00",
+                "status": "FAILED"
+              }
+            ],
+            "campaign_id": "camp-stderr_overflow",
+            "campaign_stop": {
+              "at": "2026-12-19T09:12:53.559104+00:00",
+              "evidence": {
+                "arm": "cpu-on"
+              },
+              "reason": "observation qualification failed"
+            },
+            "max_attempts": 4,
+            "one_per_arm": 1,
+            "recovery_required": true,
+            "schema": "c30e.e3b0.campaign-ledger/2"
+          },
+          "protocol_storage_bytes": 31,
+          "publication_allowed": false,
+          "second": "BLOCKED",
+          "second_created": false
+        },
+        "storage_overflow": {
+          "cleanup_verified": true,
+          "first": "FAILED",
+          "ledger": {
+            "attempts": [
+              {
+                "arm": "cpu-on",
+                "campaign_id": "camp-storage_overflow",
+                "evidence": {
+                  "cleanup_ok": true,
+                  "observation": {
+                    "protocol": "UNAVAILABLE",
+                    "recorder": {
+                      "bound": false
+                    }
+                  },
+                  "reason": "observation qualification failed",
+                  "recovery_required": false
+                },
+                "finalized_at": "2026-12-19T09:12:53.301440+00:00",
+                "implementation_revision": "f6344c57a1ec894481f68c5b52665ca1ba42a4f8",
+                "recovery_required": false,
+                "reserved_at": "2026-12-19T09:12:53.068187+00:00",
+                "status": "FAILED"
+              }
+            ],
+            "campaign_id": "camp-storage_overflow",
+            "campaign_stop": {
+              "at": "2026-12-19T09:12:53.300987+00:00",
+              "evidence": {
+                "arm": "cpu-on"
+              },
+              "reason": "observation qualification failed"
+            },
+            "max_attempts": 4,
+            "one_per_arm": 1,
+            "recovery_required": true,
+            "schema": "c30e.e3b0.campaign-ledger/2"
+          },
+          "protocol_storage_bytes": 983109,
+          "publication_allowed": false,
+          "second": "BLOCKED",
+          "second_created": false
+        },
+        "success": {
+          "cpu-off": {
+            "cleanup_verified": true,
+            "protocol": "ACCEPTED",
+            "publication_allowed": true,
+            "recorder": {
+              "bound": false,
+              "role": "NONE"
+            },
+            "status": "COMPLETED"
+          },
+          "cpu-on": {
+            "cleanup_verified": true,
+            "protocol": "ACCEPTED",
+            "publication_allowed": true,
+            "recorder": {
+              "bound": true,
+              "bounded_counts": {
+                "admitted_events": 889,
+                "capture_bytes": 1581712,
+                "lost_events": 0
+              },
+              "complete": false,
+              "implemented_dimensions_valid": false,
+              "integrity_bindings": [
+                "891759fd0eb0ad52eb091fe01a90329e76a2ff46d7e9b9a2668da118fb704b6e"
+              ],
+              "reason": null,
+              "role": "FIXTURE_REPLAY",
+              "settlement_status": "SETTLED",
+              "unqualified_dimensions": 9,
+              "validator_result_sha256": "ea2598cb35719c163bfc7f814d1fb20a51d868b64961a742a6122ffdcfd80754",
+              "validator_source_sha256": "124ab1ceac5f29a0a543c9abe45ef4e2f38bc18cdd1d08b2571166689c4cd298",
+              "validator_verdict": "INDETERMINATE"
+            },
+            "status": "COMPLETED"
+          },
+          "metal-off": {
+            "cleanup_verified": true,
+            "protocol": "ACCEPTED",
+            "publication_allowed": true,
+            "recorder": {
+              "bound": false,
+              "role": "NONE"
+            },
+            "status": "COMPLETED"
+          },
+          "metal-on": {
+            "cleanup_verified": true,
+            "protocol": "ACCEPTED",
+            "publication_allowed": true,
+            "recorder": {
+              "bound": true,
+              "bounded_counts": {
+                "admitted_events": 889,
+                "capture_bytes": 1581712,
+                "lost_events": 0
+              },
+              "complete": false,
+              "implemented_dimensions_valid": false,
+              "integrity_bindings": [
+                "2b2f62bddd57aaeedc25e1fc245dbd5c7c724e87cd85bb01e9db8ae0a182fde1"
+              ],
+              "reason": null,
+              "role": "FIXTURE_REPLAY",
+              "settlement_status": "SETTLED",
+              "unqualified_dimensions": 9,
+              "validator_result_sha256": "ea2598cb35719c163bfc7f814d1fb20a51d868b64961a742a6122ffdcfd80754",
+              "validator_source_sha256": "124ab1ceac5f29a0a543c9abe45ef4e2f38bc18cdd1d08b2571166689c4cd298",
+              "validator_verdict": "INDETERMINATE"
+            },
+            "status": "COMPLETED"
+          }
+        },
+        "success_ledger": {
+          "attempts": [
+            {
+              "arm": "cpu-off",
+              "campaign_id": "camp-rehearsal-success",
+              "evidence": {
+                "cleanup_ok": true,
+                "observation": {
+                  "protocol": "ACCEPTED",
+                  "recorder": {
+                    "bound": false,
+                    "role": "NONE"
+                  }
+                },
+                "reason": null,
+                "recovery_required": false
+              },
+              "finalized_at": "2026-12-19T09:12:45.988598+00:00",
+              "implementation_revision": "f6344c57a1ec894481f68c5b52665ca1ba42a4f8",
+              "recovery_required": false,
+              "reserved_at": "2026-12-19T09:12:45.313563+00:00",
+              "status": "COMPLETED"
+            },
+            {
+              "arm": "cpu-on",
+              "campaign_id": "camp-rehearsal-success",
+              "evidence": {
+                "cleanup_ok": true,
+                "observation": {
+                  "protocol": "ACCEPTED",
+                  "recorder": {
+                    "bound": true,
+                    "bounded_counts": {
+                      "admitted_events": 889,
+                      "capture_bytes": 1581712,
+                      "lost_events": 0
+                    },
+                    "complete": false,
+                    "implemented_dimensions_valid": false,
+                    "integrity_bindings": [
+                      "891759fd0eb0ad52eb091fe01a90329e76a2ff46d7e9b9a2668da118fb704b6e"
+                    ],
+                    "reason": null,
+                    "role": "FIXTURE_REPLAY",
+                    "settlement_status": "SETTLED",
+                    "unqualified_dimensions": 9,
+                    "validator_result_sha256": "ea2598cb35719c163bfc7f814d1fb20a51d868b64961a742a6122ffdcfd80754",
+                    "validator_source_sha256": "124ab1ceac5f29a0a543c9abe45ef4e2f38bc18cdd1d08b2571166689c4cd298",
+                    "validator_verdict": "INDETERMINATE"
+                  }
+                },
+                "reason": null,
+                "recovery_required": false
+              },
+              "finalized_at": "2026-12-19T09:12:46.473663+00:00",
+              "implementation_revision": "f6344c57a1ec894481f68c5b52665ca1ba42a4f8",
+              "recovery_required": false,
+              "reserved_at": "2026-12-19T09:12:46.012261+00:00",
+              "status": "COMPLETED"
+            },
+            {
+              "arm": "metal-off",
+              "campaign_id": "camp-rehearsal-success",
+              "evidence": {
+                "cleanup_ok": true,
+                "observation": {
+                  "protocol": "ACCEPTED",
+                  "recorder": {
+                    "bound": false,
+                    "role": "NONE"
+                  }
+                },
+                "reason": null,
+                "recovery_required": false
+              },
+              "finalized_at": "2026-12-19T09:12:46.751955+00:00",
+              "implementation_revision": "f6344c57a1ec894481f68c5b52665ca1ba42a4f8",
+              "recovery_required": false,
+              "reserved_at": "2026-12-19T09:12:46.496717+00:00",
+              "status": "COMPLETED"
+            },
+            {
+              "arm": "metal-on",
+              "campaign_id": "camp-rehearsal-success",
+              "evidence": {
+                "cleanup_ok": true,
+                "observation": {
+                  "protocol": "ACCEPTED",
+                  "recorder": {
+                    "bound": true,
+                    "bounded_counts": {
+                      "admitted_events": 889,
+                      "capture_bytes": 1581712,
+                      "lost_events": 0
+                    },
+                    "complete": false,
+                    "implemented_dimensions_valid": false,
+                    "integrity_bindings": [
+                      "2b2f62bddd57aaeedc25e1fc245dbd5c7c724e87cd85bb01e9db8ae0a182fde1"
+                    ],
+                    "reason": null,
+                    "role": "FIXTURE_REPLAY",
+                    "settlement_status": "SETTLED",
+                    "unqualified_dimensions": 9,
+                    "validator_result_sha256": "ea2598cb35719c163bfc7f814d1fb20a51d868b64961a742a6122ffdcfd80754",
+                    "validator_source_sha256": "124ab1ceac5f29a0a543c9abe45ef4e2f38bc18cdd1d08b2571166689c4cd298",
+                    "validator_verdict": "INDETERMINATE"
+                  }
+                },
+                "reason": null,
+                "recovery_required": false
+              },
+              "finalized_at": "2026-12-19T09:12:47.026362+00:00",
+              "implementation_revision": "f6344c57a1ec894481f68c5b52665ca1ba42a4f8",
+              "recovery_required": false,
+              "reserved_at": "2026-12-19T09:12:46.772355+00:00",
+              "status": "COMPLETED"
+            }
+          ],
+          "campaign_id": "camp-rehearsal-success",
+          "max_attempts": 4,
+          "one_per_arm": 1,
+          "recovery_required": false,
+          "schema": "c30e.e3b0.campaign-ledger/2"
+        },
+        "timeout": {
+          "cleanup_verified": true,
+          "first": "TIMEOUT",
+          "ledger": {
+            "attempts": [
+              {
+                "arm": "cpu-on",
+                "campaign_id": "camp-timeout",
+                "evidence": {
+                  "cleanup_ok": true,
+                  "observation": {
+                    "protocol": "UNAVAILABLE",
+                    "recorder": {
+                      "bound": false
+                    }
+                  },
+                  "reason": "outer execution deadline expired",
+                  "recovery_required": false
+                },
+                "finalized_at": "2026-12-19T09:12:49.689215+00:00",
+                "implementation_revision": "f6344c57a1ec894481f68c5b52665ca1ba42a4f8",
+                "recovery_required": false,
+                "reserved_at": "2026-12-19T09:12:48.659293+00:00",
+                "status": "TIMEOUT"
+              }
+            ],
+            "campaign_id": "camp-timeout",
+            "campaign_stop": {
+              "at": "2026-12-19T09:12:49.688471+00:00",
+              "evidence": {
+                "arm": "cpu-on"
+              },
+              "reason": "outer execution deadline expired"
+            },
+            "max_attempts": 4,
+            "one_per_arm": 1,
+            "recovery_required": true,
+            "schema": "c30e.e3b0.campaign-ledger/2"
+          },
+          "protocol_storage_bytes": 0,
+          "publication_allowed": false,
+          "second": "BLOCKED",
+          "second_created": false
+        }
+      },
+      "passed": true
+    },
+    "integrated_publication_sentinel": {
+      "detail": {
+        "fixed_diagnostic_only": true,
+        "publication_denied": true,
+        "sentinel_value_was_real_absolute_path": true,
+        "value_not_echoed": true
+      },
+      "passed": true
+    },
+    "observer_evidence_adapter": {
+      "detail": {
+        "digest_only_refused": true,
+        "off_arm_counts_refused": true,
+        "off_arm_has_no_recorder_evidence": true,
+        "on_arm_bindings_required": true
+      },
+      "passed": true
+    },
+    "production_authority_refusals": {
+      "detail": {
+        "gate_may_launch": false,
+        "mismatched_engine": "authorization engine identity mismatch",
+        "missing": "no production launch authorization supplied",
+        "stale": "authorization implementation revision is stale",
+        "synthetic_only": "authorization is not production authority",
+        "unsigned": "authorization signature invalid",
+        "valid_interface_result": false
+      },
+      "passed": true
+    },
+    "protocol_connection": {
+      "detail": {
+        "bounded_output": {
+          "accepted": true,
+          "error": null,
+          "generated_token_count": 2,
+          "wall_seconds": 0.6202057499904186
+        },
+        "coalesced": {
+          "accepted": true,
+          "error": null,
+          "generated_token_count": 2,
+          "wall_seconds": 0.25451066705863923
+        },
+        "eof": {
+          "accepted": false,
+          "error": "RuntimeError",
+          "generated_token_count": null,
+          "wall_seconds": 0.16457825002726167
+        },
+        "fragmented": {
+          "accepted": true,
+          "error": null,
+          "generated_token_count": 2,
+          "wall_seconds": 0.3286416250048205
+        },
+        "malformed": {
+          "accepted": false,
+          "error": "RuntimeError",
+          "generated_token_count": null,
+          "wall_seconds": 0.16425537504255772
+        },
+        "normal": {
+          "accepted": true,
+          "error": null,
+          "generated_token_count": 2,
+          "wall_seconds": 0.9218258330365643
+        },
+        "partial": {
+          "accepted": false,
+          "error": "RuntimeError",
+          "generated_token_count": null,
+          "wall_seconds": 0.21672679099719971
+        },
+        "timeout": {
+          "accepted": false,
+          "error": "TimeoutError",
+          "generated_token_count": null,
+          "wall_seconds": 3.013676874921657
+        }
+      },
+      "passed": true
+    },
+    "residual_A_persistence_failure": {
+      "detail": {
+        "attempt_unresolved": true,
+        "publication_denied": true,
+        "recovery_required": true,
+        "status": "BLOCKED"
+      },
+      "passed": true
+    },
+    "residual_B_unresolved_reservation": {
+      "detail": {
+        "blocks_after_restart": true,
+        "different_arm_blocked": true
+      },
+      "passed": true
+    },
+    "residual_C_empty_discovery": {
+      "detail": {
+        "admission_blocked": true,
+        "empty_discovery_unknown": true
+      },
+      "passed": true
+    },
+    "residual_D_persistent_campaign_stop": {
+      "detail": {
+        "budget_not_replenished": true,
+        "campaign_stop_persistent": true,
+        "explicit_recovery_required": true,
+        "later_arms_blocked": true
+      },
+      "passed": true
+    },
+    "residual_E_blocking_probe": {
+      "detail": {
+        "deadline_not_extended": true,
+        "status": "TIMEOUT",
+        "wall_seconds": 2.0544362089131027
+      },
+      "passed": true
+    }
+  },
+  "count": 15,
+  "ok": true,
+  "passed": 15,
+  "schema": "c30e.e3b1a.focused-controls/1"
+}

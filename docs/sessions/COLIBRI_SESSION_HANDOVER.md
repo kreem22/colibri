@@ -1,7 +1,7 @@
 # Colibri session handover
 
 **Document ID:** COLIBRI_SESSION_HANDOVER  
-**Revision:** 2.10 (E3B1B controlled runtime observation - launch preparation; fresh-extraction interface blocker)
+**Revision:** 2.9 (E2.3c1-A typed adapter partial checkpoint)
 **Intended repository path:** `docs/sessions/COLIBRI_SESSION_HANDOVER.md`  
 **Project architect / approval owner:** Shilajit  
 **Repository:** [kreem22/colibri](https://github.com/kreem22/colibri) (fork of [JustVugg/colibri](https://github.com/JustVugg/colibri))  
@@ -30,7 +30,7 @@
 | Aggregate scratch | Last accepted 62,980,096 bytes = 60.0625 MiB; hard ceiling 67,108,864 bytes = 64 MiB; headroom 4,128,768 bytes = 3.9375 MiB |
 | Completeness | CONSERVATION is implemented and mandatory. E2.2e and E2.2f acceptance remain limited to their tested scopes; production observation is unqualified. |
 | Critical-path eligibility | `C30E_V_ELIG_UNKNOWN` on every result, including `COMPLETE_FOR_PROFILE` |
-| Immediate next action | E3B1B preparation is complete and STOPPED before execution. Await explicit independent launch authorization. Resolve the fresh CPU/Metal extraction interface blocker (§3 of the E3B1B record) before any observer-ON arm; do not launch, dispatch Metal, operate services or calibrate clocks. |
+| Immediate next action | Complete E2.3c1-A capacity/admission and fixture/performance gaps listed in §30; then stop for independent review before Qwen camera wiring. |
 | New work authorized by this handover | E2.3c1-A adapter header/implementation, standalone fixtures/runner, scoped evidence, camera contract and handover amendments only. No production wiring, schema/validator, recorder, Qwen, Metal, Makefile, model/service execution or optimization. |
 
 ### Revision pointers (this document)
@@ -53,7 +53,6 @@
 | E2.3c1-A source/evidence checkpoint | `56b9f34ea57efe2ac101ac0602f25490f4dd142e` | Executor-reported partial implementation with scoped fixture evidence; pushed and verified on `fork/feature-C30E-CCTV`; independent review not performed. See §30. |
 | E2.3c1-A handover pointer | `8f6f19ba306620fbdcc95dce0aa322a050f7579c` | Docs-only checkpoint follow-up; current documentation commit is recorded by the next continuation. |
 | Independently accepted HEAD | `4266c15a8053ab32d1079c2f8f764534edd2cd5f` | E2.2d-R3 baseline; last independently accepted engineering baseline |
-| E3B1B working record | `docs/experiments/C30E_E3B1B_WORKING.md` | Preflight/launch preparation at baseline `f6344c57a1ec894481f68c5b52665ca1ba42a4f8`; production adapter prepared/fail-closed, fresh CPU/Metal extraction BLOCKED, actual launches ZERO, STOP for independent approval. No self-acceptance. |
 
 A commit or successful push does not establish qualification or independent acceptance.
 
