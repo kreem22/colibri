@@ -790,16 +790,21 @@ def _group_members(pgid, timeout=PROCESS_DISCOVERY_TIMEOUT_SECONDS):
     never be used to claim cleanup success.
     """
     try:
-        out = subprocess.run(["ps", "-axo", "pid=,pgid="], capture_output=True, text=True,
-                             check=False, timeout=timeout).stdout
+        probe = subprocess.run(["ps", "-axo", "pid=,pgid="], capture_output=True, text=True,
+                               check=False, timeout=timeout)
+        if probe.returncode != 0:
+            return None
+        out = probe.stdout
     except (OSError, subprocess.TimeoutExpired):
         return None
-    if out is None:
+    if not out or not out.strip():
         return None
     members = []
     for line in out.splitlines():
         parts = line.split()
-        if len(parts) >= 2 and parts[1].isdigit() and int(parts[1]) == int(pgid):
+        if len(parts) != 2 or not all(p.isdigit() for p in parts):
+            return None
+        if int(parts[1]) == int(pgid):
             members.append(int(parts[0]))
     return members
 
@@ -822,11 +827,12 @@ def _kill_process_group(pgid, timeout=FORCED_CLEANUP_SECONDS) -> dict:
         return {"ok": False, "reason": f"forced cleanup failed: {exc}"}
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        if not _group_alive(pgid) and not _group_members(pgid):
+        members = _group_members(pgid, timeout=max(0.001, deadline - time.monotonic()))
+        if members is not None and not _group_alive(pgid) and not members:
             return {"ok": True, "reason": "bounded forced cleanup performed"}
-        time.sleep(0.05)
+        time.sleep(min(0.05, max(0, deadline - time.monotonic())))
     return {"ok": False, "reason": "owned group members survived forced cleanup",
-            "surviving_pids": _group_members(pgid)}
+            "surviving_pids": None}
 
 
 def stop_child_group(proc, deadline_seconds=None, graceful_seconds=GRACEFUL_SECONDS,
@@ -842,7 +848,8 @@ def stop_child_group(proc, deadline_seconds=None, graceful_seconds=GRACEFUL_SECO
     if not immediate and deadline_seconds:
         wait_until = started + max(0.0, deadline_seconds)
         while time.monotonic() < wait_until:
-            if proc.poll() is not None and not _group_members(pgid) and not _group_alive(pgid):
+            members = _group_members(pgid, timeout=max(0.001, wait_until - time.monotonic()))
+            if proc.poll() is not None and members == [] and not _group_alive(pgid):
                 return {"ok": True, "reason": "child and owned group exited",
                         "elapsed_seconds": time.monotonic() - started,
                         "cleanup_elapsed_seconds": 0.0, "termination_initiated": False,
@@ -858,7 +865,9 @@ def stop_child_group(proc, deadline_seconds=None, graceful_seconds=GRACEFUL_SECO
         proc.wait(timeout=grace_budget)
     except Exception:
         pass
-    if _group_alive(pgid) or _group_members(pgid):
+    # Liveness requires no discovery subprocess and does not spend the forced
+    # budget before SIGKILL. Membership is independently verified below.
+    if _group_alive(pgid):
         _signal_group(pgid, signal.SIGKILL)
     force_budget = max(0.0, min(forced_cleanup_seconds, cleanup_deadline - time.monotonic()))
     try:
@@ -866,19 +875,17 @@ def stop_child_group(proc, deadline_seconds=None, graceful_seconds=GRACEFUL_SECO
     except Exception:
         pass
     verify_deadline = time.monotonic() + max(0.0, cleanup_deadline - time.monotonic())
-    discovery_ok = True
+    discovery_ok = False
+    survivors = None
     while time.monotonic() < verify_deadline:
-        members = _group_members(pgid)
+        members = _group_members(pgid, timeout=max(0.001, verify_deadline - time.monotonic()))
         if members is None:
-            discovery_ok = False
             break
+        survivors = members
+        discovery_ok = True
         if not _group_alive(pgid) and not members:
             break
-        time.sleep(0.05)
-    survivors = _group_members(pgid)
-    if survivors is None:
-        discovery_ok = False
-        survivors = []
+        time.sleep(min(0.05, max(0, verify_deadline - time.monotonic())))
     ok = discovery_ok and not survivors and not _group_alive(pgid)
     return {"ok": ok,
             "reason": ("bounded owned-group cleanup verified" if ok else
@@ -1044,7 +1051,8 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
                            deadline_seconds=OUTER_SECONDS,
                            graceful_seconds=GRACEFUL_SECONDS,
                            forced_cleanup_seconds=FORCED_CLEANUP_SECONDS,
-                           monitor_interval=0.2) -> dict:
+                            monitor_interval=0.2, observation_session=None,
+                            observation_root=None) -> dict:
     """One bounded execution workflow exercised through synthetic children only.
 
     Every prerequisite is checked before process creation. The real Colibri
@@ -1064,6 +1072,13 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
     proc = None
     canonical = None
     env = {}
+    session_thread = None
+    session_result = {}
+    if (not _finite_in_domain(deadline_seconds, 0.001, OUTER_SECONDS)
+            or not _finite_in_domain(graceful_seconds, 0, GRACEFUL_SECONDS)
+            or not _finite_in_domain(forced_cleanup_seconds, 0, FORCED_CLEANUP_SECONDS)):
+        result["reason"] = "supervisor budget outside approved bounds"
+        return result
     try:
         authorization = load_authorization(authorization_path, key_path)
     except (RuntimeError, OSError) as exc:
@@ -1156,8 +1171,8 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
             result["reason"] = f"fresh admission refused: {decision['reason']}"
             return result
         try:
-            reserve_attempt(ledger_path, arm=canonical["id"], campaign_id=campaign_id,
-                            authorization=authorization)
+            attempt = reserve_attempt(ledger_path, arm=canonical["id"], campaign_id=campaign_id,
+                                      authorization=authorization)
         except RuntimeError as exc:
             result["reason"] = f"attempt reservation refused: {type(exc).__name__}"
             return result
@@ -1165,14 +1180,34 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
         status = "COMPLETED"
         reason = None
         try:
+            if observation_session is not None:
+                root = Path(observation_root)
+                root.mkdir(parents=True, exist_ok=False)
             proc = subprocess.Popen(command, env=env, start_new_session=True,
-                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                    stdin=subprocess.PIPE if observation_session else None,
+                                    stdout=subprocess.PIPE if observation_session else subprocess.DEVNULL,
+                                    stderr=subprocess.PIPE if observation_session else subprocess.DEVNULL,
+                                    bufsize=0)
             # Only a successfully created process marks this flag.
             result["process_created"] = True
             OWNED_PROCESS_GROUPS.add(proc.pid)
             started = time.monotonic()
             deadline = started + deadline_seconds
-            while proc.poll() is None and time.monotonic() < deadline:
+            if observation_session is not None:
+                def observe():
+                    try:
+                        session_result.update(observation_session(
+                            proc=proc, root=root, deadline=deadline,
+                            identity={"campaign_id": campaign_id, "arm_id": arm_id,
+                                      "attempt_id": attempt["reserved_at"], "request_id": 1}))
+                    except BaseException:
+                        session_result.update(ok=False, reason="observation workflow failed")
+                session_thread = threading.Thread(target=observe, daemon=True)
+                session_thread.start()
+            while (proc.poll() is None or (session_thread and session_thread.is_alive())) and time.monotonic() < deadline:
+                if session_thread and not session_thread.is_alive() and not session_result.get("ok"):
+                    status, reason = "FAILED", "observation qualification failed"
+                    break
                 remaining = deadline - time.monotonic()
                 probe_bound = max(0.0, min(PROBE_TIMEOUT_SECONDS, remaining))
                 probe_ok, runtime_facts = call_with_timeout(runtime, probe_bound)
@@ -1188,14 +1223,18 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
                 sleep_for = min(monitor_interval, max(0.0, deadline - time.monotonic()))
                 if sleep_for > 0:
                     time.sleep(sleep_for)
-            if proc.poll() is None and time.monotonic() >= deadline:
+            if time.monotonic() >= deadline:
                 status = "TIMEOUT"
                 reason = "outer execution deadline expired"
             elif proc.poll() is not None:
-                survivors = [pid for pid in _group_members(proc.pid) if pid != proc.pid]
-                if survivors:
+                members = _group_members(proc.pid, timeout=max(0.001, deadline - time.monotonic()))
+                if members is None or any(pid != proc.pid for pid in members):
                     status = "FAILED"
                     reason = "owned child survived parent exit"
+            if session_thread and status == "COMPLETED" and not session_result.get("ok"):
+                status, reason = "FAILED", "observation qualification failed"
+            if session_thread:
+                result["observation"] = dict(session_result)
             # F04: safety stops and deadline expiry terminate the owned group
             # immediately; no remaining arm runtime is waited out.
             cleanup = stop_child_group(proc, immediate=True,
@@ -1222,7 +1261,13 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
             final_status = status
             evidence = {"reason": reason, "cleanup_ok": cleanup_verified,
                         "recovery_required": not cleanup_verified}
-            if final_status == "STOPPED":
+            if observation_session is not None:
+                evidence["observation"] = {
+                    "protocol": session_result.get("protocol", "UNAVAILABLE"),
+                    "recorder": session_result.get("recorder", {"bound": False}),
+                }
+            if final_status in ("STOPPED", "TIMEOUT") or not cleanup_verified or (
+                    observation_session is not None and final_status != "COMPLETED"):
                 # A binding campaign-stop condition persists and refuses any
                 # further arm admission.
                 try:
@@ -1231,6 +1276,10 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
                 except Exception:
                     finalization_ok = False
             try:
+                if not finalization_ok:
+                    # Leave RESERVED unresolved if campaign-stop persistence
+                    # failed. A finalized timeout must never reopen admission.
+                    raise RuntimeError("campaign stop persistence failed")
                 finalize_attempt(ledger_path, canonical["id"], final_status, evidence)
             except Exception as exc:
                 # Any persistence failure prevents success and publication.
@@ -1271,6 +1320,8 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
     result["elapsed_seconds"] = time.monotonic() - started if started is not None else 0.0
     if not finalization_ok or not cleanup_verified or canonical is None:
         result["publication"] = {"allowed": False, "reason": "finalization or cleanup verification failure"}
+    elif observation_session is not None and status != "COMPLETED":
+        result["publication"] = {"allowed": False, "reason": "observation qualification failed"}
     else:
         result["publication"] = prepare_publication({
             "arm_id": canonical["id"],
@@ -1278,7 +1329,10 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
             "observer": canonical["observer"],
             "outcome": {"COMPLETED": "OK", "FAILED": "FAILED", "TIMEOUT": "TIMEOUT",
                         "STOPPED": "STOPPED"}.get(status, "FAILED"),
-            "protocol_result": "UNAVAILABLE",
+            "protocol_result": "ACCEPTED" if observation_session else "UNAVAILABLE",
             "config_allowlist": {k: env[k] for k in sorted(env)},
+            **({"bounded_counts": session_result["recorder"]["bounded_counts"],
+                "integrity_bindings": session_result["recorder"]["integrity_bindings"]}
+               if session_result.get("recorder", {}).get("bound") else {}),
         })
     return result

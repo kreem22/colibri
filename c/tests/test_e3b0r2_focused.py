@@ -318,7 +318,7 @@ def f04_unverified_cleanup_blocks():
     with tempfile.TemporaryDirectory() as td:
         c = Campaign(Path(td), (SLEEP, "0.1"), "camp-f04-unverified")
         real_members = camp._group_members
-        camp._group_members = lambda pgid: [999999]
+        camp._group_members = lambda pgid, **kwargs: [999999]
         try:
             result = c.run()
         finally:

@@ -17,6 +17,9 @@ ENGINE = ROOT / "c" / "qwen36"
 MODEL = Path.home() / ".lmstudio/models/unsloth/Qwen3.6-35B-A3B-MTP-GGUF/Qwen3.6-35B-A3B-UD-IQ2_XXS.colibri"
 PROMPT = b"M5B synthetic qualification: answer with the word ready."
 READY_LINE = b"\x01\x01READY\x01\x01\n"
+MAX_PROTOCOL_BYTES = 1024 * 1024
+MAX_GENERATED_BYTES = 256 * 1024
+MAX_LINE_BYTES = 4096
 
 
 def env_for(camera):
@@ -59,6 +62,14 @@ class ProtocolReader:
         self.fd = stream.fileno()
         self.raw = raw
         self.buffer = bytearray()
+        self.received = 0
+
+    def preserve(self, chunk):
+        if self.received + len(chunk) > MAX_PROTOCOL_BYTES:
+            raise RuntimeError("protocol storage limit exceeded")
+        self.received += len(chunk)
+        self.raw.write(chunk)
+        self.raw.flush()
 
     def _fill(self, deadline):
         left = deadline - time.monotonic()
@@ -70,17 +81,20 @@ class ProtocolReader:
         chunk = os.read(self.fd, 65536)
         if not chunk:
             raise RuntimeError("engine stdout EOF before request completion")
-        self.raw.write(chunk)
-        self.raw.flush()
+        self.preserve(chunk)
         self.buffer.extend(chunk)
 
     def read_line(self, deadline):
         while True:
             end = self.buffer.find(b"\n")
             if end >= 0:
+                if end + 1 > MAX_LINE_BYTES:
+                    raise RuntimeError("protocol line limit exceeded")
                 line = bytes(self.buffer[:end + 1])
                 del self.buffer[:end + 1]
                 return line
+            if len(self.buffer) >= MAX_LINE_BYTES:
+                raise RuntimeError("protocol line limit exceeded")
             self._fill(deadline)
 
     def read_exact(self, length, deadline):
@@ -101,8 +115,7 @@ class ProtocolReader:
             chunk = os.read(self.fd, 65536)
             if not chunk:
                 return
-            self.raw.write(chunk)
-            self.raw.flush()
+            self.preserve(chunk)
 
 
 def _request_id(parts, kind):
@@ -127,7 +140,8 @@ def _data_length(parts):
 
 
 def run_direct(out, camera, load_timeout=300, request_timeout=180, exit_timeout=30,
-               *, engine=None, env=None, prompt=None, request=None):
+               *, engine=None, env=None, prompt=None, request=None, attached_proc=None,
+               absolute_deadline=None):
     """Accepted M5BR2 protocol session.
 
     The optional `engine`, `env`, `prompt` and `request` parameters exist so
@@ -152,8 +166,8 @@ def run_direct(out, camera, load_timeout=300, request_timeout=180, exit_timeout=
     t0 = time.monotonic()
     raw_fp = (out / "protocol.raw").open("wb")
     parsed_fp = (out / "protocol.jsonl").open("w")
-    stderr_fp = (out / "stderr.log").open("wb")
-    proc = subprocess.Popen([str(engine_path), "1", "4"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    stderr_fp = (out / "stderr.log").open("wb") if attached_proc is None else None
+    proc = attached_proc or subprocess.Popen([str(engine_path), "1", "4"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             bufsize=0,
                             stderr=stderr_fp, env=env,
                             cwd=ROOT / "c", start_new_session=True)
@@ -173,7 +187,9 @@ def run_direct(out, camera, load_timeout=300, request_timeout=180, exit_timeout=
         (out / "result.json").write_text(json.dumps(result, indent=2) + "\n")
 
     try:
-        deadline = t0 + load_timeout
+        def bounded_deadline(seconds):
+            return min(time.monotonic() + seconds, absolute_deadline or float("inf"))
+        deadline = bounded_deadline(load_timeout)
         while True:
             line = reader.read_line(deadline)
             record(line.decode("utf-8", "replace").rstrip("\n"))
@@ -190,7 +206,7 @@ def run_direct(out, camera, load_timeout=300, request_timeout=180, exit_timeout=
         proc.stdin.flush()
         request_sent = time.monotonic()
         result["request_sent_monotonic_ns"] = time.monotonic_ns()
-        deadline = request_sent + request_timeout
+        deadline = bounded_deadline(request_timeout)
         while True:
             line = reader.read_line(deadline)
             record(line.decode("utf-8", "replace").rstrip("\n"))
@@ -201,11 +217,20 @@ def run_direct(out, camera, load_timeout=300, request_timeout=180, exit_timeout=
             if kind in (b"ACCEPT", b"DATA", b"DONE", b"ERROR") and _request_id(parts, kind.decode()) != 1:
                 raise RuntimeError("unexpected request identity in " + kind.decode() + " record")
             if kind == b"ACCEPT":
+                if result.get("accepted"):
+                    raise RuntimeError("duplicate ACCEPT")
                 if len(parts) != 3:
                     raise RuntimeError("malformed ACCEPT record")
                 result["prompt_tokens"] = int(parts[2])
+                if result["prompt_tokens"] < 0:
+                    raise RuntimeError("negative prompt token count")
+                result["accepted"] = True
             elif kind == b"DATA":
+                if not result.get("accepted"):
+                    raise RuntimeError("DATA before ACCEPT")
                 length = _data_length(parts)
+                if length > MAX_GENERATED_BYTES - len(generated):
+                    raise RuntimeError("generated output limit exceeded")
                 payload = reader.read_exact(length, deadline)
                 if reader.read_exact(1, deadline) != b"\n":
                     raise RuntimeError("missing DATA payload terminator")
@@ -214,31 +239,38 @@ def run_direct(out, camera, load_timeout=300, request_timeout=180, exit_timeout=
                 generated.extend(payload)
                 record("DATA_PAYLOAD_HEX " + payload.hex())
             elif kind == b"DONE":
+                if not result.get("accepted") or not generated:
+                    raise RuntimeError("DONE before accepted output")
                 if len(parts) < 4 or parts[2] != b"STAT":
                     raise RuntimeError("malformed DONE record")
                 try:
                     result["generated_token_count"] = int(parts[3])
                 except ValueError:
                     raise RuntimeError("malformed DONE token count")
+                if not 0 <= result["generated_token_count"] <= 2:
+                    raise RuntimeError("DONE token count outside workload")
                 result["request_seconds"] = time.monotonic() - request_sent
                 result["done_line"] = line.decode("utf-8", "replace").strip()
                 break
             elif kind in (b"ERROR", b"LOAD_FAIL"):
                 raise RuntimeError(line.decode("utf-8", "replace").strip())
+            else:
+                raise RuntimeError("unexpected protocol record")
         proc.stdin.close()
-        reader.drain_to_eof(time.monotonic() + exit_timeout)
-        rc = proc.wait(timeout=exit_timeout)
+        reader.drain_to_eof(bounded_deadline(exit_timeout))
+        rc = proc.wait(timeout=max(0, bounded_deadline(exit_timeout) - time.monotonic()))
         result.update({"exit_code": rc, "total_seconds": time.monotonic() - t0,
                        "max_rss_bytes_children": resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss})
         finish_result()
         (out / "status.txt").write_text("PASS\n" if rc == 0 else "FAIL\n")
-        print(json.dumps(result))
+        if attached_proc is None:
+            print(json.dumps(result))
         return rc
     except BaseException as exc:
         result["error"] = type(exc).__name__ + ": " + str(exc)
         finish_result()
         (out / "status.txt").write_text("FAIL " + result["error"] + "\n")
-        if proc.poll() is None:
+        if attached_proc is None and proc.poll() is None:
             try:
                 os.killpg(proc.pid, signal.SIGTERM)
             except (ProcessLookupError, PermissionError):
@@ -259,7 +291,8 @@ def run_direct(out, camera, load_timeout=300, request_timeout=180, exit_timeout=
         raw_fp.close()
         parsed_fp.close()
         proc.stdout.close()
-        stderr_fp.close()
+        if stderr_fp is not None:
+            stderr_fp.close()
 
 
 def main():

@@ -8,6 +8,7 @@ launched.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import re
 import subprocess
@@ -359,7 +360,7 @@ def observer_evidence_adapter():
         {"admitted_events": 10},
         {"extraction_manifest_sha256": "a" * 64, "extraction_status": "PASS",
          "validator_verdict": "PASS", "settlement_status": "SETTLED"})
-    assert complete["bound"] is True
+    assert complete["bound"] is False  # Caller-supplied PASS labels are not evidence.
     # Observer-OFF arms may not publish recorder counts.
     publication = camp.prepare_publication({"arm_id": "cpu-off", "observer": "OFF",
                                             "bounded_counts": {"admitted_events": 10}})
@@ -379,7 +380,8 @@ def e1_accounting_interface():
     parsed = adapter.parse_e1_accounting(report)
     assert parsed["available"] is True
     assert parsed["positive_cpu_execution"] is True
-    assert parsed["absence_of_unintended_metal"] is True
+    assert parsed["absence_of_unintended_metal"] is False
+    assert parsed["absence_of_iq2_metal"] is True
     assert parsed["genuine_metal_registration_and_submission"] is False
 
     # Test B: Missing registration_state does not establish absence of metal
@@ -474,6 +476,17 @@ def comparison_logic():
           "generated_token_count": 2, "generated_bytes_sha256": "a" * 64,
           "e1_accounting_digest": "b" * 64, "capture_allocation_bytes": 1024,
           "lost_events": 0, "cleanup_status": "VERIFIED"}
+    def identities(left, right):
+        for record, arm_id in ((left, "cpu-off"), (right, "cpu-on")):
+            stderr = "[qwen36 iq2] requested=0 snapshot=process_cumulative"
+            record.update(arm_id=arm_id, workload_sha256="c" * 64, model_sha256="d" * 64,
+                          configuration_sha256="e" * 64, source_revision="f" * 40,
+                          generated_bytes=b"ok", accounting_stderr=stderr,
+                          generated_bytes_sha256=hashlib.sha256(b"ok").hexdigest(),
+                          e1_accounting_digest=hashlib.sha256(adapter.canonical_json(
+                              adapter.parse_e1_accounting(stderr)["observations"])).hexdigest(),
+                          capture_observation_source="NON_RECORDER")
+    identities(off, on)
     result = adapter.compare_within_path(off, on)
     comparisons = result["comparisons"]
     assert comparisons["load_seconds"]["status"] == "PASS"
@@ -488,10 +501,11 @@ def comparison_logic():
     for key in ("load_seconds", "decode_throughput_loss", "generated_count_equality",
                 "capture_allocation", "capture_loss"):
         assert unavailable["comparisons"][key]["status"] == "UNAVAILABLE"
-    over = adapter.compare_within_path(
-        {"capture_allocation_bytes": 0, "lost_events": 0, "generated_token_count": 2},
-        {"capture_allocation_bytes": 64 * 1024 * 1024 + 1, "lost_events": 1,
-         "generated_token_count": 1})
+    over_off = {"capture_allocation_bytes": 0, "lost_events": 0, "generated_token_count": 2}
+    over_on = {"capture_allocation_bytes": 64 * 1024 * 1024 + 1, "lost_events": 1,
+               "generated_token_count": 1}
+    identities(over_off, over_on)
+    over = adapter.compare_within_path(over_off, over_on)
     assert over["comparisons"]["capture_allocation"]["status"] == "FAIL"
     assert over["comparisons"]["capture_loss"]["status"] == "FAIL"
     assert over["comparisons"]["generated_count_equality"]["status"] == "MISMATCH"
@@ -501,42 +515,77 @@ def comparison_logic():
 
 
 def four_arm_model_free_rehearsal():
-    """Full four-arm success, refusal, persistent stop and incomplete evidence."""
+    """One supervisor/protocol/accounting/extraction/validator/publication path."""
     observed = {}
+    adapter.frozen_validator()
     with tempfile.TemporaryDirectory() as td, approved_hashes():
         root = Path(td)
-        # Success: all four prepared arms complete through the integrated
-        # workflow with harmless synthetic children (one attempt per arm).
-        success = make_campaign(root, campaign_id="camp-rehearsal-success")
+        success_root = root / "success"
+        success_root.mkdir()
+        command = adapter.write_workflow_standin(success_root)
+        success = make_campaign(success_root, campaign_id="camp-rehearsal-success", command=command)
         arms = {}
+        comparison_records = {}
         for arm_id in ("cpu-off", "cpu-on", "metal-off", "metal-on"):
-            result = success.run(arm_id=arm_id)
+            # Each arm has fresh private state; the command stays authority-bound.
+            output = success_root / "observation"
+            if output.exists():
+                output.rename(success_root / ("completed-" + previous))
+            result = success.run(arm_id=arm_id, observation_session=adapter.observation_session,
+                                 observation_root=output)
             assert result["status"] == "COMPLETED" and result["process_created"] is True, result
             assert result["publication"]["allowed"] is True, result
+            assert result["observation"]["protocol"] == "ACCEPTED"
+            if arm_id.endswith("-on"):
+                assert result["observation"]["recorder"]["bound"] is True
+                assert result["observation"]["recorder"]["validator_verdict"] == "INDETERMINATE"
+            comparison_records[arm_id] = adapter.comparison_input(result, output)
             arms[arm_id] = {"status": result["status"],
-                            "publication_allowed": result["publication"]["allowed"],
-                            "cleanup_verified": result["cleanup_verified"]}
+                             "publication_allowed": result["publication"]["allowed"],
+                             "cleanup_verified": result["cleanup_verified"],
+                             "protocol": result["observation"]["protocol"],
+                             "recorder": result["observation"]["recorder"]}
+            previous = arm_id
         ledger = json.loads(success.ledger.read_text())
         assert [a["arm"] for a in ledger["attempts"]] == list(arms)
         observed["success"] = arms
+        observed["comparisons"] = {}
+        for compute in ("cpu", "metal"):
+            comparison = adapter.compare_within_path(comparison_records[compute + "-off"],
+                                                     comparison_records[compute + "-on"])
+            assert comparison["comparisons"]["output_byte_equality"]["status"] == "OBSERVED"
+            assert comparison["comparisons"]["e1_accounting_equality"]["status"] == "OBSERVED"
+            observed["comparisons"][compute] = comparison
         # Refusal path: missing production authorization.
         gate = adapter.production_launch_gate(arm_id="cpu-off", campaign_id="rehearsal")
         assert gate["may_launch"] is False and gate["process_created"] is False
         observed["refusal"] = gate["explicit_production_authorization"]["reason"]
-        # Persistent campaign stop path (separate campaign, separate budget).
-        stopped = make_campaign(root, campaign_id="camp-rehearsal-stop", command=(SLEEP, "30"))
-        first = stopped.run(arm_id="cpu-off",
-                            runtime_probe=lambda: {**HEALTHY, "memory_free_percent": 10},
-                            deadline_seconds=3)
-        second = stopped.run(arm_id="cpu-on",
-                             runtime_probe=lambda: {**HEALTHY, "memory_free_percent": 10},
-                             deadline_seconds=3)
-        observed["persistent_stop"] = {"first": first["status"], "second": second["status"],
-                                       "second_created": second["process_created"]}
-        # Incomplete evidence path.
-        incomplete = adapter.bind_observer_evidence({"admitted_events": 3},
-                                                     {"extraction_manifest_sha256": "c" * 64})
-        observed["incomplete_evidence"] = incomplete
+        for scenario in ("nonzero_exit", "malformed", "timeout", "resource_stop",
+                         "incomplete_evidence", "payload_overflow", "line_overflow", "storage_overflow",
+                         "stderr_overflow"):
+            case = root / scenario
+            case.mkdir()
+            command = adapter.write_workflow_standin(case, scenario)
+            campaign = make_campaign(case, campaign_id="camp-" + scenario, command=command)
+            params = {"runtime_probe": lambda: {**HEALTHY, "memory_free_percent": 10}} if scenario == "resource_stop" else {}
+            first = campaign.run(arm_id="cpu-on", observation_session=adapter.observation_session,
+                                 observation_root=case / "observation",
+                                 deadline_seconds=1 if scenario == "timeout" else 4, **params)
+            second = campaign.run(arm_id="metal-off", observation_session=adapter.observation_session,
+                                  observation_root=case / "next")
+            assert first["status"] in ("FAILED", "TIMEOUT", "STOPPED"), first
+            assert first["cleanup_verified"] and not first["publication"]["allowed"], first
+            assert second["status"] == "BLOCKED" and not second["process_created"], second
+            raw_path = case / "observation/protocol/protocol.raw"
+            raw_size = raw_path.stat().st_size if raw_path.exists() else 0
+            assert raw_size <= adapter.m5b.MAX_PROTOCOL_BYTES
+            stderr_path = case / "observation/stderr.log"
+            assert not stderr_path.exists() or stderr_path.stat().st_size <= adapter.m5b.MAX_PROTOCOL_BYTES
+            observed[scenario] = {"first": first["status"], "second": second["status"],
+                                  "second_created": second["process_created"],
+                                  "cleanup_verified": first["cleanup_verified"],
+                                  "publication_allowed": first["publication"]["allowed"],
+                                  "protocol_storage_bytes": raw_size}
     return observed
 
 

@@ -21,12 +21,15 @@ import hashlib
 import hmac
 import io
 import json
+import math
 import os
 import re
 import subprocess
 import sys
 import tempfile
 import time
+import struct
+import threading
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -203,7 +206,7 @@ def sign_production_authorization(record: dict, key: bytes) -> str:
 
 
 def verify_production_authorization(path, key_path, *, campaign_id, arm_id,
-                                    implementation_revision=None) -> dict:
+                                    implementation_revision=None, launch_binding=None) -> dict:
     """Verify an externally issued production launch authorization.
 
     Missing, stale, synthetic-only or mismatched authority is refused. This
@@ -245,7 +248,72 @@ def verify_production_authorization(path, key_path, *, campaign_id, arm_id,
     remaining = record.get("model_launch_budget_remaining")
     if not isinstance(remaining, int) or isinstance(remaining, bool) or remaining <= 0:
         return {"authorized": False, "reason": "authorization carries no remaining launch budget"}
+    if (not isinstance(launch_binding, dict) or launch_binding.get("ok") is not True
+            or record.get("launch_binding_sha256") != launch_binding.get("sha256")
+            or remaining != launch_binding["bindings"]["remaining_budget"]):
+        return {"authorized": False, "reason": "actual isolated launch boundary is not bound"}
     return {"authorized": True, "reason": None, "record": record}
+
+
+def production_boundary_bindings(*, campaign_id, arm_id, executable, backend_object,
+                                 model_gguf, tokenizer, runtime_state, ledger_path):
+    """Revalidate future isolated launch inputs; never reserve or create a process.
+
+    The externally issued record must bind this *current* complete digest,
+    including backend identity and the one persistent ledger. No backend pin,
+    launch authority or exemption is minted by this function.
+    """
+    try:
+        arm = camp.canonical_arm(arm_id)
+        executable, backend_object, state = map(Path, (executable, backend_object, runtime_state))
+        ledger_path = Path(ledger_path)
+        if (not state.is_dir() or any(state.iterdir()) or state.is_symlink()
+                or executable.resolve() == ENGINE.resolve()
+                or executable.parent.resolve() != state.parent.resolve()
+                or backend_object.parent.resolve() != state.parent.resolve()):
+            raise ValueError("fresh isolated executable/backend/state required")
+        identity = camp.isolated_identity_binding(executable, model_gguf, tokenizer)
+        if not identity["ok"] or not backend_object.is_file():
+            raise ValueError("actual identity")
+        ledger = camp.load_ledger(ledger_path)
+        if (ledger["campaign_id"] != campaign_id or ledger.get("max_attempts") != 4
+                or ledger.get("campaign_stop") or ledger.get("recovery_required")
+                or any(a["status"] == "RESERVED" or a["arm"] == arm_id for a in ledger["attempts"])):
+            raise ValueError("ledger authority")
+        remaining = 4 - len(ledger["attempts"])
+        if remaining <= 0:
+            raise ValueError("budget")
+        stat = state.stat()
+        bindings = {
+            "campaign_id": campaign_id, "arm_id": arm["id"],
+            "implementation_revision": camp.actual_implementation_revision(),
+            "source_interfaces": interface_inventory(),
+            "executable_sha256": sha256_file(executable),
+            "backend_object_sha256": sha256_file(backend_object),
+            "model_sha256": sha256_file(model_gguf), "tokenizer_sha256": sha256_file(tokenizer),
+            "environment_sha256": hashlib.sha256(canonical_json(
+                effective_production_environment(arm_id, model_dir=Path(tokenizer).parent))).hexdigest(),
+            "workload_sha256": hashlib.sha256(m5b.request_bytes()).hexdigest(),
+            "invocation_sha256": camp.invocation_fingerprint([str(executable), "1", "4"]),
+            "runtime_state_identity": hashlib.sha256(canonical_json(
+                [stat.st_dev, stat.st_ino, str(state.resolve())])).hexdigest(),
+            "ledger_identity": hashlib.sha256(str(ledger_path.resolve()).encode()).hexdigest(),
+            "ledger_sha256": sha256_file(ledger_path), "remaining_budget": remaining,
+        }
+        return {"ok": True, "bindings": bindings,
+                "sha256": hashlib.sha256(canonical_json(bindings)).hexdigest()}
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError):
+        return {"ok": False, "reason": "isolated launch boundary unavailable or invalid"}
+
+
+def verify_production_launch_boundary(*, context, authorization_path, key_path):
+    """Prepared future entry boundary. It cannot launch, even if verification passes."""
+    binding = production_boundary_bindings(**context)
+    authority = verify_production_authorization(
+        authorization_path, key_path, campaign_id=context["campaign_id"], arm_id=context["arm_id"],
+        launch_binding=binding)
+    return {"binding": binding, "authority_verified": authority["authorized"],
+            "may_launch": False, "process_created": False, "actual_colibri_model_launches": 0}
 
 
 def production_launch_gate(*, arm_id, campaign_id, authorization_path=None, key_path=None,
@@ -369,6 +437,140 @@ def protocol_rehearsal(scenario, out_root=None) -> dict:
     return outcome
 
 
+def write_workflow_standin(root, scenario="normal"):
+    """Deterministic protocol executable, not a model or backend substitute.
+
+    ON artifacts replay accepted pointer-free extraction bytes; they are marked
+    FIXTURE_REPLAY and never represented as footage of the stand-in computation.
+    """
+    root = Path(root)
+    engine = root / "protocol-standin.py"
+    source = r'''
+import os, sys, time, shutil
+from pathlib import Path
+scenario, source, output = sys.argv[1:]
+out = sys.stdout.buffer
+def emit(data):
+    out.write(data); out.flush()
+if scenario in ("timeout", "resource_stop"):
+    time.sleep(30)
+if scenario == "line_overflow":
+    emit(b"z" * 10000); time.sleep(30)
+emit(b"\x01\x01READY\x01\x01\nSTAT 0 0.00 0.0 1.45\n")
+header = sys.stdin.buffer.readline().split()
+sys.stdin.buffer.read(int(header[3])); sys.stdin.buffer.read(1)
+if scenario == "malformed":
+    emit(b"ACCEPT 2 12\n"); time.sleep(30)
+if scenario == "payload_overflow":
+    emit(b"ACCEPT 1 12\nDATA 1 999999999\n"); time.sleep(30)
+if scenario == "storage_overflow":
+    emit(b"ACCEPT 1 12\nDATA 1 2\nok\nDONE 1 STAT 2\n")
+    for _ in range(100): emit(b"z" * 65536)
+    time.sleep(30)
+if scenario == "stderr_overflow":
+    for _ in range(100):
+        sys.stderr.buffer.write(b"z" * 65536); sys.stderr.buffer.flush()
+    time.sleep(30)
+metal = os.environ["COLI_METAL_IQ2_XXS"] == "1"
+print("[qwen36 iq2] requested=%d backend_initialized=%d registration_state=%d "
+      "confirmed_dispatched_completed_host_matrices=%d eligible_cpu_fallback_completed_matrices=%d "
+      "pending_cpu=0 failed_attempt_submission=unknown snapshot=process_cumulative" %
+      (metal, metal, metal, 4 if metal else 0, 0 if metal else 4), file=sys.stderr, flush=True)
+print("[qwen36 c30e-e1-iq2] operations=2 invalid=0 "
+      "prefill=GPU:%d/CPU:%d/DISCARDED_GPU:0 decode=GPU:%d/CPU:%d/DISCARDED_GPU:0 "
+      "units=output_row_dot_products" % ((4,0,4,0) if metal else (0,4,0,4)),
+      file=sys.stderr, flush=True)
+if os.environ["C30E_CCTV"] == "1":
+    dst = Path(output) / "extracted"
+    dst.mkdir()
+    for name in FILES:
+        if scenario == "incomplete_evidence" and name == "stats.bin": continue
+        shutil.copyfile(Path(source) / name, dst / name)
+emit(b"ACCEPT 1 12\nDATA 1 1\no\nDATA 1 1\nk\nDONE 1 STAT 2\n")
+sys.exit(7 if scenario == "nonzero_exit" else 0)
+'''
+    engine.write_text("#!" + sys.executable + "\nFILES = " + repr(EXTRACTION_FILES) + "\n" + source)
+    engine.chmod(0o755)
+    return [str(engine), scenario, str(REPLAY_SOURCE), str(root / "observation")]
+
+
+def observation_session(*, proc, root, deadline, identity):
+    """The single observation path attached to the supervisor-owned process."""
+    arm = camp.canonical_arm(identity["arm_id"])
+    stderr_state = {"ok": False}
+    def collect_stderr():
+        total = 0
+        try:
+            with (root / "stderr.log").open("wb") as fp:
+                while True:
+                    chunk = os.read(proc.stderr.fileno(), 65536)
+                    if not chunk:
+                        stderr_state["ok"] = True
+                        return
+                    if total + len(chunk) > m5b.MAX_PROTOCOL_BYTES:
+                        return
+                    total += len(chunk)
+                    fp.write(chunk)
+        finally:
+            proc.stderr.close()
+    collector = threading.Thread(target=collect_stderr, daemon=True)
+    collector.start()
+    try:
+        rc = m5b.run_direct(root / "protocol", camera=arm["observer"] == "ON",
+                            attached_proc=proc, absolute_deadline=deadline,
+                            env=effective_production_environment(identity["arm_id"]),
+                            prompt=m5b.PROMPT)
+    finally:
+        collector.join(timeout=max(0, min(1, deadline - time.monotonic())))
+    if not stderr_state["ok"]:
+        return {"ok": False, "reason": "stderr incomplete or storage bound exceeded"}
+    if rc != 0:
+        return {"ok": False, "reason": "nonzero process exit"}
+    accounting = parse_e1_accounting((root / "stderr.log").read_text())
+    participated = (accounting["positive_cpu_execution"] if arm["compute"] == "CPU_ONLY"
+                    else accounting["genuine_metal_registration_and_submission"])
+    if not accounting["available"] or not participated:
+        return {"ok": False, "reason": "accounting participation unavailable"}
+    recorder = {"bound": False, "role": "NONE"}
+    if arm["observer"] == "ON":
+        extracted = root / "extracted"
+        checksum = extraction_manifest(extracted, identity, role="FIXTURE_REPLAY")
+        recorder = bind_observer_evidence({"directory": extracted},
+                                         {"expected_identity": identity,
+                                          "extraction_manifest_sha256": checksum})
+        if not recorder["bound"]:
+            return {"ok": False, "reason": "recorder evidence refused", "recorder": recorder}
+    return {"ok": True, "protocol": "ACCEPTED", "accounting": accounting,
+            "recorder": recorder, "synthetic_only": True}
+
+
+def comparison_input(result, root):
+    """Load comparison authority inside the private local boundary only."""
+    root = Path(root)
+    local = json.loads((root / "protocol/result.json").read_text())
+    raw = bytes.fromhex(local["generated_hex"])
+    stderr = (root / "stderr.log").read_text()
+    parsed = parse_e1_accounting(stderr)
+    canonical = camp.canonical_arm(result["arm_id"])
+    record = {k: local.get(k) for k in ("load_seconds", "ttft_seconds", "request_seconds",
+                                       "generated_token_count")}
+    record.update(arm_id=result["arm_id"], source_revision=camp.actual_implementation_revision(),
+                  workload_sha256=hashlib.sha256(m5b.request_bytes()).hexdigest(),
+                  model_sha256=camp.APPROVED_MODEL_SHA256,
+                  configuration_sha256=hashlib.sha256(canonical_json(CONTRACT)).hexdigest(),
+                  generated_bytes=raw, generated_bytes_sha256=hashlib.sha256(raw).hexdigest(),
+                  accounting_stderr=stderr,
+                  e1_accounting_digest=hashlib.sha256(canonical_json(parsed["observations"])).hexdigest(),
+                  cleanup_status="VERIFIED" if result["cleanup_verified"] else "UNAVAILABLE")
+    # getrusage(RUSAGE_CHILDREN) is cumulative across children: it is not matched
+    # arm RSS. Decode throughput similarly requires an actual decode interval.
+    recorder = result.get("observation", {}).get("recorder", {})
+    if canonical["observer"] == "ON" and recorder.get("bound"):
+        record["capture_allocation_bytes"] = recorder["bounded_counts"]["capture_bytes"]
+        record["lost_events"] = recorder["bounded_counts"]["lost_events"]
+    return record
+
+
 # --------------------------------------------------------------------------
 # Observer evidence adapter
 # --------------------------------------------------------------------------
@@ -388,65 +590,104 @@ _E1_FIELD_RE = re.compile(r"([A-Za-z0-9_]+)=([^\s]+)")
 
 
 def parse_e1_accounting(stderr_text) -> dict:
-    """Parse the accepted E1 accounting report line from engine stderr.
+    """Parse every exact source report, retaining process scope and phase.
 
-    The accepted report is the source-supported interface for operation-level
-    accounting and fallback/refusal evidence. Absence of the report leaves
-    every fact unavailable; nothing is inferred.
+    The source emits cumulative reports, not request deltas. Repeated snapshots
+    are retained, never added together or relabelled as request observations.
     """
-    if not isinstance(stderr_text, str) or "[qwen36 iq2]" not in stderr_text:
-        return {"available": False, "reason": "accepted E1 accounting report absent"}
-    line = next((l for l in stderr_text.splitlines() if "[qwen36 iq2]" in l), "")
-    fields = dict(_E1_FIELD_RE.findall(line))
-
-    def as_int(name):
-        value = fields.get(name)
-        try:
-            return int(value)
-        except (TypeError, ValueError):
-            return None
-
-    def as_bool(name):
-        value = fields.get(name)
-        if value is None:
-            return None
-        return value not in ("0", "false", "no")
-
-    requested = as_bool("requested")
-    backend_initialized = as_bool("backend_initialized")
-    confirmed_gpu = as_int("confirmed_dispatched_completed_host_matrices")
-    cpu_fallback = as_int("eligible_cpu_fallback_completed_matrices")
-    registration_state = fields.get("registration_state")
-    # Registration state values: 0 = not attempted/not needed, 1 = success, 2 = failure
-    # Missing registration_state leaves metal participation unknown
-    return {
-        "available": True,
-        "requested": requested,
-        "backend_initialized": backend_initialized,
-        "registration_state": registration_state,
-        "confirmed_dispatched_completed_host_matrices": confirmed_gpu,
-        "eligible_cpu_fallback_completed_matrices": cpu_fallback,
-        "pending_cpu": fields.get("pending_cpu"),
-        "failed_attempt_submission": fields.get("failed_attempt_submission"),
-        # CPU execution is established only by actual CPU fallback completions,
-        # not by GPU dispatch completions (confirmed_dispatched_completed_host_matrices)
-        "positive_cpu_execution": bool(cpu_fallback),
-        # Absence of unintended metal requires: no request, no backend init,
-        # no GPU dispatch completions, and registration_state=0 (not just missing)
-        "absence_of_unintended_metal": (requested is False
-                                        and backend_initialized is False
-                                        and (confirmed_gpu or 0) == 0
-                                        and registration_state == "0"),
-        # Genuine metal registration requires: backend initialized,
-        # registration_state=1 (SUCCESS), and GPU dispatch completions
-        "genuine_metal_registration_and_submission": (backend_initialized is True
-                                                      and registration_state == "1"
-                                                      and bool(confirmed_gpu)),
-        "note": "Participation is derived from the accepted accounting report only; "
-                "requested flags alone never establish participation. "
-                "Missing counters are not zero counters; registration_state='0' is required "
-                "to establish absence of metal registration.",
-    }
+    reports, errors = [], []
+    prefixes = {"iq2": "matrix_diagnostics", "c30e-e1-iq2": "row_accounting",
+                "c30e-e1-iq2-v2": "lifecycle_accounting"}
+    if not isinstance(stderr_text, str):
+        stderr_text = ""
+    for line in stderr_text.splitlines():
+        match = re.fullmatch(r"\[qwen36 (iq2|c30e-e1-iq2|c30e-e1-iq2-v2)\] (.*)", line)
+        if not match:
+            continue
+        pairs = _E1_FIELD_RE.findall(match[2])
+        fields = dict(pairs)
+        row = {"kind": prefixes[match[1]], "scope": "process_cumulative",
+               "phases": {}, "fields": {}}
+        if len(fields) != len(pairs):
+            errors.append("duplicate accounting field")
+        for name, raw in pairs:
+            if name in ("prefill", "decode", "verify", "unattributed"):
+                phase = {}
+                for item in raw.split("/"):
+                    parts = item.split(":")
+                    if len(parts) != 2 or not re.fullmatch(r"[0-9]+", parts[-1]):
+                        errors.append("invalid phase counter")
+                        continue
+                    key, number = parts
+                    phase_keys = ({"GPU", "CPU", "DISCARDED_GPU"} if match[1] == "c30e-e1-iq2"
+                                  else {"SUBMITTED", "COMPLETED", "PUBLISHED", "CONSUMED",
+                                        "DISCARDED_PUBLISHED", "COMPLETED_UNPUBLISHED", "ERROR",
+                                        "UNKNOWN", "SUBMISSION_UNKNOWN", "PUBLICATION_UNKNOWN",
+                                        "PUBLISHED_SLICE_UNKNOWN", "CPU_DONE", "CPU_RECOMPUTED",
+                                        "CPU_DIRECT", "COMMANDS", "INJECTED"})
+                    if match[1] == "iq2" or key not in phase_keys:
+                        errors.append("invalid phase counter name")
+                    if key in phase or int(number) > 2**64 - 1:
+                        errors.append("invalid phase counter")
+                    phase[key] = int(number)
+                row["phases"][name] = phase
+            elif name in ("snapshot", "units", "coverage", "failed_attempt_submission"):
+                allowed = {"snapshot": {"process_cumulative"},
+                           "units": {"output_row_dot_products"},
+                           "coverage": {"bound_qwen_iq2_operations"},
+                           "failed_attempt_submission": {"unknown"}}
+                if raw not in allowed[name]:
+                    errors.append("invalid accounting scope or units")
+                row["fields"][name] = raw
+            else:
+                if not re.fullmatch(r"[0-9]+", raw) or int(raw) > 2**64 - 1:
+                    errors.append("invalid accounting counter")
+                    continue
+                number = int(raw)
+                if name in ("requested", "backend_initialized", "pending_cpu") and raw not in ("0", "1"):
+                    errors.append("invalid accounting Boolean")
+                if name == "registration_state" and raw not in ("0", "1", "2"):
+                    errors.append("invalid registration state")
+                row["fields"][name] = number
+        previous = next((r for r in reversed(reports) if r["kind"] == row["kind"]), None)
+        if previous:
+            for phase, counters in row["phases"].items():
+                for key, number in counters.items():
+                    if number < previous["phases"].get(phase, {}).get(key, 0):
+                        errors.append("cumulative phase counter decreased")
+            for key, number in row["fields"].items():
+                if (type(number) is int and key not in ("registration_state", "requested",
+                                                       "backend_initialized", "pending_cpu")
+                        and type(previous["fields"].get(key)) is int
+                        and number < previous["fields"][key]):
+                    errors.append("cumulative counter decreased")
+        reports.append(row)
+    diagnostics = [r for r in reports if r["kind"] == "matrix_diagnostics"]
+    fields = diagnostics[-1]["fields"] if diagnostics else {}
+    valid = bool(reports) and not errors
+    gpu = fields.get("confirmed_dispatched_completed_host_matrices")
+    cpu = fields.get("eligible_cpu_fallback_completed_matrices")
+    phase_cpu = any(p.get("CPU", p.get("CPU_DONE", 0)) > 0
+                    for r in reports for p in r["phases"].values())
+    iq2_absent = (valid and fields.get("snapshot") == "process_cumulative"
+                  and fields.get("requested") == 0 and fields.get("backend_initialized") == 0
+                  and fields.get("registration_state") == 0 and gpu == 0)
+    # No IQ2-specific counter proves the absence of all other Metal paths.
+    return {"available": valid, "errors": sorted(set(errors)), "observations": reports,
+            "scope": "process_cumulative", "request_delta_available": False,
+            "requested": {0: False, 1: True}.get(fields.get("requested")),
+            "backend_initialized": {0: False, 1: True}.get(fields.get("backend_initialized")),
+            "registration_state": str(fields["registration_state"]) if "registration_state" in fields else None,
+            "confirmed_dispatched_completed_host_matrices": gpu,
+            "eligible_cpu_fallback_completed_matrices": cpu,
+            "positive_cpu_execution": valid and ((cpu is not None and cpu > 0) or phase_cpu),
+            "absence_of_unintended_metal": False,
+            "absence_of_iq2_metal": iq2_absent,
+            "whole_request_metal_absence": "UNAVAILABLE",
+            "genuine_metal_registration_and_submission": (
+                valid and fields.get("requested") == 1 and fields.get("backend_initialized") == 1
+                and fields.get("registration_state") == 1 and gpu is not None and gpu > 0),
+            "note": "IQ2 process-cumulative evidence only; whole-request Metal absence unavailable."}
 
 
 def observer_evidence_plan(arm_id) -> dict:
@@ -490,26 +731,159 @@ def observer_evidence_plan(arm_id) -> dict:
     }
 
 
+EXTRACTION_FILES = ("layout.json", "metadata.json", "manifest.bin", "stats.bin",
+                    "scope.bin", "events.bin", "extraction.status")
+REPLAY_SOURCE = (REPO / "docs/experiments/evidence/C30E_E2_3C1_M5BR1/"
+                 "run-20261217T180122Z/on-metal")
+_VALIDATOR_BUILD = None
+
+
+def frozen_validator():
+    """Compile the existing M5BR2 reader and frozen validator, no engine/backend."""
+    global _VALIDATOR_BUILD
+    if _VALIDATOR_BUILD is None:
+        _VALIDATOR_BUILD = tempfile.TemporaryDirectory(prefix="e3b1ar1-validator-")
+        executable = Path(_VALIDATOR_BUILD.name) / "validate"
+        subprocess.run(["clang", "-std=c11", "-O1", "-Ic",
+                        str(HERE / "validate_c30e_cctv_m5br2.c"),
+                        str(REPO / "c/c30e_cctv_validator.c"), "-o", str(executable)],
+                       cwd=REPO, capture_output=True, check=True, timeout=30)
+    return Path(_VALIDATOR_BUILD.name) / "validate"
+
+
+def extraction_manifest(directory, identity, *, role):
+    """Seal actual pointer-free extraction files at the local extraction boundary."""
+    root = Path(directory)
+    manifest = {"identity": identity, "role": role,
+                "files": {n: sha256_file(root / n) for n in EXTRACTION_FILES}}
+    path = root / "extraction-manifest.json"
+    path.write_bytes(canonical_json(manifest))
+    return sha256_file(path)
+
+
 def bind_observer_evidence(evidence, verification) -> dict:
-    """Bind recorder-derived facts to verified extraction and validator evidence."""
-    if not isinstance(evidence, dict) or not isinstance(verification, dict):
-        return {"bound": False, "reason": "evidence and verification must be mappings"}
-    required = ("extraction_manifest_sha256", "validator_verdict", "settlement_status")
-    missing = [name for name in required if not verification.get(name)]
-    if missing:
-        return {"bound": False, "reason": "verification is incomplete", "missing": missing}
-    # Validate SHA256 digest format: exactly 64 hex characters
-    manifest_sha = verification.get("extraction_manifest_sha256")
-    if not isinstance(manifest_sha, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", manifest_sha):
-        return {"bound": False, "reason": "extraction_manifest_sha256 is not a valid SHA256 digest"}
-    if verification.get("extraction_status") != "PASS":
-        return {"bound": False, "reason": "extraction verification did not pass"}
-    if verification.get("validator_verdict") not in ("PASS", "COMPLETE_FOR_PROFILE"):
-        return {"bound": False, "reason": "frozen validator did not accept the evidence"}
-    if verification.get("settlement_status") != "SETTLED":
-        return {"bound": False, "reason": "capture/command settlement is not complete"}
-    return {"bound": True, "reason": None,
-            "integrity_bindings": [verification["extraction_manifest_sha256"]]}
+    """Re-read artifacts and rerun frozen validation. Labels confer no authority.
+
+    This adapter currently supports the accepted 889-event M5BR2 reader profile.
+    Other profiles fail closed rather than manufacturing expectations.
+    """
+    try:
+        if not isinstance(evidence, dict) or not isinstance(verification, dict):
+            raise ValueError("mapping")
+        root = Path(evidence["directory"])
+        expected = verification["expected_identity"]
+        if (set(expected) != {"campaign_id", "arm_id", "attempt_id", "request_id"}
+                or not all(expected.get(k) for k in expected)
+                or type(expected["request_id"]) is not int or expected["request_id"] != 1
+                or camp.canonical_arm(expected["arm_id"])["observer"] != "ON"):
+            raise ValueError("attempt identity")
+        path = root / "extraction-manifest.json"
+        if sha256_file(path) != verification["extraction_manifest_sha256"]:
+            raise ValueError("manifest checksum")
+        manifest = json.loads(path.read_text())
+        if manifest["identity"] != expected or set(manifest["files"]) != set(EXTRACTION_FILES):
+            raise ValueError("manifest identity or file coverage")
+        if manifest["role"] not in ("FIXTURE_REPLAY", "LOCAL_EXTRACTION"):
+            raise ValueError("evidence role")
+        historical = dict(line.split(maxsplit=1)[::-1] for line in
+                          (REPLAY_SOURCE.parent / "SHA256SUMS").read_text().splitlines())
+        for name in EXTRACTION_FILES:
+            blob = root / name
+            if blob.is_symlink() or blob.stat().st_size > 1024 * 1024:
+                raise ValueError("artifact bound")
+            if sha256_file(blob) != manifest["files"][name]:
+                raise ValueError("artifact checksum")
+            if manifest["role"] == "FIXTURE_REPLAY":
+                historical_hash = historical["./on-metal/" + name]
+                if sha256_file(blob) != historical_hash:
+                    raise ValueError("accepted replay manifest")
+        if (root / "extraction.status").read_text().strip() != "OK":
+            raise ValueError("extraction status")
+        meta = json.loads((root / "metadata.json").read_text())
+        layout = json.loads((root / "layout.json").read_text())
+        if (meta["format"] != "c30e-m5br1-logical-evidence-v1"
+                or meta["event_count"] != 889 or meta["events_drained"] != 889
+                or meta["emission_attempts"] != 889 or meta["request_sequence"] != expected["request_id"]
+                or meta["events_size"] != 889 * 512 or meta["final_snapshot_available"] != 1):
+            raise ValueError("extraction reconciliation")
+        for name in ("event_count", "events_drained", "emission_attempts", "request_sequence",
+                     "events_size", "final_snapshot_available", "recorder_allocation_limit"):
+            if type(meta[name]) is not int or meta[name] < 0:
+                raise ValueError("metadata domain")
+        for name in ("quality_status", "abandoned", "emission_loss", "collection_failure",
+                     "sink_overflow", "discarded_events", "cleanup_failed", "cleanup_error_mask",
+                     "emission_refusals", "inferior_calls", "inferior_writes"):
+            if type(meta[name]) is not int or meta[name] != 0:
+                raise ValueError("unclean extraction")
+        allocation = meta["aggregate_allocation_bound"]
+        if type(allocation) is not int or not 0 < allocation <= 64 * 1024 * 1024:
+            raise ValueError("allocation")
+        for name in ("recorder_allocated_bytes", "sink_allocation_bytes",
+                     "context_allocation_bytes", "evidence_allocation_bytes"):
+            if type(meta[name]) is not int or not 0 <= meta[name] <= allocation:
+                raise ValueError("allocation components")
+        if sum(meta[n] for n in ("recorder_allocation_limit", "sink_allocation_bytes",
+                                 "context_allocation_bytes", "evidence_allocation_bytes")) != allocation:
+            raise ValueError("allocation aggregate")
+        for name, size in (("events", 889 * 512), ("manifest", 120), ("stats", 160), ("scope", 36)):
+            data = (root / (name + ".bin")).read_bytes()
+            if len(data) != size or (name != "events" and layout[name + "_size"] != size):
+                raise ValueError("blob layout")
+        stats = struct.unpack("=20Q", (root / "stats.bin").read_bytes())
+        if (stats[0:3] != (889, 889, 889) or stats[12] != 889
+                or any(stats[i] for i in (*range(3, 12), 13, 14, 17, 18, 19))
+                or stats[15:17] != (1, 1)):
+            raise ValueError("statistics conservation/settlement")
+        run_id = (root / "manifest.bin").read_bytes()[68:84].hex()
+        if run_id != meta["snapshot_run_id_hex"]:
+            raise ValueError("snapshot run identity")
+        events = (root / "events.bin").read_bytes()
+        request_id = events[44:60]
+        commands = {}
+        for offset in range(0, len(events), 512):
+            event = events[offset:offset + 512]
+            if event[28:44].hex() != run_id:
+                raise ValueError("event run identity")
+            if event[44:60] != request_id:
+                raise ValueError("event request identity")
+            if struct.unpack_from("=I", event, 4)[0] == 5:
+                task = struct.unpack_from("=Q", event, 72)[0]
+                commands.setdefault(task, []).append(event[96])
+        if len(commands) != 32 or any(states != [1, 2, 4, 5, 6] for states in commands.values()):
+            raise ValueError("command settlement")
+        # No supplied verdict/log is trusted; execute the frozen implementation.
+        result = subprocess.run([str(frozen_validator()), str(root), "positive"],
+                                capture_output=True, text=True, timeout=10)
+        found = re.search(r"api=OK class=(\w+) dims=(\d+) unqualified=(\d+) "
+                          r"implemented_valid=(\d+) complete=(\d+)", result.stdout)
+        if (result.returncode or not found
+                or "F01_POSITIVE supported_structure=PASS independence_limit=DECLARED" not in result.stdout):
+            raise ValueError("frozen validator")
+        permitted_limitations = {
+            "TASK_COVERAGE_UNQUALIFIED", "REGISTRATION_EVIDENCE_ABSENT",
+            "INDEPENDENT_CORROBORATION_ABSENT", "EXPECTED_PROVENANCE_WEAK",
+            "RESERVATION_TIME_NOT_OPERATION", "TEMPORAL_TASK_UNRESOLVED",
+            "GPU_TIMING_UNAVAILABLE", "CONSERVATION_BALANCED", "RECONCILIATION_BALANCED",
+            "TRACE_COMPLETION_UNQUALIFIED",
+        }
+        # The historical reader's positive return code only checks its declared
+        # independence limit. Inspect findings too: a new structural defect must
+        # not hide behind the already-INDETERMINATE classification.
+        for finding, severity in re.findall(r"FINDING (\w+) severity=(\d+)", result.stdout):
+            if finding not in permitted_limitations or int(severity) > 1:
+                raise ValueError("unresolved frozen-validator defect")
+        verdict = found[1]
+        if verdict not in ("INDETERMINATE", "COMPLETE_FOR_PROFILE"):
+            raise ValueError("validator classification")
+        return {"bound": True, "reason": None, "validator_verdict": verdict,
+                "unqualified_dimensions": int(found[3]), "complete": found[5] == "1",
+                "implemented_dimensions_valid": found[4] == "1",
+                "role": manifest["role"], "settlement_status": "SETTLED",
+                "bounded_counts": {"admitted_events": 889, "lost_events": 0,
+                                   "capture_bytes": allocation},
+                "integrity_bindings": [verification["extraction_manifest_sha256"]]}
+    except (OSError, ValueError, KeyError, TypeError, struct.error, subprocess.SubprocessError):
+        return {"bound": False, "reason": "extraction artifacts, identity or frozen validation not verified"}
 
 
 # --------------------------------------------------------------------------
@@ -521,9 +895,11 @@ def _ratio(off_value, on_value):
         return None
     if isinstance(off_value, bool) or isinstance(on_value, bool):
         return None
-    if off_value <= 0:
+    if (abs(off_value) > sys.float_info.max or abs(on_value) > sys.float_info.max
+            or not math.isfinite(off_value) or not math.isfinite(on_value) or off_value <= 0 or on_value < 0):
         return None
-    return on_value / off_value
+    ratio = on_value / off_value
+    return ratio if math.isfinite(ratio) else None
 
 
 def compare_within_path(off, on) -> dict:
@@ -535,7 +911,10 @@ def compare_within_path(off, on) -> dict:
     """
     def value(record, name):
         item = record.get(name)
-        return item if isinstance(item, (int, float)) and not isinstance(item, bool) else None
+        if name == "peak_rss_bytes" and (type(item) is not int or not 0 < item < 2**63):
+            return None
+        return (item if isinstance(item, (int, float)) and not isinstance(item, bool)
+                and 0 <= item <= sys.float_info.max and math.isfinite(item) else None)
 
     comparisons = {}
     for name, limit in (("load_seconds", DIAGNOSTIC_THRESHOLDS["load_on_off_ratio_max"]),
@@ -548,17 +927,18 @@ def compare_within_path(off, on) -> dict:
                                    "reason": "metric unavailable or mathematically invalid"})
     off_decode = value(off, "decode_tokens_per_second")
     on_decode = value(on, "decode_tokens_per_second")
-    if off_decode and on_decode and off_decode > 0:
+    if off_decode and on_decode is not None and off_decode > 0:
         loss = (off_decode - on_decode) / off_decode
         comparisons["decode_throughput_loss"] = (
             {"status": "PASS", "loss_fraction": loss}
-            if loss <= DIAGNOSTIC_THRESHOLDS["decode_throughput_loss_fraction_max"]
-            else {"status": "FAIL", "loss_fraction": loss})
+            if math.isfinite(loss) and loss <= DIAGNOSTIC_THRESHOLDS["decode_throughput_loss_fraction_max"]
+            else {"status": "FAIL", "loss_fraction": loss} if math.isfinite(loss)
+            else {"status": "UNAVAILABLE", "loss_fraction": None})
     else:
         comparisons["decode_throughput_loss"] = {"status": "UNAVAILABLE", "loss_fraction": None}
     off_rss = value(off, "peak_rss_bytes")
     on_rss = value(on, "peak_rss_bytes")
-    overhead = ((on_rss - off_rss) / off_rss) if off_rss and on_rss and off_rss > 0 else None
+    overhead = ((on_rss - off_rss) / off_rss) if off_rss and on_rss is not None and on_rss > 0 else None
     comparisons["peak_rss_overhead"] = (
         {"status": "PASS", "overhead_fraction": overhead}
         if overhead is not None
@@ -570,19 +950,36 @@ def compare_within_path(off, on) -> dict:
     def is_valid_digest(value):
         return isinstance(value, str) and bool(re.fullmatch(r"[0-9a-fA-F]{64}", value))
 
-    byte_equal = (off.get("generated_bytes_sha256") is not None
-                  and is_valid_digest(off.get("generated_bytes_sha256"))
-                  and off.get("generated_bytes_sha256") == on.get("generated_bytes_sha256")
-                  and is_valid_digest(on.get("generated_bytes_sha256")))
+    def digest(record, name):
+        asserted = record.get(name)
+        if not is_valid_digest(asserted):
+            return None
+        if name == "generated_bytes_sha256":
+            raw = record.get("generated_bytes")
+            if not isinstance(raw, bytes) or len(raw) > m5b.MAX_GENERATED_BYTES:
+                return None
+        else:
+            parsed = parse_e1_accounting(record.get("accounting_stderr"))
+            if not parsed["available"]:
+                return None
+            raw = canonical_json(parsed["observations"])
+        actual = hashlib.sha256(raw).hexdigest()
+        return actual if actual == asserted.lower() else None
+
+    bytes_off, bytes_on = (digest(r, "generated_bytes_sha256") for r in (off, on))
+    byte_equal = bytes_off is not None and bytes_off == bytes_on
     comparisons["output_byte_equality"] = {
-        "status": "OBSERVED" if byte_equal else "UNAVAILABLE",
+        "status": ("OBSERVED" if byte_equal else "MISMATCH"
+                   if bytes_off is not None and bytes_on is not None else "UNAVAILABLE"),
         "claim_limit": "Byte equality is not token identity, numerical equivalence, KV state "
                        "equivalence or recurrent-state equivalence.",
     }
 
     def int_value(record, name):
         item = record.get(name)
-        return item if isinstance(item, int) and not isinstance(item, bool) else None
+        bound = {"generated_token_count": 2, "lost_events": 965,
+                 "capture_allocation_bytes": 2**63 - 1}[name]
+        return item if type(item) is int and 0 <= item <= bound else None
 
     gen_off = int_value(off, "generated_token_count")
     gen_on = int_value(on, "generated_token_count")
@@ -594,13 +991,14 @@ def compare_within_path(off, on) -> dict:
         comparisons["generated_count_equality"] = {"status": "UNAVAILABLE", "count": None}
 
     # Validate e1_accounting_digest format before comparison
-    off_digest = off.get("e1_accounting_digest")
-    on_digest = on.get("e1_accounting_digest")
+    off_digest = digest(off, "e1_accounting_digest")
+    on_digest = digest(on, "e1_accounting_digest")
     accounting_equal = (off_digest is not None and on_digest is not None
                         and is_valid_digest(off_digest) and is_valid_digest(on_digest)
                         and off_digest == on_digest)
     comparisons["e1_accounting_equality"] = {
-        "status": "OBSERVED" if accounting_equal else "UNAVAILABLE"}
+        "status": ("OBSERVED" if accounting_equal else "MISMATCH"
+                   if off_digest is not None and on_digest is not None else "UNAVAILABLE")}
     alloc_off = int_value(off, "capture_allocation_bytes")
     alloc_on = int_value(on, "capture_allocation_bytes")
     if alloc_off is not None and alloc_on is not None:
@@ -621,6 +1019,32 @@ def compare_within_path(off, on) -> dict:
     comparisons["cleanup_and_restoration"] = {
         "status": "OBSERVED" if off.get("cleanup_status") == on.get("cleanup_status") == "VERIFIED"
         else "UNAVAILABLE"}
+    # Canonical paired identity authority applies to *every* comparison.
+    identity_status = None
+    try:
+        off_arm, on_arm = (camp.canonical_arm(r["arm_id"]) for r in (off, on))
+        if (off_arm["observer"] != "OFF" or on_arm["observer"] != "ON"
+                or off_arm["compute"] != on_arm["compute"]):
+            identity_status = "MISMATCH"
+        for field in ("workload_sha256", "model_sha256", "configuration_sha256"):
+            if not all(is_valid_digest(r.get(field)) for r in (off, on)):
+                identity_status = identity_status or "UNAVAILABLE"
+            elif off[field] != on[field]:
+                identity_status = "MISMATCH"
+        if not all(camp.parse_revision(r.get("source_revision")) for r in (off, on)):
+            identity_status = identity_status or "UNAVAILABLE"
+        elif off["source_revision"] != on["source_revision"]:
+            identity_status = "MISMATCH"
+    except (KeyError, ValueError):
+        identity_status = "UNAVAILABLE"
+    if identity_status:
+        comparisons = {name: {"status": identity_status, "reason": "matched pair identity not established"}
+                       for name in comparisons}
+    else:
+        # OFF has no recorder authority. A raw number is not an OFF observation.
+        for name in ("capture_allocation", "capture_loss"):
+            if off.get("capture_observation_source") != "NON_RECORDER":
+                comparisons[name] = {"status": "UNAVAILABLE", "reason": "OFF recorder facts unavailable"}
     return {
         "schema": "c30e.e3b1a.within-path-comparison/1",
         "thresholds": DIAGNOSTIC_THRESHOLDS,
