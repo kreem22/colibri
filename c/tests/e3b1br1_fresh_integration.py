@@ -100,7 +100,8 @@ def fresh_observation_session(*, proc, root, deadline, identity,
                     "recorder": {"bound": False,
                                  "reason": "extraction directory absent at the release boundary"}}
         recorder = fresh.bind_fresh_evidence(extracted, identity,
-                                             extraction_manifest_sha256=checksum)
+                                             extraction_manifest_sha256=checksum,
+                                             fixture_authority=fresh.FIXTURE_AUTHORITY)
         if not recorder["bound"]:
             return {"ok": False, "reason": "fresh recorder evidence refused",
                     "recorder": recorder}
@@ -222,36 +223,49 @@ def fresh_production_entry(*, context, authorization_path, key_path) -> dict:
 def fresh_supervised_plan(*, arm_id, observation_root, engine_path) -> dict:
     """Prepared (never executed) debugger-bound supervised launch plan.
 
-    Binds the accepted LLDB extraction mechanism at the accepted release
-    symbol so extraction output lands in the supervised execution's
-    observation root. Building a plan creates no process; execution remains
-    behind the production entry gate and independent launch authorization.
+    E3B1BR2 F01 correction: the plan now describes the EXECUTABLE live-pipe
+    connection - FIFO pipe endpoints for the inferior stdio (never file
+    redirection), mandatory `layout.json` generation for the accepted
+    extraction mechanism, attempt-isolated extraction storage, the
+    nonce-bound transport environment and the debugger-recorded inferior exit
+    status. Building a plan creates no process; execution happens only through
+    `e3b1br2_observation_connection.execute_debugger_bound_observation` under
+    the accepted supervisor lifecycle and its authority gates.
     """
+    import e3b1br2_observation_connection as conn  # lazy: avoids import cycle
     observation_root = Path(observation_root)
-    commands = "\n".join([
-        "target create " + str(engine_path),
-        "command script import " + str(HERE / "m5b_lldb.py"),
-        "settings set target.inherit-env true",
-        f"breakpoint set --name {RELEASE_SYMBOL} --one-shot true",
-        "breakpoint command add -F m5b_lldb.dump 1",
-        "process launch -i %s -o %s -e %s -- 1 4" % (
-            observation_root / "request.bin", observation_root / "protocol.log",
-            observation_root / "stderr.log"),
-    ]) + "\n"
+    commands = conn.build_command_file(campaign_root=observation_root,
+                                       engine_path=engine_path)
     env = adapter.effective_production_environment(arm_id)
     env["M5B_OUT"] = str(observation_root / "extracted")
+    env["M5B_BOUNDARY"] = "<attempt-bound release boundary with provenance nonce>"
+    env["M5B_NONCE"] = "<attempt provenance nonce>"
+    env["M5B_RECORD_DIR"] = "<attempt records directory>"
+    env[conn.SCENARIO_ENV] = "normal"
     return {
-        "schema": FRESH_PLAN_SCHEMA,
+        "schema": conn.CONNECTION_SCHEMA,
         "arm_id": arm_id,
         "argv": ["lldb", "--batch", "--source", "<command-file>"],
         "command_file_content": commands,
         "environment_keys": sorted(env),
-        "release_symbol": RELEASE_SYMBOL,
-        "extraction_output": "extracted/",
+        "release_symbol": conn.RELEASE_SYMBOL,
+        "extraction_output": "extracted/ under the attempt-isolated observation root",
+        "layout_generation": ("c/tests/m5b_layout.c is compiled and executed during "
+                              "campaign preparation; layout.json is written into the "
+                              "attempt extraction directory before launch, as the "
+                              "accepted extraction mechanism requires"),
+        "pipe_transport": ("FIFO live pipe endpoints: the inferior stdio are named "
+                           "pipes driven by the accepted protocol driver over live "
+                           "bytes (no file redirection)"),
+        "exit_status_interpretation": ("the debugger-recorded inferior exit status "
+                                       "(lldb --batch itself always exits 0 and is "
+                                       "never a substitute)"),
         "executed": False,
+        "timing_validity": conn.TIMING_VALIDITY,
         "protocol_note": ("The accepted M5BR2 protocol remains the protocol authority; "
-                          "under the debugger boundary request/protocol are file-bound "
-                          "exactly as in the accepted M5BR1 extraction runner."),
+                          "the session drives READY/STAT/ACCEPT/DATA/DONE through the "
+                          "accepted run_direct driver on live pipe endpoints."),
         "qualification_note": ("End-to-end qualification of this plan requires an "
-                               "authorized launch; this assignment consumes zero launches."),
+                               "authorized execution; the connection itself is "
+                               "executable and never grants production authority."),
     }

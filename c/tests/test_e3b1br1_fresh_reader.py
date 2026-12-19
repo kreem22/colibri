@@ -69,9 +69,13 @@ def seal(directory, identity, role=fresh.FRESH_MANIFEST_ROLE):
 
 
 def bind(directory, identity, digest=None):
+    # E3B1BR2: every bounded synthetic control binds under the explicit
+    # fixture-control authority; fresh PRODUCTION bindings require attempt
+    # provenance (qualified in test_e3b1br2_connection.py).
     return fresh.bind_fresh_evidence(directory, identity,
                                      extraction_manifest_sha256=digest
-                                     or seal(directory, identity))
+                                     or seal(directory, identity),
+                                     fixture_authority=fresh.FIXTURE_AUTHORITY)
 
 
 IDENTITY = {"campaign_id": "e3b1br1", "arm_id": "cpu-on", "attempt_id": "a1",
@@ -149,7 +153,8 @@ def missing_malformed_substituted():
         # Missing artifact.
         (root / "base" / "stats.bin").unlink()
         result = fresh.bind_fresh_evidence(root / "base", IDENTITY,
-                                           extraction_manifest_sha256=digest)
+                                           extraction_manifest_sha256=digest,
+                                           fixture_authority=fresh.FIXTURE_AUTHORITY)
         assert result["bound"] is False and "missing" in result["reason"], result
         # Malformed record.
         shutil.rmtree(root / "base")
@@ -166,7 +171,8 @@ def missing_malformed_substituted():
         events[100] ^= 0xFF
         (root / "base" / "events.bin").write_bytes(bytes(events))
         result = fresh.bind_fresh_evidence(root / "base", IDENTITY,
-                                           extraction_manifest_sha256=digest)
+                                           extraction_manifest_sha256=digest,
+                                           fixture_authority=fresh.FIXTURE_AUTHORITY)
         assert result["bound"] is False and "checksum" in result["reason"], result
         # Role separation: a fresh manifest cannot ride the historical path
         # and a replay manifest cannot ride the fresh path.
@@ -181,7 +187,8 @@ def missing_malformed_substituted():
         replay_digest = adapter.extraction_manifest(
             root / "base", IDENTITY, role="FIXTURE_REPLAY")
         fresh_result = fresh.bind_fresh_evidence(
-            root / "base", IDENTITY, extraction_manifest_sha256=replay_digest)
+            root / "base", IDENTITY, extraction_manifest_sha256=replay_digest,
+            fixture_authority=fresh.FIXTURE_AUTHORITY)
         assert fresh_result["bound"] is False and "role" in fresh_result["reason"], fresh_result
     return {"missing_malformed_substituted_refused": True,
             "role_separation_preserved": True}
@@ -237,7 +244,8 @@ def wrong_identity():
                            ("attempt_id", "two"), ("request_id", 2)):
             result = fresh.bind_fresh_evidence(
                 root / "base", {**IDENTITY, key: value},
-                extraction_manifest_sha256=digest)
+                extraction_manifest_sha256=digest,
+                fixture_authority=fresh.FIXTURE_AUTHORITY)
             assert result["bound"] is False, (key, result)
         # Observer-OFF arms must not bind recorder evidence at all.
         off = {"campaign_id": "e3b1br1", "arm_id": "metal-off", "attempt_id": "a3",

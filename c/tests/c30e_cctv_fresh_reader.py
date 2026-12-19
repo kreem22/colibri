@@ -44,6 +44,88 @@ REPO = HERE.parents[1]
 FRESH_READER_SCHEMA = "c30e.e3b1br1.fresh-evidence/1"
 FRESH_MANIFEST_ROLE = "FRESH_LOCAL_EXTRACTION"
 
+# E3B1BR2 F02 — production-extraction provenance.
+#
+# A fresh production observation binds ONLY to the actual supervised attempt
+# that produced it. Preparation (before process creation) writes a provenance
+# record binding the attempt identity to the attempt-isolated extraction
+# directory (device/inode) and to an HMAC nonce under the campaign key, and
+# binds the nonce into the release-boundary string via M5B_BOUNDARY, which the
+# accepted extraction mechanism (c/tests/m5b_lldb.py) copies verbatim into
+# metadata.json["boundary"]. Sealing is single-use per attempt: the sealed
+# manifest digest and attempt identity are recorded in the provenance record,
+# so the same extraction directory can never be sealed under a second,
+# different attempt identity, and stale/historical/synthetic footage (missing,
+# mismatched or unsealed provenance) never qualifies as a fresh production
+# observation. Legitimate bounded synthetic controls remain qualifyable only
+# under the explicit FIXTURE_CONTROL authority, and are labelled as such.
+EXTRACTION_PROVENANCE_SCHEMA = "c30e.e3b1br2.extraction-provenance/1"
+FIXTURE_AUTHORITY = "FIXTURE_CONTROL"
+PROVENANCE_BOUNDARY_PREFIX = "c30e_cctv_capture_evidence_release entry attempt="
+NONCE_RE = re.compile(r"^[0-9a-f]{64}$")
+
+
+def expected_release_boundary(identity, nonce):
+    """The exact release-boundary string a genuine attempt extraction carries."""
+    return (f"{PROVENANCE_BOUNDARY_PREFIX}"
+            f"{identity['campaign_id']}/{identity['arm_id']}/"
+            f"{identity['request_id']} nonce={nonce}")
+
+
+def verify_extraction_provenance(root, identity, provenance_path,
+                                 extraction_manifest_sha256):
+    """Re-read and reconcile the attempt-bound provenance record (F02).
+
+    Returns (None, None) on success or (None, reason) on refusal. Nothing
+    here trusts caller-supplied labels: the record, the directory identity,
+    the release-boundary string inside the sealed metadata and the single-use
+    seal marker are all re-read from disk.
+    """
+    try:
+        record = json.loads(Path(provenance_path).read_text())
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+        return None, "extraction provenance record unreadable"
+    if not isinstance(record, dict) or record.get("schema") != EXTRACTION_PROVENANCE_SCHEMA:
+        return None, "extraction provenance schema invalid"
+    for key in ("campaign_id", "arm_id", "request_id"):
+        if record.get(key) != identity.get(key):
+            return None, f"extraction provenance {key} does not match the supervised attempt"
+    nonce = record.get("nonce")
+    if not isinstance(nonce, str) or not NONCE_RE.fullmatch(nonce):
+        return None, "extraction provenance nonce malformed"
+    declared_dir = record.get("extraction_dir")
+    if not isinstance(declared_dir, str) or Path(declared_dir).resolve() != Path(root).resolve():
+        return None, "extraction provenance directory mismatch"
+    try:
+        stat = Path(root).stat()
+    except OSError:
+        return None, "extraction provenance directory stat failed"
+    if record.get("dir_dev") != stat.st_dev or record.get("dir_ino") != stat.st_ino:
+        return None, "extraction provenance directory identity mismatch"
+    prepared_at = record.get("prepared_at_wall_ns")
+    if type(prepared_at) is not int or prepared_at <= 0:
+        return None, "extraction provenance preparation time invalid"
+    try:
+        meta = json.loads((Path(root) / "metadata.json").read_text())
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+        return None, "extraction metadata unreadable for provenance"
+    if meta.get("boundary") != expected_release_boundary(identity, nonce):
+        return None, ("release boundary does not carry this attempt's provenance "
+                      "nonce (stale, historical or cross-attempt extraction)")
+    if record.get("sealed_manifest_sha256") != extraction_manifest_sha256:
+        return None, "extraction provenance not sealed with this manifest digest"
+    if record.get("sealed_attempt_id") != identity.get("attempt_id"):
+        return None, ("extraction provenance sealed under a different attempt "
+                      "identity (cross-attempt reuse refused)")
+    for name in EXTRACTION_FILES:
+        try:
+            mtime = (Path(root) / name).stat().st_mtime_ns
+        except OSError:
+            return None, f"extraction artifact stat failed: {name}"
+        if mtime < prepared_at:
+            return None, f"extraction artifact predates attempt preparation: {name}"
+    return None, None
+
 # ---------------------------------------------------------------------------
 # Source-cited bounds (independent expectations; NOT derived from footage)
 # ---------------------------------------------------------------------------
@@ -445,16 +527,44 @@ def structural_checks(directory, identity, compute):
     if type(meta.get("collect_calls")) is not int or (count and meta["collect_calls"] < 1):
         return observations, "collect_calls inconsistent"
     # Allocation bounds (source ceiling; components must reconcile).
+    # E3B1BR2 F03: source-defined component limits, cited to the capture
+    # implementation (c/c30e_cctv_capture.c):
+    #   :373-378  total = recorder_byte_budget + sink_bytes
+    #             + sizeof(c30e_cctv_capture) + sizeof(c30e_cctv_evidence)
+    #             and total <= cfg.byte_budget <= 64 MiB
+    #             (C30E_CCTV_CAPTURE_BYTE_BUDGET_MAX, c30e_cctv_capture.h:24)
+    #   :344-347  cfg.recorder_byte_budget > 0 and <= cfg.byte_budget
+    #   :354-356  sink_bytes = sink_capacity * sizeof(c30e_cctv_event),
+    #             i.e. a whole multiple of the 512-byte event record
+    #   :722      evidence.recorder_allocation_limit = cfg.recorder_byte_budget
+    #   :723      evidence.recorder_allocated_bytes = manifest.buffer_capacity_bytes
+    #             (the recorder-private buffer must fit its sub-budget; the
+    #             accepted M5A live fixture asserts the same invariant,
+    #             c/tests/test_qwen36_cctv_m5a_live.c:273)
+    #   :726      evidence.evidence_allocation_bytes = sizeof(*evidence),
+    #             the same value the extraction layout reports as evidence_size
     allocation = meta.get("aggregate_allocation_bound")
     if type(allocation) is not int or not 0 < allocation <= ALLOCATION_CEILING_BYTES:
         return observations, "allocation bound violated"
     for name in ("recorder_allocated_bytes", "sink_allocation_bytes",
-                 "context_allocation_bytes", "evidence_allocation_bytes"):
+                 "context_allocation_bytes", "evidence_allocation_bytes",
+                 "recorder_allocation_limit"):
         if type(meta.get(name)) is not int or not 0 <= meta[name] <= allocation:
             return observations, f"allocation component out of domain: {name}"
     if sum(meta[n] for n in ("recorder_allocation_limit", "sink_allocation_bytes",
                              "context_allocation_bytes", "evidence_allocation_bytes")) != allocation:
         return observations, "allocation aggregate does not reconcile"
+    limit = meta["recorder_allocation_limit"]
+    if limit <= 0:
+        return observations, "recorder allocation limit is zero (source requires > 0)"
+    if meta["recorder_allocated_bytes"] > limit:
+        return observations, ("recorder allocated bytes exceed the recorder-private "
+                              "allocation limit")
+    if meta["sink_allocation_bytes"] % EVENT_RECORD_BYTES != 0:
+        return observations, "sink allocation is not a multiple of the event record size"
+    if meta["evidence_allocation_bytes"] != layout.get("evidence_size"):
+        return observations, ("evidence allocation does not reconcile with the "
+                              "extraction layout evidence_size")
     # Blob layout against the accepted extraction sizes.
     blobs = {}
     for name in ("events", "manifest", "stats", "scope"):
@@ -568,7 +678,8 @@ def structural_checks(directory, identity, compute):
     return observations, None
 
 
-def bind_fresh_evidence(directory, identity, *, extraction_manifest_sha256):
+def bind_fresh_evidence(directory, identity, *, extraction_manifest_sha256,
+                        provenance_path=None, fixture_authority=None):
     """Bind fresh observer-ON evidence; return the honest qualification dict.
 
     The caller supplies the sealed extraction-manifest digest produced at the
@@ -576,6 +687,13 @@ def bind_fresh_evidence(directory, identity, *, extraction_manifest_sha256):
     confer no authority: artifacts are re-read and re-hashed, the frozen
     validator is executed (not trusted) and its classification is carried
     through unchanged. Route-dependent expectations remain unavailable.
+
+    E3B1BR2 F02: a fresh *production* binding additionally requires the
+    attempt-bound provenance record (`provenance_path`): the extraction must
+    carry this attempt's release-boundary nonce, directory identity and
+    single-use seal. Bounded synthetic controls remain qualifyable only under
+    the explicit `fixture_authority=FIXTURE_AUTHORITY` and are labelled
+    fixture-qualified, never production-eligible. Supplying neither refuses.
     """
     try:
         if not isinstance(identity, dict) or set(identity) != {
@@ -589,6 +707,20 @@ def bind_fresh_evidence(directory, identity, *, extraction_manifest_sha256):
             return _fail("observer-OFF arms must not bind recorder evidence")
         compute = arm["compute"]
         root = Path(directory)
+        # E3B1BR2 F02 authority gate: production provenance XOR fixture control.
+        if provenance_path is not None and fixture_authority is not None:
+            return _fail("production provenance and fixture authority are mutually exclusive")
+        if fixture_authority is not None:
+            if fixture_authority != FIXTURE_AUTHORITY:
+                return _fail("fixture authority is not the explicit fixture-control value")
+            qualification_authority = FIXTURE_AUTHORITY
+            production_eligible = False
+        elif provenance_path is not None:
+            qualification_authority = "ATTEMPT_PROVENANCE"
+            production_eligible = True
+        else:
+            return _fail("fresh production binding requires attempt provenance; "
+                         "synthetic controls require explicit fixture authority")
         path = root / "extraction-manifest.json"
         if not path.is_file():
             return _fail("extraction manifest absent")
@@ -615,6 +747,11 @@ def bind_fresh_evidence(directory, identity, *, extraction_manifest_sha256):
         observations, error = structural_checks(root, identity, compute)
         if error:
             return _fail(error, observations=observations)
+        if provenance_path is not None:
+            _unused, provenance_error = verify_extraction_provenance(
+                root, identity, provenance_path, extraction_manifest_sha256)
+            if provenance_error:
+                return _fail(provenance_error, observations=observations)
         result = run_frozen_validator(root)
         (root / "frozen-validator.log").write_text(result.stdout)
         if result.returncode != 0:
@@ -668,7 +805,12 @@ def bind_fresh_evidence(directory, identity, *, extraction_manifest_sha256):
                                "lost_events": 0,
                                "capture_bytes": observations["allocation_bound"]},
             "integrity_bindings": [extraction_manifest_sha256],
-            "synthetic_fixture": "bounded model-free control; never production footage",
+            "qualification_authority": qualification_authority,
+            "production_eligible": production_eligible,
+            "synthetic_fixture": ("bounded model-free control; never production footage"
+                                  if not production_eligible
+                                  else "attempt-bound fresh extraction; model-free workflow "
+                                       "qualification is labelled by the supervisor session"),
         }
     except (OSError, ValueError, KeyError, TypeError, struct.error,
             subprocess.SubprocessError, ImportError) as exc:

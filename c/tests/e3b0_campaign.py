@@ -1052,7 +1052,7 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
                            graceful_seconds=GRACEFUL_SECONDS,
                            forced_cleanup_seconds=FORCED_CLEANUP_SECONDS,
                             monitor_interval=0.2, observation_session=None,
-                            observation_root=None) -> dict:
+                            observation_root=None, extra_environment=None) -> dict:
     """One bounded execution workflow exercised through synthetic children only.
 
     Every prerequisite is checked before process creation. The real Colibri
@@ -1072,6 +1072,7 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
     proc = None
     canonical = None
     env = {}
+    canonical_env_keys = set()
     session_thread = None
     session_result = {}
     if (not _finite_in_domain(deadline_seconds, 0.001, OUTER_SECONDS)
@@ -1122,6 +1123,16 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
     if invocation_fingerprint(command) != authorization["synthetic_child_fingerprint"]:
         result["reason"] = "executed command fingerprint is not the authorized invocation"
         return result
+    # E3B1BR2: additive transport/extraction environment (debugger-bound
+    # observation plumbing such as M5B_OUT/M5B_BOUNDARY). Entries must be
+    # string pairs; the publication configuration allowlist remains the
+    # canonical arm environment, so transport keys are never published.
+    if extra_environment is not None:
+        if (not isinstance(extra_environment, dict)
+                or not all(isinstance(k, str) and isinstance(v, str)
+                           for k, v in extra_environment.items())):
+            result["reason"] = "extra environment is not a string-to-string mapping"
+            return result
     ledger_path = Path(authorization["ledger_path"])
     lock_path = Path(authorization["lock_path"])
     probe = resource_probe or resource_facts
@@ -1177,6 +1188,9 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
             result["reason"] = f"attempt reservation refused: {type(exc).__name__}"
             return result
         env = sanitized_env(canonical["id"])
+        canonical_env_keys = set(env)
+        if extra_environment:
+            env.update(extra_environment)
         status = "COMPLETED"
         reason = None
         try:
@@ -1332,7 +1346,8 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
             "outcome": {"COMPLETED": "OK", "FAILED": "FAILED", "TIMEOUT": "TIMEOUT",
                         "STOPPED": "STOPPED"}.get(status, "FAILED"),
             "protocol_result": "ACCEPTED" if observation_session else "UNAVAILABLE",
-            "config_allowlist": {k: env[k] for k in sorted(env)},
+            "config_allowlist": {k: env[k] for k in sorted(env)
+                                 if k in canonical_env_keys},
             **({"bounded_counts": session_result["recorder"]["bounded_counts"],
                 "integrity_bindings": session_result["recorder"]["integrity_bindings"]}
                if session_result.get("recorder", {}).get("bound") else {}),
