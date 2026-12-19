@@ -369,6 +369,8 @@ def observer_evidence_adapter():
 
 
 def e1_accounting_interface():
+    # Test A: CPU fallback completions establish positive CPU execution
+    # (not confirmed_dispatched_completed_host_matrices which is GPU dispatch count)
     report = ("[qwen36 iq2] requested=0 backend_initialized=0 registration_state=0 "
               "eligible_matrices=0 ineligible_matrices=0 "
               "confirmed_dispatched_completed_host_matrices=0 discarded_completed_gpu_row_dots=0 "
@@ -379,17 +381,42 @@ def e1_accounting_interface():
     assert parsed["positive_cpu_execution"] is True
     assert parsed["absence_of_unintended_metal"] is True
     assert parsed["genuine_metal_registration_and_submission"] is False
-    missing = adapter.parse_e1_accounting("no report here")
-    assert missing["available"] is False
-    metal = adapter.parse_e1_accounting(
+
+    # Test B: Missing registration_state does not establish absence of metal
+    missing_reg = adapter.parse_e1_accounting(
+        "[qwen36 iq2] requested=0 backend_initialized=0 "
+        "eligible_matrices=0 ineligible_matrices=0 "
+        "confirmed_dispatched_completed_host_matrices=0 discarded_completed_gpu_row_dots=0 "
+        "eligible_cpu_fallback_completed_matrices=0 gq_moe_iq2_gu_matrices_read=0 "
+        "pending_cpu=0 failed_attempt_submission=unknown snapshot=process_cumulative\n")
+    assert missing_reg["absence_of_unintended_metal"] is False  # registration_state missing
+
+    # Test C: registration_state=2 (failed) does not establish genuine metal registration
+    # even with backend_initialized=1 and GPU dispatch completions
+    failed_reg = adapter.parse_e1_accounting(
         "[qwen36 iq2] requested=1 backend_initialized=1 registration_state=2 "
         "eligible_matrices=4 ineligible_matrices=0 "
         "confirmed_dispatched_completed_host_matrices=4 discarded_completed_gpu_row_dots=0 "
         "eligible_cpu_fallback_completed_matrices=0 gq_moe_iq2_gu_matrices_read=0 "
         "pending_cpu=0 failed_attempt_submission=unknown snapshot=process_cumulative\n")
+    assert failed_reg["genuine_metal_registration_and_submission"] is False  # registration failed
+
+    # Test D: registration_state=1 (success) with backend_initialized and GPU dispatch
+    # establishes genuine metal registration/submission
+    metal = adapter.parse_e1_accounting(
+        "[qwen36 iq2] requested=1 backend_initialized=1 registration_state=1 "
+        "eligible_matrices=4 ineligible_matrices=0 "
+        "confirmed_dispatched_completed_host_matrices=4 discarded_completed_gpu_row_dots=0 "
+        "eligible_cpu_fallback_completed_matrices=0 gq_moe_iq2_gu_matrices_read=0 "
+        "pending_cpu=0 failed_attempt_submission=unknown snapshot=process_cumulative\n")
     assert metal["genuine_metal_registration_and_submission"] is True
+
+    missing = adapter.parse_e1_accounting("no report here")
+    assert missing["available"] is False
     return {"cpu_positive_interface": True, "absence_interface": True,
-            "metal_positive_interface": True, "absence_of_report_is_unavailable": True}
+            "metal_positive_interface": True, "absence_of_report_is_unavailable": True,
+            "missing_registration_state_refused": True,
+            "failed_registration_refused": True}
 
 
 def accepted_interface_inventory():

@@ -417,6 +417,8 @@ def parse_e1_accounting(stderr_text) -> dict:
     confirmed_gpu = as_int("confirmed_dispatched_completed_host_matrices")
     cpu_fallback = as_int("eligible_cpu_fallback_completed_matrices")
     registration_state = fields.get("registration_state")
+    # Registration state values: 0 = not attempted/not needed, 1 = success, 2 = failure
+    # Missing registration_state leaves metal participation unknown
     return {
         "available": True,
         "requested": requested,
@@ -426,14 +428,24 @@ def parse_e1_accounting(stderr_text) -> dict:
         "eligible_cpu_fallback_completed_matrices": cpu_fallback,
         "pending_cpu": fields.get("pending_cpu"),
         "failed_attempt_submission": fields.get("failed_attempt_submission"),
-        "positive_cpu_execution": bool(cpu_fallback) or bool(confirmed_gpu),
-        "absence_of_unintended_metal": (requested is False and backend_initialized is False
-                                        and (confirmed_gpu or 0) == 0),
+        # CPU execution is established only by actual CPU fallback completions,
+        # not by GPU dispatch completions (confirmed_dispatched_completed_host_matrices)
+        "positive_cpu_execution": bool(cpu_fallback),
+        # Absence of unintended metal requires: no request, no backend init,
+        # no GPU dispatch completions, and registration_state=0 (not just missing)
+        "absence_of_unintended_metal": (requested is False
+                                        and backend_initialized is False
+                                        and (confirmed_gpu or 0) == 0
+                                        and registration_state == "0"),
+        # Genuine metal registration requires: backend initialized,
+        # registration_state=1 (SUCCESS), and GPU dispatch completions
         "genuine_metal_registration_and_submission": (backend_initialized is True
-                                                      and registration_state is not None
+                                                      and registration_state == "1"
                                                       and bool(confirmed_gpu)),
         "note": "Participation is derived from the accepted accounting report only; "
-                "requested flags alone never establish participation.",
+                "requested flags alone never establish participation. "
+                "Missing counters are not zero counters; registration_state='0' is required "
+                "to establish absence of metal registration.",
     }
 
 
@@ -486,6 +498,10 @@ def bind_observer_evidence(evidence, verification) -> dict:
     missing = [name for name in required if not verification.get(name)]
     if missing:
         return {"bound": False, "reason": "verification is incomplete", "missing": missing}
+    # Validate SHA256 digest format: exactly 64 hex characters
+    manifest_sha = verification.get("extraction_manifest_sha256")
+    if not isinstance(manifest_sha, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", manifest_sha):
+        return {"bound": False, "reason": "extraction_manifest_sha256 is not a valid SHA256 digest"}
     if verification.get("extraction_status") != "PASS":
         return {"bound": False, "reason": "extraction verification did not pass"}
     if verification.get("validator_verdict") not in ("PASS", "COMPLETE_FOR_PROFILE"):
@@ -549,8 +565,15 @@ def compare_within_path(off, on) -> dict:
         and overhead <= DIAGNOSTIC_THRESHOLDS["peak_rss_overhead_fraction_max"]
         else {"status": "FAIL", "overhead_fraction": overhead} if overhead is not None
         else {"status": "UNAVAILABLE", "overhead_fraction": None})
-    byte_equal = off.get("generated_bytes_sha256") is not None \
-        and off.get("generated_bytes_sha256") == on.get("generated_bytes_sha256")
+
+    # Helper to validate SHA256 digest format
+    def is_valid_digest(value):
+        return isinstance(value, str) and bool(re.fullmatch(r"[0-9a-fA-F]{64}", value))
+
+    byte_equal = (off.get("generated_bytes_sha256") is not None
+                  and is_valid_digest(off.get("generated_bytes_sha256"))
+                  and off.get("generated_bytes_sha256") == on.get("generated_bytes_sha256")
+                  and is_valid_digest(on.get("generated_bytes_sha256")))
     comparisons["output_byte_equality"] = {
         "status": "OBSERVED" if byte_equal else "UNAVAILABLE",
         "claim_limit": "Byte equality is not token identity, numerical equivalence, KV state "
@@ -569,10 +592,15 @@ def compare_within_path(off, on) -> dict:
             "count": gen_off if gen_off == gen_on else None}
     else:
         comparisons["generated_count_equality"] = {"status": "UNAVAILABLE", "count": None}
+
+    # Validate e1_accounting_digest format before comparison
+    off_digest = off.get("e1_accounting_digest")
+    on_digest = on.get("e1_accounting_digest")
+    accounting_equal = (off_digest is not None and on_digest is not None
+                        and is_valid_digest(off_digest) and is_valid_digest(on_digest)
+                        and off_digest == on_digest)
     comparisons["e1_accounting_equality"] = {
-        "status": "OBSERVED" if off.get("e1_accounting_digest") is not None
-        and off.get("e1_accounting_digest") == on.get("e1_accounting_digest")
-        else "UNAVAILABLE"}
+        "status": "OBSERVED" if accounting_equal else "UNAVAILABLE"}
     alloc_off = int_value(off, "capture_allocation_bytes")
     alloc_on = int_value(on, "capture_allocation_bytes")
     if alloc_off is not None and alloc_on is not None:
