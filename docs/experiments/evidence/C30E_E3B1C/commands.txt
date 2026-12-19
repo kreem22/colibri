@@ -1,0 +1,9 @@
+All commands at authorized baseline a4e627c74a2ded327a346b7f6410cefd4b12ffc1.
+No Colibri model launch, no service start/stop, no clock calibration.
+
+python3 c/tests/e3b1c_prelaunch.py --snapshot
+python3 c/tests/e3b1c_prelaunch.py --prepare <isolated-temp-dir>
+python3 c/tests/e3b1c_prelaunch.py --record <prelaunch-manifest.json>
+python3 c/tests/e3b1c_prelaunch.py   # interactive resource report
+magnitude hardware  # read-only active model placement
+Protected paths verified byte-identical to HEAD.

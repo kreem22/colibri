@@ -1,0 +1,465 @@
+{
+  "actual_colibri_model_launches": 0,
+  "authorization_status": "NOT_GRANTED",
+  "continuity": {
+    "actual_remote_head": "a4e627c74a2ded327a346b7f6410cefd4b12ffc1",
+    "authorized_baseline_full": "a4e627c74a2ded327a346b7f6410cefd4b12ffc1",
+    "authorized_baseline_short": "a4e627c7",
+    "local_head": "a4e627c74a2ded327a346b7f6410cefd4b12ffc1",
+    "schema": "c30e.e3b1c.continuity/1",
+    "status": "CONTINUOUS",
+    "three_way_match": true,
+    "tracking_ref": "a4e627c74a2ded327a346b7f6410cefd4b12ffc1"
+  },
+  "identity": {
+    "all_identity_checks_pass": true,
+    "backend_object": {
+      "present": true,
+      "sha256": "e4c77e3e2421d9736ead5a329d488bed7e8ffc19674361eb16482a9ccb9a65d1"
+    },
+    "engine": {
+      "matches_approved_identity": true,
+      "present": true,
+      "sha256": "4945ff4877535272224f2ba111c507c5eece153ececf15d1ee0fa07e5b8dcbf1"
+    },
+    "environment": {
+      "keys": [
+        "C30E_CCTV",
+        "C30E_CCTV_METAL",
+        "COLI_LOOKUP",
+        "COLI_METAL_IQ2_FUSE_GU",
+        "COLI_METAL_IQ2_XXS",
+        "COLI_METAL_IQ2_XXS_BATCH",
+        "COLI_METAL_IQ2_ZC_REG",
+        "COLI_PROMPT_CACHE",
+        "COLI_TIMERS",
+        "KV_SLOTS",
+        "OMP_NUM_THREADS",
+        "PILOT",
+        "Q36_E1_ACCOUNTING",
+        "Q36_EXP_I8",
+        "Q36_GQ_ZC",
+        "Q36_MAXT",
+        "Q36_MTP",
+        "Q36_ZC_VERBOSE",
+        "SERVE",
+        "SNAP",
+        "WIDE"
+      ],
+      "production_environment_digest": "e9c2dde8070f5a478a6c036e5d0c8be6da7da7403136d8f4f1d05b3891af8704",
+      "snap_derived_from_verified_model_dir": true
+    },
+    "model_gguf": {
+      "matches_approved_identity": true,
+      "present": true,
+      "sha256": "627e2b05f83088448e27861ec392d56efc2b178783cae5adfa4ad2d988441203"
+    },
+    "schema": "c30e.e3b1c.identity/1",
+    "snap": {
+      "metadata_config_source_basename": "Qwen3.6-35B-A3B-UD-IQ2_XXS.gguf",
+      "metadata_config_source_matches_approved": true,
+      "metadata_gguf_basename": "Qwen3.6-35B-A3B-UD-IQ2_XXS.gguf",
+      "metadata_gguf_matches_approved": true,
+      "metadata_signature_binds_gguf_name_and_size": true,
+      "published_basename": "Qwen3.6-35B-A3B-UD-IQ2_XXS.colibri",
+      "resolves_to_canonical_model_dir": true
+    },
+    "source_revision": "a4e627c74a2ded327a346b7f6410cefd4b12ffc1",
+    "source_revision_valid": true,
+    "tokenizer": {
+      "matches_approved_identity": true,
+      "present": true,
+      "sha256": "aef33b834eb88f4b341793dea22e04777dad152cc02a144ffb238d15e4d14e10"
+    }
+  },
+  "preparation": {
+    "actual_colibri_model_launches": 0,
+    "campaign_authority_kind": "SYNTHETIC_ONLY",
+    "campaign_id": "e3b1c-b14b9c9c61ca",
+    "debugger_invocation": {
+      "command_file_sha256": "fc7e26cb2992eefccc7766d1e83780bae822ecc0fb64b2c5fccc9b72551819cf",
+      "command_shape": [
+        "lldb",
+        "--batch",
+        "--source",
+        "<command-file>"
+      ],
+      "extraction_mechanism_sha256": "d8c058897ce867ed266574313cb71cf27656e66a87b67608215806ee5db44f47",
+      "fifo_endpoints": [
+        "fifo_in",
+        "fifo_out",
+        "fifo_err"
+      ],
+      "layout_facts_sha256": "e36c383bd77aba278b1585de9a6488a4fd97f7f76c107269ac2aaa8506020f13",
+      "never_executed_supervised_plan": {
+        "argv": [
+          "lldb",
+          "--batch",
+          "--source",
+          "<command-file>"
+        ],
+        "environment_keys": [
+          "C30E_CCTV",
+          "C30E_CCTV_METAL",
+          "C30E_E3B1BR2_SCENARIO",
+          "COLI_LOOKUP",
+          "COLI_METAL_IQ2_FUSE_GU",
+          "COLI_METAL_IQ2_XXS",
+          "COLI_METAL_IQ2_XXS_BATCH",
+          "COLI_METAL_IQ2_ZC_REG",
+          "COLI_PROMPT_CACHE",
+          "COLI_TIMERS",
+          "KV_SLOTS",
+          "M5B_BOUNDARY",
+          "M5B_NONCE",
+          "M5B_OUT",
+          "M5B_RECORD_DIR",
+          "OMP_NUM_THREADS",
+          "PILOT",
+          "Q36_E1_ACCOUNTING",
+          "Q36_EXP_I8",
+          "Q36_GQ_ZC",
+          "Q36_MAXT",
+          "Q36_MTP",
+          "Q36_ZC_VERBOSE",
+          "SERVE",
+          "SNAP",
+          "WIDE"
+        ],
+        "executed": false,
+        "exit_status_interpretation": "the debugger-recorded inferior exit status (lldb --batch itself always exits 0 and is never a substitute)",
+        "extraction_output": "extracted/ under the attempt-isolated observation root",
+        "layout_generation": "c/tests/m5b_layout.c is compiled and executed during campaign preparation; layout.json is written into the attempt extraction directory before launch, as the accepted extraction mechanism requires",
+        "pipe_transport": "FIFO live pipe endpoints: the inferior stdio are named pipes driven by the accepted protocol driver over live bytes (no file redirection)",
+        "release_symbol": "c30e_cctv_capture_evidence_release",
+        "schema": "c30e.e3b1br2.observation-connection/1"
+      },
+      "release_symbol": "c30e_cctv_capture_evidence_release",
+      "target_executable_sha256": "4945ff4877535272224f2ba111c507c5eece153ececf15d1ee0fa07e5b8dcbf1",
+      "timing_validity": {
+        "debugger_observed": true,
+        "note": "Debugger observation perturbs wall-clock timing of the observed arm; unmatched debugger overhead must never be presented as camera overhead.",
+        "on_vs_off_wall_clock": "NOT_VALID_AS_CAMERA_OVERHEAD",
+        "valid_comparisons": [
+          "within_path_protocol_counts_and_bytes",
+          "event_and_allocation_and_settlement_facts",
+          "accounting_presence"
+        ]
+      }
+    },
+    "executed": false,
+    "external_production_authorization_present": false,
+    "isolated_runtime_state": {
+      "backend_object_sha256": "e4c77e3e2421d9736ead5a329d488bed7e8ffc19674361eb16482a9ccb9a65d1",
+      "executable_sha256": "4945ff4877535272224f2ba111c507c5eece153ececf15d1ee0fa07e5b8dcbf1",
+      "per_arm_directories": [
+        "cpu-off",
+        "cpu-on",
+        "metal-off",
+        "metal-on"
+      ],
+      "state_fresh": true
+    },
+    "no_authority_refusal": {
+      "actual_colibri_model_launches": 0,
+      "authority_verified": false,
+      "may_launch": false,
+      "process_created": false,
+      "reason": "authorization record unreadable: FileNotFoundError"
+    },
+    "note": "SYNTHETIC_ONLY supervisor ledger; no PRODUCTION authority minted",
+    "persistent_ledger": {
+      "attempts_recorded": 0,
+      "campaign_stop": null,
+      "ledger_sha256": "e219d0c48a7bde6f2e5acfaca68af0f6be46e226058928b115b1ffa4dca22a18",
+      "max_attempts": 4,
+      "remaining_budget": 4
+    },
+    "production_authority_bindings": {
+      "cpu-off": {
+        "extended_binding_sha256": "e83945af2f8703d66c963b0792c01564d5f134b643477eb78dd6b57f6de88bf9",
+        "ok": true,
+        "reason": null
+      },
+      "cpu-on": {
+        "extended_binding_sha256": "5bce4dcc0a6664425797aee0266f0bd9d374753f4e09406f80671dd521541034",
+        "ok": true,
+        "reason": null
+      },
+      "metal-off": {
+        "extended_binding_sha256": "5b628ff158e0c3731e5134df1b9a9ea6ceffb12f6a94a81455bf916c2bc9d6ab",
+        "ok": true,
+        "reason": null
+      },
+      "metal-on": {
+        "extended_binding_sha256": "1b2c459408d7bfc079118aa60dcc52fc0af24ec2ac0215dba055e5f2f1961f6d",
+        "ok": true,
+        "reason": null
+      }
+    },
+    "schema": "c30e.e3b1c.prelaunch-manifest/1"
+  },
+  "remaining_launch_budget": 4,
+  "resources": {
+    "campaign_facts": {
+      "concurrent_large_model_risk": false,
+      "disk_free_gib": 129.54776763916016,
+      "memory_free_percent": 80,
+      "process_discovery_status": "ok",
+      "readings_valid": true,
+      "risk_class_names": [],
+      "swap_used_mib": 467.81
+    },
+    "competing_workloads": {
+      "bionic": [],
+      "llama-server": [],
+      "magnitude": [
+        {
+          "comm": "magnitude-service",
+          "mem_pct": "1.8",
+          "pgid": "44865",
+          "pid": "44865",
+          "rss_kib": "302816"
+        },
+        {
+          "comm": "magnitude-inference",
+          "mem_pct": "2.2",
+          "pgid": "44872",
+          "pid": "44872",
+          "rss_kib": "374208"
+        },
+        {
+          "comm": "bash",
+          "mem_pct": "0.0",
+          "pgid": "78964",
+          "pid": "65432",
+          "rss_kib": "336"
+        },
+        {
+          "comm": "magnitude",
+          "mem_pct": "0.7",
+          "pgid": "78964",
+          "pid": "65433",
+          "rss_kib": "116832"
+        }
+      ],
+      "mlx": [],
+      "ollama": [],
+      "other-serving": [
+        {
+          "comm": "TGOnDeviceInferenceProviderService",
+          "mem_pct": "0.0",
+          "pgid": "13292",
+          "pid": "13292",
+          "rss_kib": "160"
+        },
+        {
+          "comm": "GenerativeExperiencesSafetyInferenceProvider",
+          "mem_pct": "0.0",
+          "pgid": "13294",
+          "pid": "13294",
+          "rss_kib": "272"
+        },
+        {
+          "comm": "TGOnDeviceInferenceProviderService",
+          "mem_pct": "0.0",
+          "pgid": "13303",
+          "pid": "13303",
+          "rss_kib": "208"
+        },
+        {
+          "comm": "generativeexperiencesd",
+          "mem_pct": "0.0",
+          "pgid": "44959",
+          "pid": "44959",
+          "rss_kib": "8096"
+        }
+      ]
+    },
+    "free_disk_gib": 129.54776763916016,
+    "launch_admission": {
+      "fail_closed": false,
+      "ok": true,
+      "phase": "launch",
+      "reason": "launch thresholds satisfied"
+    },
+    "memory_free_line": "System-wide memory free percentage: 80%",
+    "memory_total_bytes": "17179869184",
+    "no_process_terminated": true,
+    "note": "Closure of any competing workload requires explicit user identification/manual action; this tool never sends signals.",
+    "read_only": true,
+    "schema": "c30e.e3b1c.resource-report/1",
+    "swapusage": "total = 2048.00M  used = 467.81M  free = 1580.19M  (encrypted)",
+    "top_applications_by_rss": [
+      {
+        "cpu_pct": "0.0",
+        "mem_pct": "3.3",
+        "name": "opencode-cli",
+        "pid": "43315",
+        "ppid": "42827",
+        "rss_kib": "561168"
+      },
+      {
+        "cpu_pct": "0.0",
+        "mem_pct": "3.2",
+        "name": "Codex (Aperitif Renderer)",
+        "pid": "46672",
+        "ppid": "46159",
+        "rss_kib": "532704"
+      },
+      {
+        "cpu_pct": "0.0",
+        "mem_pct": "2.7",
+        "name": "ChatGPT",
+        "pid": "46159",
+        "ppid": "1",
+        "rss_kib": "453584"
+      },
+      {
+        "cpu_pct": "0.0",
+        "mem_pct": "2.2",
+        "name": "magnitude-inference",
+        "pid": "44872",
+        "ppid": "44865",
+        "rss_kib": "374208"
+      },
+      {
+        "cpu_pct": "0.4",
+        "mem_pct": "1.8",
+        "name": "magnitude-service",
+        "pid": "44865",
+        "ppid": "65433",
+        "rss_kib": "302816"
+      },
+      {
+        "cpu_pct": "1.6",
+        "mem_pct": "1.5",
+        "name": "OpenCode",
+        "pid": "42827",
+        "ppid": "1",
+        "rss_kib": "246384"
+      },
+      {
+        "cpu_pct": "0.0",
+        "mem_pct": "0.9",
+        "name": "Codex (Aperitif)",
+        "pid": "46670",
+        "ppid": "46159",
+        "rss_kib": "146992"
+      },
+      {
+        "cpu_pct": "0.0",
+        "mem_pct": "0.7",
+        "name": "Codex (Aperitif)",
+        "pid": "46206",
+        "ppid": "46159",
+        "rss_kib": "120960"
+      },
+      {
+        "cpu_pct": "0.0",
+        "mem_pct": "0.7",
+        "name": "magnitude",
+        "pid": "65433",
+        "ppid": "65432",
+        "rss_kib": "116832"
+      },
+      {
+        "cpu_pct": "2.0",
+        "mem_pct": "0.7",
+        "name": "iTerm2",
+        "pid": "15198",
+        "ppid": "1",
+        "rss_kib": "116128"
+      },
+      {
+        "cpu_pct": "0.0",
+        "mem_pct": "0.7",
+        "name": "codex",
+        "pid": "46676",
+        "ppid": "46670",
+        "rss_kib": "114000"
+      },
+      {
+        "cpu_pct": "0.1",
+        "mem_pct": "0.6",
+        "name": "java",
+        "pid": "70292",
+        "ppid": "56428",
+        "rss_kib": "107328"
+      },
+      {
+        "cpu_pct": "0.0",
+        "mem_pct": "0.6",
+        "name": "Spot",
+        "pid": "46739",
+        "ppid": "46159",
+        "rss_kib": "103680"
+      },
+      {
+        "cpu_pct": "0.0",
+        "mem_pct": "0.6",
+        "name": "Codex (Aperitif Renderer)",
+        "pid": "46719",
+        "ppid": "46159",
+        "rss_kib": "96272"
+      },
+      {
+        "cpu_pct": "0.0",
+        "mem_pct": "0.5",
+        "name": "Codex (Aperitif Renderer)",
+        "pid": "46770",
+        "ppid": "46159",
+        "rss_kib": "89712"
+      },
+      {
+        "cpu_pct": "0.0",
+        "mem_pct": "0.5",
+        "name": "SkyComputerUseService",
+        "pid": "46721",
+        "ppid": "46159",
+        "rss_kib": "81936"
+      },
+      {
+        "cpu_pct": "22.8",
+        "mem_pct": "0.5",
+        "name": "WindowServer",
+        "pid": "416",
+        "ppid": "1",
+        "rss_kib": "81728"
+      },
+      {
+        "cpu_pct": "0.0",
+        "mem_pct": "0.5",
+        "name": "Codex (Aperitif)",
+        "pid": "46693",
+        "ppid": "46159",
+        "rss_kib": "80064"
+      },
+      {
+        "cpu_pct": "0.0",
+        "mem_pct": "0.5",
+        "name": "Codex (Aperitif)",
+        "pid": "46210",
+        "ppid": "46159",
+        "rss_kib": "79552"
+      },
+      {
+        "cpu_pct": "0.0",
+        "mem_pct": "0.5",
+        "name": "mds_stores",
+        "pid": "510",
+        "ppid": "1",
+        "rss_kib": "79200"
+      }
+    ]
+  },
+  "schema": "c30e.e3b1c.stop-record/1",
+  "status": "STOP_PRELAUNCH_AUTHORIZATION_REQUIRED",
+  "unresolved_conditions": [
+    "explicit independent four-arm launch authorization not granted",
+    "fresh host admission REFUSED (competing model/serving activity)",
+    "competing workloads left untouched; manual closure by user only",
+    "per-arm isolated runtime state must be re-verified fresh at the supervised launch boundary",
+    "externally issued PRODUCTION authorization binding the extended digest must be supplied by an independent authority"
+  ]
+}

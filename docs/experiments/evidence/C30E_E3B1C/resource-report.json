@@ -1,0 +1,253 @@
+{
+  "campaign_facts": {
+    "concurrent_large_model_risk": false,
+    "disk_free_gib": 129.5477294921875,
+    "memory_free_percent": 80,
+    "process_discovery_status": "ok",
+    "readings_valid": true,
+    "risk_class_names": [],
+    "swap_used_mib": 467.81
+  },
+  "competing_workloads": {
+    "bionic": [],
+    "llama-server": [],
+    "magnitude": [
+      {
+        "comm": "magnitude-service",
+        "mem_pct": "1.8",
+        "pgid": "44865",
+        "pid": "44865",
+        "rss_kib": "303680"
+      },
+      {
+        "comm": "magnitude-inference",
+        "mem_pct": "2.2",
+        "pgid": "44872",
+        "pid": "44872",
+        "rss_kib": "374208"
+      },
+      {
+        "comm": "bash",
+        "mem_pct": "0.0",
+        "pgid": "78964",
+        "pid": "65432",
+        "rss_kib": "336"
+      },
+      {
+        "comm": "magnitude",
+        "mem_pct": "0.7",
+        "pgid": "78964",
+        "pid": "65433",
+        "rss_kib": "116752"
+      }
+    ],
+    "mlx": [],
+    "ollama": [],
+    "other-serving": [
+      {
+        "comm": "TGOnDeviceInferenceProviderService",
+        "mem_pct": "0.0",
+        "pgid": "13292",
+        "pid": "13292",
+        "rss_kib": "160"
+      },
+      {
+        "comm": "GenerativeExperiencesSafetyInferenceProvider",
+        "mem_pct": "0.0",
+        "pgid": "13294",
+        "pid": "13294",
+        "rss_kib": "272"
+      },
+      {
+        "comm": "TGOnDeviceInferenceProviderService",
+        "mem_pct": "0.0",
+        "pgid": "13303",
+        "pid": "13303",
+        "rss_kib": "208"
+      },
+      {
+        "comm": "generativeexperiencesd",
+        "mem_pct": "0.0",
+        "pgid": "44959",
+        "pid": "44959",
+        "rss_kib": "8096"
+      }
+    ]
+  },
+  "free_disk_gib": 129.5477294921875,
+  "launch_admission": {
+    "fail_closed": false,
+    "ok": true,
+    "phase": "launch",
+    "reason": "launch thresholds satisfied"
+  },
+  "memory_free_line": "System-wide memory free percentage: 80%",
+  "memory_total_bytes": "17179869184",
+  "no_process_terminated": true,
+  "note": "Closure of any competing workload requires explicit user identification/manual action; this tool never sends signals.",
+  "read_only": true,
+  "schema": "c30e.e3b1c.resource-report/1",
+  "swapusage": "total = 2048.00M  used = 467.81M  free = 1580.19M  (encrypted)",
+  "top_applications_by_rss": [
+    {
+      "cpu_pct": "9.0",
+      "mem_pct": "3.7",
+      "name": "opencode-cli",
+      "pid": "43315",
+      "ppid": "42827",
+      "rss_kib": "622272"
+    },
+    {
+      "cpu_pct": "0.0",
+      "mem_pct": "3.4",
+      "name": "Codex (Aperitif Renderer)",
+      "pid": "46672",
+      "ppid": "46159",
+      "rss_kib": "564112"
+    },
+    {
+      "cpu_pct": "0.0",
+      "mem_pct": "2.8",
+      "name": "ChatGPT",
+      "pid": "46159",
+      "ppid": "1",
+      "rss_kib": "465680"
+    },
+    {
+      "cpu_pct": "0.4",
+      "mem_pct": "2.2",
+      "name": "magnitude-inference",
+      "pid": "44872",
+      "ppid": "44865",
+      "rss_kib": "374208"
+    },
+    {
+      "cpu_pct": "12.3",
+      "mem_pct": "1.8",
+      "name": "magnitude-service",
+      "pid": "44865",
+      "ppid": "65433",
+      "rss_kib": "303680"
+    },
+    {
+      "cpu_pct": "32.7",
+      "mem_pct": "1.5",
+      "name": "OpenCode",
+      "pid": "42827",
+      "ppid": "1",
+      "rss_kib": "249312"
+    },
+    {
+      "cpu_pct": "0.0",
+      "mem_pct": "0.9",
+      "name": "Codex (Aperitif)",
+      "pid": "46670",
+      "ppid": "46159",
+      "rss_kib": "154112"
+    },
+    {
+      "cpu_pct": "0.0",
+      "mem_pct": "0.8",
+      "name": "codex",
+      "pid": "46676",
+      "ppid": "46670",
+      "rss_kib": "137664"
+    },
+    {
+      "cpu_pct": "0.0",
+      "mem_pct": "0.7",
+      "name": "Codex (Aperitif)",
+      "pid": "46206",
+      "ppid": "46159",
+      "rss_kib": "125296"
+    },
+    {
+      "cpu_pct": "2.2",
+      "mem_pct": "0.7",
+      "name": "iTerm2",
+      "pid": "15198",
+      "ppid": "1",
+      "rss_kib": "121152"
+    },
+    {
+      "cpu_pct": "0.0",
+      "mem_pct": "0.7",
+      "name": "java",
+      "pid": "70292",
+      "ppid": "56428",
+      "rss_kib": "119536"
+    },
+    {
+      "cpu_pct": "0.0",
+      "mem_pct": "0.7",
+      "name": "magnitude",
+      "pid": "65433",
+      "ppid": "65432",
+      "rss_kib": "116752"
+    },
+    {
+      "cpu_pct": "0.0",
+      "mem_pct": "0.6",
+      "name": "Spot",
+      "pid": "46739",
+      "ppid": "46159",
+      "rss_kib": "108720"
+    },
+    {
+      "cpu_pct": "0.0",
+      "mem_pct": "0.6",
+      "name": "Codex (Aperitif Renderer)",
+      "pid": "46719",
+      "ppid": "46159",
+      "rss_kib": "97264"
+    },
+    {
+      "cpu_pct": "0.0",
+      "mem_pct": "0.5",
+      "name": "Codex (Aperitif Renderer)",
+      "pid": "46770",
+      "ppid": "46159",
+      "rss_kib": "90400"
+    },
+    {
+      "cpu_pct": "33.7",
+      "mem_pct": "0.5",
+      "name": "WindowServer",
+      "pid": "416",
+      "ppid": "1",
+      "rss_kib": "83968"
+    },
+    {
+      "cpu_pct": "0.1",
+      "mem_pct": "0.5",
+      "name": "SkyComputerUseService",
+      "pid": "46721",
+      "ppid": "46159",
+      "rss_kib": "82336"
+    },
+    {
+      "cpu_pct": "0.0",
+      "mem_pct": "0.5",
+      "name": "Codex (Aperitif)",
+      "pid": "46210",
+      "ppid": "46159",
+      "rss_kib": "81392"
+    },
+    {
+      "cpu_pct": "0.0",
+      "mem_pct": "0.5",
+      "name": "Codex (Aperitif)",
+      "pid": "46693",
+      "ppid": "46159",
+      "rss_kib": "80912"
+    },
+    {
+      "cpu_pct": "0.0",
+      "mem_pct": "0.5",
+      "name": "mds_stores",
+      "pid": "510",
+      "ppid": "1",
+      "rss_kib": "80576"
+    }
+  ]
+}
