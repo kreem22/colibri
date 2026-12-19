@@ -1,0 +1,55 @@
+{
+  "driver": "c/tests/run_c30e_cctv_m5b.py (accepted M5BR2 implementation, stand-in driven)",
+  "raw_artifacts_local_only": true,
+  "scenarios": {
+    "bounded_output": {
+      "accepted": true,
+      "error": null,
+      "generated_token_count": 2,
+      "wall_seconds": 0.20362629101146013
+    },
+    "coalesced": {
+      "accepted": true,
+      "error": null,
+      "generated_token_count": 2,
+      "wall_seconds": 0.20420566690154374
+    },
+    "eof": {
+      "accepted": false,
+      "error": "RuntimeError",
+      "generated_token_count": null,
+      "wall_seconds": 0.15425091609358788
+    },
+    "fragmented": {
+      "accepted": true,
+      "error": null,
+      "generated_token_count": 2,
+      "wall_seconds": 0.2591133329551667
+    },
+    "malformed": {
+      "accepted": false,
+      "error": "RuntimeError",
+      "generated_token_count": null,
+      "wall_seconds": 0.1351049579679966
+    },
+    "normal": {
+      "accepted": true,
+      "error": null,
+      "generated_token_count": 2,
+      "wall_seconds": 0.21294804092030972
+    },
+    "partial": {
+      "accepted": false,
+      "error": "RuntimeError",
+      "generated_token_count": null,
+      "wall_seconds": 0.15014720801264048
+    },
+    "timeout": {
+      "accepted": false,
+      "error": "TimeoutError",
+      "generated_token_count": null,
+      "wall_seconds": 3.011397666996345
+    }
+  },
+  "schema": "c30e.e3b1a.protocol-rehearsal/1"
+}

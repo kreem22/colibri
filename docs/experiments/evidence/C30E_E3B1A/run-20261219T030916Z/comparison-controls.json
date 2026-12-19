@@ -1,0 +1,11 @@
+{
+  "control": {
+    "byte_equality_claim_limited": true,
+    "capture_allocation_and_loss_compared": true,
+    "generated_counts_compared": true,
+    "thresholds_applied_as_reviewed": true,
+    "unavailable_never_pass": true
+  },
+  "note": "Synthetic outcomes only; no statistical performance claim and no token/KV/state equivalence inferred from output-byte equality.",
+  "schema": "c30e.e3b1a.comparison-controls/1"
+}

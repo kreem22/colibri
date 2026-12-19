@@ -1,0 +1,18 @@
+{
+  "actual_colibri_model_launches": 0,
+  "e3a_negative_controls": "21/21",
+  "failed_checks": [
+    "runtime_execution_authorized"
+  ],
+  "gate_status": "READY_FOR_INDEPENDENT_REVIEW_NOT_AUTHORIZED",
+  "host_facts": {
+    "concurrent_large_model_risk": false,
+    "disk_free_gib": 21.288372039794922,
+    "memory_free_percent": 52,
+    "swap_used_mib": 277.0
+  },
+  "launch_eligible": false,
+  "m5br2_protocol_controls": "12/12",
+  "readiness_eligible": true,
+  "schema": "c30e.e3b1a.readiness-summary/1"
+}

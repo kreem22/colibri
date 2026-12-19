@@ -1,0 +1,51 @@
+{
+  "actual_colibri_model_launches": 0,
+  "finding_count": 5,
+  "findings": {
+    "A_persistence_failure": {
+      "persistent_attempt_status": "RESERVED",
+      "publication_allowed": true,
+      "residual_present": true,
+      "status": "COMPLETED"
+    },
+    "B_unresolved_reservation_blocks": {
+      "first_status": "COMPLETED",
+      "persistent_attempt_statuses": [
+        "RESERVED",
+        "COMPLETED"
+      ],
+      "residual_present": true,
+      "second_process_created": true,
+      "second_status": "COMPLETED"
+    },
+    "C_empty_process_discovery": {
+      "classification": {
+        "concurrent_large_model_risk": false,
+        "process_discovery_status": "ok",
+        "risk_class_names": []
+      },
+      "residual_present": true
+    },
+    "D_persistent_campaign_stop": {
+      "campaign_stop_present": false,
+      "first_status": "STOPPED",
+      "residual_present": true,
+      "second_process_created": true,
+      "second_status": "STOPPED"
+    },
+    "E_blocking_probe_deadline": {
+      "deadline_seconds": 2,
+      "residual_present": true,
+      "status": "TIMEOUT",
+      "wall_seconds": 8.283561832970008
+    }
+  },
+  "process_creations": {
+    "A": 1,
+    "B": 2,
+    "D": 2,
+    "E": 1
+  },
+  "residuals_present": 5,
+  "schema": "c30e.e3b1a.residual-reproduction/1"
+}

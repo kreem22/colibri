@@ -1,0 +1,8 @@
+{
+  "failed_checks": [
+    "runtime_execution_authorized"
+  ],
+  "gate_status": "READY_FOR_INDEPENDENT_REVIEW_NOT_AUTHORIZED",
+  "negative_controls": "21/21",
+  "schema": "c30e.e3b1a.readiness-console/1"
+}

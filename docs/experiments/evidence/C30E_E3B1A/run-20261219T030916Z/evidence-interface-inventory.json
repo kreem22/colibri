@@ -1,0 +1,12 @@
+{
+  "interfaces": {
+    "accounting_source": "c/qwen36.c",
+    "extraction": "c/tests/m5b_lldb.py",
+    "extraction_verification": "c/tests/verify_c30e_cctv_m5br1.py",
+    "frozen_validator": "c/c30e_cctv_validator.c",
+    "interfaces_bound": 8,
+    "protocol_driver": "c/tests/run_c30e_cctv_m5b.py"
+  },
+  "reuse_note": "No independent protocol parser; finalized extraction, frozen validator and accepted driver are invoked, not reimplemented.",
+  "schema": "c30e.e3b1a.interface-inventory/1"
+}

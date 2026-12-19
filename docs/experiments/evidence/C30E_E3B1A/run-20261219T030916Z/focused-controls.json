@@ -1,0 +1,240 @@
+{
+  "actual_colibri_model_launches": 0,
+  "controls": {
+    "accepted_interface_inventory": {
+      "detail": {
+        "accounting_source": "c/qwen36.c",
+        "extraction": "c/tests/m5b_lldb.py",
+        "extraction_verification": "c/tests/verify_c30e_cctv_m5br1.py",
+        "frozen_validator": "c/c30e_cctv_validator.c",
+        "interfaces_bound": 8,
+        "protocol_driver": "c/tests/run_c30e_cctv_m5b.py"
+      },
+      "passed": true
+    },
+    "adapter_arm_plan": {
+      "detail": {
+        "cpu-off": {
+          "compute": "CPU_ONLY",
+          "environment_digest": "e9c2dde8070f5a478a6c036e5d0c8be6da7da7403136d8f4f1d05b3891af8704",
+          "observer": "OFF"
+        },
+        "cpu-on": {
+          "compute": "CPU_ONLY",
+          "environment_digest": "704d08e715d67113be60249783fe981ceac999be0d9513533f59e95e22e89923",
+          "observer": "ON"
+        },
+        "metal-off": {
+          "compute": "METAL_REQUESTED",
+          "environment_digest": "90df889c5fea6dafef588f255a886e79299fb61d13a9070c9f2ae41203027f4b",
+          "observer": "OFF"
+        },
+        "metal-on": {
+          "compute": "METAL_REQUESTED",
+          "environment_digest": "e1369871c7688a0771c322cee7d14c4d05e4262d6cbe12c3bd0c386e051a94ee",
+          "observer": "ON"
+        }
+      },
+      "passed": true
+    },
+    "adapter_source_semantics": {
+      "detail": {
+        "explicit_zeros_required": [
+          "COLI_PROMPT_CACHE",
+          "COLI_LOOKUP"
+        ],
+        "lookup_default_on": true,
+        "observer_requires_exact_one": true,
+        "prompt_cache_default_on_when_serving": true
+      },
+      "passed": true
+    },
+    "comparison_logic": {
+      "detail": {
+        "byte_equality_claim_limited": true,
+        "capture_allocation_and_loss_compared": true,
+        "generated_counts_compared": true,
+        "thresholds_applied_as_reviewed": true,
+        "unavailable_never_pass": true
+      },
+      "passed": true
+    },
+    "e1_accounting_interface": {
+      "detail": {
+        "absence_interface": true,
+        "absence_of_report_is_unavailable": true,
+        "cpu_positive_interface": true,
+        "metal_positive_interface": true
+      },
+      "passed": true
+    },
+    "four_arm_model_free_rehearsal": {
+      "detail": {
+        "incomplete_evidence": {
+          "bound": false,
+          "missing": [
+            "validator_verdict",
+            "settlement_status"
+          ],
+          "reason": "verification is incomplete"
+        },
+        "persistent_stop": {
+          "first": "STOPPED",
+          "second": "BLOCKED",
+          "second_created": false
+        },
+        "refusal": "no production launch authorization supplied",
+        "success": {
+          "cpu-off": {
+            "cleanup_verified": true,
+            "publication_allowed": true,
+            "status": "COMPLETED"
+          },
+          "cpu-on": {
+            "cleanup_verified": true,
+            "publication_allowed": true,
+            "status": "COMPLETED"
+          },
+          "metal-off": {
+            "cleanup_verified": true,
+            "publication_allowed": true,
+            "status": "COMPLETED"
+          },
+          "metal-on": {
+            "cleanup_verified": true,
+            "publication_allowed": true,
+            "status": "COMPLETED"
+          }
+        }
+      },
+      "passed": true
+    },
+    "integrated_publication_sentinel": {
+      "detail": {
+        "fixed_diagnostic_only": true,
+        "publication_denied": true,
+        "sentinel_value_was_real_absolute_path": true,
+        "value_not_echoed": true
+      },
+      "passed": true
+    },
+    "observer_evidence_adapter": {
+      "detail": {
+        "digest_only_refused": true,
+        "off_arm_counts_refused": true,
+        "off_arm_has_no_recorder_evidence": true,
+        "on_arm_bindings_required": true
+      },
+      "passed": true
+    },
+    "production_authority_refusals": {
+      "detail": {
+        "gate_may_launch": false,
+        "mismatched_engine": "authorization engine identity mismatch",
+        "missing": "no production launch authorization supplied",
+        "stale": "authorization implementation revision is stale",
+        "synthetic_only": "authorization is not production authority",
+        "unsigned": "authorization signature invalid",
+        "valid_interface_result": true
+      },
+      "passed": true
+    },
+    "protocol_connection": {
+      "detail": {
+        "bounded_output": {
+          "accepted": true,
+          "error": null,
+          "generated_token_count": 2,
+          "wall_seconds": 0.20362629101146013
+        },
+        "coalesced": {
+          "accepted": true,
+          "error": null,
+          "generated_token_count": 2,
+          "wall_seconds": 0.20420566690154374
+        },
+        "eof": {
+          "accepted": false,
+          "error": "RuntimeError",
+          "generated_token_count": null,
+          "wall_seconds": 0.15425091609358788
+        },
+        "fragmented": {
+          "accepted": true,
+          "error": null,
+          "generated_token_count": 2,
+          "wall_seconds": 0.2591133329551667
+        },
+        "malformed": {
+          "accepted": false,
+          "error": "RuntimeError",
+          "generated_token_count": null,
+          "wall_seconds": 0.1351049579679966
+        },
+        "normal": {
+          "accepted": true,
+          "error": null,
+          "generated_token_count": 2,
+          "wall_seconds": 0.21294804092030972
+        },
+        "partial": {
+          "accepted": false,
+          "error": "RuntimeError",
+          "generated_token_count": null,
+          "wall_seconds": 0.15014720801264048
+        },
+        "timeout": {
+          "accepted": false,
+          "error": "TimeoutError",
+          "generated_token_count": null,
+          "wall_seconds": 3.011397666996345
+        }
+      },
+      "passed": true
+    },
+    "residual_A_persistence_failure": {
+      "detail": {
+        "attempt_unresolved": true,
+        "publication_denied": true,
+        "recovery_required": true,
+        "status": "BLOCKED"
+      },
+      "passed": true
+    },
+    "residual_B_unresolved_reservation": {
+      "detail": {
+        "blocks_after_restart": true,
+        "different_arm_blocked": true
+      },
+      "passed": true
+    },
+    "residual_C_empty_discovery": {
+      "detail": {
+        "admission_blocked": true,
+        "empty_discovery_unknown": true
+      },
+      "passed": true
+    },
+    "residual_D_persistent_campaign_stop": {
+      "detail": {
+        "budget_not_replenished": true,
+        "campaign_stop_persistent": true,
+        "explicit_recovery_required": true,
+        "later_arms_blocked": true
+      },
+      "passed": true
+    },
+    "residual_E_blocking_probe": {
+      "detail": {
+        "deadline_not_extended": true,
+        "status": "TIMEOUT",
+        "wall_seconds": 2.081650833017193
+      },
+      "passed": true
+    }
+  },
+  "count": 15,
+  "ok": true,
+  "passed": 15,
+  "schema": "c30e.e3b1a.focused-controls/1"
+}

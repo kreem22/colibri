@@ -1,0 +1,10 @@
+{
+  "control": {
+    "absence_interface": true,
+    "absence_of_report_is_unavailable": true,
+    "cpu_positive_interface": true,
+    "metal_positive_interface": true
+  },
+  "note": "Derived from the accepted [qwen36 iq2] accounting report only; requested flags alone never establish participation.",
+  "schema": "c30e.e3b1a.e1-accounting-interface/1"
+}

@@ -1,0 +1,35 @@
+{
+  "actual_colibri_model_launches": 0,
+  "actual_remote_head": "73190cb78b7fb8bea8bfe253848140e8a7e8f857",
+  "authority": "SYNTHETIC_ONLY; production launch authority NOT GRANTED",
+  "authorized_baseline": "ade75b821cda4342bf281361e3dffd591bcf48a8",
+  "baseline_process_creations": 6,
+  "baseline_residuals_reproduced": "5/5",
+  "checked_out_head": "73190cb78b7fb8bea8bfe253848140e8a7e8f857",
+  "evidence_publication_revision": "separate later commit",
+  "fixed_process_creations": 4,
+  "fixed_residuals_remaining": "0/5",
+  "focused_process_creations_breakdown": {
+    "four_arm_rehearsal_persistent_stop": 1,
+    "four_arm_rehearsal_success": 4,
+    "integrated_publication_sentinel": 1,
+    "residual_A": 1,
+    "residual_B": 1,
+    "residual_C": 0,
+    "residual_D": 1,
+    "residual_E": 1
+  },
+  "focused_synthetic_process_creations": 10,
+  "protected_paths_unchanged": true,
+  "schema": "c30e.e3b1a.implementation/1",
+  "suite_counts": {
+    "e3a_readiness": "21/21",
+    "e3b0_synthetic": "8/8",
+    "e3b0r1_integrated": "11/11",
+    "e3b0r2_focused": "17/17",
+    "e3b1a_focused": "15/15",
+    "m5br2_protocol": "12/12"
+  },
+  "tested_implementation_revision": "73190cb78b7fb8bea8bfe253848140e8a7e8f857",
+  "tracking_ref": "73190cb78b7fb8bea8bfe253848140e8a7e8f857"
+}

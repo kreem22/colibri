@@ -1,0 +1,40 @@
+{
+  "authority_state": {
+    "actual_colibri_model_launches": 0,
+    "explicit_production_launch_authorization": "NOT_GRANTED",
+    "fresh_host_admission": "REFUSED",
+    "production_adapter_readiness": "PREPARED",
+    "synthetic_fixture_authority": "AVAILABLE_SYNTHETIC_ONLY"
+  },
+  "binding_gaps": {
+    "backend_object": null,
+    "isolated_runtime_state": "per-arm isolated runtime state directory is allocated by the campaign wrapper at launch time; no persistent user state is modified"
+  },
+  "fresh_host_admission": {
+    "decision": {
+      "fail_closed": true,
+      "ok": false,
+      "phase": "launch",
+      "reason": "unresolved concurrent model/serving activity"
+    },
+    "note": "Campaign admission is refused by competing Ollama/llama-server activity, which is left untouched. The narrower E3A readiness gate separately reports no competing executable.",
+    "observed": {
+      "concurrent_large_model_risk": true,
+      "disk_free_gib": 21.2847900390625,
+      "memory_free_percent": 44,
+      "process_discovery_status": "ok",
+      "swap_used_mib": 277.0
+    }
+  },
+  "schema": "c30e.e3b1a.remaining-facts/1",
+  "unavailable_runtime_facts": [
+    "positive CPU-path participation",
+    "absence of unintended Metal execution",
+    "genuine Metal registration and submission",
+    "completion/publication/consumption",
+    "load/TTFT/request/decode/RSS measurements",
+    "capture allocation and admitted-loss counts",
+    "qualified cross-clock comparison",
+    "critical-path and recoverable-time eligibility"
+  ]
+}

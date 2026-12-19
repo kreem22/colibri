@@ -1,0 +1,60 @@
+{
+  "control": {
+    "digest_only_refused": true,
+    "off_arm_counts_refused": true,
+    "off_arm_has_no_recorder_evidence": true,
+    "on_arm_bindings_required": true
+  },
+  "off": {
+    "arm_id": "cpu-off",
+    "completeness_claim": "NONE",
+    "observer": "OFF",
+    "publication_note": "Observer-OFF arms publish no recorder-derived counts and make no completeness claim.",
+    "recorder_counts_allowed": false,
+    "recorder_evidence": "NONE",
+    "schema": "c30e.e3b1a.observer-evidence-plan/1"
+  },
+  "on": {
+    "arm_id": "metal-on",
+    "bounds": {
+      "capture_allocation_bytes_max": 67108864,
+      "capture_plan_events": 965,
+      "commands_per_eligible_forward": 16,
+      "eligible_forwards": 2,
+      "producers": 1
+    },
+    "expectation_limitations": [
+      "Recorder facts require verified extraction and validator evidence; a digest alone is not evidence.",
+      "Expectations describe the accepted plan; they do not assert runtime completeness before an authorized runtime arm."
+    ],
+    "observer": "ON",
+    "required_bindings": [
+      "extraction_manifest_sha256",
+      "capture_bytes",
+      "admitted_events",
+      "lost_events",
+      "validator_verdict",
+      "settlement_status"
+    ],
+    "schema": "c30e.e3b1a.observer-evidence-plan/1",
+    "steps": [
+      {
+        "interface": "c/tests/m5b_lldb.py (accepted LLDB dump callback)",
+        "step": "finalized-evidence extraction"
+      },
+      {
+        "interface": "c/tests/verify_c30e_cctv_m5br1.py",
+        "step": "extraction verification"
+      },
+      {
+        "interface": "c/tests/validate_c30e_cctv_m5br2.c + c/c30e_cctv_validator.c",
+        "step": "frozen validator invocation"
+      },
+      {
+        "interface": "campaign ledger attempt finalization + capture manifest",
+        "step": "settlement reconciliation"
+      }
+    ]
+  },
+  "schema": "c30e.e3b1a.observer-evidence-plan/1"
+}
