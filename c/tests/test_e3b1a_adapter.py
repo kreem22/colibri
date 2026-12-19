@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -391,46 +392,111 @@ def e1_accounting_interface():
             "metal_positive_interface": True, "absence_of_report_is_unavailable": True}
 
 
+def accepted_interface_inventory():
+    inventory = adapter.interface_inventory()
+    for relative in adapter.ACCEPTED_INTERFACES:
+        assert relative in inventory, relative
+        assert inventory[relative]["present"] is True, relative
+        assert re.fullmatch(r"[0-9a-f]{64}", inventory[relative]["sha256"] or ""), relative
+    return {"protocol_driver": "c/tests/run_c30e_cctv_m5b.py",
+            "extraction": "c/tests/m5b_lldb.py",
+            "extraction_verification": "c/tests/verify_c30e_cctv_m5br1.py",
+            "frozen_validator": "c/c30e_cctv_validator.c",
+            "accounting_source": "c/qwen36.c",
+            "interfaces_bound": len(inventory)}
+
+
+def integrated_publication_sentinel_rejection():
+    """A real private value cannot pass through the integrated publication path."""
+    secret = str(adapter.CANONICAL_GGUF)  # actual absolute model path, local only
+    with tempfile.TemporaryDirectory() as td, approved_hashes():
+        root = Path(td)
+        campaign = make_campaign(root, campaign_id="camp-sentinel")
+        original = camp.sanitized_env
+
+        def poisoned(arm, inherited=None):
+            env = original(arm, inherited)
+            env["SNAP"] = secret
+            return env
+
+        camp.sanitized_env = poisoned
+        try:
+            result = campaign.run(arm_id="cpu-off")
+        finally:
+            camp.sanitized_env = original
+        assert result["status"] == "COMPLETED", result["status"]
+        publication = result["publication"]
+        assert publication["allowed"] is False, publication
+        assert publication["reason"] == "private/raw evidence present", publication["reason"]
+        serialized = json.dumps(result, sort_keys=True)
+        assert secret not in serialized
+        assert "private" not in (result.get("reason") or "")
+    return {"sentinel_value_was_real_absolute_path": True,
+            "publication_denied": True, "fixed_diagnostic_only": True,
+            "value_not_echoed": True}
+
+
 def comparison_logic():
     off = {"load_seconds": 10.0, "ttft_seconds": 1.0, "request_seconds": 2.0,
            "decode_tokens_per_second": 20.0, "peak_rss_bytes": 1000,
-           "generated_bytes_sha256": "a" * 64, "e1_accounting_digest": "b" * 64,
-           "cleanup_status": "VERIFIED"}
+           "generated_token_count": 2, "generated_bytes_sha256": "a" * 64,
+           "e1_accounting_digest": "b" * 64, "capture_allocation_bytes": 1024,
+           "lost_events": 0, "cleanup_status": "VERIFIED"}
     on = {"load_seconds": 11.0, "ttft_seconds": 1.1, "request_seconds": 2.2,
           "decode_tokens_per_second": 17.0, "peak_rss_bytes": 1050,
-          "generated_bytes_sha256": "a" * 64, "e1_accounting_digest": "b" * 64,
-          "cleanup_status": "VERIFIED"}
+          "generated_token_count": 2, "generated_bytes_sha256": "a" * 64,
+          "e1_accounting_digest": "b" * 64, "capture_allocation_bytes": 1024,
+          "lost_events": 0, "cleanup_status": "VERIFIED"}
     result = adapter.compare_within_path(off, on)
     comparisons = result["comparisons"]
     assert comparisons["load_seconds"]["status"] == "PASS"
     assert comparisons["decode_throughput_loss"]["status"] == "PASS"
     assert comparisons["peak_rss_overhead"]["status"] == "PASS"
     assert comparisons["output_byte_equality"]["status"] == "OBSERVED"
+    assert comparisons["generated_count_equality"]["status"] == "OBSERVED"
+    assert comparisons["capture_allocation"]["status"] == "PASS"
+    assert comparisons["capture_loss"]["status"] == "PASS"
     assert "not token identity" in comparisons["output_byte_equality"]["claim_limit"]
     unavailable = adapter.compare_within_path({}, {})
-    assert unavailable["comparisons"]["load_seconds"]["status"] == "UNAVAILABLE"
-    assert unavailable["comparisons"]["decode_throughput_loss"]["status"] == "UNAVAILABLE"
+    for key in ("load_seconds", "decode_throughput_loss", "generated_count_equality",
+                "capture_allocation", "capture_loss"):
+        assert unavailable["comparisons"][key]["status"] == "UNAVAILABLE"
+    over = adapter.compare_within_path(
+        {"capture_allocation_bytes": 0, "lost_events": 0, "generated_token_count": 2},
+        {"capture_allocation_bytes": 64 * 1024 * 1024 + 1, "lost_events": 1,
+         "generated_token_count": 1})
+    assert over["comparisons"]["capture_allocation"]["status"] == "FAIL"
+    assert over["comparisons"]["capture_loss"]["status"] == "FAIL"
+    assert over["comparisons"]["generated_count_equality"]["status"] == "MISMATCH"
     return {"thresholds_applied_as_reviewed": True, "unavailable_never_pass": True,
-            "byte_equality_claim_limited": True}
+            "byte_equality_claim_limited": True, "generated_counts_compared": True,
+            "capture_allocation_and_loss_compared": True}
 
 
 def four_arm_model_free_rehearsal():
-    """Success, refusal, persistent campaign stop and incomplete evidence."""
+    """Full four-arm success, refusal, persistent stop and incomplete evidence."""
     observed = {}
     with tempfile.TemporaryDirectory() as td, approved_hashes():
         root = Path(td)
-        # Success path through the integrated workflow (synthetic child).
+        # Success: all four prepared arms complete through the integrated
+        # workflow with harmless synthetic children (one attempt per arm).
         success = make_campaign(root, campaign_id="camp-rehearsal-success")
-        result = success.run(arm_id="cpu-off")
-        assert result["status"] == "COMPLETED" and result["process_created"] is True, result
-        assert result["publication"]["allowed"] is True, result
-        observed["success"] = {"status": result["status"],
-                               "publication_allowed": result["publication"]["allowed"]}
+        arms = {}
+        for arm_id in ("cpu-off", "cpu-on", "metal-off", "metal-on"):
+            result = success.run(arm_id=arm_id)
+            assert result["status"] == "COMPLETED" and result["process_created"] is True, result
+            assert result["publication"]["allowed"] is True, result
+            arms[arm_id] = {"status": result["status"],
+                            "publication_allowed": result["publication"]["allowed"],
+                            "cleanup_verified": result["cleanup_verified"]}
+        ledger = json.loads(success.ledger.read_text())
+        assert [a["arm"] for a in ledger["attempts"]] == list(arms)
+        observed["success"] = arms
         # Refusal path: missing production authorization.
         gate = adapter.production_launch_gate(arm_id="cpu-off", campaign_id="rehearsal")
         assert gate["may_launch"] is False and gate["process_created"] is False
         observed["refusal"] = gate["explicit_production_authorization"]["reason"]
-        # Persistent campaign stop path.
+        # Persistent campaign stop path (separate campaign, separate budget).
         stopped = make_campaign(root, campaign_id="camp-rehearsal-stop", command=(SLEEP, "30"))
         first = stopped.run(arm_id="cpu-off",
                             runtime_probe=lambda: {**HEALTHY, "memory_free_percent": 10},
@@ -458,6 +524,8 @@ for name, fn in (("residual_A_persistence_failure", residual_a_persistence_failu
                  ("protocol_connection", protocol_connection),
                  ("observer_evidence_adapter", observer_evidence_adapter),
                  ("e1_accounting_interface", e1_accounting_interface),
+                 ("accepted_interface_inventory", accepted_interface_inventory),
+                 ("integrated_publication_sentinel", integrated_publication_sentinel_rejection),
                  ("comparison_logic", comparison_logic),
                  ("four_arm_model_free_rehearsal", four_arm_model_free_rehearsal)):
     check(name, fn)

@@ -556,11 +556,40 @@ def compare_within_path(off, on) -> dict:
         "claim_limit": "Byte equality is not token identity, numerical equivalence, KV state "
                        "equivalence or recurrent-state equivalence.",
     }
+
+    def int_value(record, name):
+        item = record.get(name)
+        return item if isinstance(item, int) and not isinstance(item, bool) else None
+
+    gen_off = int_value(off, "generated_token_count")
+    gen_on = int_value(on, "generated_token_count")
+    if gen_off is not None and gen_on is not None:
+        comparisons["generated_count_equality"] = {
+            "status": "OBSERVED" if gen_off == gen_on else "MISMATCH",
+            "count": gen_off if gen_off == gen_on else None}
+    else:
+        comparisons["generated_count_equality"] = {"status": "UNAVAILABLE", "count": None}
     comparisons["e1_accounting_equality"] = {
         "status": "OBSERVED" if off.get("e1_accounting_digest") is not None
         and off.get("e1_accounting_digest") == on.get("e1_accounting_digest")
         else "UNAVAILABLE"}
-    comparisons["capture_allocation"] = {"status": "UNAVAILABLE"}
+    alloc_off = int_value(off, "capture_allocation_bytes")
+    alloc_on = int_value(on, "capture_allocation_bytes")
+    if alloc_off is not None and alloc_on is not None:
+        ceiling = DIAGNOSTIC_THRESHOLDS["capture_allocation_bytes_max"]
+        comparisons["capture_allocation"] = {
+            "status": "PASS" if max(alloc_off, alloc_on) <= ceiling else "FAIL",
+            "within_ceiling": max(alloc_off, alloc_on) <= ceiling}
+    else:
+        comparisons["capture_allocation"] = {"status": "UNAVAILABLE"}
+    loss_off = int_value(off, "lost_events")
+    loss_on = int_value(on, "lost_events")
+    if loss_off is not None and loss_on is not None:
+        comparisons["capture_loss"] = {
+            "status": "PASS" if loss_off == 0 and loss_on == 0 else "FAIL",
+            "lost_events": loss_off if loss_off == loss_on else None}
+    else:
+        comparisons["capture_loss"] = {"status": "UNAVAILABLE", "lost_events": None}
     comparisons["cleanup_and_restoration"] = {
         "status": "OBSERVED" if off.get("cleanup_status") == on.get("cleanup_status") == "VERIFIED"
         else "UNAVAILABLE"}
