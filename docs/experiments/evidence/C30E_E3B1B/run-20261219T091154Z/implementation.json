@@ -1,0 +1,18 @@
+{
+  "baseline": "f6344c57a1ec894481f68c5b52665ca1ba42a4f8",
+  "changed_paths": [
+    "c/tests/e3b1b_preflight.py",
+    "c/tests/e3b1b_resource_preflight.py",
+    "c/tests/test_e3b1b_preflight.py",
+    "docs/experiments/C30E_E3B1B_WORKING.md",
+    "docs/sessions/COLIBRI_SESSION_HANDOVER.md"
+  ],
+  "model_launches": 0,
+  "protected_and_historical_paths_unchanged": true,
+  "qualification_tree": "working_tree_at_authorized_baseline",
+  "sha256": {
+    "c/tests/e3b1b_preflight.py": "8e507f66596a799a5e82c6207ed2e7791b8191c49a0f34f3a05202e37ab353e0",
+    "c/tests/e3b1b_resource_preflight.py": "dee503118ff04f55adf79bcc0673366faeb924011ea17a4a1ebc581b37c7d8c7",
+    "c/tests/test_e3b1b_preflight.py": "808e924a00585bfeb7ff5718b757c0eac8f5110dd18b7129c1f16db1b8aa4aac"
+  }
+}

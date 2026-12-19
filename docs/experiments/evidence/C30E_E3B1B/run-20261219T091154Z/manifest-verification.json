@@ -1,0 +1,9 @@
+{
+  "schema": "c30e.e3b1b.manifest-verification/1",
+  "implementation_hashes_match": true,
+  "sha256sums_all_match": true,
+  "sha256sums_file_count": 16,
+  "preflight_record_digest_matches": true,
+  "preflight_record_digest": "84abdfe4a9a727d1cd289d78ed981507d76fac13ce0af97f49b69ebb395a195a",
+  "all_verified": true
+}

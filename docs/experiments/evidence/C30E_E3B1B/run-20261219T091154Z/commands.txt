@@ -1,0 +1,15 @@
+All commands run at the authorized baseline f6344c57a1ec894481f68c5b52665ca1ba42a4f8.
+No Colibri model launch, backend dispatch, service start/stop or clock calibration.
+
+python3 c/tests/e3b1b_preflight.py
+python3 c/tests/e3b1b_resource_preflight.py --snapshot
+python3 c/tests/test_e3b1b_preflight.py
+python3 c/tests/e3a_runtime_readiness.py
+python3 c/tests/test_c30e_cctv_m5br2_protocol.py
+python3 c/tests/test_e3b0_campaign_safety.py
+python3 c/tests/test_e3b0r1_integrated.py
+python3 c/tests/test_e3b0r2_focused.py
+python3 c/tests/test_e3b1a_adapter.py
+python3 c/tests/test_e3b1ar1_integration.py
+python3 c/tests/e3b1ar1_repro.py
+Protected-path and accepted-implementation hashes verified against git HEAD.

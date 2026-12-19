@@ -1,0 +1,208 @@
+{
+  "schema": "c30e.e3b1b.resource-snapshot/1",
+  "memory_bytes": "17179869184",
+  "memory_free_line": "System-wide memory free percentage: 28%",
+  "swapusage": "total = 3072.00M  used = 1635.38M  free = 1436.62M  (encrypted)",
+  "vm_stat_pages": [
+    "Pages free:                                     5756.",
+    "Pages active:                                 142038.",
+    "Pages inactive:                               140218.",
+    "Pages wired down:                             352955.",
+    "Pages occupied by compressor:                 368082."
+  ],
+  "top_applications_by_rss": [
+    {
+      "pid": "24455",
+      "ppid": "19580",
+      "cpu_pct": "0.1",
+      "mem_pct": "19.9",
+      "rss_kib": "3339824",
+      "name": "/Users/creemac/.lmstudio/extensions/backends/llama.cpp-mac-arm64-apple-metal-advsimd-2.89.0/llama-server"
+    },
+    {
+      "pid": "44373",
+      "ppid": "1",
+      "cpu_pct": "0.6",
+      "mem_pct": "1.4",
+      "rss_kib": "242512",
+      "name": "/System/Library/Frameworks/Virtualization.framework/Versions/A/XPCServices/com.apple.Virtualization.VirtualMachine.xpc/Contents/MacOS/com.apple.Virtualization.VirtualMachine"
+    },
+    {
+      "pid": "88484",
+      "ppid": "88003",
+      "cpu_pct": "0.5",
+      "mem_pct": "1.2",
+      "rss_kib": "200752",
+      "name": "/Users/creemac/Library/Application Support/rune-opencode.stable/cli/2.6.4-arm64-48eeb5f63da1/opencode-cli"
+    },
+    {
+      "pid": "78964",
+      "ppid": "54398",
+      "cpu_pct": "0.1",
+      "mem_pct": "1.1",
+      "rss_kib": "183600",
+      "name": "/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home/bin/java"
+    },
+    {
+      "pid": "11804",
+      "ppid": "11769",
+      "cpu_pct": "0.3",
+      "mem_pct": "0.7",
+      "rss_kib": "118896",
+      "name": "/Applications/Magnitude.app/Contents/Resources/magnitude-service"
+    },
+    {
+      "pid": "44394",
+      "ppid": "44370",
+      "cpu_pct": "1.9",
+      "mem_pct": "0.6",
+      "rss_kib": "103104",
+      "name": "/Applications/Docker.app/Contents/MacOS/Docker Desktop.app/Contents/Frameworks/Docker Desktop Helper (Renderer).app/Contents/MacOS/Docker Desktop Helper (Renderer)"
+    },
+    {
+      "pid": "88003",
+      "ppid": "1",
+      "cpu_pct": "2.4",
+      "mem_pct": "0.6",
+      "rss_kib": "98656",
+      "name": "/Applications/OpenCode.app/Contents/MacOS/OpenCode"
+    },
+    {
+      "pid": "44370",
+      "ppid": "44345",
+      "cpu_pct": "0.1",
+      "mem_pct": "0.5",
+      "rss_kib": "90576",
+      "name": "/Applications/Docker.app/Contents/MacOS/Docker Desktop.app/Contents/MacOS/Docker Desktop"
+    },
+    {
+      "pid": "21083",
+      "ppid": "1",
+      "cpu_pct": "0.0",
+      "mem_pct": "0.5",
+      "rss_kib": "79280",
+      "name": "/Applications/ChatGPT.app/Contents/MacOS/ChatGPT"
+    },
+    {
+      "pid": "11802",
+      "ppid": "11769",
+      "cpu_pct": "0.1",
+      "mem_pct": "0.4",
+      "rss_kib": "72000",
+      "name": "/Applications/Magnitude.app/Contents/Frameworks/Magnitude Helper (Renderer).app/Contents/MacOS/Magnitude Helper (Renderer)"
+    },
+    {
+      "pid": "15198",
+      "ppid": "1",
+      "cpu_pct": "8.6",
+      "mem_pct": "0.4",
+      "rss_kib": "59904",
+      "name": "/Users/creemac/Applications/iTerm.app/Contents/MacOS/iTerm2"
+    },
+    {
+      "pid": "21585",
+      "ppid": "21083",
+      "cpu_pct": "0.0",
+      "mem_pct": "0.3",
+      "rss_kib": "51696",
+      "name": "/Applications/ChatGPT.app/Contents/Frameworks/Codex Framework.framework/Versions/159.0.8154.113/Helpers/Codex (Aperitif Renderer).app/Contents/MacOS/Codex (Aperitif Renderer)"
+    },
+    {
+      "pid": "11769",
+      "ppid": "1",
+      "cpu_pct": "0.3",
+      "mem_pct": "0.3",
+      "rss_kib": "51568",
+      "name": "/Applications/Magnitude.app/Contents/MacOS/Magnitude"
+    },
+    {
+      "pid": "44344",
+      "ppid": "44337",
+      "cpu_pct": "0.1",
+      "mem_pct": "0.3",
+      "rss_kib": "51456",
+      "name": "/Applications/Docker.app/Contents/MacOS/com.docker.backend"
+    },
+    {
+      "pid": "416",
+      "ppid": "1",
+      "cpu_pct": "25.8",
+      "mem_pct": "0.3",
+      "rss_kib": "42416",
+      "name": "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+    },
+    {
+      "pid": "44387",
+      "ppid": "44370",
+      "cpu_pct": "0.0",
+      "mem_pct": "0.2",
+      "rss_kib": "37456",
+      "name": "/Applications/Docker.app/Contents/MacOS/Docker Desktop.app/Contents/Frameworks/Docker Desktop Helper.app/Contents/MacOS/Docker Desktop Helper"
+    },
+    {
+      "pid": "539",
+      "ppid": "1",
+      "cpu_pct": "0.5",
+      "mem_pct": "0.2",
+      "rss_kib": "36688",
+      "name": "/System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/com.apple.DriverKit-AppleBCMWLAN"
+    },
+    {
+      "pid": "19580",
+      "ppid": "1",
+      "cpu_pct": "0.1",
+      "mem_pct": "0.2",
+      "rss_kib": "35792",
+      "name": "/Applications/Bionic.app/Contents/MacOS/Bionic"
+    },
+    {
+      "pid": "21126",
+      "ppid": "21083",
+      "cpu_pct": "0.0",
+      "mem_pct": "0.2",
+      "rss_kib": "32768",
+      "name": "/Applications/ChatGPT.app/Contents/Frameworks/Codex Framework.framework/Versions/159.0.8154.113/Helpers/Codex (Aperitif).app/Contents/MacOS/Codex (Aperitif)"
+    },
+    {
+      "pid": "44388",
+      "ppid": "44370",
+      "cpu_pct": "0.0",
+      "mem_pct": "0.2",
+      "rss_kib": "30544",
+      "name": "/Applications/Docker.app/Contents/MacOS/Docker Desktop.app/Contents/Frameworks/Docker Desktop Helper.app/Contents/MacOS/Docker Desktop Helper"
+    }
+  ],
+  "competing_model_processes": [
+    {
+      "pid": "24455",
+      "pgid": "19580",
+      "comm": "/Users/creemac/.lmstudio/extensions/backends/llama.cpp-mac-arm64-apple-metal-advsimd-2.89.0/llama-server"
+    },
+    {
+      "pid": "98856",
+      "pgid": "98852",
+      "comm": "ollama"
+    }
+  ],
+  "campaign_facts": {
+    "memory_free_percent": 28,
+    "swap_used_mib": 1635.38,
+    "disk_free_gib": 107.800537109375,
+    "concurrent_large_model_risk": true,
+    "risk_class_names": [
+      "bionic",
+      "llama-server",
+      "ollama"
+    ],
+    "process_discovery_status": "ok",
+    "readings_valid": true
+  },
+  "launch_admission": {
+    "ok": false,
+    "reason": "unresolved concurrent model/serving activity",
+    "fail_closed": true,
+    "phase": "launch"
+  },
+  "read_only": true,
+  "no_process_terminated": true
+}

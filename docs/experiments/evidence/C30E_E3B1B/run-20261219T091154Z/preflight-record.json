@@ -1,0 +1,644 @@
+{
+  "schema": "c30e.e3b1b.preflight-record/1",
+  "assignment": "E3B1B - Controlled Runtime Observation",
+  "mode": "PREFLIGHT_AND_LAUNCH_PREPARATION",
+  "actual_colibri_model_launches": 0,
+  "continuity": {
+    "authorized_baseline": "f6344c57a1ec894481f68c5b52665ca1ba42a4f8",
+    "local_head": "f6344c57a1ec894481f68c5b52665ca1ba42a4f8",
+    "tracking_upstream": "f6344c57a1ec894481f68c5b52665ca1ba42a4f8",
+    "actual_remote_head": "f6344c57a1ec894481f68c5b52665ca1ba42a4f8",
+    "branch": "feature-C30E-CCTV",
+    "all_heads_match": true,
+    "remote_query_ok": true,
+    "status": "CONTINUOUS"
+  },
+  "four_arm_plan": {
+    "schema": "c30e.e3b1b.four-arm-plan/1",
+    "arms": [
+      {
+        "schema": "c30e.e3b1a.arm-plan/1",
+        "arm_id": "cpu-off",
+        "compute": "CPU_ONLY",
+        "observer": "OFF",
+        "effective_environment": {
+          "SERVE": "1",
+          "KV_SLOTS": "1",
+          "Q36_MAXT": "64",
+          "OMP_NUM_THREADS": "6",
+          "COLI_PROMPT_CACHE": "0",
+          "COLI_LOOKUP": "0",
+          "COLI_METAL_IQ2_FUSE_GU": "0",
+          "Q36_EXP_I8": "0",
+          "Q36_E1_ACCOUNTING": "1",
+          "COLI_TIMERS": "1",
+          "PILOT": "0",
+          "WIDE": "1",
+          "Q36_GQ_ZC": "1",
+          "COLI_METAL_IQ2_XXS_BATCH": "1",
+          "Q36_ZC_VERBOSE": "1",
+          "COLI_METAL_IQ2_XXS": "0",
+          "COLI_METAL_IQ2_ZC_REG": "0",
+          "C30E_CCTV": "0",
+          "C30E_CCTV_METAL": "0",
+          "SNAP": "/Users/creemac/.lmstudio/models/unsloth/Qwen3.6-35B-A3B-MTP-GGUF/Qwen3.6-35B-A3B-UD-IQ2_XXS.colibri",
+          "Q36_MTP": "0"
+        },
+        "invocation": {
+          "arm_id": "cpu-off",
+          "argv": [
+            "/Users/creemac/colibri/colibri/c/qwen36",
+            "1",
+            "4"
+          ],
+          "cwd": "c",
+          "environment_digest": "e9c2dde8070f5a478a6c036e5d0c8be6da7da7403136d8f4f1d05b3891af8704",
+          "environment_keys": [
+            "C30E_CCTV",
+            "C30E_CCTV_METAL",
+            "COLI_LOOKUP",
+            "COLI_METAL_IQ2_FUSE_GU",
+            "COLI_METAL_IQ2_XXS",
+            "COLI_METAL_IQ2_XXS_BATCH",
+            "COLI_METAL_IQ2_ZC_REG",
+            "COLI_PROMPT_CACHE",
+            "COLI_TIMERS",
+            "KV_SLOTS",
+            "OMP_NUM_THREADS",
+            "PILOT",
+            "Q36_E1_ACCOUNTING",
+            "Q36_EXP_I8",
+            "Q36_GQ_ZC",
+            "Q36_MAXT",
+            "Q36_MTP",
+            "Q36_ZC_VERBOSE",
+            "SERVE",
+            "SNAP",
+            "WIDE"
+          ],
+          "absolute_paths_published": false,
+          "invocation_fingerprint": "7d0055b7fc7b96c380c235ee13ad06c99cb30208ba02ea5cdd9311363fc3c262"
+        },
+        "bindings": {
+          "arm_id": "cpu-off",
+          "source_revision": "f6344c57a1ec894481f68c5b52665ca1ba42a4f8",
+          "source_revision_valid": true,
+          "engine": {
+            "present": true,
+            "sha256": "4945ff4877535272224f2ba111c507c5eece153ececf15d1ee0fa07e5b8dcbf1",
+            "matches_approved_identity": true,
+            "path_published": false
+          },
+          "model_gguf": {
+            "present": true,
+            "sha256": "627e2b05f83088448e27861ec392d56efc2b178783cae5adfa4ad2d988441203",
+            "matches_approved_identity": true,
+            "path_published": false
+          },
+          "tokenizer": {
+            "present": true,
+            "sha256": "aef33b834eb88f4b341793dea22e04777dad152cc02a144ffb238d15e4d14e10",
+            "matches_approved_identity": true,
+            "path_published": false
+          },
+          "backend_object": {
+            "present": true,
+            "sha256": "e4c77e3e2421d9736ead5a329d488bed7e8ffc19674361eb16482a9ccb9a65d1",
+            "gap": null
+          },
+          "isolated_runtime_state": {
+            "required": true,
+            "prepared": false,
+            "note": "per-arm isolated runtime state directory is allocated by the campaign wrapper at launch time; no persistent user state is modified"
+          },
+          "contract": {
+            "model_instances": 1,
+            "kv_slots": 1,
+            "context_tokens": 64,
+            "max_generated_tokens": 2,
+            "temperature": 0,
+            "top_p": 1,
+            "omp_workers": 6,
+            "production_observer_tier": "BASELINE",
+            "launch_budget": 4,
+            "one_attempt_per_arm": true,
+            "automatic_retries": 0
+          }
+        },
+        "compute_participation": "UNAVAILABLE_NO_RUNTIME_EVIDENCE",
+        "observer_evidence_expectation": "no recorder evidence; no completeness claim"
+      },
+      {
+        "schema": "c30e.e3b1a.arm-plan/1",
+        "arm_id": "cpu-on",
+        "compute": "CPU_ONLY",
+        "observer": "ON",
+        "effective_environment": {
+          "SERVE": "1",
+          "KV_SLOTS": "1",
+          "Q36_MAXT": "64",
+          "OMP_NUM_THREADS": "6",
+          "COLI_PROMPT_CACHE": "0",
+          "COLI_LOOKUP": "0",
+          "COLI_METAL_IQ2_FUSE_GU": "0",
+          "Q36_EXP_I8": "0",
+          "Q36_E1_ACCOUNTING": "1",
+          "COLI_TIMERS": "1",
+          "PILOT": "0",
+          "WIDE": "1",
+          "Q36_GQ_ZC": "1",
+          "COLI_METAL_IQ2_XXS_BATCH": "1",
+          "Q36_ZC_VERBOSE": "1",
+          "COLI_METAL_IQ2_XXS": "0",
+          "COLI_METAL_IQ2_ZC_REG": "0",
+          "C30E_CCTV": "1",
+          "C30E_CCTV_METAL": "0",
+          "SNAP": "/Users/creemac/.lmstudio/models/unsloth/Qwen3.6-35B-A3B-MTP-GGUF/Qwen3.6-35B-A3B-UD-IQ2_XXS.colibri",
+          "Q36_MTP": "0"
+        },
+        "invocation": {
+          "arm_id": "cpu-on",
+          "argv": [
+            "/Users/creemac/colibri/colibri/c/qwen36",
+            "1",
+            "4"
+          ],
+          "cwd": "c",
+          "environment_digest": "704d08e715d67113be60249783fe981ceac999be0d9513533f59e95e22e89923",
+          "environment_keys": [
+            "C30E_CCTV",
+            "C30E_CCTV_METAL",
+            "COLI_LOOKUP",
+            "COLI_METAL_IQ2_FUSE_GU",
+            "COLI_METAL_IQ2_XXS",
+            "COLI_METAL_IQ2_XXS_BATCH",
+            "COLI_METAL_IQ2_ZC_REG",
+            "COLI_PROMPT_CACHE",
+            "COLI_TIMERS",
+            "KV_SLOTS",
+            "OMP_NUM_THREADS",
+            "PILOT",
+            "Q36_E1_ACCOUNTING",
+            "Q36_EXP_I8",
+            "Q36_GQ_ZC",
+            "Q36_MAXT",
+            "Q36_MTP",
+            "Q36_ZC_VERBOSE",
+            "SERVE",
+            "SNAP",
+            "WIDE"
+          ],
+          "absolute_paths_published": false,
+          "invocation_fingerprint": "7d0055b7fc7b96c380c235ee13ad06c99cb30208ba02ea5cdd9311363fc3c262"
+        },
+        "bindings": {
+          "arm_id": "cpu-on",
+          "source_revision": "f6344c57a1ec894481f68c5b52665ca1ba42a4f8",
+          "source_revision_valid": true,
+          "engine": {
+            "present": true,
+            "sha256": "4945ff4877535272224f2ba111c507c5eece153ececf15d1ee0fa07e5b8dcbf1",
+            "matches_approved_identity": true,
+            "path_published": false
+          },
+          "model_gguf": {
+            "present": true,
+            "sha256": "627e2b05f83088448e27861ec392d56efc2b178783cae5adfa4ad2d988441203",
+            "matches_approved_identity": true,
+            "path_published": false
+          },
+          "tokenizer": {
+            "present": true,
+            "sha256": "aef33b834eb88f4b341793dea22e04777dad152cc02a144ffb238d15e4d14e10",
+            "matches_approved_identity": true,
+            "path_published": false
+          },
+          "backend_object": {
+            "present": true,
+            "sha256": "e4c77e3e2421d9736ead5a329d488bed7e8ffc19674361eb16482a9ccb9a65d1",
+            "gap": null
+          },
+          "isolated_runtime_state": {
+            "required": true,
+            "prepared": false,
+            "note": "per-arm isolated runtime state directory is allocated by the campaign wrapper at launch time; no persistent user state is modified"
+          },
+          "contract": {
+            "model_instances": 1,
+            "kv_slots": 1,
+            "context_tokens": 64,
+            "max_generated_tokens": 2,
+            "temperature": 0,
+            "top_p": 1,
+            "omp_workers": 6,
+            "production_observer_tier": "BASELINE",
+            "launch_budget": 4,
+            "one_attempt_per_arm": true,
+            "automatic_retries": 0
+          }
+        },
+        "compute_participation": "UNAVAILABLE_NO_RUNTIME_EVIDENCE",
+        "observer_evidence_expectation": "accepted extraction + settlement + frozen validator"
+      },
+      {
+        "schema": "c30e.e3b1a.arm-plan/1",
+        "arm_id": "metal-off",
+        "compute": "METAL_REQUESTED",
+        "observer": "OFF",
+        "effective_environment": {
+          "SERVE": "1",
+          "KV_SLOTS": "1",
+          "Q36_MAXT": "64",
+          "OMP_NUM_THREADS": "6",
+          "COLI_PROMPT_CACHE": "0",
+          "COLI_LOOKUP": "0",
+          "COLI_METAL_IQ2_FUSE_GU": "0",
+          "Q36_EXP_I8": "0",
+          "Q36_E1_ACCOUNTING": "1",
+          "COLI_TIMERS": "1",
+          "PILOT": "0",
+          "WIDE": "1",
+          "Q36_GQ_ZC": "1",
+          "COLI_METAL_IQ2_XXS_BATCH": "1",
+          "Q36_ZC_VERBOSE": "1",
+          "COLI_METAL_IQ2_XXS": "1",
+          "COLI_METAL_IQ2_ZC_REG": "1",
+          "C30E_CCTV": "0",
+          "C30E_CCTV_METAL": "1",
+          "SNAP": "/Users/creemac/.lmstudio/models/unsloth/Qwen3.6-35B-A3B-MTP-GGUF/Qwen3.6-35B-A3B-UD-IQ2_XXS.colibri",
+          "Q36_MTP": "0"
+        },
+        "invocation": {
+          "arm_id": "metal-off",
+          "argv": [
+            "/Users/creemac/colibri/colibri/c/qwen36",
+            "1",
+            "4"
+          ],
+          "cwd": "c",
+          "environment_digest": "90df889c5fea6dafef588f255a886e79299fb61d13a9070c9f2ae41203027f4b",
+          "environment_keys": [
+            "C30E_CCTV",
+            "C30E_CCTV_METAL",
+            "COLI_LOOKUP",
+            "COLI_METAL_IQ2_FUSE_GU",
+            "COLI_METAL_IQ2_XXS",
+            "COLI_METAL_IQ2_XXS_BATCH",
+            "COLI_METAL_IQ2_ZC_REG",
+            "COLI_PROMPT_CACHE",
+            "COLI_TIMERS",
+            "KV_SLOTS",
+            "OMP_NUM_THREADS",
+            "PILOT",
+            "Q36_E1_ACCOUNTING",
+            "Q36_EXP_I8",
+            "Q36_GQ_ZC",
+            "Q36_MAXT",
+            "Q36_MTP",
+            "Q36_ZC_VERBOSE",
+            "SERVE",
+            "SNAP",
+            "WIDE"
+          ],
+          "absolute_paths_published": false,
+          "invocation_fingerprint": "7d0055b7fc7b96c380c235ee13ad06c99cb30208ba02ea5cdd9311363fc3c262"
+        },
+        "bindings": {
+          "arm_id": "metal-off",
+          "source_revision": "f6344c57a1ec894481f68c5b52665ca1ba42a4f8",
+          "source_revision_valid": true,
+          "engine": {
+            "present": true,
+            "sha256": "4945ff4877535272224f2ba111c507c5eece153ececf15d1ee0fa07e5b8dcbf1",
+            "matches_approved_identity": true,
+            "path_published": false
+          },
+          "model_gguf": {
+            "present": true,
+            "sha256": "627e2b05f83088448e27861ec392d56efc2b178783cae5adfa4ad2d988441203",
+            "matches_approved_identity": true,
+            "path_published": false
+          },
+          "tokenizer": {
+            "present": true,
+            "sha256": "aef33b834eb88f4b341793dea22e04777dad152cc02a144ffb238d15e4d14e10",
+            "matches_approved_identity": true,
+            "path_published": false
+          },
+          "backend_object": {
+            "present": true,
+            "sha256": "e4c77e3e2421d9736ead5a329d488bed7e8ffc19674361eb16482a9ccb9a65d1",
+            "gap": null
+          },
+          "isolated_runtime_state": {
+            "required": true,
+            "prepared": false,
+            "note": "per-arm isolated runtime state directory is allocated by the campaign wrapper at launch time; no persistent user state is modified"
+          },
+          "contract": {
+            "model_instances": 1,
+            "kv_slots": 1,
+            "context_tokens": 64,
+            "max_generated_tokens": 2,
+            "temperature": 0,
+            "top_p": 1,
+            "omp_workers": 6,
+            "production_observer_tier": "BASELINE",
+            "launch_budget": 4,
+            "one_attempt_per_arm": true,
+            "automatic_retries": 0
+          }
+        },
+        "compute_participation": "UNAVAILABLE_NO_RUNTIME_EVIDENCE",
+        "observer_evidence_expectation": "no recorder evidence; no completeness claim"
+      },
+      {
+        "schema": "c30e.e3b1a.arm-plan/1",
+        "arm_id": "metal-on",
+        "compute": "METAL_REQUESTED",
+        "observer": "ON",
+        "effective_environment": {
+          "SERVE": "1",
+          "KV_SLOTS": "1",
+          "Q36_MAXT": "64",
+          "OMP_NUM_THREADS": "6",
+          "COLI_PROMPT_CACHE": "0",
+          "COLI_LOOKUP": "0",
+          "COLI_METAL_IQ2_FUSE_GU": "0",
+          "Q36_EXP_I8": "0",
+          "Q36_E1_ACCOUNTING": "1",
+          "COLI_TIMERS": "1",
+          "PILOT": "0",
+          "WIDE": "1",
+          "Q36_GQ_ZC": "1",
+          "COLI_METAL_IQ2_XXS_BATCH": "1",
+          "Q36_ZC_VERBOSE": "1",
+          "COLI_METAL_IQ2_XXS": "1",
+          "COLI_METAL_IQ2_ZC_REG": "1",
+          "C30E_CCTV": "1",
+          "C30E_CCTV_METAL": "1",
+          "SNAP": "/Users/creemac/.lmstudio/models/unsloth/Qwen3.6-35B-A3B-MTP-GGUF/Qwen3.6-35B-A3B-UD-IQ2_XXS.colibri",
+          "Q36_MTP": "0"
+        },
+        "invocation": {
+          "arm_id": "metal-on",
+          "argv": [
+            "/Users/creemac/colibri/colibri/c/qwen36",
+            "1",
+            "4"
+          ],
+          "cwd": "c",
+          "environment_digest": "e1369871c7688a0771c322cee7d14c4d05e4262d6cbe12c3bd0c386e051a94ee",
+          "environment_keys": [
+            "C30E_CCTV",
+            "C30E_CCTV_METAL",
+            "COLI_LOOKUP",
+            "COLI_METAL_IQ2_FUSE_GU",
+            "COLI_METAL_IQ2_XXS",
+            "COLI_METAL_IQ2_XXS_BATCH",
+            "COLI_METAL_IQ2_ZC_REG",
+            "COLI_PROMPT_CACHE",
+            "COLI_TIMERS",
+            "KV_SLOTS",
+            "OMP_NUM_THREADS",
+            "PILOT",
+            "Q36_E1_ACCOUNTING",
+            "Q36_EXP_I8",
+            "Q36_GQ_ZC",
+            "Q36_MAXT",
+            "Q36_MTP",
+            "Q36_ZC_VERBOSE",
+            "SERVE",
+            "SNAP",
+            "WIDE"
+          ],
+          "absolute_paths_published": false,
+          "invocation_fingerprint": "7d0055b7fc7b96c380c235ee13ad06c99cb30208ba02ea5cdd9311363fc3c262"
+        },
+        "bindings": {
+          "arm_id": "metal-on",
+          "source_revision": "f6344c57a1ec894481f68c5b52665ca1ba42a4f8",
+          "source_revision_valid": true,
+          "engine": {
+            "present": true,
+            "sha256": "4945ff4877535272224f2ba111c507c5eece153ececf15d1ee0fa07e5b8dcbf1",
+            "matches_approved_identity": true,
+            "path_published": false
+          },
+          "model_gguf": {
+            "present": true,
+            "sha256": "627e2b05f83088448e27861ec392d56efc2b178783cae5adfa4ad2d988441203",
+            "matches_approved_identity": true,
+            "path_published": false
+          },
+          "tokenizer": {
+            "present": true,
+            "sha256": "aef33b834eb88f4b341793dea22e04777dad152cc02a144ffb238d15e4d14e10",
+            "matches_approved_identity": true,
+            "path_published": false
+          },
+          "backend_object": {
+            "present": true,
+            "sha256": "e4c77e3e2421d9736ead5a329d488bed7e8ffc19674361eb16482a9ccb9a65d1",
+            "gap": null
+          },
+          "isolated_runtime_state": {
+            "required": true,
+            "prepared": false,
+            "note": "per-arm isolated runtime state directory is allocated by the campaign wrapper at launch time; no persistent user state is modified"
+          },
+          "contract": {
+            "model_instances": 1,
+            "kv_slots": 1,
+            "context_tokens": 64,
+            "max_generated_tokens": 2,
+            "temperature": 0,
+            "top_p": 1,
+            "omp_workers": 6,
+            "production_observer_tier": "BASELINE",
+            "launch_budget": 4,
+            "one_attempt_per_arm": true,
+            "automatic_retries": 0
+          }
+        },
+        "compute_participation": "UNAVAILABLE_NO_RUNTIME_EVIDENCE",
+        "observer_evidence_expectation": "accepted extraction + settlement + frozen validator"
+      }
+    ],
+    "unchanged_settings": {
+      "launch_budget": 4,
+      "one_attempt_per_arm": true,
+      "automatic_retries": 0,
+      "model_instances": 1,
+      "workload": "SUBMIT 1 0 56 2 0 1",
+      "maximum_generated_tokens": 2,
+      "outer_arm_runtime_seconds": 120,
+      "graceful_seconds": 30,
+      "forced_cleanup_seconds": 10,
+      "capture_allocation_bytes_max": 67108864,
+      "launch_free_memory_percent_min": 40,
+      "launch_swap_mib_max": 2600,
+      "runtime_free_memory_percent_stop": 20,
+      "runtime_swap_mib_stop": 2900,
+      "production_observer_tier": "BASELINE"
+    },
+    "invariants": {
+      "four_canonical_arms": true,
+      "two_cpu_two_metal": true,
+      "two_off_two_on": true,
+      "budget_four_zero_retries_one_instance": true,
+      "outer_ceiling_120s": true,
+      "observer_selector_exact": true
+    },
+    "all_invariants_hold": true,
+    "effective_configuration_is_not_runtime_evidence": true
+  },
+  "production_entry": {
+    "schema": "c30e.e3b1b.production-entry-qualification/1",
+    "standin_cases": {
+      "missing": {
+        "passed": true,
+        "authority_verified": false,
+        "binding_ok": true,
+        "may_launch": false,
+        "process_created": false
+      },
+      "unsigned": {
+        "passed": true,
+        "authority_verified": false,
+        "binding_ok": true,
+        "may_launch": false,
+        "process_created": false
+      },
+      "stale_revision": {
+        "passed": true,
+        "authority_verified": false,
+        "binding_ok": true,
+        "may_launch": false,
+        "process_created": false
+      },
+      "wrong_identity": {
+        "passed": true,
+        "authority_verified": false,
+        "binding_ok": true,
+        "may_launch": false,
+        "process_created": false
+      },
+      "valid_standin": {
+        "passed": true,
+        "authority_verified": true,
+        "binding_ok": true,
+        "may_launch": false,
+        "process_created": false
+      },
+      "backend_substitution": {
+        "passed": true,
+        "authority_verified": false,
+        "binding_ok": true,
+        "may_launch": false,
+        "process_created": false
+      },
+      "nonfresh_state": {
+        "passed": true,
+        "authority_verified": false,
+        "binding_ok": false,
+        "may_launch": false,
+        "process_created": false
+      }
+    },
+    "all_standin_cases_pass": true,
+    "gate_always_refuses_launch": true,
+    "gate": {
+      "schema": "c30e.e3b1a.production-launch-gate/1",
+      "arm_id": "cpu-on",
+      "adapter_readiness": "READY",
+      "identity_ready": true,
+      "fresh_host_admission": {
+        "ok": false,
+        "reason": "unresolved concurrent model/serving activity"
+      },
+      "explicit_production_authorization": {
+        "authorized": false,
+        "reason": "no production launch authorization supplied"
+      },
+      "may_launch": false,
+      "process_created": false,
+      "actual_colibri_model_launches": 0,
+      "note": "Production launch authority is NOT GRANTED. This gate never creates a process."
+    },
+    "no_production_process_creation_path": true,
+    "production_launch_authority": "NOT_GRANTED"
+  },
+  "resource": {
+    "schema": "c30e.e3b1b.resource-assessment/1",
+    "facts": {
+      "memory_free_percent": 28,
+      "swap_used_mib": 1635.38,
+      "disk_free_gib": 107.84074783325195,
+      "concurrent_large_model_risk": true,
+      "risk_class_names": [
+        "bionic",
+        "llama-server",
+        "ollama"
+      ],
+      "process_discovery_status": "ok",
+      "readings_valid": true
+    },
+    "launch_admission": {
+      "ok": false,
+      "reason": "unresolved concurrent model/serving activity",
+      "fail_closed": true,
+      "phase": "launch"
+    },
+    "read_only": true,
+    "no_process_terminated": true,
+    "closure_requires_explicit_confirmation_and_fresh_admission": true,
+    "status": "REFUSED"
+  },
+  "fresh_extraction": {
+    "schema": "c30e.e3b1b.fresh-extraction-readiness/1",
+    "historical_replay_role": "FIXTURE_REPLAY",
+    "historical_replay_must_not_substitute_for_fresh_evidence": true,
+    "cpu_on_supported": false,
+    "metal_on_fresh_supported": false,
+    "status": "BLOCKED",
+    "precise_citations": {
+      "adapter_exact_event_count": [
+        805
+      ],
+      "adapter_exact_gpu_chains": [
+        852
+      ],
+      "adapter_exact_stats": [
+        833
+      ],
+      "reader_event_count_macro": [
+        14
+      ],
+      "reader_route_order_execution_facts": [
+        75
+      ],
+      "verifier_exact_gpu_lifecycle": [
+        44,
+        81
+      ],
+      "verifier_exact_chain_count": [
+        81
+      ],
+      "verifier_exact_event_count": [
+        84
+      ],
+      "extraction_is_metal_only_fixture": [
+        35,
+        37
+      ]
+    },
+    "reason_cpu": "bind_observer_evidence requires exactly 32 five-stage GPU command chains (states 1/2/4/5/6) and 889 events; a CPU observer-ON process emits no GPU command family, so its footage can never satisfy the adapter. The frozen M5BR2 reader likewise hard-codes EVENT_COUNT 889 and a 32-chain plan. Supporting CPU-ON requires redesigning accepted, protected-facing tooling, which this assignment forbids.",
+    "reason_metal": "A fresh Metal-requested arm has route-dependent GPU command count and order (expert selection), which are not derivable from source. The only accepted expectation plan is the historical 889-event / 32-chain route, whose own reader declares the GEMV/MULTI order to be 'execution facts, not independently predicted expectations'. Reusing it as a fresh expectation would manufacture expected event counts from historical Metal footage, which is forbidden.",
+    "frozen_validator_is_not_modified": true,
+    "stop_before_launch": true
+  },
+  "launch_authorization_status": "NOT_GRANTED",
+  "stop_before_actual_execution": true,
+  "record_sha256": "84abdfe4a9a727d1cd289d78ed981507d76fac13ce0af97f49b69ebb395a195a"
+}
