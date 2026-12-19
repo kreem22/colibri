@@ -526,6 +526,7 @@ def four_arm_model_free_rehearsal():
         success = make_campaign(success_root, campaign_id="camp-rehearsal-success", command=command)
         arms = {}
         comparison_records = {}
+        observed["extractions"] = {}
         for arm_id in ("cpu-off", "cpu-on", "metal-off", "metal-on"):
             # Each arm has fresh private state; the command stays authority-bound.
             output = success_root / "observation"
@@ -539,6 +540,11 @@ def four_arm_model_free_rehearsal():
             if arm_id.endswith("-on"):
                 assert result["observation"]["recorder"]["bound"] is True
                 assert result["observation"]["recorder"]["validator_verdict"] == "INDETERMINATE"
+                observed["extractions"][arm_id] = {
+                    "manifest": json.loads((output / "extracted/extraction-manifest.json").read_text()),
+                    "artifact_reference": str(adapter.REPLAY_SOURCE.relative_to(adapter.REPO)),
+                    "frozen_validator_log": (output / "extracted/frozen-validator.log").read_text(),
+                }
             comparison_records[arm_id] = adapter.comparison_input(result, output)
             arms[arm_id] = {"status": result["status"],
                              "publication_allowed": result["publication"]["allowed"],
@@ -548,6 +554,7 @@ def four_arm_model_free_rehearsal():
             previous = arm_id
         ledger = json.loads(success.ledger.read_text())
         assert [a["arm"] for a in ledger["attempts"]] == list(arms)
+        observed["success_ledger"] = ledger
         observed["success"] = arms
         observed["comparisons"] = {}
         for compute in ("cpu", "metal"):
@@ -585,7 +592,8 @@ def four_arm_model_free_rehearsal():
                                   "second_created": second["process_created"],
                                   "cleanup_verified": first["cleanup_verified"],
                                   "publication_allowed": first["publication"]["allowed"],
-                                  "protocol_storage_bytes": raw_size}
+                                  "protocol_storage_bytes": raw_size,
+                                  "ledger": json.loads(campaign.ledger.read_text())}
     return observed
 
 

@@ -1187,6 +1187,7 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
                                     stdin=subprocess.PIPE if observation_session else None,
                                     stdout=subprocess.PIPE if observation_session else subprocess.DEVNULL,
                                     stderr=subprocess.PIPE if observation_session else subprocess.DEVNULL,
+                                    cwd=root if observation_session else None,
                                     bufsize=0)
             # Only a successfully created process marks this flag.
             result["process_created"] = True
@@ -1198,6 +1199,7 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
                     try:
                         session_result.update(observation_session(
                             proc=proc, root=root, deadline=deadline,
+                            effective_environment=dict(env),
                             identity={"campaign_id": campaign_id, "arm_id": arm_id,
                                       "attempt_id": attempt["reserved_at"], "request_id": 1}))
                     except BaseException:

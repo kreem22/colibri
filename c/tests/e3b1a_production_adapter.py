@@ -494,7 +494,7 @@ sys.exit(7 if scenario == "nonzero_exit" else 0)
     return [str(engine), scenario, str(REPLAY_SOURCE), str(root / "observation")]
 
 
-def observation_session(*, proc, root, deadline, identity):
+def observation_session(*, proc, root, deadline, identity, effective_environment):
     """The single observation path attached to the supervisor-owned process."""
     arm = camp.canonical_arm(identity["arm_id"])
     stderr_state = {"ok": False}
@@ -518,7 +518,7 @@ def observation_session(*, proc, root, deadline, identity):
     try:
         rc = m5b.run_direct(root / "protocol", camera=arm["observer"] == "ON",
                             attached_proc=proc, absolute_deadline=deadline,
-                            env=effective_production_environment(identity["arm_id"]),
+                            env=effective_environment,
                             prompt=m5b.PROMPT)
     finally:
         collector.join(timeout=max(0, min(1, deadline - time.monotonic())))
@@ -854,6 +854,7 @@ def bind_observer_evidence(evidence, verification) -> dict:
         # No supplied verdict/log is trusted; execute the frozen implementation.
         result = subprocess.run([str(frozen_validator()), str(root), "positive"],
                                 capture_output=True, text=True, timeout=10)
+        (root / "frozen-validator.log").write_text(result.stdout)
         found = re.search(r"api=OK class=(\w+) dims=(\d+) unqualified=(\d+) "
                           r"implemented_valid=(\d+) complete=(\d+)", result.stdout)
         if (result.returncode or not found
@@ -878,6 +879,8 @@ def bind_observer_evidence(evidence, verification) -> dict:
         return {"bound": True, "reason": None, "validator_verdict": verdict,
                 "unqualified_dimensions": int(found[3]), "complete": found[5] == "1",
                 "implemented_dimensions_valid": found[4] == "1",
+                "validator_result_sha256": hashlib.sha256(result.stdout.encode()).hexdigest(),
+                "validator_source_sha256": sha256_file(REPO / "c/c30e_cctv_validator.c"),
                 "role": manifest["role"], "settlement_status": "SETTLED",
                 "bounded_counts": {"admitted_events": 889, "lost_events": 0,
                                    "capture_bytes": allocation},
