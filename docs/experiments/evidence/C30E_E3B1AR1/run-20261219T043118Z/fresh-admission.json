@@ -1,0 +1,21 @@
+{
+  "facts": {
+    "memory_free_percent": 80,
+    "swap_used_mib": 339.69,
+    "disk_free_gib": 25.705883026123047,
+    "concurrent_large_model_risk": true,
+    "risk_class_names": [
+      "ollama"
+    ],
+    "process_discovery_status": "ok",
+    "readings_valid": true
+  },
+  "fresh_admission": {
+    "ok": false,
+    "reason": "unresolved concurrent model/serving activity",
+    "fail_closed": true,
+    "phase": "launch"
+  },
+  "production_launch_authority": "NOT_GRANTED",
+  "actual_colibri_model_launches": 0
+}

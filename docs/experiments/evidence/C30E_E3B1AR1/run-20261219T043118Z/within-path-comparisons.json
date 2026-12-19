@@ -1,0 +1,122 @@
+{
+  "cpu": {
+    "claim_limits": [
+      "One OFF/ON pair is a diagnostic screen, not statistical performance qualification.",
+      "Unavailable comparisons remain unavailable and are never PASS."
+    ],
+    "comparisons": {
+      "capture_allocation": {
+        "reason": "OFF recorder facts unavailable",
+        "status": "UNAVAILABLE"
+      },
+      "capture_loss": {
+        "reason": "OFF recorder facts unavailable",
+        "status": "UNAVAILABLE"
+      },
+      "cleanup_and_restoration": {
+        "status": "OBSERVED"
+      },
+      "decode_throughput_loss": {
+        "loss_fraction": null,
+        "status": "UNAVAILABLE"
+      },
+      "e1_accounting_equality": {
+        "status": "OBSERVED"
+      },
+      "generated_count_equality": {
+        "count": 2,
+        "status": "OBSERVED"
+      },
+      "load_seconds": {
+        "ratio": 0.17829071970069404,
+        "status": "PASS"
+      },
+      "output_byte_equality": {
+        "claim_limit": "Byte equality is not token identity, numerical equivalence, KV state equivalence or recurrent-state equivalence.",
+        "status": "OBSERVED"
+      },
+      "peak_rss_overhead": {
+        "overhead_fraction": null,
+        "status": "UNAVAILABLE"
+      },
+      "request_seconds": {
+        "ratio": 28.180706944679947,
+        "status": "FAIL"
+      },
+      "ttft_seconds": {
+        "ratio": 37.918493995857084,
+        "status": "FAIL"
+      }
+    },
+    "schema": "c30e.e3b1a.within-path-comparison/1",
+    "thresholds": {
+      "capture_allocation_bytes_max": 67108864,
+      "capture_loss_events_max": 0,
+      "decode_throughput_loss_fraction_max": 0.2,
+      "load_on_off_ratio_max": 1.25,
+      "peak_rss_overhead_fraction_max": 0.1,
+      "request_on_off_ratio_max": 1.25,
+      "ttft_on_off_ratio_max": 1.25
+    }
+  },
+  "metal": {
+    "claim_limits": [
+      "One OFF/ON pair is a diagnostic screen, not statistical performance qualification.",
+      "Unavailable comparisons remain unavailable and are never PASS."
+    ],
+    "comparisons": {
+      "capture_allocation": {
+        "reason": "OFF recorder facts unavailable",
+        "status": "UNAVAILABLE"
+      },
+      "capture_loss": {
+        "reason": "OFF recorder facts unavailable",
+        "status": "UNAVAILABLE"
+      },
+      "cleanup_and_restoration": {
+        "status": "OBSERVED"
+      },
+      "decode_throughput_loss": {
+        "loss_fraction": null,
+        "status": "UNAVAILABLE"
+      },
+      "e1_accounting_equality": {
+        "status": "OBSERVED"
+      },
+      "generated_count_equality": {
+        "count": 2,
+        "status": "OBSERVED"
+      },
+      "load_seconds": {
+        "ratio": 0.9933136643890111,
+        "status": "PASS"
+      },
+      "output_byte_equality": {
+        "claim_limit": "Byte equality is not token identity, numerical equivalence, KV state equivalence or recurrent-state equivalence.",
+        "status": "OBSERVED"
+      },
+      "peak_rss_overhead": {
+        "overhead_fraction": null,
+        "status": "UNAVAILABLE"
+      },
+      "request_seconds": {
+        "ratio": 13.103114356429867,
+        "status": "FAIL"
+      },
+      "ttft_seconds": {
+        "ratio": 16.338322029872803,
+        "status": "FAIL"
+      }
+    },
+    "schema": "c30e.e3b1a.within-path-comparison/1",
+    "thresholds": {
+      "capture_allocation_bytes_max": 67108864,
+      "capture_loss_events_max": 0,
+      "decode_throughput_loss_fraction_max": 0.2,
+      "load_on_off_ratio_max": 1.25,
+      "peak_rss_overhead_fraction_max": 0.1,
+      "request_on_off_ratio_max": 1.25,
+      "ttft_on_off_ratio_max": 1.25
+    }
+  }
+}

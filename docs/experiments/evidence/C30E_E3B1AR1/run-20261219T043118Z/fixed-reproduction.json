@@ -1,0 +1,15 @@
+{
+  "findings": {
+    "F01_missing_GPU_counter_claims_absence": false,
+    "F02_negative_CPU_counter_claims_execution": false,
+    "F03_invalid_Boolean_claims_GPU": false,
+    "F04_empty_evidence_PASS_labels": false,
+    "F05_load_seconds_invalid_PASS": false,
+    "F05_peak_rss_overhead_invalid_PASS": false,
+    "F05_capture_allocation_invalid_PASS": false,
+    "F06_timeout_allows_next_arm": false
+  },
+  "reproduced": 0,
+  "count": 8,
+  "actual_colibri_model_launches": 0
+}

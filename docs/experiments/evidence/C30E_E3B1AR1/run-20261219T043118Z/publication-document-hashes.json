@@ -1,0 +1,8 @@
+{
+  "baseline_handover_sha256": "ded300ae07017801b36b9516493dbe79c4b80e0f9b89021a35ca6c78bdc3805c",
+  "handover_append_only": true,
+  "sha256": {
+    "docs/experiments/C30E_E3B1AR1_WORKING.md": "933676bc2dddc3335ebbf6b727fdcff821b463b0c9ed43f08659009bab56e5c8",
+    "docs/sessions/COLIBRI_SESSION_HANDOVER.md": "283557770b1866b886423d5b7372b15eb05bc8db2fb6f93d6a85577c3cbbef82"
+  }
+}
