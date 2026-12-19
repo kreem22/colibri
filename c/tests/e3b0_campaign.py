@@ -1052,7 +1052,8 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
                            graceful_seconds=GRACEFUL_SECONDS,
                            forced_cleanup_seconds=FORCED_CLEANUP_SECONDS,
                             monitor_interval=0.2, observation_session=None,
-                            observation_root=None, extra_environment=None) -> dict:
+                            observation_root=None, extra_environment=None,
+                            launch_boundary_check=None) -> dict:
     """One bounded execution workflow exercised through synthetic children only.
 
     Every prerequisite is checked before process creation. The real Colibri
@@ -1060,6 +1061,15 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
     arguments and script content are bound by the authorization record. The
     campaign lock is taken before identity/admission work so reservation and
     execution are serialized under one lock.
+
+    E3B1BR2R1 F01 (additive; default `None` preserves the accepted behavior):
+    `extra_environment` entries are additive transport/plumbing only and can
+    never override the canonical compute, observer or workload settings. When
+    `launch_boundary_check` is supplied, it is invoked at the ACTUAL supervised
+    launch boundary - after every prerequisite, before the attempt is reserved
+    and before process creation - with the actual command vector, actual child
+    environment, actual reservation ledger path and actual working directory.
+    A refused boundary check returns BLOCKED without consuming campaign budget.
     """
     result = {"schema": "c30e.e3b0r1.execution-result/1", "arm_id": arm_id,
               "campaign_id": campaign_id, "process_created": False,
@@ -1133,6 +1143,17 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
                            for k, v in extra_environment.items())):
             result["reason"] = "extra environment is not a string-to-string mapping"
             return result
+        # E3B1BR2R1 F01: extra entries are additive transport/plumbing ONLY.
+        # They can never override the canonical compute, observer or workload
+        # settings; a collision with the canonical arm environment is refused
+        # before any reservation or process creation.
+        canonical_keys = set(sanitized_env(canonical["id"]))
+        collisions = sorted(set(extra_environment) & canonical_keys)
+        if collisions:
+            result["reason"] = ("extra environment cannot override canonical compute, "
+                                "observer or workload settings: "
+                                + ",".join(collisions))
+            return result
     ledger_path = Path(authorization["ledger_path"])
     lock_path = Path(authorization["lock_path"])
     probe = resource_probe or resource_facts
@@ -1181,16 +1202,54 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
         if not decision["ok"]:
             result["reason"] = f"fresh admission refused: {decision['reason']}"
             return result
+        env = sanitized_env(canonical["id"])
+        canonical_env_keys = set(env)
+        if extra_environment:
+            env.update(extra_environment)
+        # E3B1BR2R1 F01: when a production launch boundary check is supplied,
+        # the ACTUAL launch facts (command vector, child environment,
+        # reservation ledger, working directory) are verified at the supervised
+        # launch boundary - BEFORE the attempt is reserved, so a refused
+        # binding can never consume campaign budget. The default (None)
+        # preserves the accepted synthetic behavior exactly.
+        if launch_boundary_check is not None:
+            try:
+                decision = launch_boundary_check({
+                    "command": list(command),
+                    "environment": dict(env),
+                    "arm_id": canonical["id"],
+                    "campaign_id": campaign_id,
+                    "ledger_path": str(ledger_path),
+                    "working_directory": (str(Path(observation_root).resolve())
+                                          if observation_session is not None
+                                          and observation_root is not None
+                                          else None),
+                })
+            except Exception as exc:  # bounded: any check failure refuses
+                decision = {"ok": False,
+                            "reason": f"launch boundary check failed: {type(exc).__name__}"}
+            if not (isinstance(decision, dict) and decision.get("ok") is True):
+                result["reason"] = ("production launch boundary refused: "
+                                    + str(decision.get("reason")
+                                          if isinstance(decision, dict)
+                                          else "invalid boundary decision"))
+                return result
+            boundary_facts = decision.get("facts")
+            result["launch_boundary"] = {
+                "checked": True, "ok": True,
+                "verified_at": "actual-supervised-launch-boundary",
+                # Boolean facts only: no raw environment values, paths or
+                # counts can ride through the boundary attestation.
+                "facts": ({k: v for k, v in boundary_facts.items()
+                           if isinstance(v, bool)}
+                          if isinstance(boundary_facts, dict) else {}),
+            }
         try:
             attempt = reserve_attempt(ledger_path, arm=canonical["id"], campaign_id=campaign_id,
                                       authorization=authorization)
         except RuntimeError as exc:
             result["reason"] = f"attempt reservation refused: {type(exc).__name__}"
             return result
-        env = sanitized_env(canonical["id"])
-        canonical_env_keys = set(env)
-        if extra_environment:
-            env.update(extra_environment)
         status = "COMPLETED"
         reason = None
         try:

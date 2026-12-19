@@ -31,6 +31,7 @@ never modifies protected components.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import re
 import struct
@@ -64,6 +65,25 @@ FIXTURE_AUTHORITY = "FIXTURE_CONTROL"
 PROVENANCE_BOUNDARY_PREFIX = "c30e_cctv_capture_evidence_release entry attempt="
 NONCE_RE = re.compile(r"^[0-9a-f]{64}$")
 
+# E3B1BR2R1 F02: the nonce derivation is owned here - the provenance schema
+# owner - so preparation (e3b1br2_observation_connection.make_provenance_nonce)
+# and verification share ONE single source. A nonce is authentic ONLY when it
+# re-derives under the trusted campaign authority key; format and self-consistent
+# metadata confer no authenticity (the independent review's fabricated-provenance
+# reproduction is refused by this authentication).
+PROVENANCE_PURPOSE = "c30e.e3b1br2.extraction-provenance/1"
+
+
+def derive_provenance_nonce(key, *, campaign_id, arm_id, request_id,
+                            extraction_dir) -> str:
+    """HMAC-SHA256 nonce binding the attempt identity to the extraction
+    directory under the campaign authority key."""
+    payload = {"purpose": PROVENANCE_PURPOSE, "campaign_id": campaign_id,
+               "arm_id": arm_id, "request_id": request_id,
+               "extraction_dir": str(Path(extraction_dir).resolve())}
+    return hmac.new(bytes(key), canonical_json(payload),
+                    hashlib.sha256).hexdigest()
+
 
 def expected_release_boundary(identity, nonce):
     """The exact release-boundary string a genuine attempt extraction carries."""
@@ -73,13 +93,20 @@ def expected_release_boundary(identity, nonce):
 
 
 def verify_extraction_provenance(root, identity, provenance_path,
-                                 extraction_manifest_sha256):
+                                 extraction_manifest_sha256, *,
+                                 provenance_key=None):
     """Re-read and reconcile the attempt-bound provenance record (F02).
 
     Returns (None, None) on success or (None, reason) on refusal. Nothing
     here trusts caller-supplied labels: the record, the directory identity,
     the release-boundary string inside the sealed metadata and the single-use
     seal marker are all re-read from disk.
+
+    E3B1BR2R1 F02: the nonce is authenticated against the trusted campaign
+    authority - it must re-derive under the supplied campaign key. A
+    fabricated record with an arbitrary 64-hex nonce and fully matching
+    metadata is self-consistent by construction; only the HMAC distinguishes
+    genuine preparation from fabrication, so a missing or foreign key refuses.
     """
     try:
         record = json.loads(Path(provenance_path).read_text())
@@ -93,6 +120,20 @@ def verify_extraction_provenance(root, identity, provenance_path,
     nonce = record.get("nonce")
     if not isinstance(nonce, str) or not NONCE_RE.fullmatch(nonce):
         return None, "extraction provenance nonce malformed"
+    # E3B1BR2R1 F02: authenticate the nonce under the campaign authority key
+    # BEFORE any other reconciliation. A fabricated record can satisfy every
+    # structural field below (directory identity, boundary, seal, mtimes), so
+    # the HMAC is the only discriminator between genuine preparation and
+    # fabrication; format and metadata consistency confer no authenticity.
+    if provenance_key is None:
+        return None, "extraction provenance authentication key required"
+    expected_nonce = derive_provenance_nonce(
+        provenance_key, campaign_id=identity.get("campaign_id"),
+        arm_id=identity.get("arm_id"), request_id=identity.get("request_id"),
+        extraction_dir=root)
+    if not hmac.compare_digest(expected_nonce, nonce):
+        return None, ("extraction provenance nonce is not authenticated under the "
+                      "campaign authority (fabricated or foreign-key nonce refused)")
     declared_dir = record.get("extraction_dir")
     if not isinstance(declared_dir, str) or Path(declared_dir).resolve() != Path(root).resolve():
         return None, "extraction provenance directory mismatch"
@@ -679,7 +720,9 @@ def structural_checks(directory, identity, compute):
 
 
 def bind_fresh_evidence(directory, identity, *, extraction_manifest_sha256,
-                        provenance_path=None, fixture_authority=None):
+                        provenance_path=None, fixture_authority=None,
+                        provenance_key_path=None,
+                        production_authority_sha256=None):
     """Bind fresh observer-ON evidence; return the honest qualification dict.
 
     The caller supplies the sealed extraction-manifest digest produced at the
@@ -694,6 +737,18 @@ def bind_fresh_evidence(directory, identity, *, extraction_manifest_sha256,
     single-use seal. Bounded synthetic controls remain qualifyable only under
     the explicit `fixture_authority=FIXTURE_AUTHORITY` and are labelled
     fixture-qualified, never production-eligible. Supplying neither refuses.
+
+    E3B1BR2R1 F02: provenance binding additionally requires
+    `provenance_key_path` - the trusted campaign authority key under which
+    the nonce re-derives. A fabricated provenance record (arbitrary 64-hex
+    nonce with matching metadata) is refused: authenticity comes only from
+    the HMAC, never from format or self-consistency. And production
+    eligibility is a workflow-authority fact, not an extraction fact: a
+    synthetic workflow (no `production_authority_sha256` marker from a
+    verified production authorization for the supervised attempt) never
+    becomes production-eligible merely because its debugger extraction is
+    genuine. It binds under ATTEMPT_PROVENANCE with production_eligible=false
+    and an explicit label.
     """
     try:
         if not isinstance(identity, dict) or set(identity) != {
@@ -710,14 +765,37 @@ def bind_fresh_evidence(directory, identity, *, extraction_manifest_sha256,
         # E3B1BR2 F02 authority gate: production provenance XOR fixture control.
         if provenance_path is not None and fixture_authority is not None:
             return _fail("production provenance and fixture authority are mutually exclusive")
+        eligibility_note = None
         if fixture_authority is not None:
             if fixture_authority != FIXTURE_AUTHORITY:
                 return _fail("fixture authority is not the explicit fixture-control value")
             qualification_authority = FIXTURE_AUTHORITY
             production_eligible = False
+            eligibility_note = ("bounded model-free control; never production footage")
         elif provenance_path is not None:
+            # E3B1BR2R1 F02: provenance authentication requires the campaign
+            # authority key; without it no nonce can be authenticated.
+            if provenance_key_path is None:
+                return _fail("provenance binding requires the campaign authority "
+                             "key (provenance_key_path)")
             qualification_authority = "ATTEMPT_PROVENANCE"
-            production_eligible = True
+            # E3B1BR2R1 F02: production eligibility is a workflow-authority
+            # fact. A synthetic workflow under SYNTHETIC_ONLY campaign
+            # authority (no verified production authority marker) binds its
+            # genuine debugger extraction but is NOT production-eligible.
+            if production_authority_sha256 is None:
+                production_eligible = False
+                eligibility_note = ("attempt-bound fresh extraction under SYNTHETIC_ONLY "
+                                    "campaign authority; the debugger extraction is "
+                                    "genuine but the workflow is model-free: NOT "
+                                    "production-eligible")
+            else:
+                if (not isinstance(production_authority_sha256, str)
+                        or not re.fullmatch(r"[0-9a-f]{64}", production_authority_sha256)):
+                    return _fail("production authority marker is malformed")
+                production_eligible = True
+                eligibility_note = ("attempt-bound fresh extraction under a verified "
+                                    "production authority for the supervised attempt")
         else:
             return _fail("fresh production binding requires attempt provenance; "
                          "synthetic controls require explicit fixture authority")
@@ -748,8 +826,14 @@ def bind_fresh_evidence(directory, identity, *, extraction_manifest_sha256,
         if error:
             return _fail(error, observations=observations)
         if provenance_path is not None:
+            try:
+                provenance_key = Path(provenance_key_path).read_bytes()
+            except (OSError, ValueError):
+                return _fail("provenance authentication key unreadable",
+                             observations=observations)
             _unused, provenance_error = verify_extraction_provenance(
-                root, identity, provenance_path, extraction_manifest_sha256)
+                root, identity, provenance_path, extraction_manifest_sha256,
+                provenance_key=provenance_key)
             if provenance_error:
                 return _fail(provenance_error, observations=observations)
         result = run_frozen_validator(root)
@@ -807,10 +891,17 @@ def bind_fresh_evidence(directory, identity, *, extraction_manifest_sha256,
             "integrity_bindings": [extraction_manifest_sha256],
             "qualification_authority": qualification_authority,
             "production_eligible": production_eligible,
-            "synthetic_fixture": ("bounded model-free control; never production footage"
-                                  if not production_eligible
-                                  else "attempt-bound fresh extraction; model-free workflow "
-                                       "qualification is labelled by the supervisor session"),
+            "eligibility_note": eligibility_note,
+            **({"production_authority_sha256": production_authority_sha256}
+               if production_authority_sha256 else {}),
+            "synthetic_fixture": (
+                "bounded model-free control; never production footage"
+                if qualification_authority == FIXTURE_AUTHORITY
+                else ("attempt-bound fresh extraction under SYNTHETIC_ONLY campaign "
+                      "authority; genuine debugger extraction, NOT production-eligible"
+                      if not production_eligible
+                      else "attempt-bound fresh extraction under a verified production "
+                           "authority for the supervised attempt")),
         }
     except (OSError, ValueError, KeyError, TypeError, struct.error,
             subprocess.SubprocessError, ImportError) as exc:

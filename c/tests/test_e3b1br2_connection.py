@@ -18,16 +18,32 @@ Controls (assignment §4):
     production-engine guard;
   * the authorized stand-in path proving the entry is executable and not an
     unconditional may_launch=false preparation gate.
+
+E3B1BR2R1 controls (final launch binding closure):
+  * F01: the production launch binding is verified at the ACTUAL supervised
+    launch boundary - the actual child environment (including SNAP derived
+    from the verified model directory), the authorized debugger target, the
+    working/runtime state and the production-authorized reservation ledger;
+  * F01: refusal of a missing model environment, a substituted ledger, a
+    substituted target/configuration/working state and canonical
+    extra_environment overrides - each BEFORE any campaign budget is consumed;
+  * F01: one persistent campaign budget across all arms;
+  * F02: the independent review's fabricated-provenance reproduction (an
+    arbitrary 64-hex nonce with fully matching metadata) is refused by HMAC
+    authentication, and a synthetic workflow never becomes production-eligible
+    merely because its debugger extraction is genuine.
 """
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -207,7 +223,12 @@ def real_debugger_workflow_success():
         recorder = observation["recorder"]
         assert recorder["bound"] is True, recorder
         assert recorder["qualification_authority"] == "ATTEMPT_PROVENANCE"
-        assert recorder["production_eligible"] is True
+        # E3B1BR2R1 F02: this is a SYNTHETIC_ONLY model-free workflow. Its
+        # genuine debugger extraction binds under attempt provenance but is
+        # NOT production-eligible - only a verified production authority for
+        # the supervised attempt makes evidence production-eligible.
+        assert recorder["production_eligible"] is False, recorder
+        assert "NOT production-eligible" in recorder["synthetic_fixture"], recorder
         assert observation["debugger_observed"] is True
         assert observation["timing_comparison"]["debugger_observed"] is True
         assert (observation["timing_comparison"]["on_vs_off_wall_clock"]
@@ -389,10 +410,14 @@ def provenance_refusal_controls():
         assert sealed, reason
         result = fresh.bind_fresh_evidence(extracted, identity,
                                            extraction_manifest_sha256=manifest,
-                                           provenance_path=bundle["provenance_path"])
+                                           provenance_path=bundle["provenance_path"],
+                                           provenance_key_path=key)
         assert result["bound"] is True, result
         assert result["qualification_authority"] == "ATTEMPT_PROVENANCE"
-        assert result["production_eligible"] is True
+        # E3B1BR2R1 F02: without a verified production authority marker this
+        # model-free workflow is NOT production-eligible (the eligibility
+        # distinction is fully qualified in fabricated_provenance_refused).
+        assert result["production_eligible"] is False, result
         observed["attempt_bound_binding"] = True
         # (c) ...and the same directory can never be sealed under a second,
         #     different attempt identity (the F02 reproduction).
@@ -405,7 +430,8 @@ def provenance_refusal_controls():
                                                    role=fresh.FRESH_MANIFEST_ROLE)
         result2 = fresh.bind_fresh_evidence(extracted, other,
                                             extraction_manifest_sha256=other_digest,
-                                            provenance_path=bundle["provenance_path"])
+                                            provenance_path=bundle["provenance_path"],
+                                            provenance_key_path=key)
         assert result2["bound"] is False, result2
         observed["cross_attempt_reseal_refused"] = True
         # (d) Stale footage: an extraction whose boundary carries a foreign
@@ -422,7 +448,8 @@ def provenance_refusal_controls():
                                                    role=fresh.FRESH_MANIFEST_ROLE)
         result3 = fresh.bind_fresh_evidence(stale, identity,
                                             extraction_manifest_sha256=stale_digest,
-                                            provenance_path=bundle["provenance_path"])
+                                            provenance_path=bundle["provenance_path"],
+                                            provenance_key_path=key)
         assert result3["bound"] is False, result3
         observed["stale_boundary_refused"] = True
         # (e) Fixture authority remains available and explicitly labelled.
@@ -563,8 +590,10 @@ def authority_refusal_controls():
         assert "bound" in (result.get("authority_reason") or ""), result
         observed["binding_mismatch_refused"] = True
         # (c) Correct binding but admission refused: no process.
-        extended = conn.extended_production_binding(
-            adapter.production_boundary_bindings(**context))
+        computed = conn.production_extended_binding(
+            context=context, campaign_root=setup["base"] / "campaign")
+        assert computed["ok"], computed
+        extended = computed["extended"]
         auth, key = sign_standin_production(setup, "cpu-on", binding=extended)
         result = entry_call(context, setup, authorization_path=auth,
                             key_path=key, attempt_root=base / "attempt-z",
@@ -604,9 +633,11 @@ def authorized_stand_in_execution():
         setup = campaign_setup(base / "exec", campaign_id="e3b1br2-exec",
                                fixture=engine)
         context = isolated_context(setup["base"], setup, engine=engine)
-        extended = conn.extended_production_binding(
-            adapter.production_boundary_bindings(**context))
-        auth, key = sign_standin_production(setup, "cpu-on", binding=extended)
+        computed = conn.production_extended_binding(
+            context=context, campaign_root=setup["base"] / "campaign")
+        assert computed["ok"], computed
+        auth, key = sign_standin_production(setup, "cpu-on",
+                                            binding=computed["extended"])
         result = entry_call(context, setup, authorization_path=auth,
                             key_path=key, attempt_root=base / "attempt-run",
                             resource_probe=lambda: dict(HEALTHY))
@@ -618,9 +649,28 @@ def authorized_stand_in_execution():
         recorder = execution["observation"]["recorder"]
         assert recorder["bound"] is True and recorder["production_eligible"] is True
         assert execution["cleanup_verified"] is True
+        # E3B1BR2R1 F01: the production launch binding was verified at the
+        # ACTUAL supervised launch boundary - the actual child environment
+        # (including SNAP derived from the verified model directory), the
+        # authorized debugger target/command file/layout/transport, the
+        # working/runtime state and the production-authorized reservation
+        # ledger with its persistent campaign budget.
+        boundary = execution["launch_boundary"]
+        assert boundary["checked"] is True and boundary["ok"] is True, boundary
+        assert boundary["verified_at"] == "actual-supervised-launch-boundary", boundary
+        for fact in ("production_environment_match", "snap_from_verified_model_dir",
+                     "reservation_ledger_equivalence", "persistent_campaign_budget_match",
+                     "debugger_command_file_match", "debugger_target_match",
+                     "layout_match", "transport_match", "working_state_match",
+                     "runtime_state_fresh"):
+            assert boundary["facts"][fact] is True, (fact, boundary)
+        ledger = json.loads(setup["ledger"].read_text())
+        assert len(ledger["attempts"]) == 1 and ledger["max_attempts"] == 4, ledger
         observed["authorized_stand_in"] = {
             "may_launch": True, "status": execution["status"],
             "stand_in_is_model_free": True,
+            "launch_boundary_verified_at_actual_boundary": True,
+            "launch_boundary_facts": sorted(boundary["facts"]),
             "entry_reported_launch_count": result["actual_colibri_model_launches"],
             "note": ("The stand-in child is the model-free fixture; the "
                      "approved-identity hashes are patched control values. "
@@ -651,6 +701,389 @@ def prepared_plan_describes_executable_connection():
     return observed
 
 
+# ---------------------------------------------------------------------------
+# E3B1BR2R1 F01 controls: the actual supervised launch boundary
+# ---------------------------------------------------------------------------
+
+def _production_fixture_setup(base, campaign_id):
+    """Common stand-in layout for the launch-boundary controls."""
+    base = Path(base)
+    (base).mkdir(parents=True, exist_ok=True)
+    engine = base / "engine"
+    shutil.copyfile(FIXTURE, engine)
+    engine.chmod(0o755)
+    setup = campaign_setup(base, campaign_id=campaign_id, fixture=engine)
+    context = isolated_context(setup["base"], setup, engine=engine)
+    return setup, context, engine
+
+
+def _boundary_checker(setup, context, base, *, arm_id="cpu-on"):
+    computed = conn.production_extended_binding(
+        context=context, campaign_root=setup["base"] / "campaign")
+    assert computed["ok"], computed
+    plan = conn.load_campaign_plan(setup["base"] / "campaign")
+    bundle = conn.prepare_attempt(
+        attempt_root=Path(base) / "att", campaign_id=setup["campaign_id"],
+        arm_id=arm_id, request_id=1, key_path=setup["key"],
+        layout_facts=plan["layout_facts"])
+    checker = conn.production_launch_boundary_checker(
+        extended_binding=computed["extended"], context=context, bundle=bundle,
+        campaign_root=setup["base"] / "campaign",
+        expected_working_directory=str(Path(base) / "att" / "supervised"))
+    return plan, bundle, checker
+
+
+def missing_model_environment_refused():
+    """F01: the real executed environment must carry SNAP derived from the
+    verified model directory. A missing or substituted model environment is
+    refused at the actual launch boundary BEFORE any budget is consumed."""
+    observed = {}
+    with tempfile.TemporaryDirectory() as td, approved_hashes():
+        base = Path(td) / "nosnap"
+        setup, context, engine = _production_fixture_setup(base, "e3b1br2-nosnap")
+        plan, bundle, checker = _boundary_checker(setup, context, base)
+        transport_only = dict(bundle["environment"])
+        transport_only[conn.SCENARIO_ENV] = "normal"
+
+        def run(extra, working=None):
+            return camp.execute_synthetic_arm(
+                authorization_path=setup["authorization"], key_path=setup["key"],
+                arm_id="cpu-on", command=plan["command"],
+                campaign_id=setup["campaign_id"],
+                implementation_revision=camp.actual_implementation_revision(),
+                engine_executable=context["executable"],
+                model_gguf=context["model_gguf"], tokenizer=context["tokenizer"],
+                resource_probe=lambda: dict(HEALTHY), deadline_seconds=20,
+                observation_session=lambda **kwargs: {"ok": True},
+                observation_root=working or (base / "att" / "supervised"),
+                extra_environment=extra, launch_boundary_check=checker)
+
+        # (a) The production environment delta (SNAP from the verified model
+        # directory) is missing entirely: refused before reservation.
+        result = run(transport_only)
+        assert result["status"] == "BLOCKED" and result["process_created"] is False, result
+        assert "SNAP missing" in (result.get("reason") or ""), result
+        observed["missing_snap_refused"] = True
+        # (b) SNAP substituted with a non-verified model directory: refused.
+        wrong = dict(transport_only)
+        wrong["SNAP"] = str(base / "wrong-model-dir")
+        wrong["Q36_MTP"] = "0"
+        result = run(wrong)
+        assert result["status"] == "BLOCKED" and result["process_created"] is False, result
+        assert ("not derived from the verified model directory"
+                in (result.get("reason") or "")), result
+        observed["substituted_snap_refused"] = True
+        # (c) The full approved production environment (the actual production
+        # delta) binds and reaches the boundary check; the working-directory
+        # substitution is refused with the environment itself valid.
+        production_delta = dict(transport_only)
+        production_environment = adapter.effective_production_environment(
+            "cpu-on", model_dir=Path(context["tokenizer"]).parent)
+        for key, value in production_environment.items():
+            if key not in camp.sanitized_env("cpu-on"):
+                production_delta[key] = value
+        result = run(production_delta, working=base / "wrong-working-dir")
+        assert result["status"] == "BLOCKED" and result["process_created"] is False, result
+        assert "working directory differs" in (result.get("reason") or ""), result
+        observed["working_state_substitution_refused"] = True
+        # No refusal consumed campaign budget.
+        ledger = json.loads(setup["ledger"].read_text())
+        assert ledger["attempts"] == [] and ledger["max_attempts"] == 4, ledger
+        observed["budget_not_consumed"] = True
+    return observed
+
+
+def substituted_ledger_refused():
+    """F01: the supervisor's actual reservation ledger must BE the
+    production-authorized ledger. A substitute ledger authorization is refused
+    at the launch boundary; neither ledger's budget is consumed."""
+    observed = {}
+    with tempfile.TemporaryDirectory() as td, approved_hashes():
+        base = Path(td) / "ledgersub"
+        setup, context, engine = _production_fixture_setup(base, "e3b1br2-ledgersub")
+        computed = conn.production_extended_binding(
+            context=context, campaign_root=setup["base"] / "campaign")
+        assert computed["ok"], computed
+        auth, key = sign_standin_production(setup, "cpu-on",
+                                            binding=computed["extended"])
+        plan = conn.load_campaign_plan(setup["base"] / "campaign")
+        # A substitute campaign authorization pointing at a DIFFERENT ledger
+        # than the one the production authorization binds.
+        substitute_ledger = base / "substitute-ledger.json"
+        camp.provision_campaign(ledger_path=substitute_ledger,
+                                lock_path=base / "substitute-lock",
+                                campaign_id=setup["campaign_id"],
+                                key_path=setup["key"],
+                                implementation_revision=camp.actual_implementation_revision(),
+                                synthetic_child_path=plan["command"][0],
+                                synthetic_child_command=plan["command"],
+                                engine_executable_path=engine)
+        result = conn.execute_debugger_bound_observation(
+            authorization_path=base / "substitute-ledger.authorization.json",
+            key_path=setup["key"], campaign_id=setup["campaign_id"], arm_id="cpu-on",
+            campaign_root=setup["base"] / "campaign",
+            attempt_root=base / "attempt-sub", engine_executable=context["executable"],
+            model_gguf=context["model_gguf"], tokenizer=context["tokenizer"],
+            resource_probe=lambda: dict(HEALTHY),
+            production_authorization=(auth, key, context))
+        assert result["status"] == "BLOCKED" and result["process_created"] is False, result
+        assert "production-authorized ledger" in (result.get("reason") or ""), result
+        observed["substituted_ledger_refused"] = True
+        ledger = json.loads(setup["ledger"].read_text())
+        substitute = json.loads(substitute_ledger.read_text())
+        assert ledger["attempts"] == [] and substitute["attempts"] == [], (ledger, substitute)
+        observed["no_budget_consumed_either_ledger"] = True
+    return observed
+
+
+def substituted_target_configuration_refused():
+    """F01: a substituted debugger target (command file changed after the
+    production authorization was issued against the actual content) and
+    canonical compute/observer/workload overrides via extra_environment are
+    refused before any budget is consumed."""
+    observed = {}
+    with tempfile.TemporaryDirectory() as td, approved_hashes():
+        base = Path(td) / "subst"
+        setup, context, engine = _production_fixture_setup(base, "e3b1br2-subst")
+        computed = conn.production_extended_binding(
+            context=context, campaign_root=setup["base"] / "campaign")
+        assert computed["ok"], computed
+        auth, key = sign_standin_production(setup, "cpu-on",
+                                            binding=computed["extended"])
+        # (a) Substituted debugger target: modify the command file AFTER the
+        # production authorization was issued against the actual content. The
+        # entry re-hashes the actual command file into the bound digest, so
+        # the authority no longer matches and no process is created.
+        command_file = setup["base"] / "campaign" / "lldb.commands"
+        original = command_file.read_text()
+        assert "target create " + str(engine) in original, original
+        command_file.write_text(original.replace(
+            "target create " + str(engine),
+            "target create " + str(engine) + ".substituted"))
+        result = entry_call(context, setup, authorization_path=auth, key_path=key,
+                            attempt_root=base / "attempt-subst",
+                            resource_probe=lambda: dict(HEALTHY))
+        assert result["may_launch"] is False and result["process_created"] is False, result
+        assert result["authority_verified"] is False, result
+        observed["substituted_target_refused"] = True
+        command_file.write_text(original)  # restore the actual configuration
+        # (b) Canonical observer/workload overrides via extra_environment:
+        # refused by the supervisor before any reservation.
+        plan, bundle, checker = _boundary_checker(setup, context, base)
+        override = dict(bundle["environment"])
+        override[conn.SCENARIO_ENV] = "normal"
+        override["C30E_CCTV"] = "0"
+        result = camp.execute_synthetic_arm(
+            authorization_path=setup["authorization"], key_path=setup["key"],
+            arm_id="cpu-on", command=plan["command"],
+            campaign_id=setup["campaign_id"],
+            implementation_revision=camp.actual_implementation_revision(),
+            engine_executable=context["executable"],
+            model_gguf=context["model_gguf"], tokenizer=context["tokenizer"],
+            resource_probe=lambda: dict(HEALTHY), deadline_seconds=20,
+            observation_session=lambda **kwargs: {"ok": True},
+            observation_root=base / "att" / "supervised",
+            extra_environment=override, launch_boundary_check=checker)
+        assert result["status"] == "BLOCKED" and result["process_created"] is False, result
+        assert "cannot override canonical" in (result.get("reason") or ""), result
+        assert "C30E_CCTV" in (result.get("reason") or ""), result
+        observed["observer_override_refused"] = True
+        override = dict(bundle["environment"])
+        override[conn.SCENARIO_ENV] = "normal"
+        override["KV_SLOTS"] = "8"
+        result = camp.execute_synthetic_arm(
+            authorization_path=setup["authorization"], key_path=setup["key"],
+            arm_id="cpu-on", command=plan["command"],
+            campaign_id=setup["campaign_id"],
+            implementation_revision=camp.actual_implementation_revision(),
+            engine_executable=context["executable"],
+            model_gguf=context["model_gguf"], tokenizer=context["tokenizer"],
+            resource_probe=lambda: dict(HEALTHY), deadline_seconds=20,
+            observation_session=lambda **kwargs: {"ok": True},
+            observation_root=base / "att" / "supervised",
+            extra_environment=override, launch_boundary_check=checker)
+        assert result["status"] == "BLOCKED" and result["process_created"] is False, result
+        assert "KV_SLOTS" in (result.get("reason") or ""), result
+        observed["workload_override_refused"] = True
+        ledger = json.loads(setup["ledger"].read_text())
+        assert ledger["attempts"] == [], ledger
+        observed["budget_not_consumed"] = True
+    return observed
+
+
+def campaign_budget_persistence():
+    """F01: one persistent campaign budget across all arms. Arm 1 consumes
+    exactly one of the four; arm 2's production authorization must bind the
+    CURRENT remaining budget, and a stale-budget authorization is refused."""
+    observed = {}
+    with tempfile.TemporaryDirectory() as td, approved_hashes():
+        base = Path(td) / "budget"
+        setup, context, engine = _production_fixture_setup(base, "e3b1br2-budget")
+        # Arm 1: cpu-on under a production authorization binding remaining=4.
+        computed = conn.production_extended_binding(
+            context=context, campaign_root=setup["base"] / "campaign")
+        assert computed["ok"], computed
+        assert computed["extended"]["bindings"]["remaining_budget"] == 4
+        auth, key = sign_standin_production(setup, "cpu-on",
+                                            binding=computed["extended"])
+        result = entry_call(context, setup, authorization_path=auth, key_path=key,
+                            attempt_root=base / "attempt-arm1",
+                            resource_probe=lambda: dict(HEALTHY))
+        assert result["authority_verified"] is True and result["may_launch"] is True, result
+        assert result["execution"]["status"] == "COMPLETED", result
+        ledger = json.loads(setup["ledger"].read_text())
+        assert len(ledger["attempts"]) == 1 and ledger["max_attempts"] == 4, ledger
+        observed["arm1_consumed_exactly_one"] = True
+        # Arm 2: metal-on. The new authorization must bind remaining=3.
+        context2 = isolated_context(setup["base"], setup, arm_id="metal-on",
+                                    engine=engine)
+        computed2 = conn.production_extended_binding(
+            context=context2, campaign_root=setup["base"] / "campaign")
+        assert computed2["ok"], computed2
+        assert computed2["extended"]["bindings"]["remaining_budget"] == 3
+        # A stale authorization (remaining=4) bound to the current boundary is
+        # refused: the persistent budget is never replenished.
+        stale_auth, stale_key = sign_standin_production(
+            setup, "metal-on", binding=computed2["extended"], budget=4)
+        stale = entry_call(context2, setup, authorization_path=stale_auth,
+                           key_path=stale_key, attempt_root=base / "attempt-stale",
+                           resource_probe=lambda: dict(HEALTHY))
+        assert stale["may_launch"] is False and stale["process_created"] is False, stale
+        assert stale["authority_verified"] is False, stale
+        observed["stale_budget_authorization_refused"] = True
+        # The current authorization (remaining=3) verifies and executes arm 2.
+        auth2, key2 = sign_standin_production(setup, "metal-on",
+                                              binding=computed2["extended"])
+        result2 = entry_call(context2, setup, authorization_path=auth2, key_path=key2,
+                             attempt_root=base / "attempt-arm2",
+                             resource_probe=lambda: dict(HEALTHY))
+        assert result2["authority_verified"] is True and result2["may_launch"] is True, result2
+        assert result2["execution"]["status"] == "COMPLETED", result2
+        assert result2["execution"]["launch_boundary"]["facts"][
+            "persistent_campaign_budget_match"] is True, result2
+        ledger = json.loads(setup["ledger"].read_text())
+        assert len(ledger["attempts"]) == 2 and ledger["max_attempts"] == 4, ledger
+        observed["arm2_bound_current_budget"] = True
+        observed["one_persistent_budget_across_arms"] = True
+    return observed
+
+
+# ---------------------------------------------------------------------------
+# E3B1BR2R1 F02 control: provenance authentication
+# ---------------------------------------------------------------------------
+
+def fabricated_provenance_refused():
+    """F02: the independent review's reproduction - a fabricated provenance
+    record with an arbitrary 64-hex nonce and fully matching metadata - is
+    refused by HMAC authentication under the campaign authority. And a
+    synthetic workflow never becomes production-eligible merely because its
+    debugger extraction is genuine."""
+    observed = {}
+    with tempfile.TemporaryDirectory() as td:
+        base = Path(td)
+        key = base / "campaign.key"
+        key.write_text("control-key")
+        foreign = base / "foreign.key"
+        foreign.write_text("foreign-key-material")
+        identity = {"campaign_id": "e3b1br2-fab", "arm_id": "cpu-on",
+                    "attempt_id": "attempt-F", "request_id": 1}
+        # The fabricated provenance: an arbitrary 64-hex nonce with every
+        # other field self-consistent (directory identity, release boundary,
+        # seal, preparation time) - the exact reproduction from the review.
+        fabricated = base / "fabricated"
+        fresh.write_bounded_test_fixture(fabricated, compute=fresh.CPU_PROFILE,
+                                         scenario="fabricated")
+        fake_nonce = hashlib.sha256(b"fabricated-nonce").hexdigest()
+        meta_path = fabricated / "metadata.json"
+        meta = json.loads(meta_path.read_text())
+        meta["boundary"] = fresh.expected_release_boundary(identity, fake_nonce)
+        meta_path.write_text(json.dumps(meta, indent=2) + "\n")
+        digest = adapter.extraction_manifest(fabricated, identity,
+                                             role=fresh.FRESH_MANIFEST_ROLE)
+        stat = fabricated.stat()
+        record = {"schema": fresh.EXTRACTION_PROVENANCE_SCHEMA,
+                  "campaign_id": identity["campaign_id"],
+                  "arm_id": identity["arm_id"],
+                  "request_id": identity["request_id"],
+                  "extraction_dir": str(fabricated),
+                  "dir_dev": stat.st_dev, "dir_ino": stat.st_ino,
+                  "nonce": fake_nonce,
+                  "prepared_at_wall_ns": time.time_ns() - 10 ** 9,
+                  "sealed_manifest_sha256": digest,
+                  "sealed_attempt_id": identity["attempt_id"]}
+        prov_path = base / "fabricated-provenance.json"
+        prov_path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
+        # (a) With the campaign key: the fabricated nonce does not re-derive.
+        result = fresh.bind_fresh_evidence(fabricated, identity,
+                                           extraction_manifest_sha256=digest,
+                                           provenance_path=prov_path,
+                                           provenance_key_path=key)
+        assert result["bound"] is False and "not authenticated" in result["reason"], result
+        observed["fabricated_nonce_refused"] = True
+        # (b) Without any authentication key: refused (fail-closed).
+        result = fresh.bind_fresh_evidence(fabricated, identity,
+                                           extraction_manifest_sha256=digest,
+                                           provenance_path=prov_path)
+        assert result["bound"] is False and "authority key" in result["reason"], result
+        observed["missing_key_refused"] = True
+        # (c) With a foreign key: the nonce is not authentic under THIS campaign.
+        result = fresh.bind_fresh_evidence(fabricated, identity,
+                                           extraction_manifest_sha256=digest,
+                                           provenance_path=prov_path,
+                                           provenance_key_path=foreign)
+        assert result["bound"] is False and "not authenticated" in result["reason"], result
+        observed["foreign_key_refused"] = True
+        # (d) Genuine preparation under the campaign key binds; the eligibility
+        # distinction: no production authority marker -> NOT production-eligible.
+        bundle = conn.prepare_attempt(attempt_root=base / "genuine",
+                                      campaign_id=identity["campaign_id"],
+                                      arm_id=identity["arm_id"],
+                                      request_id=1, key_path=key,
+                                      layout_facts={"evidence_size": 496})
+        extracted = bundle["extraction_dir"]
+        fresh.write_bounded_test_fixture(extracted, compute=fresh.CPU_PROFILE,
+                                         scenario="genuine")
+        meta_path = extracted / "metadata.json"
+        meta = json.loads(meta_path.read_text())
+        meta["boundary"] = bundle["boundary"]
+        meta_path.write_text(json.dumps(meta, indent=2) + "\n")
+        manifest = adapter.extraction_manifest(extracted, identity,
+                                               role=fresh.FRESH_MANIFEST_ROLE)
+        sealed, reason = conn.seal_provenance(bundle["provenance_path"],
+                                              identity=identity,
+                                              extraction_manifest_sha256=manifest)
+        assert sealed, reason
+        result = fresh.bind_fresh_evidence(extracted, identity,
+                                           extraction_manifest_sha256=manifest,
+                                           provenance_path=bundle["provenance_path"],
+                                           provenance_key_path=key)
+        assert result["bound"] is True, result
+        assert result["qualification_authority"] == "ATTEMPT_PROVENANCE", result
+        assert result["production_eligible"] is False, result
+        assert "NOT production-eligible" in result["synthetic_fixture"], result
+        observed["synthetic_workflow_not_production_eligible"] = True
+        # (e) The same genuine extraction under a verified production authority
+        # marker IS production-eligible: the marker distinguishes the workflow
+        # authority; the HMAC still anchors the extraction itself.
+        result = fresh.bind_fresh_evidence(extracted, identity,
+                                           extraction_manifest_sha256=manifest,
+                                           provenance_path=bundle["provenance_path"],
+                                           provenance_key_path=key,
+                                           production_authority_sha256="b" * 64)
+        assert result["bound"] is True and result["production_eligible"] is True, result
+        assert result["production_authority_sha256"] == "b" * 64, result
+        observed["production_marker_eligible"] = True
+        # (f) A malformed production authority marker is refused (fail-closed).
+        result = fresh.bind_fresh_evidence(extracted, identity,
+                                           extraction_manifest_sha256=manifest,
+                                           provenance_path=bundle["provenance_path"],
+                                           provenance_key_path=key,
+                                           production_authority_sha256="not-a-digest")
+        assert result["bound"] is False and "malformed" in result["reason"], result
+        observed["malformed_marker_refused"] = True
+    return observed
+
+
 for name, fn in (
         ("real_debugger_workflow_success", real_debugger_workflow_success),
         ("metal_on_workflow", metal_on_workflow),
@@ -666,7 +1099,13 @@ for name, fn in (
         ("authority_refusal_controls", authority_refusal_controls),
         ("authorized_stand_in_execution", authorized_stand_in_execution),
         ("prepared_plan_describes_executable_connection",
-         prepared_plan_describes_executable_connection)):
+         prepared_plan_describes_executable_connection),
+        ("missing_model_environment_refused", missing_model_environment_refused),
+        ("substituted_ledger_refused", substituted_ledger_refused),
+        ("substituted_target_configuration_refused",
+         substituted_target_configuration_refused),
+        ("campaign_budget_persistence", campaign_budget_persistence),
+        ("fabricated_provenance_refused", fabricated_provenance_refused)):
     check(name, fn)
 
 verdict = {"schema": "c30e.e3b1br2.connection-controls/1", "controls": RESULTS,

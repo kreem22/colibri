@@ -66,7 +66,15 @@ import c30e_cctv_fresh_reader as fresh            # noqa: E402  (E3B1BR1/BR2 fre
 
 CONNECTION_SCHEMA = "c30e.e3b1br2.observation-connection/1"
 PLAN_SCHEMA = "c30e.e3b1br2.observation-plan/1"
-PROVENANCE_PURPOSE = "c30e.e3b1br2.extraction-provenance/1"
+# E3B1BR2R1 F02: single source - the fresh reader owns the provenance schema
+# and the nonce derivation; this module only prepares the nonce under it.
+PROVENANCE_PURPOSE = fresh.PROVENANCE_PURPOSE
+# E3B1BR2R1 F01: the additive transport/plumbing environment keys. These are
+# the ONLY non-canonical keys a production child environment may carry on top
+# of the approved production environment; the launch boundary checker removes
+# exactly these before reconciling the actual child environment against the
+# approved production environment.
+TRANSPORT_ENV_KEYS = ("M5B_OUT", "M5B_BOUNDARY", "M5B_NONCE", "M5B_RECORD_DIR")
 RELEASE_SYMBOL = freshint.RELEASE_SYMBOL
 FIFO_IN = "fifo_in"
 FIFO_OUT = "fifo_out"
@@ -215,12 +223,17 @@ def load_campaign_plan(campaign_root) -> dict:
 
 def make_provenance_nonce(key_path, *, campaign_id, arm_id, request_id,
                           extraction_dir) -> str:
-    """HMAC nonce binding the attempt identity to the extraction directory."""
+    """HMAC nonce binding the attempt identity to the extraction directory.
+
+    E3B1BR2R1 F02: the derivation is owned by the fresh reader (the provenance
+    schema owner) so preparation and verification share one single source. The
+    nonce is authentic ONLY under the campaign authority key; verification
+    re-derives it and refuses fabricated or foreign-key nonces.
+    """
     key = Path(key_path).read_bytes()
-    payload = {"purpose": PROVENANCE_PURPOSE, "campaign_id": campaign_id,
-               "arm_id": arm_id, "request_id": request_id,
-               "extraction_dir": str(Path(extraction_dir).resolve())}
-    return hmac.new(key, canonical_json(payload), hashlib.sha256).hexdigest()
+    return fresh.derive_provenance_nonce(key, campaign_id=campaign_id,
+                                         arm_id=arm_id, request_id=request_id,
+                                         extraction_dir=extraction_dir)
 
 
 def prepare_attempt(*, attempt_root, campaign_id, arm_id, request_id,
@@ -275,6 +288,10 @@ def prepare_attempt(*, attempt_root, campaign_id, arm_id, request_id,
     }
     return {"attempt_root": attempt_root, "extraction_dir": extracted,
             "records_dir": records, "provenance_path": provenance_path,
+            # E3B1BR2R1 F02: the campaign authority key PATH (never the key
+            # material) rides the in-process bundle so the supervised session
+            # can authenticate the nonce at bind time.
+            "key_path": str(key_path),
             "nonce": nonce, "boundary": boundary, "environment": environment}
 
 
@@ -376,8 +393,17 @@ class DebuggerBoundInferior:
 # Supervised observation session (accepted supervisor lifecycle)
 # ---------------------------------------------------------------------------
 
-def debugger_observation_session_factory(*, bundle, scenario):
-    """Build the observation session for one debugger-bound supervised arm."""
+def debugger_observation_session_factory(*, bundle, scenario,
+                                          production_authority_sha256=None):
+    """Build the observation session for one debugger-bound supervised arm.
+
+    E3B1BR2R1 F02: `production_authority_sha256` is the digest of the
+    verified production authorization record when - and only when - the
+    supervised attempt ran under a verified externally issued production
+    authority. Without it the workflow is a SYNTHETIC_ONLY model-free control:
+    its genuine debugger extraction binds under attempt provenance but is
+    labelled NOT production-eligible.
+    """
 
     def session(*, proc, root, deadline, identity, effective_environment):
         arm = camp.canonical_arm(identity["arm_id"])
@@ -512,7 +538,9 @@ def debugger_observation_session_factory(*, bundle, scenario):
                 return {"ok": False, "reason": seal_reason}
             recorder = fresh.bind_fresh_evidence(
                 extraction_dir, identity, extraction_manifest_sha256=checksum,
-                provenance_path=bundle["provenance_path"])
+                provenance_path=bundle["provenance_path"],
+                provenance_key_path=bundle.get("key_path"),
+                production_authority_sha256=production_authority_sha256)
             if not recorder["bound"]:
                 return {"ok": False, "reason": "fresh recorder evidence refused",
                         "recorder": recorder}
@@ -558,15 +586,240 @@ def production_authorization_refusal(binding, authority) -> dict:
             "actual_colibri_model_launches": 0}
 
 
-def extended_production_binding(base) -> dict:
+def extended_production_binding(base, campaign_observation=None) -> dict:
     """Boundary bindings extended with the fresh-extraction and debugger-
     connection interfaces; an externally issued production authorization must
-    bind THIS complete digest."""
+    bind THIS complete digest.
+
+    E3B1BR2R1 F01: `campaign_observation` additionally binds the ACTUAL
+    campaign observation configuration - the debugger command file content as
+    it exists on disk, the debugger target executable identity, the extraction
+    layout and the transport configuration - to production authority. The
+    production path always supplies it; a binding without it is the accepted
+    E3B1BR2 shape and is never sufficient for a production launch.
+    """
     bindings = {**base["bindings"],
                 "fresh_extraction": freshint.fresh_extraction_interface(),
                 "debugger_connection": connection_interface()}
+    if campaign_observation is not None:
+        bindings["campaign_observation"] = campaign_observation
     return {"ok": True, "bindings": bindings,
             "sha256": hashlib.sha256(canonical_json(bindings)).hexdigest()}
+
+
+def campaign_observation_binding(plan) -> dict:
+    """E3B1BR2R1 F01: bind the ACTUAL campaign observation configuration.
+
+    The debugger command file is re-hashed from disk (never trusted from the
+    prepared plan alone), the debugger target executable identity is bound, and
+    the extraction layout and transport configuration are digested. Raises when
+    the command file is unavailable: a production launch without the bound
+    actual configuration is refused before any process creation.
+    """
+    command = plan["command"]
+    if (not isinstance(command, list) or len(command) != 4
+            or command[2] != "--source"):
+        raise RuntimeError("campaign plan does not describe the debugger invocation")
+    command_file = Path(command[3])
+    if not command_file.is_file():
+        raise RuntimeError("debugger command file is unavailable for production binding")
+    return {
+        "schema": PLAN_SCHEMA,
+        "command_file_sha256": camp.sha256_file(command_file),
+        "target_executable_sha256": camp.sha256_file(plan["engine_path"]),
+        "layout_facts_sha256": hashlib.sha256(
+            canonical_json(plan["layout_facts"])).hexdigest(),
+        "transport": {
+            "fifo_endpoints": list(plan["fifo_endpoints"]),
+            "release_symbol": plan["release_symbol"],
+            "extraction_mechanism_sha256": plan["extraction_mechanism"]["sha256"],
+            "debugger_invocation_fingerprint": camp.invocation_fingerprint(command),
+        },
+    }
+
+
+def production_extended_binding(*, context, campaign_root) -> dict:
+    """The complete production binding: base boundary + fresh extraction +
+    debugger connection + the ACTUAL campaign observation configuration.
+
+    Returns {"ok": False, "reason": ...} when the isolated launch boundary or
+    the campaign observation configuration is unavailable. This is the single
+    digest an externally issued production authorization must bind; the
+    production entry and the workflow guard compute it identically.
+    """
+    base = adapter.production_boundary_bindings(**context)
+    if not base.get("ok"):
+        return {"ok": False, "reason": "isolated launch boundary unavailable"}
+    try:
+        plan = load_campaign_plan(campaign_root)
+        observation = campaign_observation_binding(plan)
+    except (OSError, RuntimeError, KeyError, json.JSONDecodeError, TypeError) as exc:
+        return {"ok": False,
+                "reason": f"campaign observation configuration unavailable: {exc}"}
+    return {"ok": True,
+            "extended": extended_production_binding(base,
+                                                    campaign_observation=observation)}
+
+
+def production_launch_boundary_checker(*, extended_binding, context, bundle,
+                                       campaign_root,
+                                       expected_working_directory):
+    """E3B1BR2R1 F01: verify the production launch binding at the ACTUAL
+    supervised launch boundary - not in the prepared plan.
+
+    The returned callable is invoked by the accepted supervisor immediately
+    before reservation and process creation, with the actual command vector,
+    the actual child environment, the actual reservation ledger path and the
+    actual working directory. Every fact is re-read at the boundary:
+
+      * the actual child environment equals the approved production
+        environment - including SNAP derived from the verified model
+        directory - once the additive transport keys are removed;
+      * the supervisor's reservation ledger IS the production-authorized
+        ledger (path identity, file digest, one persistent campaign budget);
+      * the actual debugger command file, target executable, extraction layout
+        and transport configuration equal the production-bound campaign
+        observation configuration;
+      * the bound isolated runtime state is still fresh and the working
+        directory is the authorized attempt working directory.
+
+    A refusal here happens BEFORE the attempt is reserved: no campaign budget
+    can be consumed by a launch whose binding does not match production
+    authority. Refusal reasons name key/config identities only, never raw
+    environment values or absolute model paths.
+    """
+    bindings = extended_binding["bindings"]
+    observation = bindings.get("campaign_observation")
+    if observation is None:
+        # The production path always binds the actual campaign observation
+        # configuration; its absence means this is not a production binding.
+        return lambda facts: {"ok": False, "reason": (
+            "production authorization does not bind the campaign observation "
+            "configuration")}
+    expected_environment = adapter.effective_production_environment(
+        context["arm_id"], model_dir=Path(context["tokenizer"]).parent)
+    transport_keys = set(TRANSPORT_ENV_KEYS) | {SCENARIO_ENV}
+    allowed_transport = set(bundle["environment"]) | {SCENARIO_ENV}
+
+    def check(facts):
+        if not isinstance(facts, dict):
+            return {"ok": False, "reason": "launch boundary facts malformed"}
+        # 1. Actual child environment == approved production environment
+        #    (including SNAP from the verified model directory).
+        environment = facts.get("environment")
+        if not isinstance(environment, dict):
+            return {"ok": False, "reason": "launch boundary environment malformed"}
+        unexpected_transport = sorted((set(environment) & transport_keys)
+                                      - allowed_transport)
+        if unexpected_transport:
+            return {"ok": False, "reason": ("child environment carries unexpected "
+                                            "transport keys: "
+                                            + ",".join(unexpected_transport))}
+        actual = {k: v for k, v in environment.items()
+                  if k not in transport_keys}
+        if actual != expected_environment:
+            missing = sorted(set(expected_environment) - set(actual))
+            unexpected = sorted(set(actual) - set(expected_environment))
+            differing = sorted(k for k in set(actual) & set(expected_environment)
+                               if actual[k] != expected_environment[k])
+            details = []
+            if "SNAP" in missing:
+                details.append("SNAP missing: the verified model directory "
+                               "environment binding is absent")
+            elif "SNAP" in differing:
+                details.append("SNAP is not derived from the verified model directory")
+            if missing:
+                details.append("missing: " + ",".join(k for k in missing if k != "SNAP"))
+            if unexpected:
+                details.append("unexpected: " + ",".join(unexpected))
+            if differing:
+                details.append("differs: " + ",".join(differing))
+            return {"ok": False, "reason": ("production launch environment does not "
+                                            "match the approved production environment ("
+                                            + "; ".join(details) + ")")}
+        # 2. The supervisor's reservation ledger IS the production-authorized
+        #    ledger, with one persistent campaign budget.
+        ledger_path = Path(str(facts.get("ledger_path") or ""))
+        if (hashlib.sha256(str(ledger_path.resolve()).encode()).hexdigest()
+                != bindings["ledger_identity"]):
+            return {"ok": False, "reason": ("supervisor reservation ledger is not "
+                                            "the production-authorized ledger")}
+        try:
+            ledger = camp.load_ledger(ledger_path)
+        except (RuntimeError, OSError, json.JSONDecodeError, UnicodeDecodeError):
+            return {"ok": False, "reason": ("production-authorized ledger unreadable "
+                                            "at the launch boundary")}
+        if ledger.get("campaign_id") != facts.get("campaign_id"):
+            return {"ok": False, "reason": ("ledger campaign identity contradicts the "
+                                            "launch boundary")}
+        if camp.sha256_file(ledger_path) != bindings["ledger_sha256"]:
+            return {"ok": False, "reason": ("production-authorized ledger changed "
+                                            "before the launch boundary")}
+        remaining = camp.MAX_ATTEMPTS - len(ledger.get("attempts", []))
+        if remaining != bindings["remaining_budget"]:
+            return {"ok": False, "reason": ("campaign launch budget does not match "
+                                            "the production authorization")}
+        # 3. Actual debugger command file, target, layout and transport equal
+        #    the production-bound campaign observation configuration (re-read
+        #    from disk at the boundary, never trusted from the prepared plan).
+        try:
+            disk_plan = load_campaign_plan(campaign_root)
+        except (OSError, json.JSONDecodeError, KeyError) as exc:
+            return {"ok": False,
+                    "reason": f"campaign observation plan unavailable: {exc}"}
+        if list(facts.get("command") or []) != list(disk_plan["command"]):
+            return {"ok": False, "reason": ("executed debugger invocation differs "
+                                            "from the production-bound campaign plan")}
+        try:
+            actual_observation = campaign_observation_binding(disk_plan)
+        except (OSError, RuntimeError, KeyError, json.JSONDecodeError, TypeError) as exc:
+            return {"ok": False,
+                    "reason": f"campaign observation configuration unavailable: {exc}"}
+        if actual_observation != observation:
+            return {"ok": False, "reason": ("campaign observation configuration "
+                                            "differs from the production-authorized "
+                                            "configuration (command file, target, "
+                                            "layout or transport)")}
+        # 4. Working/runtime state: the bound isolated state is still fresh and
+        #    the working directory is the authorized attempt working directory.
+        working = facts.get("working_directory")
+        if working is None or Path(str(working)).resolve() != Path(
+                expected_working_directory).resolve():
+            return {"ok": False, "reason": ("working directory differs from the "
+                                            "authorized attempt working directory")}
+        state = Path(context["runtime_state"])
+        try:
+            stat = state.stat()
+        except OSError:
+            return {"ok": False, "reason": ("bound isolated runtime state "
+                                            "unavailable at the launch boundary")}
+        identity = hashlib.sha256(camp.canonical_json(
+            [stat.st_dev, stat.st_ino, str(state.resolve())])).hexdigest()
+        if identity != bindings["runtime_state_identity"]:
+            return {"ok": False, "reason": ("bound isolated runtime state identity "
+                                            "differs at the launch boundary")}
+        try:
+            fresh_state = not any(state.iterdir())
+        except OSError:
+            fresh_state = False
+        if not fresh_state:
+            return {"ok": False, "reason": ("bound isolated runtime state is no "
+                                            "longer fresh at the launch boundary")}
+        return {"ok": True, "facts": {
+            "verified_at": "actual-supervised-launch-boundary",
+            "production_environment_match": True,
+            "snap_from_verified_model_dir": True,
+            "reservation_ledger_equivalence": True,
+            "persistent_campaign_budget_match": True,
+            "debugger_command_file_match": True,
+            "debugger_target_match": True,
+            "layout_match": True,
+            "transport_match": True,
+            "working_state_match": True,
+            "runtime_state_fresh": True,
+        }}
+
+    return check
 
 
 def execute_debugger_bound_observation(*, authorization_path, key_path,
@@ -601,6 +854,9 @@ def execute_debugger_bound_observation(*, authorization_path, key_path,
     # Structural production guard: the approved engine identity is never
     # reachable without verified production authorization.
     engine_hash = camp.sha256_file(engine_executable)
+    production_context = None
+    production_authority_marker = None
+    launch_binding = None
     if engine_hash == camp.APPROVED_EXECUTABLE_SHA256:
         if not production_authorization:
             return {**blocked,
@@ -612,13 +868,26 @@ def execute_debugger_bound_observation(*, authorization_path, key_path,
             return {**production_authorization_refusal(
                 base, {"reason": "isolated launch boundary unavailable"}),
                 "status": "BLOCKED"}
-        extended = extended_production_binding(base)
+        # E3B1BR2R1 F01: the production authorization must bind the ACTUAL
+        # campaign observation configuration - the debugger command file
+        # content re-hashed from disk, the debugger target executable
+        # identity, the extraction layout and the transport configuration -
+        # not merely the prepared plan.
+        try:
+            observation = campaign_observation_binding(plan)
+        except (OSError, RuntimeError, KeyError, json.JSONDecodeError, TypeError) as exc:
+            return {**blocked,
+                    "reason": f"campaign observation configuration unavailable: {exc}"}
+        launch_binding = extended_production_binding(base,
+                                                     campaign_observation=observation)
         authority = adapter.verify_production_authorization(
             auth_path, key_file, campaign_id=campaign_id, arm_id=arm_id,
-            launch_binding=extended)
+            launch_binding=launch_binding)
         if not authority["authorized"]:
-            return {**production_authorization_refusal(extended, authority),
+            return {**production_authorization_refusal(launch_binding, authority),
                     "status": "BLOCKED"}
+        production_context = context
+        production_authority_marker = camp.sha256_file(auth_path)
     # Attempt-isolated preparation BEFORE process creation.
     attempt_root = Path(attempt_root)
     try:
@@ -632,7 +901,31 @@ def execute_debugger_bound_observation(*, authorization_path, key_path,
     bundle["campaign_root"] = str(campaign_root)
     extra_environment = dict(bundle["environment"])
     extra_environment[SCENARIO_ENV] = scenario
-    session = debugger_observation_session_factory(bundle=bundle, scenario=scenario)
+    launch_boundary_check = None
+    if production_context is not None:
+        # E3B1BR2R1 F01: the approved production environment - including SNAP
+        # derived from the verified model directory - rides the ACTUAL child
+        # environment. The production delta over the sanitized canonical
+        # environment is derived from the approved production environment
+        # itself (never hardcoded), and the launch boundary checker
+        # re-verifies the actual child environment, the production-authorized
+        # reservation ledger, the debugger command file/target/layout/transport
+        # and the working state at the supervised launch boundary itself -
+        # before any reservation, so a refused binding never consumes campaign
+        # budget.
+        production_environment = adapter.effective_production_environment(
+            arm_id, model_dir=Path(production_context["tokenizer"]).parent)
+        canonical_environment = camp.sanitized_env(arm_id)
+        for key, value in production_environment.items():
+            if key not in canonical_environment:
+                extra_environment[key] = value
+        launch_boundary_check = production_launch_boundary_checker(
+            extended_binding=launch_binding, context=production_context,
+            bundle=bundle, campaign_root=campaign_root,
+            expected_working_directory=str(attempt_root / "supervised"))
+    session = debugger_observation_session_factory(
+        bundle=bundle, scenario=scenario,
+        production_authority_sha256=production_authority_marker)
     result = camp.execute_synthetic_arm(
         authorization_path=authorization_path, key_path=key_path, arm_id=arm_id,
         command=plan["command"], campaign_id=campaign_id,
@@ -641,7 +934,8 @@ def execute_debugger_bound_observation(*, authorization_path, key_path,
         tokenizer=tokenizer, resource_probe=resource_probe,
         deadline_seconds=deadline_seconds, observation_session=session,
         observation_root=attempt_root / "supervised",
-        extra_environment=extra_environment)
+        extra_environment=extra_environment,
+        launch_boundary_check=launch_boundary_check)
     result["observation_connection"] = {
         "schema": CONNECTION_SCHEMA,
         "scenario": scenario,
@@ -669,7 +963,17 @@ def production_observation_entry(*, context, authorization_path, key_path,
     if not base.get("ok"):
         return production_authorization_refusal(
             base, {"reason": "isolated launch boundary unavailable"})
-    extended = extended_production_binding(base)
+    # E3B1BR2R1 F01: the production authorization must bind the ACTUAL
+    # campaign observation configuration (command file content re-hashed from
+    # disk, debugger target identity, layout and transport), computed exactly
+    # as the workflow guard computes it.
+    try:
+        plan = load_campaign_plan(campaign_root)
+        observation = campaign_observation_binding(plan)
+    except (OSError, RuntimeError, KeyError, json.JSONDecodeError, TypeError) as exc:
+        return production_authorization_refusal(
+            base, {"reason": f"campaign observation configuration unavailable: {exc}"})
+    extended = extended_production_binding(base, campaign_observation=observation)
     authority = adapter.verify_production_authorization(
         authorization_path, key_path, campaign_id=campaign_id, arm_id=arm_id,
         launch_binding=extended)
