@@ -22,9 +22,16 @@
 #include <string.h>
 
 /* Compile-time ABI guards: the prototype's bounds are only meaningful if the
- * accepted record size and budget constants hold. */
+ * accepted record size and budget constants hold. F02 (E3B1C-F03AR1) requires
+ * asserting the ACTUAL sizeof(c30e_cctv_event), not only the maximum event-size
+ * constant: the source extent reconciliation below is only sound if the real
+ * record type is exactly the 512-byte bound the capture allocates. */
 _Static_assert(C30E_CCTV_MAX_EVENT_SIZE == 512,
                "event record size must remain 512 bytes");
+_Static_assert(sizeof(c30e_cctv_event) == C30E_CCTV_MAX_EVENT_SIZE,
+               "actual event record type must equal the 512-byte bound");
+_Static_assert(C30E_COOP_EVENT_RECORD_BYTES == sizeof(c30e_cctv_event),
+               "prototype event record size must equal the actual record type");
 _Static_assert(C30E_COOP_MAX_EVENTS == 965u,
                "accepted event bound must remain 965 (805 lifecycle + 160 GPU)");
 
@@ -91,6 +98,36 @@ static bool coop_validate_evidence(const c30e_cctv_evidence *evidence,
     }
     if (evidence->event_count > 0 && !evidence->events) {
         *refusal = C30E_COOP_EXPORT_MALFORMED_EVIDENCE;
+        return false;
+    }
+    /* F02 (E3B1C-F03AR1): source-grounded extent and evidence consistency,
+     * derived from the accepted capture implementation BEFORE any event record
+     * is copied. In the genuine capture, finalize sets BOTH
+     *   ev->events_drained = ctx->sink.count   and
+     *   ev->event_count    = ctx->sink.count,
+     * so they are always equal; and the sink event array is allocated as
+     *   calloc(sink_capacity, sizeof(c30e_cctv_event))
+     * with sink_allocation_bytes = sink_capacity * sizeof(c30e_cctv_event),
+     * so the recorded extent always backs every drained record. These
+     * relationships hold under loss conditions too (overflow/discard change
+     * stats, not the sink.count identity or the allocated extent). A claimed
+     * event_count that exceeds events_drained, or a recorded sink extent too
+     * small to back event_count records, is refused. This is a metadata
+     * consistency guard, NOT a proof that an arbitrary C pointer is valid
+     * (see the trusted-caller preconditions in the header). */
+    if (evidence->event_count != evidence->events_drained) {
+        *refusal = C30E_COOP_EXPORT_EVIDENCE_INCONSISTENT;
+        return false;
+    }
+    uint64_t needed_extent = 0;
+    if (!coop_checked_mul_u64(evidence->event_count,
+                              (uint64_t)sizeof(c30e_cctv_event),
+                              &needed_extent)) {
+        *refusal = C30E_COOP_EXPORT_EVIDENCE_INCONSISTENT;
+        return false;
+    }
+    if (needed_extent > evidence->sink_allocation_bytes) {
+        *refusal = C30E_COOP_EXPORT_EVIDENCE_INCONSISTENT;
         return false;
     }
     return true;
@@ -216,6 +253,19 @@ c30e_coop_export_status c30e_coop_export_finalize_evidence(
         return C30E_COOP_EXPORT_CAPACITY_INSUFFICIENT;
     }
 
+    /* F01 (E3B1C-F03AR1): enforce the single 64 MiB aggregate ceiling with
+     * checked arithmetic BEFORE any destination write. The accounting uses the
+     * FULL provisioned transfer storage (the complete blob: header + scalars +
+     * manifest + stats + scope + all event records = layout.total_size), not
+     * merely the bytes eventually written. A breach of the ceiling, or an
+     * overflow of the accounting arithmetic, is refused and publishes nothing. */
+    uint64_t aggregate_total = 0;
+    if (!coop_checked_add_u64(evidence->aggregate_allocation_bound,
+                              layout.total_size, &aggregate_total) ||
+        aggregate_total > C30E_COOP_AGGREGATE_CEILING_BYTES) {
+        return C30E_COOP_EXPORT_AGGREGATE_EXCEEDED;
+    }
+
     uint8_t *dst = storage->buffer;
 
     /* --- header --- */
@@ -272,6 +322,8 @@ const char *c30e_coop_export_status_name(c30e_coop_export_status status) {
         case C30E_COOP_EXPORT_CAPACITY_INSUFFICIENT: return "capacity_insufficient";
         case C30E_COOP_EXPORT_OVERFLOW_REFUSED: return "overflow_refused";
         case C30E_COOP_EXPORT_FAILED: return "failed";
+        case C30E_COOP_EXPORT_AGGREGATE_EXCEEDED: return "aggregate_exceeded";
+        case C30E_COOP_EXPORT_EVIDENCE_INCONSISTENT: return "evidence_inconsistent";
         default: return "unknown";
     }
 }

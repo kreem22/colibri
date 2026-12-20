@@ -51,15 +51,43 @@
  * RESOURCE BOUNDARIES (accepted capture limits preserved and accounted)
  *   - 965-event bound (805 lifecycle + 160 GPU allocation plan; the same
  *     implausible-count bound the accepted extraction mechanism uses).
- *   - 512-byte event records (C30E_CCTV_MAX_EVENT_SIZE).
+ *   - 512-byte event records (C30E_CCTV_MAX_EVENT_SIZE; the prototype also
+ *     asserts the ACTUAL sizeof(c30e_cctv_event), not only the constant).
  *   - 16 commands per eligible forward and the two-forward limit are enforced
  *     by the accepted capture implementation; the prototype does not alter
  *     them and its 965-event bound covers the full planned allocation.
  *   - Single producer per ring is an accepted capture property.
- *   - 64 MiB single aggregate ceiling: the prototype exposes its exact
- *     required transfer storage (c30e_coop_export_required_bytes) so an
- *     integrator can account for the additional transfer storage against the
- *     aggregate ceiling. All size arithmetic is checked; all writes bounded.
+ *   - 64 MiB single aggregate ceiling (F01, E3B1C-F03AR1): the prototype
+ *     enforces checked aggregate allocation accounting BEFORE any destination
+ *     write. The recorded allocation bound (evidence->aggregate_allocation_bound)
+ *     plus the FULL provisioned transfer storage (the complete blob: header +
+ *     scalars + manifest + stats + scope + all event records, i.e. the required
+ *     total — not merely the bytes eventually written) must not exceed the
+ *     64 MiB ceiling, and the accounting arithmetic must not overflow. A breach
+ *     or overflow is refused (C30E_COOP_EXPORT_AGGREGATE_EXCEEDED) and publishes
+ *     nothing. c30e_coop_export_required_bytes exposes the exact transfer
+ *     storage so an integrator can account for it independently.
+ *
+ * CALLER PRECONDITIONS (TRUSTED C CALLER — F02, E3B1C-F03AR1)
+ *   The prototype trusts the C caller to uphold, for the finalized evidence it
+ *   is handed:
+ *     - VALID MEMORY: evidence->events, when event_count > 0, points to a
+ *       live array of at least event_count c30e_cctv_event records (each
+ *       sizeof(c30e_cctv_event) bytes) of readable, initialized memory.
+ *     - LIFETIME: that array remains valid and unmodified for the whole
+ *       c30e_coop_export_finalize_evidence call (the evidence and its events
+ *       are owned by the caller and released only at the accepted release
+ *       boundary, after the export).
+ *     - NON-OVERLAP: the destination storage->buffer does not overlap the
+ *       evidence structure, the evidence->events array, or any other input.
+ *   The prototype's metadata reconciliation (event_count vs events_drained and
+ *   vs the recorded sink_allocation_bytes extent) is a SOURCE-GROUNDED
+ *   CONSISTENCY GUARD derived from the accepted capture implementation; it is
+ *   NOT a proof that an arbitrary C pointer is valid. Metadata checks cannot
+ *   validate arbitrary pointers: a caller that lies about both the count and
+ *   the recorded extent is outside the trusted-caller contract. Negative
+ *   controls therefore use safely allocated synthetic inputs and never perform
+ *   a deliberately invalid pointer access.
  *
  * EXECUTION BOUNDARIES
  *   - No background workers, no subprocesses, no debugger sessions, no
@@ -102,7 +130,17 @@ typedef enum {
     C30E_COOP_EXPORT_MALFORMED_EVIDENCE = 3,  /* implausible internal evidence (e.g. count>0 with null events) */
     C30E_COOP_EXPORT_CAPACITY_INSUFFICIENT = 4, /* caller storage too small; nothing written */
     C30E_COOP_EXPORT_OVERFLOW_REFUSED = 5,    /* event_count beyond the accepted 965 bound */
-    C30E_COOP_EXPORT_FAILED = 6               /* internal failure; nothing published */
+    C30E_COOP_EXPORT_FAILED = 6,              /* internal failure; nothing published */
+    /* F01 (E3B1C-F03AR1): the single 64 MiB aggregate ceiling would be
+     * breached by the recorded allocation bound plus the full provisioned
+     * transfer storage, or the accounting arithmetic would overflow. Refused
+     * before any destination write. */
+    C30E_COOP_EXPORT_AGGREGATE_EXCEEDED = 7,
+    /* F02 (E3B1C-F03AR1): the claimed event_count does not reconcile with the
+     * source-grounded evidence (events_drained) and/or the recorded sink
+     * extent (sink_allocation_bytes) cannot back every claimed event record.
+     * Refused before any event record is copied. */
+    C30E_COOP_EXPORT_EVIDENCE_INCONSISTENT = 8
 } c30e_coop_export_status;
 
 /* Caller-provided bounded storage. `written` is 0 on every non-OK status and
