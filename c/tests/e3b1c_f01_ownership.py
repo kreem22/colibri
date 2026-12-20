@@ -74,7 +74,8 @@ def approved_hashes():
 
 
 def row(pid, ppid, pgid, comm, start="Sun Dec 20 10:00:00 2026"):
-    return {"pid": pid, "ppid": ppid, "pgid": pgid, "start": start, "comm": comm}
+    return {"pid": pid, "ppid": ppid, "pgid": pgid, "start": start,
+            "stat": "S", "comm": comm}
 
 
 def three_columns(rows):
@@ -276,12 +277,17 @@ def aggregate_cleanup_deadline():
     proc = subprocess.Popen(["/bin/sleep", "0.1"], start_new_session=True,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     remember(proc, "aggregate-deadline-child")
-    # 990001/990002 do not exist; signalling them is a no-op (never a real target).
+    # Invented identities MUST use mocked signal operations, even when their
+    # PIDs are expected to be absent on the host.
     stuck = [row(6000, os.getpid(), 6000, "lldb"),
              row(990001, 6000, 990001, "debugserver"),
              row(990002, 990001, 990002, "qwen36_child")]
     real_obs = camp.observe_process_topology
     real_members = camp._group_members
+    real_kill, real_killpg = os.kill, os.killpg
+    signal_requests = []
+    os.kill = lambda pid, sig: signal_requests.append((pid, int(sig)))
+    os.killpg = lambda pid, sig: signal_requests.append((pid, int(sig)))
     camp.observe_process_topology = lambda *a, **k: {"status": "ok", "rows": stuck}
     camp._group_members = lambda pgid, **kwargs: []
     started = time.monotonic()
@@ -292,6 +298,7 @@ def aggregate_cleanup_deadline():
     finally:
         camp.observe_process_topology = real_obs
         camp._group_members = real_members
+        os.kill, os.killpg = real_kill, real_killpg
     elapsed = time.monotonic() - started
     assert elapsed < 0.9, elapsed
     assert result["ok"] is False, result

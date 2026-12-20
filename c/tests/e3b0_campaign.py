@@ -506,6 +506,8 @@ class OwnedProcessTopology:
         self._identities = {}
         self._root_identity = None
         self._root_dropped = False
+        self._adoption_attempted = False
+        self.unresolved_observation_gap = False
         self._rows = []
         self._lock = threading.RLock()
         self._frozen = False
@@ -517,9 +519,19 @@ class OwnedProcessTopology:
     def adopt_creation_root(self, observation):
         """Bind the root to the identity observed immediately after creation."""
         with self._lock:
+            if self._adoption_attempted or self._frozen:
+                return False
+            self._adoption_attempted = True
             if not isinstance(observation, dict) or observation.get("status") != "ok":
                 self.ambiguous = True
-                self.discovery_status = (observation or {}).get("status", "failed")
+                self.unresolved_observation_gap = True
+                self.discovery_status = "failed"
+                return False
+            rows = observation.get("rows")
+            if not self._usable_rows(rows):
+                self.ambiguous = True
+                self.unresolved_observation_gap = True
+                self.discovery_status = "malformed"
                 return False
             rows = [r for r in observation.get("rows", [])
                     if isinstance(r.get("pid"), int) and r["pid"] == self.root_pid]
@@ -544,6 +556,8 @@ class OwnedProcessTopology:
             other._root_identity = (dict(self._root_identity)
                                     if self._root_identity is not None else None)
             other._root_dropped = self._root_dropped
+            other._adoption_attempted = self._adoption_attempted
+            other.unresolved_observation_gap = self.unresolved_observation_gap
             other._rows = list(self._rows)
             other._lock = threading.RLock()
             other.status = self.status
@@ -556,6 +570,21 @@ class OwnedProcessTopology:
         with self._lock:
             self._frozen = True
 
+    @staticmethod
+    def _usable_rows(rows):
+        if not isinstance(rows, list):
+            return False
+        seen = set()
+        for row in rows:
+            if (not isinstance(row, dict)
+                    or any(type(row.get(k)) is not int for k in ("pid", "ppid", "pgid"))
+                    or any(not isinstance(row.get(k), str) or not row[k]
+                           for k in ("start", "stat", "comm"))
+                    or row["pid"] in seen):
+                return False
+            seen.add(row["pid"])
+        return True
+
     def observe(self, observation):
         with self._lock:
             if self._frozen:
@@ -566,9 +595,11 @@ class OwnedProcessTopology:
             status = observation.get("status")
             rows = observation.get("rows")
             self.discovery_status = status
-            if status != "ok" or not isinstance(rows, list):
-                if status in ("failed", "empty", "malformed"):
-                    self.ambiguous = True
+            if status != "ok" or not self._usable_rows(rows):
+                self.ambiguous = True
+                self.unresolved_observation_gap = True
+                if status == "ok":
+                    self.discovery_status = "malformed"
                 self._rows = []
                 return self.snapshot()
             by_pid = {}
@@ -583,6 +614,7 @@ class OwnedProcessTopology:
                 current = by_pid.get(pid)
                 if current is not None and current["start"] != identity["start"]:
                     del self._identities[pid]
+                    self.ambiguous = True
                     if pid == self.root_pid:
                         # Never re-enrol a root whose creation identity changed.
                         self._root_dropped = True
@@ -592,14 +624,31 @@ class OwnedProcessTopology:
                 self.ambiguous = True
                 self._rows = rows
                 return self.snapshot(rows)
+            if self.ambiguous or self.unresolved_observation_gap:
+                self._rows = rows
+                return self.snapshot(rows)
+            # E3B1C-F01R2 invariant (4): new ancestry-derived ownership requires
+            # a valid parent identity IN THIS usable observation - present,
+            # alive and start-verified. A verified identity that is merely
+            # absent from the current observation (exited or reparented)
+            # survives as an established descendant identity, but it cannot
+            # enrol new descendants while it is not observable: a stale parent
+            # identity never grants ownership.
+            verified_now = set()
+            for pid, current in by_pid.items():
+                identity = self._identities.get(pid)
+                if (identity is not None and current["start"] == identity["start"]
+                        and _alive_process_row(current)):
+                    verified_now.add(pid)
             changed = True
             while changed:
                 changed = False
                 for pid, row in by_pid.items():
                     if pid in self._identities:
                         continue
-                    if row["ppid"] in self._identities:
+                    if row["ppid"] in verified_now and _alive_process_row(row):
                         self._identities[pid] = dict(row)
+                        verified_now.add(pid)
                         changed = True
             self._rows = rows
             self.status = "verified" if self._identities else "unverified"
@@ -608,6 +657,8 @@ class OwnedProcessTopology:
     def authoritative(self) -> bool:
         with self._lock:
             return bool(self._root_adopted() and not self.ambiguous
+                        and not self.unresolved_observation_gap
+                        and self.discovery_status == "ok"
                         and not self._root_dropped and self._root_identity is not None)
 
     def _root_adopted(self) -> bool:
@@ -631,6 +682,7 @@ class OwnedProcessTopology:
                 "root_pid": self.root_pid,
                 "verification_basis": "verified-creation-and-ancestry",
                 "identity_precision": self.IDENTITY_PRECISION,
+                "authority_ok": self.authoritative(),
                 "creation_root_adopted": self._root_adopted(),
                 "root_identity_dropped": bool(self._root_dropped),
                 "frozen": bool(self._frozen),
@@ -638,6 +690,7 @@ class OwnedProcessTopology:
                 "status": self.status,
                 "discovery_status": self.discovery_status,
                 "ambiguous": bool(self.ambiguous),
+                "unresolved_observation_gap": self.unresolved_observation_gap,
                 "owned_pids": owned[:MAX_OBSERVED_OWNED],
                 "fully_owned_pgids": full_groups[:MAX_OBSERVED_OWNED],
                 "owned_processes": [
@@ -649,10 +702,15 @@ class OwnedProcessTopology:
             }
 
     def verified_targets(self, rows):
-        """PIDs safe to signal: verified identity with a matching start marker."""
+        """Snapshot-verified candidates, NOT race-free OS signal authority.
+
+        None denotes unknown authority; only an authoritative observation may
+        return an empty verified set. Callers must reconcile these exact rows.
+        """
         with self._lock:
-            if not isinstance(rows, list):
-                return []
+            if (not self.authoritative() or not self._usable_rows(rows)
+                    or rows != self._rows):
+                return None
             by_pid = {}
             for row in rows:
                 if isinstance(row.get("pid"), int):
@@ -677,7 +735,7 @@ def resource_facts_with_ownership(tracker, timeout=PROCESS_DISCOVERY_TIMEOUT_SEC
     facts = _resource_numeric_facts()
     observation = observe_process_topology(timeout=timeout)
     snapshot = tracker.observe(observation)
-    if observation["status"] != "ok" or snapshot["ambiguous"]:
+    if not snapshot["authority_ok"]:
         process_state = {"concurrent_large_model_risk": None,
                          "risk_class_names": [],
                          "process_discovery_status": observation["status"]}
@@ -685,8 +743,8 @@ def resource_facts_with_ownership(tracker, timeout=PROCESS_DISCOVERY_TIMEOUT_SEC
         lines = [f"{row['pid']} {row['pgid']} {row['comm']}"
                  for row in observation["rows"]]
         process_state = classify_processes(
-            lines, owned_pids=snapshot["owned_pids"],
-            owned_pgids=set(snapshot["fully_owned_pgids"]))
+            lines, owned_pids=tracker.verified_targets(observation["rows"]),
+            owned_pgids=set())
     return {**facts,
             "concurrent_large_model_risk": process_state["concurrent_large_model_risk"],
             "risk_class_names": process_state["risk_class_names"],
@@ -1232,11 +1290,37 @@ def stop_owned_topology(proc, tracker=None, deadline_seconds=None,
     """
     started = time.monotonic()
     budget = max(0.0, graceful_seconds) + max(0.0, forced_cleanup_seconds)
+    # E3B1C-F01R2 ownership authority invariant: every reconciliation and every
+    # termination decision is gated by the CURRENT authority verdict of the
+    # working clone. Ambiguity, identity replacement or a discovery gap is
+    # never healed by a later readable observation: once authority is lost or
+    # a gap occurs, the cleanup can no longer qualify, and unknown ownership
+    # is never absence. The verdict events are retained as bounded evidence.
+    authority = {"gap": bool(tracker and tracker.unresolved_observation_gap),
+                 "lost": False, "events": []}
+    termination_initiated, initiation_latency = False, None
 
     def finish(ok, reason, cleanup_started, snapshot, survivors,
                initiated, latency, discovery_status):
         cleanup_elapsed = time.monotonic() - cleanup_started
         bounded = cleanup_elapsed <= budget + 0.05
+        # E3B1C-F01R2 invariant: an unresolved observation gap or a lost or
+        # ambiguous authority verdict during cleanup can never qualify - a
+        # later readable observation is not proof that no owned process escaped
+        # during the gap, and ambiguous ownership must never become an empty
+        # verified survivor set merely because candidate targets were excluded.
+        if authority["lost"]:
+            ok = False
+            # Ambiguous authority: the survivor set is UNKNOWN, never empty.
+            survivors = None
+            reason = ("ownership authority lost or ambiguous during cleanup; "
+                      "cleanup cannot qualify")
+        elif authority["gap"]:
+            ok = False
+            survivors = None
+            reason = ("process discovery incomplete: gap during cleanup; a later readable "
+                      "observation does not close the unresolved ownership gap; "
+                      "cleanup cannot qualify")
         if not bounded:
             reason = reason + "; aggregate cleanup bound exceeded"
         return {"ok": bool(ok and bounded), "reason": reason,
@@ -1248,8 +1332,13 @@ def stop_owned_topology(proc, tracker=None, deadline_seconds=None,
                 "cleanup_reason": ("bounded owned-topology cleanup" if ok and bounded
                                    else "unverified owned-topology cleanup"),
                 "bounded": bool(bounded), "surviving_owned": survivors,
+                "unresolved_observation_gap": authority["gap"],
+                "authority_lost": authority["lost"],
+                "authority_events": list(authority["events"]),
                 "discovery_status": discovery_status, "owned_topology": snapshot}
 
+    if tracker is not None:
+        tracker.freeze()
     if tracker is None or not tracker.authoritative():
         snapshot = tracker.snapshot() if tracker is not None else None
         return finish(False, "ownership unknown or unverified: cleanup cannot qualify",
@@ -1261,22 +1350,63 @@ def stop_owned_topology(proc, tracker=None, deadline_seconds=None,
     work = tracker.clone()
     cleanup_started = time.monotonic()
     deadline = cleanup_started + budget
+    verification_reserve = min(0.1, budget / 4)
+
+    def record(verdict, observation):
+        status = (observation or {}).get("status", "unknown") if isinstance(
+            observation, dict) else "unknown"
+        authority["events"].append({"verdict": verdict, "discovery_status": status,
+                                    "authoritative": work.authoritative()})
+        del authority["events"][:-8]
 
     def remaining():
         return max(0.0, deadline - time.monotonic())
 
     def observe():
-        return observe_process_topology(timeout=max(0.001, remaining()))
+        left = remaining()
+        if left <= 0:
+            return {"status": "deadline-exhausted", "rows": []}
+        observation = observe_process_topology(timeout=left)
+        if remaining() <= 0:
+            return {"status": "deadline-exhausted", "rows": []}
+        return observation
 
     def targets(observation):
+        """Enforce the ownership authority verdict before any signal decision.
+
+        Returns (authoritative, target_ids). ``target_ids`` is None whenever
+        the observation is unusable or the current authority verdict is not
+        verified; an authority failure NEVER yields an empty verified survivor
+        set merely because candidate targets were excluded.
+        """
         if not isinstance(observation, dict) or observation.get("status") != "ok":
-            return None
+            authority["gap"] = True
+            work.observe(observation)
+            record("unresolved-observation", observation)
+            return False, None
         work.observe(observation)
-        return work.verified_targets(observation["rows"])
+        if authority["gap"] or authority["lost"] or not work.authoritative():
+            authority["lost"] = True
+            record("authority-lost", observation)
+            return False, None
+        record("verified", observation)
+        return True, work.verified_targets(observation["rows"])
 
     def send(target_ids, sig):
+        nonlocal termination_initiated, initiation_latency
         for pid in target_ids:
+            # Reconcile immediately before EACH request, including between two
+            # PIDs in one batch. This enforces our snapshot invariant but cannot
+            # make ps + kill atomic; see the architectural blocker record.
+            authorized, current = targets(observe())
+            if not authorized or remaining() <= 0:
+                return
+            if pid not in current or not work.authoritative():
+                continue
             try:
+                if not termination_initiated:
+                    initiation_latency = time.monotonic() - cleanup_started
+                    termination_initiated = True
                 os.kill(int(pid), sig)
             except (ProcessLookupError, PermissionError, OSError, ValueError):
                 pass
@@ -1285,16 +1415,17 @@ def stop_owned_topology(proc, tracker=None, deadline_seconds=None,
         wait_until = min(started + max(0.0, deadline_seconds), deadline)
         while time.monotonic() < wait_until:
             observation = observe()
-            target_ids = targets(observation)
-            if (target_ids is not None and proc.poll() is not None and not target_ids):
+            authorized, target_ids = targets(observation)
+            if (authorized and target_ids is not None and proc.poll() is not None
+                    and not target_ids):
                 return finish(True, "child and owned topology exited", cleanup_started,
                               work.snapshot(), [], False, None, observation["status"])
             time.sleep(min(0.05, remaining()))
 
     observation = observe()
-    target_ids = targets(observation)
-    send(target_ids or [], signal.SIGTERM)
-    initiation_latency = time.monotonic() - cleanup_started
+    authorized, target_ids = targets(observation)
+    if authorized and target_ids:
+        send(target_ids, signal.SIGTERM)
     grace_deadline = cleanup_started + max(0.0, graceful_seconds)
     while time.monotonic() < min(grace_deadline, deadline):
         try:
@@ -1302,55 +1433,44 @@ def stop_owned_topology(proc, tracker=None, deadline_seconds=None,
         except Exception:
             pass
         observation = observe()
-        target_ids = targets(observation)
-        if target_ids == []:
+        authorized, target_ids = targets(observation)
+        if authorized and target_ids == []:
             break
         time.sleep(min(0.05, remaining()))
 
     observation = observe()
-    target_ids = targets(observation)
-    if target_ids:
+    authorized, target_ids = targets(observation)
+    if authorized and target_ids:
         send(target_ids, signal.SIGKILL)
-    while time.monotonic() < deadline:
+    while remaining() > verification_reserve:
         try:
-            proc.wait(timeout=max(0.001, remaining()))
+            proc.wait(timeout=max(0.0, remaining() - verification_reserve))
         except Exception:
             pass
         observation = observe()
-        target_ids = targets(observation)
-        if target_ids == []:
+        authorized, target_ids = targets(observation)
+        if authorized and target_ids == []:
             break
-        time.sleep(min(0.05, remaining()))
+        time.sleep(min(0.05, max(0.0, remaining() - verification_reserve)))
 
-    # Always attempt one final bounded verification, even when the deadline
-    # has just expired; only then may cleanup be qualified or survivors named.
-    observation = observe_process_topology(
-        timeout=max(0.001, min(0.1, remaining() if remaining() > 0 else 0.1)))
-    target_ids = targets(observation)
-    if target_ids is None:
+    # No fresh budget for a final probe: exhausted verification is unknown.
+    observation = observe()
+    authorized, target_ids = targets(observation)
+    if not authorized or target_ids is None:
         survivors = None
         discovery_ok = False
-        final_status = observation.get("status", "unknown")
+        final_status = observation.get("status", "unknown") if isinstance(
+            observation, dict) else "unknown"
     else:
         survivors = target_ids
         discovery_ok = True
         final_status = "ok"
-        while survivors and time.monotonic() < deadline:
-            time.sleep(min(0.05, remaining()))
-            observation = observe()
-            target_ids = targets(observation)
-            if target_ids is None:
-                survivors = None
-                discovery_ok = False
-                final_status = observation.get("status", "unknown")
-                break
-            survivors = target_ids
     ok = discovery_ok and survivors == []
     reason = ("bounded owned-topology cleanup verified" if ok else
               ("owned processes survived cleanup" if discovery_ok else
                "owned-topology cleanup could not be verified: process discovery incomplete"))
     return finish(ok, reason, cleanup_started, work.snapshot(), survivors,
-                  True, initiation_latency, final_status)
+                  termination_initiated, initiation_latency, final_status)
 
 
 def owned_descendant_cleanup(child_pgid, timeout=FORCED_CLEANUP_SECONDS) -> dict:
@@ -1541,6 +1661,37 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
     canonical_env_keys = set()
     session_thread = None
     session_result = {}
+    cleanup = None
+    cleanup_done = False
+    topology_enabled = False
+    evidence_ok = True
+    status, reason = "BLOCKED", None
+
+    def cleanup_once():
+        nonlocal cleanup, cleanup_done, cleanup_verified
+        if proc is None or cleanup_done:
+            return
+        # Mark ATTEMPTED before calling: an exception must not buy another
+        # aggregate graceful/forced budget in a different exception handler.
+        cleanup_done = True
+        cleanup_verified = False
+        try:
+            stop = stop_owned_topology if topology_enabled else stop_child_group
+            args = (proc, tracker) if topology_enabled else (proc,)
+            cleanup = stop(*args, immediate=True, graceful_seconds=graceful_seconds,
+                           forced_cleanup_seconds=forced_cleanup_seconds)
+            if not isinstance(cleanup, dict):
+                raise RuntimeError("invalid cleanup result")
+            cleanup_verified = (cleanup.get("ok") is True
+                                and cleanup.get("bounded") is True
+                                and cleanup.get("surviving_owned") == [])
+            if not cleanup_verified and cleanup.get("ok"):
+                cleanup = {**cleanup, "ok": False,
+                           "reason": "cleanup result did not establish verified absence"}
+        except Exception:
+            cleanup = {"ok": False, "bounded": False, "surviving_owned": None,
+                       "reason": "cleanup attempt failed; verification unavailable"}
+        result["cleanup"] = cleanup
     if (not _finite_in_domain(deadline_seconds, 0.001, OUTER_SECONDS)
             or not _finite_in_domain(graceful_seconds, 0, GRACEFUL_SECONDS)
             or not _finite_in_domain(forced_cleanup_seconds, 0, FORCED_CLEANUP_SECONDS)):
@@ -1712,6 +1863,10 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
             if observation_session is not None:
                 root = Path(observation_root)
                 root.mkdir(parents=True, exist_ok=False)
+            # E3B1C-F01R2 invariant (6): the outer execution deadline starts at
+            # process creation, BEFORE initial topology adoption; every adoption
+            # and cleanup probe respects its applicable absolute deadline.
+            started = time.monotonic()
             proc = subprocess.Popen(command, env=env, start_new_session=True,
                                     stdin=subprocess.PIPE if observation_session else None,
                                     stdout=subprocess.PIPE if observation_session else subprocess.DEVNULL,
@@ -1720,6 +1875,8 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
                                     bufsize=0)
             # Only a successfully created process marks this flag.
             result["process_created"] = True
+            cleanup_verified = False
+            deadline = started + deadline_seconds
             OWNED_PROCESS_GROUPS.add(proc.pid)
             # E3B1C-F01R1: the ownership path is active only for the real
             # resource probe. Explicit stand-in runtime_probe semantics are
@@ -1727,22 +1884,26 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
             topology_enabled = runtime is resource_facts
             tracker = OwnedProcessTopology(proc.pid, os.getpid()) if topology_enabled else None
             monitor_runtime = runtime
-            cleanup_done = False
             if topology_enabled:
                 # Bind the root to its actual creation identity; never infer it
-                # later from a matching PPID (F04).
-                tracker.adopt_creation_root(
-                    observe_process_topology(timeout=min(PROBE_TIMEOUT_SECONDS, 2.0)))
+                # later from a matching PPID (F04). The adoption probe stays
+                # within the outer creation-anchored deadline.
+                adoption_left = deadline - time.monotonic()
+                adoption = (observe_process_topology(timeout=min(
+                    PROBE_TIMEOUT_SECONDS, adoption_left)) if adoption_left > 0
+                    else {"status": "deadline-exhausted", "rows": []})
+                if time.monotonic() >= deadline:
+                    adoption = {"status": "deadline-exhausted", "rows": []}
+                tracker.adopt_creation_root(adoption)
 
                 def ownership_aware_runtime():
                     # ONE live process observation: no duplicate resource probe.
+                    left = deadline - time.monotonic()
+                    if left <= 0:
+                        return {"readings_valid": False}
                     return resource_facts_with_ownership(
-                        tracker,
-                        timeout=min(PROBE_TIMEOUT_SECONDS,
-                                    max(0.001, deadline - time.monotonic())))
+                        tracker, timeout=min(PROBE_TIMEOUT_SECONDS, left))
                 monitor_runtime = ownership_aware_runtime
-            started = time.monotonic()
-            deadline = started + deadline_seconds
             if observation_session is not None:
                 def observe():
                     try:
@@ -1807,17 +1968,7 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
             # F04/F01: safety stops and deadline expiry terminate the complete
             # verified owned topology immediately, under the SAME aggregate
             # graceful/forced budget (not a budget per process or group).
-            if topology_enabled:
-                cleanup = stop_owned_topology(proc, tracker, immediate=True,
-                                              graceful_seconds=graceful_seconds,
-                                              forced_cleanup_seconds=forced_cleanup_seconds)
-            else:
-                cleanup = stop_child_group(proc, immediate=True,
-                                           graceful_seconds=graceful_seconds,
-                                           forced_cleanup_seconds=forced_cleanup_seconds)
-            cleanup_done = True
-            result["cleanup"] = cleanup
-            cleanup_verified = bool(cleanup.get("ok")) and not cleanup.get("surviving_owned")
+            cleanup_once()
             if not cleanup_verified:
                 status = "FAILED"
                 reason = reason or "owned topology cleanup could not be verified"
@@ -1829,56 +1980,61 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
             reason = f"execution error: {type(exc).__name__}"
             # Root exit does not establish descendant disappearance: always
             # attempt cleanup when a process was created, unless it already ran.
-            if proc is not None and not cleanup_done:
-                if topology_enabled:
-                    result["cleanup"] = stop_owned_topology(
-                        proc, tracker, immediate=True,
-                        graceful_seconds=graceful_seconds,
-                        forced_cleanup_seconds=forced_cleanup_seconds)
-                else:
-                    result["cleanup"] = stop_child_group(
-                        proc, immediate=True, graceful_seconds=graceful_seconds,
-                        forced_cleanup_seconds=forced_cleanup_seconds)
-                cleanup_done = True
-                cleanup_verified = bool((result["cleanup"]).get("ok")) and not (
-                    result["cleanup"]).get("surviving_owned")
+            # The local cleanup is kept in step with result["cleanup"] so the
+            # finally block reads the same exception-path cleanup it just wrote.
+            cleanup_once()
         finally:
+            cleanup_once()
+            if proc is not None and not cleanup_verified:
+                status = "FAILED"
+                reason = reason or "owned topology cleanup could not be verified"
             final_status = status
             evidence = {"reason": reason, "cleanup_ok": cleanup_verified,
                         "recovery_required": not cleanup_verified}
             if tracker is not None:
-                final_snapshot = tracker.snapshot()
-                cleanup_snapshot = (cleanup or {}).get("owned_topology") or final_snapshot
-                result["process_ownership"] = cleanup_snapshot
-                evidence["process_ownership"] = final_snapshot
-                if runtime_evidence["facts"] is not None:
-                    stopping = runtime_evidence.get("stopping_facts")
-                    stop_evidence = {
-                        "schema": "c30e.e3b1c-f01.runtime-stop-evidence/1",
-                        "reason": reason,
-                        "resource_facts": runtime_evidence["facts"],
-                        "classification_decision": runtime_evidence["classification"],
-                        "stopping_observation": {
-                            "resource_facts": stopping,
-                            "process_ownership": runtime_evidence.get("stopping_snapshot"),
-                        },
-                        "process_ownership": runtime_evidence["snapshot"],
-                    }
-                    stop_evidence = sanitize_evidence(stop_evidence)
-                    encoded = json.dumps(stop_evidence, sort_keys=True).encode()
-                    stop_evidence["byte_length"] = len(encoded)
-                    stop_evidence["byte_limit"] = MAX_STOP_EVIDENCE_BYTES
-                    stop_evidence["bounded"] = len(encoded) <= MAX_STOP_EVIDENCE_BYTES
-                    stop_evidence["sanitized"] = not contains_forbidden_evidence(stop_evidence)
-                    result["runtime_stop_evidence"] = stop_evidence
-                    if final_status in ("STOPPED", "TIMEOUT", "FAILED"):
-                        evidence["runtime_stop_evidence"] = stop_evidence
+                try:
+                    final_snapshot = tracker.snapshot()
+                    cleanup_snapshot = (cleanup or {}).get("owned_topology")
+                    # Never substitute pre-cleanup authority as cleanup proof.
+                    result["process_ownership"] = cleanup_snapshot
+                    evidence["process_ownership"] = cleanup_snapshot
+                    evidence["pre_cleanup_ownership"] = final_snapshot
+                    if runtime_evidence["facts"] is not None:
+                        stopping = runtime_evidence.get("stopping_facts")
+                        stop_evidence = {
+                            "schema": "c30e.e3b1c-f01.runtime-stop-evidence/1",
+                            "reason": reason,
+                            "resource_facts": runtime_evidence["facts"],
+                            "classification_decision": runtime_evidence["classification"],
+                            "stopping_observation": {
+                                "resource_facts": stopping,
+                                "process_ownership": runtime_evidence.get("stopping_snapshot"),
+                            },
+                            "process_ownership": runtime_evidence["snapshot"],
+                        }
+                        stop_evidence = sanitize_evidence(stop_evidence)
+                        encoded = json.dumps(stop_evidence, sort_keys=True).encode()
+                        stop_evidence["byte_length"] = len(encoded)
+                        stop_evidence["byte_limit"] = MAX_STOP_EVIDENCE_BYTES
+                        stop_evidence["bounded"] = len(encoded) <= MAX_STOP_EVIDENCE_BYTES
+                        stop_evidence["sanitized"] = not contains_forbidden_evidence(stop_evidence)
+                        result["runtime_stop_evidence"] = stop_evidence
+                        if final_status in ("STOPPED", "TIMEOUT", "FAILED"):
+                            evidence["runtime_stop_evidence"] = stop_evidence
+                except Exception:
+                    # E3B1C-F01R2 invariant (7): evidence construction must never
+                    # bypass ledger finalization or ownership deregistration.
+                    evidence["evidence_error"] = "runtime-stop-evidence construction failed"
+                    evidence_ok = False
+                    status = final_status = "FAILED"
+                    reason = reason or "runtime-stop-evidence construction failed"
+                    evidence["reason"] = reason
             if observation_session is not None:
                 evidence["observation"] = {
                     "protocol": session_result.get("protocol", "UNAVAILABLE"),
                     "recorder": session_result.get("recorder", {"bound": False}),
                 }
-            if final_status in ("STOPPED", "TIMEOUT") or not cleanup_verified or (
+            if final_status in ("STOPPED", "TIMEOUT") or not cleanup_verified or not evidence_ok or (
                     observation_session is not None and final_status != "COMPLETED"):
                 # A binding campaign-stop condition persists and refuses any
                 # further arm admission.
@@ -1912,9 +2068,16 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
                 if proc is not None:
                     OWNED_PROCESS_GROUPS.discard(proc.pid)
     except Exception as exc:
-        result["status"] = "BLOCKED"
-        result["reason"] = f"execution refused: {type(exc).__name__}"
+        status = "BLOCKED"
+        reason = f"execution refused: {type(exc).__name__}"
+        # E3B1C-F01R2 invariant (7): exceptions must never bypass cleanup or
+        # ownership deregistration. Finalization is attempted by the inner
+        # finally before this handler runs; here we guarantee the remaining
+        # cleanup and the registry discard.
+        cleanup_once()
     finally:
+        if proc is not None:
+            OWNED_PROCESS_GROUPS.discard(proc.pid)
         try:
             lock_ctx.__exit__(None, None, None)
         except Exception:
@@ -1930,7 +2093,8 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
     result["status"] = status
     result["reason"] = reason
     result["elapsed_seconds"] = time.monotonic() - started if started is not None else 0.0
-    if not finalization_ok or not cleanup_verified or canonical is None:
+    if (not finalization_ok or not cleanup_verified or not evidence_ok
+            or not result["process_created"] or status == "BLOCKED" or canonical is None):
         result["publication"] = {"allowed": False, "reason": "finalization or cleanup verification failure"}
     elif observation_session is not None and status != "COMPLETED":
         result["publication"] = {"allowed": False, "reason": "observation qualification failed"}
