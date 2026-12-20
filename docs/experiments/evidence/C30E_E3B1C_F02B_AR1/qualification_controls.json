@@ -1,0 +1,67 @@
+{
+  "actual_colibri_model_launches": 0,
+  "controls": {
+    "control_a_unknown_identity": {
+      "detail": {
+        "detail": "unknown identity refused",
+        "passed": true
+      },
+      "passed": true
+    },
+    "control_b_fabricated_receipt": {
+      "detail": {
+        "detail": "fabricated receipt rejected",
+        "passed": true
+      },
+      "passed": true
+    },
+    "control_c_discovery_only_identity": {
+      "detail": {
+        "detail": "discovery-only identity refused",
+        "passed": true
+      },
+      "passed": true
+    },
+    "control_d_stale_or_replaced_identity": {
+      "detail": {
+        "detail": "stale identity refused",
+        "passed": true
+      },
+      "passed": true
+    },
+    "control_e_ambiguous_ownership": {
+      "detail": {
+        "detail": "ambiguous identity refused",
+        "passed": true
+      },
+      "passed": true
+    },
+    "control_f_valid_simulated_ownership": {
+      "detail": {
+        "detail": "valid ownership reached recording backend",
+        "passed": true
+      },
+      "passed": true
+    },
+    "control_g_backend_denial_or_failure": {
+      "detail": {
+        "detail": "backend denial recorded",
+        "passed": true
+      },
+      "passed": true
+    },
+    "control_h_attempted_gateway_bypass": {
+      "detail": {
+        "detail": "gateway bypass rejected by guard",
+        "passed": true
+      },
+      "passed": true
+    }
+  },
+  "count": 8,
+  "ok": true,
+  "passed": 8,
+  "real_process_operations": false,
+  "schema": "c30e.e3b1c-f02b-ar1.deterministic-qualification-controls/1",
+  "scope": "deterministic qualification controls only; production lifecycle NOT qualified"
+}
