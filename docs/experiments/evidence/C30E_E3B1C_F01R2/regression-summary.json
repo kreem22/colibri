@@ -1,0 +1,632 @@
+{
+  "all_exit_zero": true,
+  "scope": "model-free regression, not architectural acceptance",
+  "suite_count": 17,
+  "suites": {
+    "e3a_runtime_readiness": {
+      "admission": {
+        "decision": {
+          "fail_closed": false,
+          "ok": true,
+          "phase": "launch",
+          "reason": "launch thresholds satisfied"
+        },
+        "facts": {
+          "concurrent_large_model_risk": false,
+          "disk_free_gib": 129.75284576416016,
+          "memory_free_percent": 81,
+          "process_discovery_status": "ok",
+          "readings_valid": true,
+          "risk_class_names": [],
+          "swap_used_mib": 792.44
+        }
+      },
+      "control_verdicts": {},
+      "exit_code": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_sha256": "54590a876088abe98a2cb16812feab11e7adec85d45071721cbdf018b72acd59",
+      "top_level": {
+        "count": 21,
+        "ok": true,
+        "passed": 21
+      }
+    },
+    "e3b0r1_repro": {
+      "admission": {
+        "decision": {
+          "fail_closed": false,
+          "ok": true,
+          "phase": "launch",
+          "reason": "launch thresholds satisfied"
+        },
+        "facts": {
+          "concurrent_large_model_risk": false,
+          "disk_free_gib": 129.75293350219727,
+          "memory_free_percent": 81,
+          "process_discovery_status": "ok",
+          "readings_valid": true,
+          "risk_class_names": [],
+          "swap_used_mib": 792.44
+        }
+      },
+      "control_verdicts": {},
+      "exit_code": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_sha256": "6741e2917338b8c5ef1ba849dd5ecfb8ec71de2cf12be339b87bf6de97c5cade",
+      "top_level": {
+        "actual_colibri_model_launches": 0,
+        "residuals_present": 0,
+        "schema": "c30e.e3b0r1.residual-reproduction/1"
+      }
+    },
+    "e3b0r2_repro": {
+      "admission": {
+        "decision": {
+          "fail_closed": false,
+          "ok": true,
+          "phase": "launch",
+          "reason": "launch thresholds satisfied"
+        },
+        "facts": {
+          "concurrent_large_model_risk": false,
+          "disk_free_gib": 129.75292205810547,
+          "memory_free_percent": 81,
+          "process_discovery_status": "ok",
+          "readings_valid": true,
+          "risk_class_names": [],
+          "swap_used_mib": 792.44
+        }
+      },
+      "control_verdicts": {},
+      "exit_code": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_sha256": "8ecf724448fe73bcf40a129c947fb21b153412b731faa06b7bddadb5da5d7c3f",
+      "top_level": {
+        "actual_colibri_model_launches": 0,
+        "residuals_present": 0,
+        "schema": "c30e.e3b0r2.residual-reproduction/1"
+      }
+    },
+    "e3b1a_repro": {
+      "admission": {
+        "decision": {
+          "fail_closed": false,
+          "ok": true,
+          "phase": "launch",
+          "reason": "launch thresholds satisfied"
+        },
+        "facts": {
+          "concurrent_large_model_risk": false,
+          "disk_free_gib": 129.75291061401367,
+          "memory_free_percent": 81,
+          "process_discovery_status": "ok",
+          "readings_valid": true,
+          "risk_class_names": [],
+          "swap_used_mib": 792.44
+        }
+      },
+      "control_verdicts": {},
+      "exit_code": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_sha256": "96431a2fd40b5d94bc8044fd3610bacf8c58188b5ef06d37e05286c55e4f4f4c",
+      "top_level": {
+        "actual_colibri_model_launches": 0,
+        "residuals_present": 0,
+        "schema": "c30e.e3b1a.residual-reproduction/1"
+      }
+    },
+    "e3b1ar1_repro": {
+      "admission": {
+        "decision": {
+          "fail_closed": false,
+          "ok": true,
+          "phase": "launch",
+          "reason": "launch thresholds satisfied"
+        },
+        "facts": {
+          "concurrent_large_model_risk": false,
+          "disk_free_gib": 129.7528533935547,
+          "memory_free_percent": 81,
+          "process_discovery_status": "ok",
+          "readings_valid": true,
+          "risk_class_names": [],
+          "swap_used_mib": 792.44
+        }
+      },
+      "control_verdicts": {},
+      "exit_code": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_sha256": "95f78fdbf3632bc502646ce53fe214ab6e3bf66ed153ee23689ff2555eac29b4",
+      "top_level": {
+        "actual_colibri_model_launches": 0,
+        "count": 8,
+        "reproduced": 0
+      }
+    },
+    "e3b1c_f01_ownership": {
+      "admission": {
+        "decision": {
+          "fail_closed": false,
+          "ok": true,
+          "phase": "launch",
+          "reason": "launch thresholds satisfied"
+        },
+        "facts": {
+          "concurrent_large_model_risk": false,
+          "disk_free_gib": 129.75394439697266,
+          "memory_free_percent": 81,
+          "process_discovery_status": "ok",
+          "readings_valid": true,
+          "risk_class_names": [],
+          "swap_used_mib": 792.44
+        }
+      },
+      "control_verdicts": {
+        "aggregate_cleanup_deadline": true,
+        "ambiguity_fails_closed": true,
+        "baseline_ownership_defect_reproduced": true,
+        "incomplete_discovery_cannot_qualify_cleanup": true,
+        "real_topology_corrected_ownership_and_cleanup": true,
+        "sanitized_bounded_evidence": true,
+        "stale_reused_and_reparenting": true,
+        "unrelated_competitor_causes_required_stop": true,
+        "unrelated_same_group_not_registered": true
+      },
+      "exit_code": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_sha256": "b2903fbfbdc91e4d17289e9d97fec419cbd34e51c5fc72f17bb61ddd68b787ef",
+      "top_level": {
+        "actual_colibri_model_launches": 0,
+        "count": 9,
+        "ok": true,
+        "passed": 9,
+        "schema": "c30e.e3b1c-f01.ownership-controls/1"
+      }
+    },
+    "e3b1c_f01r1_ownership": {
+      "admission": {
+        "decision": {
+          "fail_closed": false,
+          "ok": true,
+          "phase": "launch",
+          "reason": "launch thresholds satisfied"
+        },
+        "facts": {
+          "concurrent_large_model_risk": false,
+          "disk_free_gib": 129.75401306152344,
+          "memory_free_percent": 81,
+          "process_discovery_status": "ok",
+          "readings_valid": true,
+          "risk_class_names": [],
+          "swap_used_mib": 792.44
+        }
+      },
+      "control_verdicts": {
+        "abandoned_probe_worker_cannot_mutate": true,
+        "baseline_ownership_defect_reproduced": true,
+        "early_root_exit_descendants_accounted": true,
+        "f01_mixed_group_never_signalled": true,
+        "f02_late_descendant_accounted": true,
+        "f03_unknown_ownership_fails_closed": true,
+        "f04_root_identity_reuse_rejected": true,
+        "f05_slow_probe_bound_enforced": true,
+        "real_topology_corrected_ownership_and_cleanup": true,
+        "retained_f01_controls": true,
+        "stale_zombie_not_a_survivor": true,
+        "unrelated_competitor_survives_then_teardown": true
+      },
+      "exit_code": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_sha256": "5413d40023df239fcf98114c819670a1e1f54072a7769ce88b0aa15c24b31913",
+      "top_level": {
+        "actual_colibri_model_launches": 0,
+        "count": 12,
+        "ok": true,
+        "passed": 12,
+        "schema": "c30e.e3b1c-f01r1.ownership-controls/1"
+      }
+    },
+    "e3b1c_f01r2_ownership": {
+      "admission": {
+        "decision": {
+          "fail_closed": false,
+          "ok": true,
+          "phase": "launch",
+          "reason": "launch thresholds satisfied"
+        },
+        "facts": {
+          "concurrent_large_model_risk": false,
+          "disk_free_gib": 129.75406646728516,
+          "memory_free_percent": 81,
+          "process_discovery_status": "ok",
+          "readings_valid": true,
+          "risk_class_names": [],
+          "swap_used_mib": 792.44
+        }
+      },
+      "control_verdicts": {
+        "a_root_identity_change_refuses_cleanup": true,
+        "b_contradictory_observations_never_signaled": true,
+        "c_discovery_gap_blocks_qualification": true,
+        "d_stale_parent_never_enrols_impostor": true,
+        "e_normal_ownership_qualifies": true,
+        "f_reparenting_and_late_descendant_retained": true,
+        "g_exhausted_deadline_measured": true,
+        "h_exceptional_execution_finalizes_and_deregisters": true,
+        "i_deadline_anchors_at_creation": true,
+        "j_evidence_failure_still_finalizes": true,
+        "k_finalization_failure_blocks_success": true,
+        "l_initial_adoption_respects_creation_deadline": true,
+        "m_authority_checked_between_signals": true,
+        "n_classification_uses_current_authority": true,
+        "o_unknown_cleanup_cannot_fabricate_success": true
+      },
+      "exit_code": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_sha256": "220779c4667fbc26c8a973a9daebe0e0b3811bf7b87d6baf210fd598ef6cec56",
+      "top_level": {
+        "actual_colibri_model_launches": 0,
+        "count": 15,
+        "ok": true,
+        "passed": 15,
+        "schema": "c30e.e3b1c-f01r2.ownership-invariant-controls/1"
+      }
+    },
+    "test_c30e_cctv_m5br2_protocol": {
+      "admission": {
+        "decision": {
+          "fail_closed": false,
+          "ok": true,
+          "phase": "launch",
+          "reason": "launch thresholds satisfied"
+        },
+        "facts": {
+          "concurrent_large_model_risk": false,
+          "disk_free_gib": 129.75294494628906,
+          "memory_free_percent": 81,
+          "process_discovery_status": "ok",
+          "readings_valid": true,
+          "risk_class_names": [],
+          "swap_used_mib": 792.44
+        }
+      },
+      "controls_passed": 12,
+      "exit_code": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_sha256": "1b2f3cdb9c3b9216e34ba6efb2a46b2e6a481e8dc711e935eb59d104c66a0724",
+      "success_marker_present": true
+    },
+    "test_e3b0_campaign_safety": {
+      "admission": {
+        "decision": {
+          "fail_closed": false,
+          "ok": true,
+          "phase": "launch",
+          "reason": "launch thresholds satisfied"
+        },
+        "facts": {
+          "concurrent_large_model_risk": false,
+          "disk_free_gib": 129.7518539428711,
+          "memory_free_percent": 81,
+          "process_discovery_status": "ok",
+          "readings_valid": true,
+          "risk_class_names": [],
+          "swap_used_mib": 792.44
+        }
+      },
+      "control_verdicts": {
+        "campaign_lock": true,
+        "environment": true,
+        "identity": true,
+        "launch_budget": true,
+        "privacy": true,
+        "resource_monitor": true,
+        "supervisor": true,
+        "thresholds": true
+      },
+      "exit_code": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_sha256": "963b4eb7477ea891a4a313af79547f303a8aad7aa769b302ccf4ead12e974558",
+      "top_level": {
+        "actual_colibri_model_launches": 0,
+        "count": 8,
+        "ok": true,
+        "passed": 8,
+        "schema": "c30e.e3b0.synthetic-safety-controls/2"
+      }
+    },
+    "test_e3b0r1_integrated": {
+      "admission": {
+        "decision": {
+          "fail_closed": false,
+          "ok": true,
+          "phase": "launch",
+          "reason": "launch thresholds satisfied"
+        },
+        "facts": {
+          "concurrent_large_model_risk": false,
+          "disk_free_gib": 129.75190353393555,
+          "memory_free_percent": 81,
+          "process_discovery_status": "ok",
+          "readings_valid": true,
+          "risk_class_names": [],
+          "swap_used_mib": 792.44
+        }
+      },
+      "control_verdicts": {
+        "integrated_admission_and_budget": true,
+        "integrated_negative_mutations": true,
+        "integrated_positive": true,
+        "integrated_publication": true,
+        "integrated_supervisor": true,
+        "residual_A_executable_identity": true,
+        "residual_B_canonical_arm": true,
+        "residual_C_exact_thresholds": true,
+        "residual_D_external_authority": true,
+        "residual_E_typed_publication": true,
+        "residual_F_competition_status": true
+      },
+      "exit_code": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_sha256": "1fcd24b5ad1b99989ab7a5bc9385e5a9e76eee94e4da17f5a0eff4bb0ccd18a3",
+      "top_level": {
+        "actual_colibri_model_launches": 0,
+        "count": 11,
+        "ok": true,
+        "passed": 11,
+        "schema": "c30e.e3b0r1.integrated-controls/1"
+      }
+    },
+    "test_e3b0r2_focused": {
+      "admission": {
+        "decision": {
+          "fail_closed": false,
+          "ok": true,
+          "phase": "launch",
+          "reason": "launch thresholds satisfied"
+        },
+        "facts": {
+          "concurrent_large_model_risk": false,
+          "disk_free_gib": 129.75182342529297,
+          "memory_free_percent": 81,
+          "process_discovery_status": "ok",
+          "readings_valid": true,
+          "risk_class_names": [],
+          "swap_used_mib": 792.44
+        }
+      },
+      "control_verdicts": {
+        "f01_actual_revision": true,
+        "f01_command_binding": true,
+        "f02_ownership_authority": true,
+        "f02_probe_status": true,
+        "f02_reading_domain": true,
+        "f03_probe_timeout": true,
+        "f04_cleanup_budget": true,
+        "f04_immediate_breach": true,
+        "f04_monitor_failure": true,
+        "f04_parent_exit_survivor": true,
+        "f04_unverified_cleanup_blocks": true,
+        "f05_finalization_failure": true,
+        "f05_process_creation_failure": true,
+        "f06_configuration_authority": true,
+        "f06_recorder_evidence_bindings": true,
+        "f07_derived_observer_authority": true,
+        "integrated_authority_boundary": true
+      },
+      "exit_code": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_sha256": "d88afc5c8cdd4954cd6f6621439648e2cf9cdb33a5e17bca1ce53d17914ca5c2",
+      "top_level": {
+        "actual_colibri_model_launches": 0,
+        "count": 17,
+        "ok": true,
+        "passed": 17,
+        "schema": "c30e.e3b0r2.focused-controls/1"
+      }
+    },
+    "test_e3b1a_adapter": {
+      "admission": {
+        "decision": {
+          "fail_closed": false,
+          "ok": true,
+          "phase": "launch",
+          "reason": "launch thresholds satisfied"
+        },
+        "facts": {
+          "concurrent_large_model_risk": false,
+          "disk_free_gib": 129.75171279907227,
+          "memory_free_percent": 81,
+          "process_discovery_status": "ok",
+          "readings_valid": true,
+          "risk_class_names": [],
+          "swap_used_mib": 792.44
+        }
+      },
+      "control_verdicts": {
+        "accepted_interface_inventory": true,
+        "adapter_arm_plan": true,
+        "adapter_source_semantics": true,
+        "comparison_logic": true,
+        "e1_accounting_interface": true,
+        "four_arm_model_free_rehearsal": true,
+        "integrated_publication_sentinel": true,
+        "observer_evidence_adapter": true,
+        "production_authority_refusals": true,
+        "protocol_connection": true,
+        "residual_A_persistence_failure": true,
+        "residual_B_unresolved_reservation": true,
+        "residual_C_empty_discovery": true,
+        "residual_D_persistent_campaign_stop": true,
+        "residual_E_blocking_probe": true
+      },
+      "exit_code": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_sha256": "75569234dac55b0b3c29aae264f76f83046f598a084d410b5cabb16d7eb8943f",
+      "top_level": {
+        "actual_colibri_model_launches": 0,
+        "count": 15,
+        "ok": true,
+        "passed": 15,
+        "schema": "c30e.e3b1a.focused-controls/1"
+      }
+    },
+    "test_e3b1ar1_integration": {
+      "admission": {
+        "decision": {
+          "fail_closed": false,
+          "ok": true,
+          "phase": "launch",
+          "reason": "launch thresholds satisfied"
+        },
+        "facts": {
+          "concurrent_large_model_risk": false,
+          "disk_free_gib": 129.75037002563477,
+          "memory_free_percent": 81,
+          "process_discovery_status": "ok",
+          "readings_valid": true,
+          "risk_class_names": [],
+          "swap_used_mib": 792.44
+        }
+      },
+      "control_verdicts": {
+        "accepted_fixture_verification": true,
+        "accounting_domains": true,
+        "accounting_scope": true,
+        "cleanup_discovery_and_budget": true,
+        "comparisons_domains": true,
+        "comparisons_identity": true,
+        "production_boundary": true,
+        "recorder_authority": true,
+        "recorder_reconciliation": true,
+        "timeout_and_failed_stop_persistence": true
+      },
+      "exit_code": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_sha256": "7620e7d62f9979376a31f6a6cc6b775784712a306020c26741f01e5f5678abc6",
+      "top_level": {
+        "actual_colibri_model_launches": 0,
+        "count": 10,
+        "passed": 10
+      }
+    },
+    "test_e3b1b_preflight": {
+      "admission": {
+        "decision": {
+          "fail_closed": false,
+          "ok": true,
+          "phase": "launch",
+          "reason": "launch thresholds satisfied"
+        },
+        "facts": {
+          "concurrent_large_model_risk": false,
+          "disk_free_gib": 129.7503204345703,
+          "memory_free_percent": 81,
+          "process_discovery_status": "ok",
+          "readings_valid": true,
+          "risk_class_names": [],
+          "swap_used_mib": 792.44
+        }
+      },
+      "control_verdicts": {},
+      "exit_code": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_sha256": "729757d80c338b3c00a55d31804037b104a128327af7e4f83fad778c39a23210",
+      "top_level": {
+        "actual_colibri_model_launches": 0,
+        "passed": true
+      }
+    },
+    "test_e3b1br1_fresh_reader": {
+      "admission": {
+        "decision": {
+          "fail_closed": false,
+          "ok": true,
+          "phase": "launch",
+          "reason": "launch thresholds satisfied"
+        },
+        "facts": {
+          "concurrent_large_model_risk": false,
+          "disk_free_gib": 129.75039291381836,
+          "memory_free_percent": 81,
+          "process_discovery_status": "ok",
+          "readings_valid": true,
+          "risk_class_names": [],
+          "swap_used_mib": 792.44
+        }
+      },
+      "control_verdicts": {
+        "accepted_17_event_fixture": true,
+        "allocation_violations": true,
+        "cpu_footage_without_gpu_chains": true,
+        "historical_replay_obligations_preserved": true,
+        "incomplete_settlement_and_loss": true,
+        "metal_footage_different_command_counts": true,
+        "missing_malformed_substituted": true,
+        "production_entry_standin": true,
+        "route_dependent_expectations_unavailable": true,
+        "supervised_lifecycle_standin": true,
+        "wrong_identity": true
+      },
+      "exit_code": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_sha256": "11687f1213747ab6d61c9ccb05788feccebe0d2dd35a384b76bbcf5a49830e73",
+      "top_level": {
+        "actual_colibri_model_launches": 0,
+        "count": 11,
+        "ok": true,
+        "passed": 11,
+        "schema": "c30e.e3b1br1.fresh-controls/1"
+      }
+    },
+    "test_e3b1br2_connection": {
+      "admission": {
+        "decision": {
+          "fail_closed": false,
+          "ok": true,
+          "phase": "launch",
+          "reason": "launch thresholds satisfied"
+        },
+        "facts": {
+          "concurrent_large_model_risk": false,
+          "disk_free_gib": 129.74924087524414,
+          "memory_free_percent": 81,
+          "process_discovery_status": "ok",
+          "readings_valid": true,
+          "risk_class_names": [],
+          "swap_used_mib": 792.44
+        }
+      },
+      "control_verdicts": {
+        "allocation_controls_f03": true,
+        "authority_refusal_controls": true,
+        "authorized_stand_in_execution": true,
+        "campaign_budget_persistence": true,
+        "extraction_failure_and_campaign_stop": true,
+        "fabricated_provenance_refused": true,
+        "inferior_exit_status_control": true,
+        "metal_on_workflow": true,
+        "missing_model_environment_refused": true,
+        "observer_off_arm_no_recorder_evidence": true,
+        "owned_cleanup_hang_control": true,
+        "prepared_plan_describes_executable_connection": true,
+        "protocol_failure_control": true,
+        "provenance_refusal_controls": true,
+        "real_debugger_workflow_success": true,
+        "substituted_ledger_refused": true,
+        "substituted_target_configuration_refused": true
+      },
+      "exit_code": 0,
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdout_sha256": "fea0a98509d0bc27cdbd080cba9fd35d44161474986e31eb73645e49057cd030",
+      "top_level": {
+        "actual_colibri_model_launches": 0,
+        "count": 17,
+        "ok": true,
+        "passed": 17,
+        "schema": "c30e.e3b1br2.connection-controls/1"
+      }
+    }
+  },
+  "tested_revision": "be57b352764c26780ad01a3107aa23cec32cd72e"
+}

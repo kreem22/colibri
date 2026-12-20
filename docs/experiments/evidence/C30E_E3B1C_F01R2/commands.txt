@@ -1,0 +1,67 @@
+E3B1C-F01R2 — PARTIAL / ARCHITECTURALLY BLOCKED, not architecture acceptance.
+Review baseline e471b11905942d2e4f3ad485af7944a900fb939d
+Tested implementation be57b352764c26780ad01a3107aa23cec32cd72e
+Protected baseline 0c6f18b4a2b3286a69a0f51d4952a1166cecf7b5
+
+Recovery: git worktree list; git status --porcelain=v2 --untracked-files=all;
+git diff --binary HEAD; git diff --cached --binary; git rev-parse HEAD;
+git ls-remote fork refs/heads/review/C30E-F01-ownership refs/heads/feature-C30E-CCTV.
+Copies under ~/colibri-recovery/F01R2-recovery-20261220-164308/, directory 0700.
+Original/copy SHA-256 verification 5/5; inventory records all five exact hashes.
+
+Independent baseline reproduction:
+Export c/tests/e3b0_campaign.py from git show e471b119 into disposable c/tests.
+Copy the recovered /tmp/f01r2_repro.py into that disposable directory, replacing
+ONLY its sys.path.insert directory with the disposable c/tests path.
+python3 disposable/repro.py
+All A–D outputs exactly match baseline-counterexamples.json.
+No current working source was reverted and all baseline signal calls mocked.
+
+At the exact tested implementation commit:
+python3 -m py_compile c/tests/e3b0_campaign.py c/tests/e3b1c_f01r2_ownership.py
+python3 c/tests/e3b1c_f01r2_ownership.py             # 15/15; all lifecycle/signals mocked
+python3 c/tests/e3b1c_f01r1_ownership.py             # 12/12; retained real LLDB
+python3 c/tests/e3b1c_f01_ownership.py               # 9/9; retained real LLDB
+python3 c/tests/test_e3b0_campaign_safety.py         # 8/8
+python3 c/tests/test_e3b0r1_integrated.py            # 11/11
+python3 c/tests/test_e3b0r2_focused.py               # 17/17
+python3 c/tests/test_e3b1a_adapter.py                # 15/15
+python3 c/tests/test_e3b1ar1_integration.py           # 10/10
+python3 c/tests/test_e3b1b_preflight.py              # PASS
+python3 c/tests/test_e3b1br1_fresh_reader.py         # 11/11
+python3 c/tests/test_e3b1br2_connection.py           # 17/17
+python3 c/tests/test_c30e_cctv_m5br2_protocol.py     # 12 protocol controls
+python3 c/tests/e3b0r1_repro.py                     # 0/6 residuals present
+python3 c/tests/e3b0r2_repro.py                     # 0/7
+python3 c/tests/e3b1a_repro.py                      # 0/5
+python3 c/tests/e3b1ar1_repro.py                    # 0/8
+python3 c/tests/e3a_runtime_readiness.py            # 21/21
+
+Run suites sequentially, not concurrently. Immediately before each live suite,
+resource_facts() and monitor_decision(facts, phase="launch") must pass unchanged.
+Never use dummy healthy facts to authorize a real host fixture. The deterministic
+F01R2 suite has no actual process creation.
+
+Host mechanism probe (only after unchanged host admission passes):
+clang -Wall -Wextra -O1 c/tests/e3b1c_f01r2_lifecycle_probe.c -o "$PROBE"
+"$PROBE"                                          # exit 0; owned direct child only
+xcrun lldb --batch \
+  -o 'settings set target.disable-aslr false' \
+  -o 'process launch --stop-at-entry' \
+  -o 'script p=lldb.debugger.GetSelectedTarget().GetProcess(); e=p.Kill(); print("F01R2_KILL", e.Success(), p.GetState()==lldb.eStateExited)' \
+  -- "$PROBE" --debugger-child                     # F01R2_KILL True True
+
+The C probe includes independent 5/8-second watchdogs; LLDB wrapper timeout 20 s.
+Only the created child's audit token is used. This does not prove PID reuse,
+version wrap, complete ancestry coverage, or race-free LLDB failure semantics.
+No new lifecycle mechanism was integrated into the supervisor.
+
+Qualification runner captured live ancestry and start markers for test descendants.
+Only its own captured residual fixture was torn down. The four pre-existing
+unrelated fixtures were preserved, with identity rows unchanged.
+The pre-existing F01 synthetic PID signal-mocking defect found in precommit
+runs is explicitly recorded in the working record; final runs use corrected mocks.
+
+git diff --quiet 0c6f18b4 -- each protected path   # 11/11 unchanged
+shasum -a 256 -c SHA256SUMS                      # from evidence directory
+No raw protocol text, raw environment, authority material or model paths published.

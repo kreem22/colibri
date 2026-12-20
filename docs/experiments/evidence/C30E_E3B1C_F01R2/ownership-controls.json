@@ -1,0 +1,160 @@
+{
+  "actual_colibri_model_launches": 0,
+  "controls": {
+    "a_root_identity_change_refuses_cleanup": {
+      "detail": {
+        "ok": false,
+        "signals": [],
+        "surviving_owned": null
+      },
+      "passed": true
+    },
+    "b_contradictory_observations_never_signaled": {
+      "detail": {
+        "ok": false,
+        "signals": []
+      },
+      "passed": true
+    },
+    "c_discovery_gap_blocks_qualification": {
+      "detail": {
+        "gap_sticky": true,
+        "ok": false,
+        "signals_after_gap": []
+      },
+      "passed": true
+    },
+    "d_stale_parent_never_enrols_impostor": {
+      "detail": {
+        "impostor_enrolled": false,
+        "impostor_signalled": false
+      },
+      "passed": true
+    },
+    "e_normal_ownership_qualifies": {
+      "detail": {
+        "ok": true,
+        "signals": [],
+        "surviving_owned": []
+      },
+      "passed": true
+    },
+    "f_reparenting_and_late_descendant_retained": {
+      "detail": {
+        "late_descendant_enrolled": true,
+        "reparented_retained": true,
+        "signalled": [
+          8000,
+          8001,
+          8002
+        ]
+      },
+      "passed": true
+    },
+    "g_exhausted_deadline_measured": {
+      "detail": {
+        "overrun_measured": true,
+        "probes_after_expiry": 0,
+        "zero_budget_probes": 0
+      },
+      "passed": true
+    },
+    "h_exceptional_execution_finalizes_and_deregisters": {
+      "detail": {
+        "cleanup": {
+          "cleanup_calls": 1,
+          "cleanup_verified": false,
+          "finalizations": 1,
+          "registration_removed": true
+        },
+        "execution": {
+          "cleanup_calls": 1,
+          "cleanup_verified": true,
+          "finalizations": 1,
+          "registration_removed": true
+        }
+      },
+      "passed": true
+    },
+    "i_deadline_anchors_at_creation": {
+      "detail": {
+        "elapsed": 0.15000000000000568,
+        "finalizations": 1,
+        "process_created": true,
+        "status": "TIMEOUT"
+      },
+      "passed": true
+    },
+    "j_evidence_failure_still_finalizes": {
+      "detail": {
+        "evidence": {
+          "finalized": true,
+          "publication_allowed": false,
+          "registration_removed": true
+        },
+        "snapshot": {
+          "finalized": true,
+          "publication_allowed": false,
+          "registration_removed": true
+        }
+      },
+      "passed": true
+    },
+    "k_finalization_failure_blocks_success": {
+      "detail": {
+        "finalization_ok": false,
+        "finalize_calls": 1,
+        "recovery_required": true,
+        "registration_removed": true,
+        "status": "BLOCKED"
+      },
+      "passed": true
+    },
+    "l_initial_adoption_respects_creation_deadline": {
+      "detail": {
+        "adoption_timeouts": [
+          0.05000000000001137
+        ],
+        "cleanup_verified": false,
+        "finalizations": 1,
+        "no_post_expiry_probe": true
+      },
+      "passed": true
+    },
+    "m_authority_checked_between_signals": {
+      "detail": {
+        "authority_loss_blocked_second_signal": true,
+        "signals": [
+          [
+            8000,
+            15
+          ]
+        ]
+      },
+      "passed": true
+    },
+    "n_classification_uses_current_authority": {
+      "detail": {
+        "classification_risk": null,
+        "runtime_admitted": false
+      },
+      "passed": true
+    },
+    "o_unknown_cleanup_cannot_fabricate_success": {
+      "detail": {
+        "cleanup_calls": 1,
+        "cleanup_snapshot_fallback": false,
+        "cleanup_verified": false,
+        "finalizations": 1
+      },
+      "passed": true
+    }
+  },
+  "count": 15,
+  "mocked_signal_operations": true,
+  "ok": true,
+  "passed": 15,
+  "real_signals_to_simulated_identities": false,
+  "schema": "c30e.e3b1c-f01r2.ownership-invariant-controls/1",
+  "scope": "deterministic only; OS lifecycle authority NOT qualified"
+}

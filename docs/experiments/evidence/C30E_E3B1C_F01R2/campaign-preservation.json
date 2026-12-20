@@ -1,0 +1,21 @@
+{
+  "actual_colibri_model_launches": 0,
+  "campaigns": {
+    "e3b1c-prelaunch-20261220": {
+      "ledger_sha256": "e219d0c48a7bde6f2e5acfaca68af0f6be46e226058928b115b1ffa4dca22a18",
+      "read_only": true
+    },
+    "e3b1c-r2-1a4edac8": {
+      "ledger_sha256": "3e3f47ea0f45c52e87328b16fc7e6e1171c044594199d87031ca0e6989e51ddb",
+      "read_only": true
+    },
+    "e3b1c-r3-7a773c2a": {
+      "ledger_sha256": "affe6b9917bb7b1387cdf434c295eaf1180dfb7394690c44f40743873e9ee004",
+      "read_only": true
+    }
+  },
+  "no_recovery_reset_migration_or_ledger_write": true,
+  "production_authority_issued": false,
+  "r3_attempts_consumed": 1,
+  "r3_attempts_remaining": 3
+}

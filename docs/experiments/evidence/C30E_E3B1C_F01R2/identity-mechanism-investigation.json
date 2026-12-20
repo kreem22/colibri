@@ -1,0 +1,107 @@
+{
+  "actual_colibri_model_launches": 0,
+  "admission": {
+    "decision": {
+      "fail_closed": false,
+      "ok": true,
+      "phase": "launch",
+      "reason": "launch thresholds satisfied"
+    },
+    "facts": {
+      "concurrent_large_model_risk": false,
+      "disk_free_gib": 129.75281524658203,
+      "memory_free_percent": 81,
+      "process_discovery_status": "ok",
+      "readings_valid": true,
+      "risk_class_names": [],
+      "swap_used_mib": 792.44
+    }
+  },
+  "architecture": "arm64",
+  "audit_token_probe": {
+    "exit_code": 0,
+    "results": {
+      "direct_child_reaped": true,
+      "exact_token_terminated_own_child": true,
+      "external_process_signals": 0,
+      "kqueue_exit_seen": true,
+      "wrong_pidversion_rejected": true,
+      "wrong_token_errno": 3,
+      "wrong_token_return": 3
+    }
+  },
+  "disposition": "BLOCKED_EXISTING_ARCHITECTURE",
+  "headers": {
+    "usr/include/libproc.h": {
+      "sha256": "246d87709fc6b9157ce5cf3c475656ac48e0e1ae8bbdc46cf45acd34294448cd"
+    },
+    "usr/include/sys/event.h": {
+      "sha256": "435ed8fe99ae70c19404c3da14be6e2d217686ac256aed3b5df721b353dbb350"
+    }
+  },
+  "initial_probe_diagnostic": "First audit-token probe used an incorrect -1 return convention and exited 1; libproc.c returns errno VALUE. Corrected oracle; final probe exits 0.",
+  "lldb_kill": {
+    "exit_code": 0,
+    "markers": [
+      "F01R2_KILL True True"
+    ],
+    "scope": "single stopped model-free own inferior; not a race proof"
+  },
+  "lldb_version": [
+    "lldb-2103.0.34.407",
+    "Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)"
+  ],
+  "no_integration_of_new_mechanism": true,
+  "os": [
+    "ProductName:\t\tmacOS",
+    "ProductVersion:\t\t27.2.1",
+    "BuildVersion:\t\t26B131"
+  ],
+  "remaining_blockers": [
+    "ps snapshot plus kill(pid) is not atomic",
+    "Initial adoption and sampling can miss short-lived ancestry without an explicit discovery error",
+    "No birth-bound audit-token or retained task-port control for the entire debugger/helper/inferior tree",
+    "Kqueue exit observation is not termination authority; NOTE_TRACK unsupported since 10.5",
+    "LLDB SBProcess.Kill passes a stopped-own-inferior smoke check, not a race proof; upstream debugserver has numeric PID fallbacks"
+  ],
+  "source_parity_limit": "Upstream snapshots are source-grounding, not a claim of exact installed Apple debugserver/kernel source parity.",
+  "tested_revision": "be57b352764c26780ad01a3107aa23cec32cd72e",
+  "upstream_sources": {
+    "MachProcess.mm": {
+      "sha256": "5ce3f37d05d326a8965dbb8d224f18ad5d332b32b8c2b021276afcd9be8935ca",
+      "url": "https://raw.githubusercontent.com/llvm/llvm-project/main/lldb/tools/debugserver/source/MacOSX/MachProcess.mm"
+    },
+    "ProcessGDBRemote.cpp": {
+      "sha256": "9f69042ab7d1cb97369c254a15b84545ced8d036b61f0b746a48535ce950049b",
+      "url": "https://raw.githubusercontent.com/llvm/llvm-project/main/lldb/source/Plugins/Process/gdb-remote/ProcessGDBRemote.cpp"
+    },
+    "SBProcess.cpp": {
+      "sha256": "3a34286f9817cb7dfbf7c8fc506d4df9b894983550a452ef4c4b1a85c4669b83",
+      "url": "https://raw.githubusercontent.com/llvm/llvm-project/main/lldb/source/API/SBProcess.cpp"
+    },
+    "event.h": {
+      "sha256": "a172b971272e10ced09ea58b2d74aea333901b8a7ed27864a261df79adc4714c",
+      "url": "https://raw.githubusercontent.com/apple-oss-distributions/xnu/main/bsd/sys/event.h"
+    },
+    "kern_proc.c": {
+      "sha256": "34f745a213769ffa47b4edace6e3e158f654075def1b0fe50edf97f9bf53589d",
+      "url": "https://raw.githubusercontent.com/apple-oss-distributions/xnu/main/bsd/kern/kern_proc.c"
+    },
+    "kern_sig.c": {
+      "sha256": "343742eb42c5b584c529d348f9772ce03ffedd3be9d986badd60692459b6acdf",
+      "url": "https://raw.githubusercontent.com/apple-oss-distributions/xnu/main/bsd/kern/kern_sig.c"
+    },
+    "libproc.c": {
+      "sha256": "5c8a771427e04c5e1d55c4cdf5a077f3b52c5be4a091683b970084bfdda76df2",
+      "url": "https://raw.githubusercontent.com/apple-oss-distributions/xnu/main/libsyscall/wrappers/libproc/libproc.c"
+    },
+    "proc_info.c": {
+      "sha256": "557092f14fbad3341100f59e0391d2e812c54b79a7404c89b2af97471ad67082",
+      "url": "https://raw.githubusercontent.com/apple-oss-distributions/xnu/main/bsd/kern/proc_info.c"
+    },
+    "task.c": {
+      "sha256": "f5ea4822b15aca636c4d940679e878904729b88acf312821d2ebacbf69312f71",
+      "url": "https://raw.githubusercontent.com/apple-oss-distributions/xnu/main/osfmk/kern/task.c"
+    }
+  }
+}

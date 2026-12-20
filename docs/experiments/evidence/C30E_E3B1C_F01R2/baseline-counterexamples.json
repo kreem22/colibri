@@ -1,0 +1,61 @@
+{
+  "counterexamples": {
+    "A": {
+      "ambiguous": true,
+      "ok": true,
+      "signals": [],
+      "surviving_owned": [],
+      "termination_initiated": true
+    },
+    "B": {
+      "ambiguous": true,
+      "ok": true,
+      "signals_despite_ambiguous": [
+        [
+          8101,
+          15
+        ]
+      ],
+      "surviving_owned": []
+    },
+    "C": {
+      "gap_accounted_in_result": false,
+      "ok": true,
+      "signals": [],
+      "snapshot_ambiguous": false,
+      "surviving_owned": []
+    },
+    "D": {
+      "impostor_signalled": true,
+      "ok": false,
+      "owned_pids": [
+        7000,
+        7001,
+        7099
+      ],
+      "parent_in_observation": false,
+      "signals": [
+        [
+          7001,
+          15
+        ],
+        [
+          7099,
+          15
+        ],
+        [
+          7001,
+          9
+        ],
+        [
+          7099,
+          9
+        ]
+      ]
+    }
+  },
+  "mocked_signal_operations": true,
+  "no_real_signals_to_simulated_identities": true,
+  "schema": "c30e.e3b1c-f01r2.baseline-counterexamples/1",
+  "source_revision": "e471b11905942d2e4f3ad485af7944a900fb939d"
+}

@@ -1,0 +1,17 @@
+{
+  "decision": {
+    "fail_closed": false,
+    "ok": true,
+    "phase": "launch",
+    "reason": "launch thresholds satisfied"
+  },
+  "facts": {
+    "concurrent_large_model_risk": false,
+    "disk_free_gib": 129.75281524658203,
+    "memory_free_percent": 81,
+    "process_discovery_status": "ok",
+    "readings_valid": true,
+    "risk_class_names": [],
+    "swap_used_mib": 792.44
+  }
+}

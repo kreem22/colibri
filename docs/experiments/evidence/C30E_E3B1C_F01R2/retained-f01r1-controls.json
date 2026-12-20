@@ -1,0 +1,166 @@
+{
+  "actual_colibri_model_launches": 0,
+  "control_kind": {
+    "abandoned_probe_worker_cannot_mutate": "deterministic-synthetic-observation-mocked-signals",
+    "baseline_ownership_defect_reproduced": "deterministic-synthetic-observation-mocked-signals",
+    "early_root_exit_descendants_accounted": "deterministic-synthetic-observation-mocked-signals",
+    "f01_mixed_group_never_signalled": "deterministic-synthetic-observation-mocked-signals",
+    "f02_late_descendant_accounted": "deterministic-synthetic-observation-mocked-signals",
+    "f03_unknown_ownership_fails_closed": "deterministic-synthetic-observation-mocked-signals",
+    "f04_root_identity_reuse_rejected": "deterministic-synthetic-observation-mocked-signals",
+    "f05_slow_probe_bound_enforced": "deterministic-synthetic-observation-mocked-signals",
+    "real_topology_corrected_ownership_and_cleanup": "real-host-topology-and-live-resource-probe",
+    "retained_f01_controls": "deterministic-synthetic-observation-mocked-signals",
+    "stale_zombie_not_a_survivor": "deterministic-synthetic-observation-mocked-signals",
+    "unrelated_competitor_survives_then_teardown": "real-host-topology-and-live-resource-probe"
+  },
+  "controls": {
+    "abandoned_probe_worker_cannot_mutate": {
+      "detail": {
+        "after": [
+          8500
+        ],
+        "before": [
+          8500
+        ],
+        "ignored": 1
+      },
+      "passed": true
+    },
+    "baseline_ownership_defect_reproduced": {
+      "detail": {
+        "baseline_false_competition": true,
+        "corrected_owned": [
+          1000,
+          1001,
+          1002
+        ]
+      },
+      "passed": true
+    },
+    "early_root_exit_descendants_accounted": {
+      "detail": {
+        "descendant_signalled": true,
+        "ok": false,
+        "root_already_exited": true
+      },
+      "passed": true
+    },
+    "f01_mixed_group_never_signalled": {
+      "detail": {
+        "cleanup_ok": false,
+        "group_signals": [],
+        "signalled_pids": [
+          8000,
+          8001
+        ]
+      },
+      "passed": true
+    },
+    "f02_late_descendant_accounted": {
+      "detail": {
+        "late_child_signalled": true,
+        "observations": 15,
+        "ok": false,
+        "surviving_owned": [
+          8100,
+          8101,
+          8102
+        ]
+      },
+      "passed": true
+    },
+    "f03_unknown_ownership_fails_closed": {
+      "detail": {
+        "ok": false,
+        "reason": "process discovery incomplete: gap during cleanup; a later readable observation does not close the unresolved ownership gap; cleanup cannot qualify",
+        "signals": {
+          "kill": [],
+          "killpg": []
+        }
+      },
+      "passed": true
+    },
+    "f04_root_identity_reuse_rejected": {
+      "detail": {
+        "ambiguous": true,
+        "identity_precision": "seconds-resolution ps lstart; not a race-free identity guarantee; fail closed on any mismatch",
+        "root_dropped": true
+      },
+      "passed": true
+    },
+    "f05_slow_probe_bound_enforced": {
+      "detail": {
+        "bounded": false,
+        "budget_seconds": 0.4,
+        "cleanup_elapsed_seconds": 5.0,
+        "ok": false
+      },
+      "passed": true
+    },
+    "real_topology_corrected_ownership_and_cleanup": {
+      "detail": {
+        "cleanup": {
+          "cleanup_elapsed_seconds": 0.1775592080084607,
+          "ok": true,
+          "surviving_owned": []
+        },
+        "evidence_bytes": 1302,
+        "owned_processes": [
+          {
+            "comm": "lldb",
+            "pgid": 1313,
+            "pid": 1313,
+            "ppid": 1280
+          },
+          {
+            "comm": "qwen36_fixture",
+            "pgid": 1319,
+            "pid": 1319,
+            "ppid": 1320
+          },
+          {
+            "comm": "debugserver",
+            "pgid": 1320,
+            "pid": 1320,
+            "ppid": 1313
+          }
+        ],
+        "status": "TIMEOUT"
+      },
+      "passed": true
+    },
+    "retained_f01_controls": {
+      "detail": {
+        "ambiguity_blocks": true,
+        "reparenting_retained": true,
+        "unverified_group_not_registered": true
+      },
+      "passed": true
+    },
+    "stale_zombie_not_a_survivor": {
+      "detail": {
+        "ok": true,
+        "zombie_survivors": []
+      },
+      "passed": true
+    },
+    "unrelated_competitor_survives_then_teardown": {
+      "detail": {
+        "competitor_alive_before_teardown": true,
+        "owned_cleanup_ok": true,
+        "reason": "runtime monitor stop: unresolved concurrent model/serving activity",
+        "risk_names": [
+          "qwen36_competitor"
+        ],
+        "status": "STOPPED"
+      },
+      "passed": true
+    }
+  },
+  "count": 12,
+  "ok": true,
+  "passed": 12,
+  "real_signals_to_simulated_identities": false,
+  "schema": "c30e.e3b1c-f01r1.ownership-controls/1"
+}

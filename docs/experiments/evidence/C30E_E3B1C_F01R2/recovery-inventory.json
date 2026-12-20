@@ -1,0 +1,55 @@
+{
+  "all_five_copies_verified": true,
+  "binary_diff_bytes": 22252,
+  "binary_diff_sha256": "81c92d584a3a29c766599f12f5f3882aca1bcebdecffbe0e3c805477f60ae183",
+  "branch": "review/C30E-F01-ownership",
+  "concurrent_worktree_writer_found": false,
+  "copies": [
+    {
+      "copy_sha256": "9a67e9401bc7ff3afa361ae451216b828559faf78b7f5ee90f17f81017edb80b",
+      "matched": true,
+      "original": "c/tests/e3b0_campaign.py",
+      "sha256": "9a67e9401bc7ff3afa361ae451216b828559faf78b7f5ee90f17f81017edb80b"
+    },
+    {
+      "copy_sha256": "8ba017901549f23d834979d88a26e6337f4a06925d5e35e06f95e80c9813f558",
+      "matched": true,
+      "original": "c/tests/e3b1c_f01r2_ownership.py",
+      "sha256": "8ba017901549f23d834979d88a26e6337f4a06925d5e35e06f95e80c9813f558"
+    },
+    {
+      "copy_sha256": "70426303b48870a14534634a3c1fe4e32d5f075944de255cdf30a744fb32d98c",
+      "matched": true,
+      "original": "docs/experiments/evidence/C30E_E3B1C_F01R2/baseline-counterexamples.json",
+      "sha256": "70426303b48870a14534634a3c1fe4e32d5f075944de255cdf30a744fb32d98c"
+    },
+    {
+      "copy_sha256": "f53e94dec3972b2968532fb4fab09f24b7414caa209d9dc8175b362e8afcdac9",
+      "matched": true,
+      "original": "/tmp/f01r2_repro.py",
+      "sha256": "f53e94dec3972b2968532fb4fab09f24b7414caa209d9dc8175b362e8afcdac9"
+    },
+    {
+      "copy_sha256": "720db9a9b8e60044f8b7d900d7d286956be80d64d451e3d85a04bfdb67fb88ad",
+      "matched": true,
+      "original": "/tmp/f01r2_working.md",
+      "sha256": "720db9a9b8e60044f8b7d900d7d286956be80d64d451e3d85a04bfdb67fb88ad"
+    }
+  ],
+  "head_at_recovery": "e471b11905942d2e4f3ad485af7944a900fb939d",
+  "local_remote_tracking_actual_remote_agreed": true,
+  "metadata_files": [
+    "git-status.txt",
+    "git-status-porcelain-v2.txt",
+    "git-diff-HEAD.binary.patch",
+    "git-diff-cached.binary.patch",
+    "metadata.txt",
+    "git-log.txt",
+    "ORIGINAL-SHA256.txt",
+    "COPY-SHA256.txt"
+  ],
+  "mode": "0700",
+  "recovery_directory": "~/colibri-recovery/F01R2-recovery-20261220-164308",
+  "staged_changes": false,
+  "upstream_configured": false
+}

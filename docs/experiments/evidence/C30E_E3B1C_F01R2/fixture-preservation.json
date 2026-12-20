@@ -1,0 +1,18 @@
+{
+  "new_captured_survivors": [],
+  "own_fixture_teardown": [
+    {
+      "captured_descendant": true,
+      "comm": "observation_fixture",
+      "pid": 3233,
+      "start": "Sun Dec 20 17:18:20 2026",
+      "suite": "test_e3b1br2_connection"
+    }
+  ],
+  "pre_existing_identity_unchanged": {
+    "68441": true,
+    "69251": true,
+    "76001": true,
+    "78068": true
+  }
+}
