@@ -1,0 +1,71 @@
+{
+  "schema": "c30e.e3b1c-f03ar1.cooperative-export-controls/1",
+  "assignment": "E3B1C-F03AR1",
+  "implementation_revision": "fc764c8082ddaa83f11c75c4702711dff03ea492",
+  "executed_from_committed_tree": true,
+  "builds": {
+    "normal": {"compiler": "clang -std=c11 -O1 -Wall -Wextra -DC30E_CCTV_ENABLED=1", "warnings": 0, "exit": 0},
+    "asan_ubsan_failfast": {"flags": "-fsanitize=address,undefined -fno-sanitize-recover=all -g -O1", "runtime": "UBSAN_OPTIONS=halt_on_error=1 ASAN_OPTIONS=halt_on_error=1:abort_on_error=1:detect_leaks=0", "sanitizer_reports": 0, "exit": 0}
+  },
+  "ubsan_alignment_probe": {
+    "purpose": "confirm the UBSan alignment sanitizer is active and that the F03 defect class (unaligned typed access) is detectable",
+    "result": "misaligned member access flagged at offset 4 for an 8-aligned type; the fixed memcpy-decode path is clean under the same sanitizer"
+  },
+  "controls": {
+    "control_genuine_capture_and_export": {
+      "passed": true,
+      "observed": {"export_status": "ok", "written_bytes": 2064, "required_bytes": 2064, "event_count": 3, "aggregate_allocation_bound_plus_transfer": 1583776, "aggregate_ceiling": 67108864, "within_ceiling": true}
+    },
+    "control_exact_preservation": {
+      "passed": true,
+      "observed": {"event_count": 3, "event_records_byte_exact": true, "manifest_stats_scope_byte_exact": true, "all_scalar_metadata_preserved": true, "non_zero_quality_and_loss_facts_preserved_verbatim": true}
+    },
+    "control_observer_off": {
+      "passed": true,
+      "observed": {"begin_status": "disabled", "finalize_status": "disabled", "evidence": null, "export_null_evidence": "invalid_args", "export_zeroed_evidence": "not_finalized", "written": 0}
+    },
+    "control_capacity_boundary_and_overflow": {
+      "passed": true,
+      "observed": {
+        "required_bytes": 2064,
+        "required_minus_1": "capacity_insufficient",
+        "required_exact": "ok",
+        "required_plus_128": "ok",
+        "event_count_966": "overflow_refused",
+        "count5_null_events": "malformed_evidence",
+        "F01_aggregate_exact_ceiling": "ok",
+        "F01_aggregate_ceiling_breach_repro": "aggregate_exceeded",
+        "F01_aggregate_arithmetic_overflow": "aggregate_exceeded",
+        "F02_count_mismatch": "evidence_inconsistent",
+        "F02_extent_insufficient": "evidence_inconsistent"
+      }
+    },
+    "control_missing_invalid_evidence": {
+      "passed": true,
+      "observed": {"null_evidence": "refused", "wrong_version": "not_finalized", "no_final_snapshot": "not_finalized", "zero_capacity": "refused", "written": 0}
+    },
+    "control_no_partial_success": {
+      "passed": true,
+      "observed": {"all_failure_paths_written_zero": true, "buffer_untouched_on_failure": true, "no_magic_published_on_failure": true}
+    },
+    "control_ownership_and_release": {
+      "passed": true,
+      "observed": {"export_const_non_retaining": true, "exported_events_independent_copies": true, "evidence_scalars_unmutated": true, "release_boundary_clean": true}
+    },
+    "control_frozen_validator_compatibility": {
+      "passed": true,
+      "observed": {"validator_api_status": "OK", "classification": "INDETERMINATE", "dimensions_evaluated": 31, "unqualified_dimensions": 59, "completeness_established": 0, "findings_written": 11, "structural_findings": 0, "identity_bound_to_exported_snapshot": true, "alignment_safe_decode": true, "note": "shared logical-record compatibility only; NOT complete extraction qualification; completeness never claimed"}
+    }
+  },
+  "count": 8,
+  "passed": 8,
+  "failed": 0,
+  "ok": true,
+  "real_process_operations": false,
+  "real_process_signals_attempted": 0,
+  "debugger_sessions": 0,
+  "model_launches": 0,
+  "metal_dispatch": 0,
+  "cross_process_transfer_implemented": false,
+  "scope": "cooperative-prototype logical-record compatibility only; production lifecycle NOT qualified; no debugger-extraction / zero-inferior-write / debugger-host-timing claim; no cross-process atomic publication or provenance qualification claim"
+}
