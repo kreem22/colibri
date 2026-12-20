@@ -1,0 +1,62 @@
+{
+  "all_unchanged": true,
+  "baseline": "0c6f18b4a2b3286a69a0f51d4952a1166cecf7b5",
+  "paths": [
+    {
+      "path": "c/qwen36.c",
+      "sha256": "2a4b10281a11c42ce3057b848c1f8f0fc14dcfac7ae9d4d2fc1dffecccf57970",
+      "unchanged": true
+    },
+    {
+      "path": "c/Makefile",
+      "sha256": "529205fb1b0670e65ff6ab3266d099fc0e9a768952bf50df16a840fbdbbf319a",
+      "unchanged": true
+    },
+    {
+      "path": "c/backend_metal.mm",
+      "sha256": "6c1d944cf25f9674d5cf69faf7b1b19bb3885e24531a2c94b40f46a0286052dd",
+      "unchanged": true
+    },
+    {
+      "path": "c/c30e_cctv_observer.c",
+      "sha256": "8b8cafdd612d08bbd3029ffdaa6b90d4005bf56931c08f734f39895e6eebe922",
+      "unchanged": true
+    },
+    {
+      "path": "c/c30e_cctv_observer.h",
+      "sha256": "092cb7f17fc995f03b8cd90a9bcaec9274a8e0e03c68e22dc06cafe04320695b",
+      "unchanged": true
+    },
+    {
+      "path": "c/c30e_cctv_capture.c",
+      "sha256": "81519ffcf1f458e204965a8590202e27c74117a40b1ebf5386794311648e4383",
+      "unchanged": true
+    },
+    {
+      "path": "c/c30e_cctv_capture.h",
+      "sha256": "71c48bab349f1bdf8a1daf05596335c2444f075e67aeb75e858767568bdaadd2",
+      "unchanged": true
+    },
+    {
+      "path": "c/c30e_cctv_validator.c",
+      "sha256": "124ab1ceac5f29a0a543c9abe45ef4e2f38bc18cdd1d08b2571166689c4cd298",
+      "unchanged": true
+    },
+    {
+      "path": "c/c30e_cctv_validator.h",
+      "sha256": "73688a8ffbf4cc24a76272c8d770a3bca9372dac576ba7318ebfb38953b9e05c",
+      "unchanged": true
+    },
+    {
+      "path": "c/tests/c30e_cctv_export_descriptors/c30e-cctv-v1-arm64-darwin-logical.json",
+      "sha256": "1be2f7d300eabc75c7e81813958cdc4d1ecd0cc8190dadd7b455aa5fa8527316",
+      "unchanged": true
+    },
+    {
+      "path": "c/tests/c30e_cctv_export_descriptors/bindings.json",
+      "sha256": "5624c55912a4b9207fd4f5224e834531a724dc9c36043037f6948f3692b064b5",
+      "unchanged": true
+    }
+  ],
+  "schema": "c30e.e3b1c-f01r1.protected-paths/1"
+}

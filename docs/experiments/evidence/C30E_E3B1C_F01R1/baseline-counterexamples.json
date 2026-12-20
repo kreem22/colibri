@@ -1,0 +1,46 @@
+{
+  "counterexamples": {
+    "F01": {
+      "calls": [
+        [
+          "killpg",
+          7000,
+          15
+        ]
+      ],
+      "cleanup_ok": false,
+      "original_group_signalled_unconditionally": true
+    },
+    "F02": {
+      "cleanup_ok": true,
+      "false_success": true,
+      "late_child_in_final_observation": true,
+      "late_child_owned_by_tracker": false,
+      "probes": 3,
+      "surviving_owned": []
+    },
+    "F03": {
+      "cleanup_ok": true,
+      "false_success": true,
+      "identities": 0,
+      "probes": 0,
+      "surviving_owned": [],
+      "tracker_ambiguous": true
+    },
+    "F04": {
+      "ambiguous": false,
+      "reenrolled": true,
+      "root_in_identities": true
+    },
+    "F05": {
+      "bound_exceeded": true,
+      "bounded": true,
+      "budget_seconds": 0.4,
+      "cleanup_elapsed_seconds": 10.000005000038072
+    }
+  },
+  "mocked_signal_operations": true,
+  "no_real_signals_to_simulated_identities": true,
+  "schema": "c30e.e3b1c-f01r1.baseline-counterexamples/1",
+  "source_revision": "347ad72a237f2e1d6cd9be3cec25129c9ddd9184"
+}

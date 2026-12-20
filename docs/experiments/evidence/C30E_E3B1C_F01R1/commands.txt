@@ -1,0 +1,18 @@
+At review baseline 347ad72a237f2e1d6cd9be3cec25129c9ddd9184; tested revision
+b356eced935d5040d4de4c9fd556bd83be8bc6f8 in isolated review worktree.
+No model launch, approved engine execution, authority issuance or campaign recovery.
+Simulated controls mock os.kill/os.killpg and the monotonic clock; no real signal
+was sent to any invented PID/PGID.
+
+python3 c/tests/e3b1c_f01r1_ownership.py          # 12/12 (2 real-host controls)
+python3 c/tests/e3b1c_f01_ownership.py            # retained F01 9/9
+for t in test_e3b0_campaign_safety test_e3b0r1_integrated test_e3b0r2_focused \
+         test_e3b1a_adapter test_e3b1ar1_integration test_e3b1b_preflight \
+         test_e3b1br1_fresh_reader test_e3b1br2_connection \
+         test_c30e_cctv_m5br2_protocol e3b0r1_repro e3b0r2_repro \
+         e3b1a_repro e3b1ar1_repro; do python3 c/tests/$t.py; done
+python3 c/tests/e3a_runtime_readiness.py          # 21/21
+
+Four pre-existing orphaned observation_fixture processes were not signalled.
+Sanitized compact evidence only: no authority material, raw environment,
+private model paths or absolute user paths.

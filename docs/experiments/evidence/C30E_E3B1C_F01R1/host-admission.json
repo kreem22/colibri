@@ -1,0 +1,26 @@
+{
+  "facts": {
+    "concurrent_large_model_risk": false,
+    "disk_free_gib": 130.96360778808594,
+    "memory_free_percent": 78,
+    "process_discovery_status": "ok",
+    "readings_valid": true,
+    "risk_class_names": [],
+    "swap_used_mib": 414.12
+  },
+  "launch_decision": {
+    "fail_closed": false,
+    "ok": true,
+    "phase": "launch",
+    "reason": "launch thresholds satisfied"
+  },
+  "new_fixture_survivors": false,
+  "pre_existing_orphans_preserved": [
+    68441,
+    69251,
+    76001,
+    78068
+  ],
+  "read_only": true,
+  "schema": "c30e.e3b1c-f01r1.host-admission/1"
+}
