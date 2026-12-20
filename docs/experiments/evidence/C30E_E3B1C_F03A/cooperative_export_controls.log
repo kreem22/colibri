@@ -1,0 +1,25 @@
+# E3B1C-F03A cooperative export controls — run from committed tree
+# implementation revision: 0438d144f62212dee6e82dadf641915107bad68d
+# date (UTC): 2026-12-20T21:36:56Z
+# build: clang -std=c11 -O1 -Wall -Wextra -DC30E_CCTV_ENABLED=1 -Ic c/tests/test_e3b1c_f03a_cooperative_export.c c/tests/c30e_cctv_cooperative_export.c c/c30e_cctv_observer.c c/c30e_cctv_capture.c c/c30e_cctv_validator.c -lpthread
+
+# build: OK (no warnings)
+# run:
+  export=ok written=2064 required=2064 event_count=3 aggregate=1583776<=64MiB
+CONTROL control_genuine_capture_and_export PASS
+  event_count=3 records byte-exact; manifest/stats/scope/scalars preserved
+CONTROL control_exact_preservation PASS
+  begin=1 finalize=1 ev=0x0; export(NULL)=invalid_args export(zeroed)=not_finalized written=0
+CONTROL control_observer_off PASS
+  R=2064; R-1=capacity_insufficient R=ok R+128=ok; 966=overflow_refused; malformed=malformed_evidence
+CONTROL control_capacity_boundary_and_overflow PASS
+  NULL/wrong-version/no-snapshot/zero-capacity all refused, written=0
+CONTROL control_missing_invalid_evidence PASS
+  all failure paths: written=0, buffer untouched, no magic published
+CONTROL control_no_partial_success PASS
+  export const/non-retaining; independent copies; release boundary clean
+CONTROL control_ownership_and_release PASS
+  api=OK class=INDETERMINATE dims_eval=31 unqual=59 complete=0 findings=11 (shared logical-record compatibility only; NOT extraction qualification)
+CONTROL control_frozen_validator_compatibility PASS
+SUMMARY total=8 passed=8 failed=0
+SCOPE cooperative-prototype logical-record compatibility only; production lifecycle NOT qualified; no debugger/extraction/timing claim
