@@ -1,0 +1,70 @@
+{
+  "actual_colibri_model_launches": 0,
+  "controls": {
+    "control_a_unknown_identity": {
+      "detail": {
+        "detail": "unknown identity refused (signal+terminate)",
+        "passed": true
+      },
+      "passed": true
+    },
+    "control_b_receipt_binding": {
+      "detail": {
+        "detail": "fabricated/wrong-identity/wrong-generation receipts rejected",
+        "passed": true
+      },
+      "passed": true
+    },
+    "control_c_discovery_only_identity": {
+      "detail": {
+        "detail": "discovery-based authority acquisition refused",
+        "passed": true
+      },
+      "passed": true
+    },
+    "control_d_stale_replaced_and_replay": {
+      "detail": {
+        "detail": "stale refused; replay refused; replacement invalidates previous identity",
+        "passed": true
+      },
+      "passed": true
+    },
+    "control_e_ambiguous_and_mutation": {
+      "detail": {
+        "detail": "ambiguous refused; returned-record mutation cannot mutate authority",
+        "passed": true
+      },
+      "passed": true
+    },
+    "control_f_valid_simulated_ownership": {
+      "detail": {
+        "detail": "valid ownership reached recording backend",
+        "passed": true
+      },
+      "passed": true
+    },
+    "control_g_backend_denial_exception_override": {
+      "detail": {
+        "detail": "backend denial/exception/override handled; negative decision final",
+        "passed": true
+      },
+      "passed": true
+    },
+    "control_h_guard_refusal": {
+      "detail": {
+        "detail": "guard installation/coverage/refusal verified via inert substitutes; no real signal",
+        "passed": true
+      },
+      "passed": true
+    }
+  },
+  "count": 8,
+  "guard_installed_before_qualification_load": true,
+  "guard_restored": true,
+  "ok": true,
+  "passed": 8,
+  "real_process_operations": false,
+  "real_process_signals_attempted": 0,
+  "schema": "c30e.e3b1c-f02b-ar2.deterministic-qualification-controls/1",
+  "scope": "deterministic qualification controls only; production lifecycle NOT qualified"
+}
