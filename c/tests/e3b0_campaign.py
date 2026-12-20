@@ -303,12 +303,19 @@ def _bounded_probe(command):
 
 
 def classify_processes(lines, *, own_pid=None, own_pgid=None,
-                       owned_pgids=None, parent_pid=None) -> dict:
+                       owned_pgids=None, parent_pid=None,
+                       owned_pids=None) -> dict:
     """Classify competing processes using process-group/ownership authority.
 
     Only processes outside the campaign's own process group and outside the
     explicitly registered owned groups are candidates. Engine names are never
     used to exempt a process; ownership is.
+
+    E3B1C-F01: `owned_pids` (default None preserves accepted behaviour) is an
+    additional ownership authority for processes verified by creation and
+    ancestry even when they live in a *different* process group (LLDB's
+    debugserver and inferior). Group exemption is granted only for groups
+    explicitly supplied as owned; a group is never registered from a name.
     """
     own_pid = own_pid if own_pid is not None else os.getpid()
     parent_pid = parent_pid if parent_pid is not None else os.getppid()
@@ -317,6 +324,7 @@ def classify_processes(lines, *, own_pid=None, own_pgid=None,
     except OSError:
         own_pgid = -1
     owned = set(int(p) for p in (owned_pgids or ())) | {int(own_pgid)}
+    verified_pids = set(int(p) for p in (owned_pids or ()))
     exact = {"ollama", "llama-server", "llama-server.exe", "lms", "lmstudio", "lm-studio",
              "bionic", "mlx", "python", "python3", "python3.11", "python3.12", "python3.13",
              "ollama_llama_server"}
@@ -340,7 +348,7 @@ def classify_processes(lines, *, own_pid=None, own_pgid=None,
             return {"concurrent_large_model_risk": None, "risk_class_names": [],
                     "process_discovery_status": "malformed"}
         comm = parts[2] if len(parts) >= 3 else parts[1]
-        if pid in (own_pid, parent_pid) or pgid in owned:
+        if pid in (own_pid, parent_pid) or pid in verified_pids or pgid in owned:
             continue
         base = comm.rsplit("/", 1)[-1].lower()
         if base in exact or base.startswith(prefixes):
@@ -350,13 +358,8 @@ def classify_processes(lines, *, own_pid=None, own_pgid=None,
             "process_discovery_status": "ok"}
 
 
-def resource_facts() -> dict:
-    """Fresh, fail-closed resource observation.
-
-    A failed, missing, malformed or unparseable probe yields no usable reading;
-    failed process discovery yields an *unknown* competition status, never an
-    assertion that no competing process exists.
-    """
+def _resource_numeric_facts() -> dict:
+    """Memory, swap and disk readings only; shared by both resource paths."""
     free = _bounded_probe(["memory_pressure", "-Q"])
     m = re.search(r"System-wide memory free percentage:\s*(\d+)%", free) if free else None
     swap = _bounded_probe(["sysctl", "-n", "vm.swapusage"])
@@ -373,6 +376,19 @@ def resource_facts() -> dict:
             disk = None
     except OSError:
         disk = None
+    return {"memory_free_percent": mem, "swap_used_mib": swap_mib,
+            "disk_free_gib": disk,
+            "readings_valid": mem is not None and swap_mib is not None and disk is not None}
+
+
+def resource_facts() -> dict:
+    """Fresh, fail-closed resource observation.
+
+    A failed, missing, malformed or unparseable probe yields no usable reading;
+    failed process discovery yields an *unknown* competition status, never an
+    assertion that no competing process exists.
+    """
+    facts = _resource_numeric_facts()
     procs = _bounded_probe(["ps", "-axo", "pid=,pgid=,comm="])
     if procs is None:
         process_state = {"concurrent_large_model_risk": None, "risk_class_names": [],
@@ -380,15 +396,205 @@ def resource_facts() -> dict:
     else:
         process_state = classify_processes(procs.splitlines(),
                                            owned_pgids=OWNED_PROCESS_GROUPS)
-    return {
-        "memory_free_percent": mem,
-        "swap_used_mib": swap_mib,
-        "disk_free_gib": disk,
-        "concurrent_large_model_risk": process_state["concurrent_large_model_risk"],
-        "risk_class_names": process_state["risk_class_names"],
-        "process_discovery_status": process_state["process_discovery_status"],
-        "readings_valid": mem is not None and swap_mib is not None and disk is not None,
-    }
+    return {**facts,
+            "concurrent_large_model_risk": process_state["concurrent_large_model_risk"],
+            "risk_class_names": process_state["risk_class_names"],
+            "process_discovery_status": process_state["process_discovery_status"]}
+
+
+# --------------------------------------------------------------------------
+# E3B1C-F01: verified supervised process ownership
+# --------------------------------------------------------------------------
+# The historical classifier excluded only registered process groups. LLDB
+# launches debugserver and the inferior in their OWN process groups, so the
+# campaign's own qwen-prefixed inferior was classified as competing activity
+# and only the debugger group was cleaned up. Ownership is now established by
+# verified process creation plus ancestry from the created child, and is
+# carried as identity (pid, ppid, pgid, start marker) through reparenting and
+# intermediate debugger exit. Names never grant ownership or exemption.
+
+TOPOLOGY_OBSERVATION_SCHEMA = "c30e.e3b1c-f01.process-topology/1"
+MAX_OBSERVED_OWNED = 64
+
+
+def observe_process_topology(timeout=PROCESS_DISCOVERY_TIMEOUT_SECONDS) -> dict:
+    """One bounded process observation with identity tokens.
+
+    ``lstart`` supplies a start marker so a reused PID is not mistaken for a
+    previously verified process. The returned rows are the single consistent
+    observation used for BOTH ownership verification and competition
+    classification on the ownership-aware runtime path.
+    """
+    try:
+        probe = subprocess.run(["ps", "-axo", "pid=,ppid=,pgid=,lstart=,comm="],
+                               capture_output=True, text=True, check=False,
+                               timeout=timeout)
+        if probe.returncode != 0:
+            return {"schema": TOPOLOGY_OBSERVATION_SCHEMA, "status": "failed", "rows": []}
+        out = probe.stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return {"schema": TOPOLOGY_OBSERVATION_SCHEMA, "status": "failed", "rows": []}
+    if not out or not out.strip():
+        return {"schema": TOPOLOGY_OBSERVATION_SCHEMA, "status": "empty", "rows": []}
+    rows = []
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) < 9 or not (parts[0].isdigit() and parts[1].isdigit()
+                                  and parts[2].isdigit()):
+            return {"schema": TOPOLOGY_OBSERVATION_SCHEMA, "status": "malformed", "rows": []}
+        if not (parts[7].isdigit() and len(parts[7]) == 4):
+            return {"schema": TOPOLOGY_OBSERVATION_SCHEMA, "status": "malformed", "rows": []}
+        rows.append({"pid": int(parts[0]), "ppid": int(parts[1]),
+                     "pgid": int(parts[2]),
+                     "start": " ".join(parts[3:8]),
+                     "comm": " ".join(parts[8:]).rsplit("/", 1)[-1]})
+    return {"schema": TOPOLOGY_OBSERVATION_SCHEMA, "status": "ok", "rows": rows}
+
+
+class OwnedProcessTopology:
+    """Verified ownership of the process tree created by one supervised child.
+
+    Ownership begins with the successfully created child (creation authority).
+    It grows only to processes whose parent is already verified in a single
+    observation (ancestry authority). A verified identity persists when its
+    parent exits and it is reparented; a PID that reappears with a different
+    start marker loses ownership. A group is exempt only when *every* observed
+    member of that group is verified — never from a name or a bare PGID.
+    """
+
+    def __init__(self, root_pid, supervisor_pid=None):
+        self.root_pid = int(root_pid)
+        self.supervisor_pid = int(supervisor_pid if supervisor_pid is not None else os.getpid())
+        self._identities = {}
+        self._rows = []
+        self._lock = threading.RLock()
+        self.status = "unobserved"
+        self.discovery_status = "failed"
+        self.ambiguous = False
+
+    def observe(self, observation):
+        with self._lock:
+            if not isinstance(observation, dict):
+                observation = {"status": "failed", "rows": []}
+            status = observation.get("status")
+            rows = observation.get("rows")
+            self.discovery_status = status
+            if status != "ok" or not isinstance(rows, list):
+                if status in ("failed", "empty", "malformed"):
+                    self.ambiguous = True
+                self._rows = []
+                return self.snapshot()
+            by_pid = {}
+            for row in rows:
+                pid = row.get("pid")
+                if not isinstance(pid, int) or pid in by_pid:
+                    self.ambiguous = True
+                    self._rows = []
+                    return self.snapshot()
+                by_pid[pid] = row
+            # Stale identity / PID reuse: a verified PID with a new start
+            # marker is no longer owned by this campaign.
+            for pid, identity in list(self._identities.items()):
+                current = by_pid.get(pid)
+                if current is not None and current["start"] != identity["start"]:
+                    del self._identities[pid]
+            # Seed the root only from verified creation: its first observed
+            # parent must be this supervisor.
+            if self.root_pid not in self._identities:
+                root = by_pid.get(self.root_pid)
+                if root is not None:
+                    if root["ppid"] == self.supervisor_pid:
+                        self._identities[self.root_pid] = dict(root)
+                    else:
+                        self.ambiguous = True
+            # Ancestry growth inside this one observation. Verified processes
+            # remain verified after reparenting because identity is keyed on
+            # the start marker, not the current parent.
+            changed = True
+            while changed:
+                changed = False
+                for pid, row in by_pid.items():
+                    if pid in self._identities:
+                        continue
+                    if row["ppid"] in self._identities:
+                        self._identities[pid] = dict(row)
+                        changed = True
+            self._rows = rows
+            self.status = "verified" if self._identities else "unverified"
+            return self.snapshot(rows)
+
+    def snapshot(self, rows=None):
+        """Sanitized, bounded ownership facts for evidence and classification."""
+        with self._lock:
+            owned = sorted(self._identities)
+            observed = rows if rows is not None else self._rows
+            groups = {}
+            for row in observed:
+                groups.setdefault(row["pgid"], []).append(row["pid"])
+            full_groups = sorted(
+                pgid for pgid, members in groups.items()
+                if members and all(pid in self._identities for pid in members))
+            return {
+                "schema": TOPOLOGY_OBSERVATION_SCHEMA,
+                "root_pid": self.root_pid,
+                "verification_basis": "verified-creation-and-ancestry",
+                "status": self.status,
+                "discovery_status": self.discovery_status,
+                "ambiguous": bool(self.ambiguous),
+                "owned_pids": owned[:MAX_OBSERVED_OWNED],
+                "fully_owned_pgids": full_groups[:MAX_OBSERVED_OWNED],
+                "owned_processes": [
+                    {"pid": self._identities[pid]["pid"],
+                     "ppid": self._identities[pid]["ppid"],
+                     "pgid": self._identities[pid]["pgid"],
+                     "comm": self._identities[pid]["comm"]}
+                    for pid in owned[:MAX_OBSERVED_OWNED]],
+            }
+
+    def verified_targets(self, rows):
+        """PIDs safe to signal: verified identity with a matching start marker."""
+        with self._lock:
+            if not isinstance(rows, list):
+                return []
+            by_pid = {row["pid"]: row for row in rows}
+            return sorted(pid for pid, identity in self._identities.items()
+                          if pid in by_pid and by_pid[pid]["start"] == identity["start"])
+
+    def creation_target(self, proc):
+        """The created child, usable only while it is still alive and unverified."""
+        with self._lock:
+            if self._identities or proc is None or proc.poll() is not None:
+                return []
+            return [int(proc.pid)]
+
+
+def resource_facts_with_ownership(tracker) -> dict:
+    """Fresh facts from ONE process observation reconciled with ownership.
+
+    The same observation feeds ancestry verification and competition
+    classification, so a separately grouped owned inferior cannot be reported
+    as competing while an unrelated process in the same host snapshot still
+    can. Ambiguous or incomplete ownership stays unknown (fail closed).
+    """
+    facts = _resource_numeric_facts()
+    observation = observe_process_topology()
+    snapshot = tracker.observe(observation)
+    if observation["status"] != "ok" or snapshot["ambiguous"]:
+        process_state = {"concurrent_large_model_risk": None,
+                         "risk_class_names": [],
+                         "process_discovery_status": observation["status"]}
+    else:
+        lines = [f"{row['pid']} {row['pgid']} {row['comm']}"
+                 for row in observation["rows"]]
+        process_state = classify_processes(
+            lines, owned_pids=snapshot["owned_pids"],
+            owned_pgids=set(snapshot["fully_owned_pgids"]))
+    return {**facts,
+            "concurrent_large_model_risk": process_state["concurrent_large_model_risk"],
+            "risk_class_names": process_state["risk_class_names"],
+            "process_discovery_status": process_state["process_discovery_status"],
+            "process_topology": snapshot,
+            "classification_basis": "consistent-process-observation"}
 
 
 def call_with_timeout(fn, timeout):
@@ -836,29 +1042,64 @@ def _kill_process_group(pgid, timeout=FORCED_CLEANUP_SECONDS) -> dict:
 
 
 def stop_child_group(proc, deadline_seconds=None, graceful_seconds=GRACEFUL_SECONDS,
-                     forced_cleanup_seconds=FORCED_CLEANUP_SECONDS, immediate=False) -> dict:
-    """Stop only the owned child group and verify group disappearance.
+                     forced_cleanup_seconds=FORCED_CLEANUP_SECONDS, immediate=False,
+                     owned_topology=None) -> dict:
+    """Stop the owned child group and verify group disappearance.
 
     `immediate=True` is used for safety stops: termination is initiated at once
     instead of waiting out the remaining arm runtime. The graceful and forced
     budgets apply to the *complete* cleanup operation, not to repeated waits.
+
+    E3B1C-F01 (additive; default `owned_topology=None` preserves the accepted
+    behaviour exactly): a verified topology contributes separately grouped
+    helpers and inferiors to the SAME budget and the SAME survivor check.
+    Targets must match their verified start marker; no group is signalled on
+    the basis of a name, and incomplete discovery cannot qualify cleanup.
     """
     started = time.monotonic()
     pgid = proc.pid
+
+    def extra_targets():
+        if owned_topology is None or not owned_topology._identities:
+            return []
+        observation = observe_process_topology()
+        if observation["status"] != "ok":
+            return None
+        return owned_topology.verified_targets(observation["rows"])
+
+    def send_extra(sig):
+        targets = extra_targets()
+        if targets is None:
+            return None
+        for pid in targets:
+            if pid == pgid:  # already covered by the group signal
+                continue
+            try:
+                os.kill(pid, sig)
+            except (ProcessLookupError, PermissionError, OSError, ValueError):
+                pass
+        return targets
+
     if not immediate and deadline_seconds:
         wait_until = started + max(0.0, deadline_seconds)
         while time.monotonic() < wait_until:
             members = _group_members(pgid, timeout=max(0.001, wait_until - time.monotonic()))
-            if proc.poll() is not None and members == [] and not _group_alive(pgid):
-                return {"ok": True, "reason": "child and owned group exited",
-                        "elapsed_seconds": time.monotonic() - started,
-                        "cleanup_elapsed_seconds": 0.0, "termination_initiated": False,
-                        "initiation_latency_seconds": None, "cleanup_reason": None,
-                        "bounded": True, "surviving_owned": []}
+            extra = extra_targets()
+            if (proc.poll() is not None and members == [] and not _group_alive(pgid)
+                    and extra == []):
+                out = {"ok": True, "reason": "child and owned topology exited",
+                       "elapsed_seconds": time.monotonic() - started,
+                       "cleanup_elapsed_seconds": 0.0, "termination_initiated": False,
+                       "initiation_latency_seconds": None, "cleanup_reason": None,
+                       "bounded": True, "surviving_owned": []}
+                if owned_topology is not None:
+                    out["owned_topology"] = owned_topology.snapshot()
+                return out
             time.sleep(0.05)
     cleanup_started = time.monotonic()
     cleanup_deadline = cleanup_started + max(0.0, graceful_seconds) + max(0.0, forced_cleanup_seconds)
     _signal_group(pgid, signal.SIGTERM)
+    send_extra(signal.SIGTERM)
     initiation_latency = time.monotonic() - cleanup_started
     grace_budget = max(0.0, min(graceful_seconds, cleanup_deadline - time.monotonic()))
     try:
@@ -869,6 +1110,7 @@ def stop_child_group(proc, deadline_seconds=None, graceful_seconds=GRACEFUL_SECO
     # budget before SIGKILL. Membership is independently verified below.
     if _group_alive(pgid):
         _signal_group(pgid, signal.SIGKILL)
+    send_extra(signal.SIGKILL)
     force_budget = max(0.0, min(forced_cleanup_seconds, cleanup_deadline - time.monotonic()))
     try:
         proc.wait(timeout=force_budget)
@@ -879,24 +1121,42 @@ def stop_child_group(proc, deadline_seconds=None, graceful_seconds=GRACEFUL_SECO
     survivors = None
     while time.monotonic() < verify_deadline:
         members = _group_members(pgid, timeout=max(0.001, verify_deadline - time.monotonic()))
-        if members is None:
+        extra = extra_targets()
+        if members is None or extra is None:
             break
-        survivors = members
+        survivors = sorted(set((members or []) + extra))
         discovery_ok = True
-        if not _group_alive(pgid) and not members:
+        if not _group_alive(pgid) and not survivors:
             break
         time.sleep(min(0.05, max(0, verify_deadline - time.monotonic())))
     ok = discovery_ok and not survivors and not _group_alive(pgid)
-    return {"ok": ok,
-            "reason": ("bounded owned-group cleanup verified" if ok else
-                       ("owned group members survived cleanup" if discovery_ok else
-                        "owned-group cleanup could not be verified: process discovery incomplete")),
-            "elapsed_seconds": time.monotonic() - started,
-            "cleanup_elapsed_seconds": time.monotonic() - cleanup_started,
-            "termination_initiated": True,
-            "initiation_latency_seconds": initiation_latency,
-            "cleanup_reason": "bounded process-group cleanup" if ok else "unverified process-group cleanup",
-            "bounded": True, "surviving_owned": survivors}
+    out = {
+        "ok": ok,
+        "reason": ("bounded owned-group cleanup verified" if ok else
+                   ("owned processes survived cleanup" if discovery_ok else
+                    "owned-group cleanup could not be verified: process discovery incomplete")),
+        "elapsed_seconds": time.monotonic() - started,
+        "cleanup_elapsed_seconds": time.monotonic() - cleanup_started,
+        "termination_initiated": True,
+        "initiation_latency_seconds": initiation_latency,
+        "cleanup_reason": "bounded process-group cleanup" if ok else "unverified process-group cleanup",
+        "bounded": True, "surviving_owned": survivors}
+    if owned_topology is not None:
+        out["owned_topology"] = owned_topology.snapshot()
+        out["cleanup_reason"] = ("bounded owned-topology cleanup" if ok
+                                 else "unverified owned-topology cleanup")
+    return out
+
+
+def stop_owned_topology(proc, tracker=None, deadline_seconds=None,
+                        graceful_seconds=GRACEFUL_SECONDS,
+                        forced_cleanup_seconds=FORCED_CLEANUP_SECONDS,
+                        immediate=False) -> dict:
+    """Stop the complete verified owned topology under one aggregate budget."""
+    return stop_child_group(proc, deadline_seconds=deadline_seconds,
+                            graceful_seconds=graceful_seconds,
+                            forced_cleanup_seconds=forced_cleanup_seconds,
+                            immediate=immediate, owned_topology=tracker)
 
 
 def owned_descendant_cleanup(child_pgid, timeout=FORCED_CLEANUP_SECONDS) -> dict:
@@ -1080,6 +1340,8 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
     cleanup_verified = True
     started = None
     proc = None
+    tracker = None
+    runtime_evidence = {"snapshot": None, "facts": None, "classification": None}
     canonical = None
     env = {}
     canonical_env_keys = set()
@@ -1265,6 +1527,31 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
             # Only a successfully created process marks this flag.
             result["process_created"] = True
             OWNED_PROCESS_GROUPS.add(proc.pid)
+            # E3B1C-F01: ownership starts at this verified creation and is
+            # maintained as verified identity, not inferred from any name.
+            tracker = OwnedProcessTopology(proc.pid, os.getpid())
+            monitor_runtime = runtime
+
+            def ownership_aware_runtime():
+                base = runtime()
+                # Only the real resource probe yields process rows. Stand-in
+                # probes keep their accepted deterministic semantics.
+                if probe is resource_facts and isinstance(base, dict):
+                    reconciled = resource_facts_with_ownership(tracker)
+                    runtime_evidence["facts"] = {
+                        k: reconciled[k] for k in
+                        ("memory_free_percent", "swap_used_mib", "disk_free_gib",
+                         "concurrent_large_model_risk", "risk_class_names",
+                         "process_discovery_status", "readings_valid",
+                         "classification_basis") if k in reconciled}
+                    runtime_evidence["snapshot"] = reconciled["process_topology"]
+                    runtime_evidence["classification"] = {
+                        "ok": monitor_decision(reconciled, thresholds, phase="runtime")["ok"]}
+                    return reconciled
+                return base
+
+            if probe is resource_facts:
+                monitor_runtime = ownership_aware_runtime
             started = time.monotonic()
             deadline = started + deadline_seconds
             if observation_session is not None:
@@ -1285,7 +1572,7 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
                     break
                 remaining = deadline - time.monotonic()
                 probe_bound = max(0.0, min(PROBE_TIMEOUT_SECONDS, remaining))
-                probe_ok, runtime_facts = call_with_timeout(runtime, probe_bound)
+                probe_ok, runtime_facts = call_with_timeout(monitor_runtime, probe_bound)
                 if not probe_ok:
                     status = "STOPPED"
                     reason = "runtime monitor stop: resource probe exceeded its bounded deadline"
@@ -1310,16 +1597,17 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
                 status, reason = "FAILED", "observation qualification failed"
             if session_thread:
                 result["observation"] = dict(session_result)
-            # F04: safety stops and deadline expiry terminate the owned group
-            # immediately; no remaining arm runtime is waited out.
-            cleanup = stop_child_group(proc, immediate=True,
-                                       graceful_seconds=graceful_seconds,
-                                       forced_cleanup_seconds=forced_cleanup_seconds)
+            # F04/F01: safety stops and deadline expiry terminate the complete
+            # verified owned topology immediately, under the SAME aggregate
+            # graceful/forced budget (not a budget per process or group).
+            cleanup = stop_owned_topology(proc, tracker, immediate=True,
+                                          graceful_seconds=graceful_seconds,
+                                          forced_cleanup_seconds=forced_cleanup_seconds)
             result["cleanup"] = cleanup
             cleanup_verified = bool(cleanup.get("ok")) and not cleanup.get("surviving_owned")
             if not cleanup_verified:
                 status = "FAILED"
-                reason = reason or "owned process group cleanup could not be verified"
+                reason = reason or "owned topology cleanup could not be verified"
             elif status == "COMPLETED" and proc.returncode != 0:
                 status = "FAILED"
                 reason = f"child exited with status {proc.returncode}"
@@ -1327,15 +1615,32 @@ def execute_synthetic_arm(*, authorization_path, key_path, arm_id, command,
             status = "FAILED"
             reason = f"execution error: {type(exc).__name__}"
             if proc is not None and proc.poll() is None:
-                result["cleanup"] = stop_child_group(proc, immediate=True,
-                                                     graceful_seconds=graceful_seconds,
-                                                     forced_cleanup_seconds=forced_cleanup_seconds)
+                result["cleanup"] = stop_owned_topology(
+                    proc, tracker, immediate=True,
+                    graceful_seconds=graceful_seconds,
+                    forced_cleanup_seconds=forced_cleanup_seconds)
                 cleanup_verified = bool((result["cleanup"]).get("ok")) and not (
                     result["cleanup"]).get("surviving_owned")
         finally:
             final_status = status
             evidence = {"reason": reason, "cleanup_ok": cleanup_verified,
                         "recovery_required": not cleanup_verified}
+            if tracker is not None:
+                result["process_ownership"] = tracker.snapshot()
+                evidence["process_ownership"] = tracker.snapshot()
+                if runtime_evidence["facts"] is not None:
+                    stop_evidence = {
+                        "schema": "c30e.e3b1c-f01.runtime-stop-evidence/1",
+                        "reason": reason,
+                        "resource_facts": runtime_evidence["facts"],
+                        "classification_decision": runtime_evidence["classification"],
+                        "process_ownership": runtime_evidence["snapshot"],
+                        "sanitized": True,
+                        "bounded": True,
+                    }
+                    result["runtime_stop_evidence"] = stop_evidence
+                    if final_status in ("STOPPED", "TIMEOUT", "FAILED"):
+                        evidence["runtime_stop_evidence"] = stop_evidence
             if observation_session is not None:
                 evidence["observation"] = {
                     "protocol": session_result.get("protocol", "UNAVAILABLE"),
