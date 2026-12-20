@@ -1,0 +1,38 @@
+{
+  "baseline_classifier_owned_lldb_group_only": {
+    "concurrent_large_model_risk": true,
+    "process_discovery_status": "ok",
+    "risk_class_names": [
+      "qwen36_fixture"
+    ]
+  },
+  "baseline_group_only_cleanup_survivor_comm": "qwen36_fixture",
+  "model_free": true,
+  "note": "The historical stop trigger could not be identified conclusively because runtime classifier inputs and decisions were not retained.",
+  "rows": [
+    {
+      "comm": "lldb",
+      "pgid": 43466,
+      "pid": 43466,
+      "ppid": 43449,
+      "start": "Sun Dec 20 09:57:36 2026"
+    },
+    {
+      "comm": "qwen36_fixture",
+      "pgid": 43469,
+      "pid": 43469,
+      "ppid": 43466,
+      "start": "Sun Dec 20 09:57:36 2026"
+    },
+    {
+      "comm": "debugserver",
+      "pgid": 43470,
+      "pid": 43470,
+      "ppid": 43466,
+      "start": "Sun Dec 20 09:57:36 2026"
+    }
+  ],
+  "sanitized": true,
+  "schema": "c30e.e3b1c-f01.live-topology-diagnostic/1",
+  "topology": "supervisor -> lldb (registered PGID) -> debugserver (different PGID) -> qwen-prefixed inferior (different PGID)"
+}

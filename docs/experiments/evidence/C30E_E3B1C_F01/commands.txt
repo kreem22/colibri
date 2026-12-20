@@ -1,0 +1,16 @@
+All commands at frozen baseline 0c6f18b4a2b3286a69a0f51d4952a1166cecf7b5
+in isolated worktree on review/C30E-F01-ownership. No model launch, no
+approved engine execution, no authority issuance, no campaign recovery.
+
+python3 c/tests/e3b1c_f01_ownership.py                 # 9/9 model-free F01 controls
+for t in test_e3b0_campaign_safety test_e3b0r1_integrated test_e3b0r2_focused \
+         test_e3b1a_adapter test_e3b1ar1_integration test_e3b1b_preflight \
+         test_e3b1br1_fresh_reader test_e3b1br2_connection \
+         test_c30e_cctv_m5br2_protocol e3b0r1_repro e3b0r2_repro \
+         e3b1a_repro e3b1ar1_repro; do python3 c/tests/$t.py; done
+python3 c/tests/e3a_runtime_readiness.py               # 21/21 readiness
+
+Python stdlib only; no shell kills of unrelated processes. The four
+pre-existing orphaned observation_fixture processes were not signalled.
+Sanitized evidence only: no authority material, raw environment, private
+model paths or absolute user paths.

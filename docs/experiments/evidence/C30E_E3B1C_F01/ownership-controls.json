@@ -1,0 +1,154 @@
+{
+  "actual_colibri_model_launches": 0,
+  "control_kind": {
+    "aggregate_cleanup_deadline": "deterministic-synthetic-observation",
+    "ambiguity_fails_closed": "deterministic-synthetic-observation",
+    "baseline_ownership_defect_reproduced": "deterministic-synthetic-observation",
+    "incomplete_discovery_cannot_qualify_cleanup": "deterministic-synthetic-observation",
+    "real_topology_corrected_ownership_and_cleanup": "real-host-topology-and-live-resource-probe",
+    "sanitized_bounded_evidence": "real-host-topology-and-live-resource-probe",
+    "stale_reused_and_reparenting": "deterministic-synthetic-observation",
+    "unrelated_competitor_causes_required_stop": "real-host-topology-and-live-resource-probe",
+    "unrelated_same_group_not_registered": "deterministic-synthetic-observation"
+  },
+  "controls": {
+    "aggregate_cleanup_deadline": {
+      "detail": {
+        "budget_seconds": 0.4,
+        "elapsed_seconds": 0.402,
+        "not_multiplied": true,
+        "survivors": [
+          6000,
+          990001,
+          990002
+        ]
+      },
+      "passed": true
+    },
+    "ambiguity_fails_closed": {
+      "detail": {
+        "duplicate_pid_ambiguous": true,
+        "malformed_ambiguous": true,
+        "unknown_competition_blocks": true
+      },
+      "passed": true
+    },
+    "baseline_ownership_defect_reproduced": {
+      "detail": {
+        "baseline_false_competition": true,
+        "baseline_risk_names": [
+          "qwen36_fixture"
+        ],
+        "corrected_competing": false,
+        "corrected_owned_pids": [
+          1000,
+          1001,
+          1002
+        ],
+        "separately_grouped_helper_and_inferior_owned": true
+      },
+      "passed": true
+    },
+    "incomplete_discovery_cannot_qualify_cleanup": {
+      "detail": {
+        "ok": false,
+        "reason": "owned-group cleanup could not be verified: process discovery incomplete",
+        "surviving_owned": null
+      },
+      "passed": true
+    },
+    "real_topology_corrected_ownership_and_cleanup": {
+      "detail": {
+        "baseline_would_flag": [
+          "qwen36_fixture"
+        ],
+        "cleanup": {
+          "cleanup_elapsed_seconds": 0.08483462501317263,
+          "ok": true,
+          "surviving_owned": []
+        },
+        "owned_pgids": [
+          55608,
+          55615
+        ],
+        "owned_processes": [
+          {
+            "comm": "lldb",
+            "pgid": 55608,
+            "pid": 55608,
+            "ppid": 55583
+          },
+          {
+            "comm": "qwen36_fixture",
+            "pgid": 55615,
+            "pid": 55615,
+            "ppid": 55616
+          },
+          {
+            "comm": "debugserver",
+            "pgid": 55616,
+            "pid": 55616,
+            "ppid": 55608
+          }
+        ],
+        "reason": "outer execution deadline expired",
+        "runtime_stop_evidence_present": true,
+        "status": "TIMEOUT"
+      },
+      "passed": true
+    },
+    "sanitized_bounded_evidence": {
+      "detail": {
+        "blob_bytes": 3427,
+        "bounded": true,
+        "keys": [
+          "bounded",
+          "classification_decision",
+          "process_ownership",
+          "reason",
+          "resource_facts",
+          "sanitized",
+          "schema"
+        ],
+        "no_paths_or_raw_environment": true,
+        "schema": "c30e.e3b1c-f01.runtime-stop-evidence/1"
+      },
+      "passed": true
+    },
+    "stale_reused_and_reparenting": {
+      "detail": {
+        "reparenting_retains_ownership": true,
+        "reused_identity_competes": true,
+        "stale_start_drops_ownership": true
+      },
+      "passed": true
+    },
+    "unrelated_competitor_causes_required_stop": {
+      "detail": {
+        "owned_cleanup_ok": true,
+        "reason": "runtime monitor stop: unresolved concurrent model/serving activity",
+        "risk_class_names": [
+          "qwen36_competitor"
+        ],
+        "status": "STOPPED",
+        "stop_evidence_sanitized": true,
+        "unrelated_process_not_signalled_by_cleanup": true
+      },
+      "passed": true
+    },
+    "unrelated_same_group_not_registered": {
+      "detail": {
+        "fully_owned_pgids": [],
+        "unrelated_process_competes": true,
+        "unverified_group_member_not_registered": true
+      },
+      "passed": true
+    }
+  },
+  "count": 9,
+  "ok": true,
+  "passed": 9,
+  "pre_existing_orphans_signalled": false,
+  "process_created_only_model_free_fixture": true,
+  "schema": "c30e.e3b1c-f01.ownership-controls/1"
+}
