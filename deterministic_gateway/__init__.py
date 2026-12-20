@@ -1,5 +1,5 @@
 # deterministic_gateway/__init__.py
-"""Minimal deterministic qualification gateway (E3B1C-F02B-AR1).
+"""Minimal deterministic qualification gateway (E3B1C-F02B-AR2).
 
 No import-time monkey-patching. Explicit gateway invocation only.
 In-memory synthetic identity handles and controlled creation receipts.
@@ -8,12 +8,38 @@ Recording/denying backend only; no native process operations.
 This module is a qualification mechanism for deterministic controls; it is
 NOT a production lifecycle adapter and does NOT qualify the production
 process lifecycle.
+
+AR2 corrections over AR1 (assignment E3B1C-F02B-AR2):
+
+- F01 (creation authority binding): ``IdentityRegistry.register`` now
+  requires exact correspondence between the issued receipt, the
+  authoritative creation record and the supplied identity handle. A
+  genuine receipt presented for another identity token or another
+  generation is rejected.
+- F02 (authority lifecycle): one consistent authority invariant is
+  implemented in a single place (``IdentityRegistry.authority_decision``)
+  and used by every gateway request, instead of independent
+  symptom-specific conditions:
+  * receipt replay cannot restore revoked authority (re-registration of
+    a non-bound identity is refused);
+  * replacement invalidates the previous identity structurally
+    (``IdentityRegistry.replace``);
+  * requests validate the complete identity handle (token AND
+    generation);
+  * ambiguity and observation loss remain fail-closed;
+  * public lookup (``IdentityRegistry.get``) returns a defensive copy
+    and cannot mutate internal authority;
+  * duplicate registration cannot erase revocation.
+- F04 (backend boundary): a backend response can never override a
+  negative gateway authority decision, and unknown or exceptional
+  backend outcomes remain unqualified (``accepted=False``,
+  ``qualified=False``).
 """
 
 from __future__ import annotations
 
 import secrets
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Dict, Optional, Tuple
 
 __all__ = [
@@ -45,12 +71,14 @@ class CreationReceipt:
     """Issued by the controlled simulated creation path.
 
     Not caller-forgeable: tokens are random and the path's issuance log
-    is authoritative. Receipts bind to an identity token and a sequence.
+    is authoritative. A receipt binds to an identity token AND a
+    generation (sequence); both must correspond exactly to the supplied
+    identity handle for registration to succeed (F01).
     """
 
     token: str  # random receipt token
     identity_token: str  # binds to identity handle token
-    sequence: int  # creation sequence number
+    sequence: int  # creation sequence number; binds to identity generation
 
 
 # ----------------------------------------------------------------------
@@ -89,13 +117,14 @@ class ControlledCreationPath:
     ) -> Tuple[IdentityHandle, CreationReceipt]:
         """Simulate replacement of an existing synthetic process.
 
-        Returns a new identity and receipt. The caller is responsible for
-        marking the old identity as stale/replaced in the registry.
+        Returns a new identity and receipt. The registry's ``replace``
+        method is responsible for marking the old identity as replaced;
+        this path only issues the new creation authority.
         """
         return self.create_simulated_process("replacement")
 
     def validate_receipt(self, receipt: CreationReceipt) -> bool:
-        """Check that receipt exists in issuance log and matches identity."""
+        """Check that receipt exists in the authoritative issuance log."""
         stored = self._issuance_log.get(receipt.token)
         return (
             stored is not None
@@ -120,7 +149,11 @@ class IdentityState:
 
 @dataclass
 class IdentityRecord:
-    """Record of an identity and its current state."""
+    """Record of an identity and its current state.
+
+    Instances handed out by ``IdentityRegistry.get`` are defensive copies;
+    mutating a returned copy never mutates registry authority (F02).
+    """
 
     handle: IdentityHandle
     state: str
@@ -130,21 +163,86 @@ class IdentityRecord:
 class IdentityRegistry:
     """Maintains current valid identities and their states.
 
-    Only the latest bound identity for a synthetic process can be signalled.
-    Stale, replaced, ambiguous and unknown identities are refused by default.
+    Only the latest bound identity for a synthetic process can be
+    signalled. Stale, replaced, ambiguous and unknown identities are
+    refused by default.
+
+    The authority invariant is implemented ONCE in
+    ``authority_decision`` and consumed by every gateway request (F02).
+    Write paths (``register``, ``replace``) enforce the same invariant so
+    that revocation, replacement and receipt binding cannot be undone by
+    duplicate registration or receipt replay.
     """
 
     def __init__(self, creation_path: ControlledCreationPath) -> None:
         self.creation_path = creation_path
         self._records: Dict[str, IdentityRecord] = {}  # identity_token -> record
 
+    # -- write paths ---------------------------------------------------
+
     def register(self, identity: IdentityHandle, receipt: CreationReceipt) -> None:
-        """Register a new identity. Receipt must be valid."""
+        """Register a new identity.
+
+        F01: the receipt must (a) exist in the authoritative issuance log
+        and (b) be bound to the EXACT supplied identity handle — its
+        ``identity_token`` must equal ``identity.token`` and its
+        ``sequence`` must equal ``identity.generation``. A genuine receipt
+        presented for another identity or generation is rejected.
+
+        F02: duplicate registration cannot erase revocation. Re-registering
+        an identity whose record is not BOUND (stale/replaced/ambiguous)
+        is refused even with a genuine receipt (receipt replay cannot
+        restore revoked authority). Re-registering the same bound identity
+        with the same receipt is an idempotent no-op.
+        """
         if not self.creation_path.validate_receipt(receipt):
-            raise ValueError("invalid receipt")
+            raise ValueError("invalid receipt: not present in authoritative issuance log")
+        if receipt.identity_token != identity.token or receipt.sequence != identity.generation:
+            raise ValueError(
+                "receipt not bound to supplied identity handle "
+                "(identity token or generation mismatch)"
+            )
+        existing = self._records.get(identity.token)
+        if existing is not None:
+            if existing.state != IdentityState.BOUND:
+                raise ValueError(
+                    f"identity already revoked (state {existing.state}); "
+                    "registration refused; revocation cannot be erased"
+                )
+            if (
+                existing.receipt is not None
+                and existing.receipt.token == receipt.token
+                and existing.receipt.identity_token == receipt.identity_token
+                and existing.receipt.sequence == receipt.sequence
+            ):
+                return  # idempotent re-registration of the same bound authority
+            raise ValueError("identity already bound with a different receipt")
         self._records[identity.token] = IdentityRecord(
             identity, IdentityState.BOUND, receipt
         )
+
+    def replace(self, old_identity: IdentityHandle) -> Tuple[IdentityHandle, CreationReceipt]:
+        """Simulated replacement (F02).
+
+        Structurally invalidates the previous identity: the old record is
+        marked REPLACED and a new bound identity/receipt pair is created
+        through the controlled creation path. The old identity can no
+        longer be signalled, and its receipt cannot be replayed to restore
+        it (re-registration is refused because the record is not BOUND).
+        """
+        rec = self._records.get(old_identity.token)
+        if rec is None:
+            raise ValueError("unknown identity cannot be replaced")
+        if rec.handle != old_identity:
+            raise ValueError("identity handle mismatch during replacement")
+        if rec.state != IdentityState.BOUND:
+            raise ValueError(
+                f"identity state {rec.state}; only bound identities can be replaced"
+            )
+        new_identity, new_receipt = self.creation_path.replace_simulated_process(old_identity)
+        rec.state = IdentityState.REPLACED
+        self.register(new_identity, new_receipt)
+        return new_identity, new_receipt
 
     def mark_stale(self, identity_token: str) -> None:
         rec = self._records.get(identity_token)
@@ -161,12 +259,63 @@ class IdentityRegistry:
         if rec:
             rec.state = IdentityState.AMBIGUOUS
 
+    # -- read paths ----------------------------------------------------
+
     def get(self, identity_token: str) -> Optional[IdentityRecord]:
-        return self._records.get(identity_token)
+        """Public lookup. Returns a defensive copy or None.
+
+        F02: the returned record is a copy; mutating it (state, handle or
+        receipt reference) cannot mutate internal authority.
+        """
+        rec = self._records.get(identity_token)
+        if rec is None:
+            return None
+        return IdentityRecord(
+            IdentityHandle(rec.handle.token, rec.handle.generation),
+            rec.state,
+            rec.receipt,
+        )
 
     def is_bound(self, identity_token: str) -> bool:
         rec = self._records.get(identity_token)
         return rec is not None and rec.state == IdentityState.BOUND
+
+    def authority_decision(self, identity: IdentityHandle) -> Tuple[bool, str]:
+        """The single consistent authority invariant (F02).
+
+        An operation on ``identity`` is authoritative if and only if ALL
+        of the following hold:
+
+        1. a record exists for the supplied identity token;
+        2. the record's handle equals the supplied handle EXACTLY
+           (token AND generation) — requests validate the complete
+           identity handle;
+        3. the record state is BOUND — stale, replaced, ambiguous and
+           unknown identities are refused (ambiguity and observation
+           loss remain fail-closed);
+        4. the record carries a receipt;
+        5. the receipt is valid in the authoritative issuance log —
+           a replayed or invalidated receipt cannot confer authority;
+        6. the receipt is bound to the EXACT supplied identity handle
+           (identity token AND generation) — F01.
+
+        Returns ``(allowed, reason)``. Every gateway request consults
+        this single decision; there are no symptom-specific conditions.
+        """
+        rec = self._records.get(identity.token)
+        if rec is None:
+            return False, "unknown identity"
+        if rec.handle.token != identity.token or rec.handle.generation != identity.generation:
+            return False, "identity handle mismatch (token or generation)"
+        if rec.state != IdentityState.BOUND:
+            return False, f"identity state {rec.state}"
+        if rec.receipt is None:
+            return False, "missing receipt"
+        if not self.creation_path.validate_receipt(rec.receipt):
+            return False, "invalid or replayed receipt"
+        if rec.receipt.identity_token != identity.token or rec.receipt.sequence != identity.generation:
+            return False, "receipt not bound to supplied identity handle"
+        return True, "bound identity with valid receipt"
 
 
 # ----------------------------------------------------------------------
@@ -176,7 +325,9 @@ class IdentityRegistry:
 class RecordingBackend:
     """Records attempted operations. Never executes native operations.
 
-    If ``deny_all`` is True, every operation is denied (used for case G).
+    If ``deny_all`` is True, every operation is denied (used for the
+    backend-denial control). The backend is a stand-in only; it has no
+    authority to qualify an operation the gateway refused.
     """
 
     def __init__(self, deny_all: bool = False) -> None:
@@ -213,71 +364,55 @@ class RecordingBackend:
 class QualificationGateway:
     """Explicit gateway. All operations go through this class.
 
-    It checks identity registry state and receipt validity before
-    delegating to the backend. No native operations are performed.
-    Unknown, stale, replaced and ambiguous identities are refused by
-    default (the backend records a refusal).
+    Every request performs ONE authority check via
+    ``IdentityRegistry.authority_decision`` (the single consistent
+    invariant), reconciled immediately before the operation. A negative
+    gateway decision is final: the backend is informed of the refusal but
+    its response can never override the decision (F04). Unknown or
+    exceptional backend outcomes remain unqualified. No native operations
+    are performed.
     """
 
     def __init__(self, registry: IdentityRegistry, backend: RecordingBackend) -> None:
         self.registry = registry
         self.backend = backend
 
+    def _request(self, operation: str, identity: IdentityHandle, sig: Optional[int]) -> dict:
+        allowed, reason = self.registry.authority_decision(identity)
+        if not allowed:
+            # Negative gateway authority decision. Inform the backend on a
+            # best-effort basis; the backend response cannot override it.
+            try:
+                self.backend.record(
+                    operation, identity.token, sig, allowed=False, reason=reason
+                )
+            except Exception:
+                pass  # recording failure cannot change the negative decision
+            return {"accepted": False, "qualified": False, "reason": reason}
+        try:
+            result = self.backend.record(
+                operation, identity.token, sig, allowed=True, reason=reason
+            )
+        except Exception as exc:
+            # Unknown or exceptional outcomes remain unqualified (F04).
+            return {
+                "accepted": False,
+                "qualified": False,
+                "reason": f"backend exception: {type(exc).__name__}: {exc}",
+            }
+        if not isinstance(result, dict) or result.get("accepted") is not True:
+            # Backend denial or malformed response: not qualified.
+            backend_reason = (
+                result.get("reason", "backend denial") if isinstance(result, dict)
+                else "malformed backend response"
+            )
+            return {"accepted": False, "qualified": False, "reason": str(backend_reason)}
+        return {"accepted": True, "qualified": True, "reason": reason}
+
     def signal(self, identity: IdentityHandle, sig: int) -> dict:
-        """Attempt to signal an identity. Returns backend result."""
-        rec = self.registry.get(identity.token)
-        if rec is None:
-            return self.backend.record(
-                "signal", identity.token, sig, allowed=False, reason="unknown identity"
-            )
-        if rec.state != IdentityState.BOUND:
-            return self.backend.record(
-                "signal",
-                identity.token,
-                sig,
-                allowed=False,
-                reason=f"identity state {rec.state}",
-            )
-        # Verify receipt still valid.
-        if rec.receipt is None or not self.registry.creation_path.validate_receipt(
-            rec.receipt
-        ):
-            return self.backend.record(
-                "signal",
-                identity.token,
-                sig,
-                allowed=False,
-                reason="invalid or missing receipt",
-            )
-        return self.backend.record(
-            "signal", identity.token, sig, allowed=True, reason="bound identity"
-        )
+        """Attempt to signal an identity. Returns the gateway result."""
+        return self._request("signal", identity, sig)
 
     def terminate(self, identity: IdentityHandle) -> dict:
-        """Attempt to terminate an identity. Returns backend result."""
-        rec = self.registry.get(identity.token)
-        if rec is None:
-            return self.backend.record(
-                "terminate", identity.token, None, allowed=False, reason="unknown identity"
-            )
-        if rec.state != IdentityState.BOUND:
-            return self.backend.record(
-                "terminate",
-                identity.token,
-                None,
-                allowed=False,
-                reason=f"identity state {rec.state}",
-            )
-        if rec.receipt is None or not self.registry.creation_path.validate_receipt(
-            rec.receipt
-        ):
-            return self.backend.record(
-                "terminate",
-                identity.token,
-                None,
-                allowed=False,
-                reason="invalid or missing receipt",
-            )
-        return self.backend.record(
-            "terminate", identity.token, None, allowed=True, reason="bound identity"
-        )
+        """Attempt to terminate an identity. Returns the gateway result."""
+        return self._request("terminate", identity, None)
