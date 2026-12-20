@@ -162,6 +162,7 @@ def baseline_defect_reproduced():
             row(1002, 1000, 1002, "debugserver")]
     baseline = camp.classify_processes(three_columns(rows), owned_pgids={1000})
     tracker = camp.OwnedProcessTopology(1000, supervisor_pid=900)
+    tracker.adopt_creation_root({"status": "ok", "rows": [rows[0]]})
     snapshot = tracker.observe({"status": "ok", "rows": rows})
     corrected = camp.classify_processes(
         three_columns(rows), owned_pids=snapshot["owned_pids"],
@@ -183,6 +184,7 @@ def unrelated_same_group_not_registered():
     rows = [row(2000, 900, 2000, "lldb"),
             row(2001, 900, 2000, "qwen36_fixture")]   # same PGID, NOT descended from root
     tracker = camp.OwnedProcessTopology(2000, supervisor_pid=900)
+    tracker.adopt_creation_root({"status": "ok", "rows": [rows[0]]})
     snapshot = tracker.observe({"status": "ok", "rows": rows})
     assert 2001 not in snapshot["owned_pids"], snapshot
     assert 2000 not in snapshot["fully_owned_pgids"], snapshot
@@ -218,6 +220,7 @@ def ambiguity_fails_closed():
 
 def stale_reused_and_reparenting():
     tracker = camp.OwnedProcessTopology(4000, supervisor_pid=900)
+    tracker.adopt_creation_root({"status": "ok", "rows": [row(4000, 900, 4000, "lldb")]})
     first = [row(4000, 900, 4000, "lldb"), row(4001, 4000, 4001, "qwen36_child")]
     tracker.observe({"status": "ok", "rows": first})
     # Reparenting: verified child survives its parent's exit (ppid becomes 1).
@@ -243,6 +246,7 @@ def stale_reused_and_reparenting():
 
 def incomplete_discovery_cannot_qualify_cleanup():
     tracker = camp.OwnedProcessTopology(5000, supervisor_pid=os.getpid())
+    tracker.adopt_creation_root({"status": "ok", "rows": [row(5000, os.getpid(), 5000, "lldb")]})
     tracker.observe({"status": "ok", "rows": [row(5000, os.getpid(), 5000, "lldb")]})
     proc = subprocess.Popen(["/bin/sleep", "0.2"], start_new_session=True,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -264,6 +268,7 @@ def incomplete_discovery_cannot_qualify_cleanup():
 def aggregate_cleanup_deadline():
     """Two stuck verified identities must not multiply the 0.2 s + 0.2 s budget."""
     tracker = camp.OwnedProcessTopology(6000, supervisor_pid=os.getpid())
+    tracker.adopt_creation_root({"status": "ok", "rows": [row(6000, os.getpid(), 6000, "lldb")]})
     tracker.observe({"status": "ok", "rows": [
         row(6000, os.getpid(), 6000, "lldb"),
         row(990001, 6000, 990001, "debugserver"),
@@ -290,7 +295,7 @@ def aggregate_cleanup_deadline():
     elapsed = time.monotonic() - started
     assert elapsed < 0.9, elapsed
     assert result["ok"] is False, result
-    assert {990001, 990002} <= set(result["surviving_owned"]), result
+    assert {990001, 990002} <= set(result["surviving_owned"] or []), result
     return {"elapsed_seconds": round(elapsed, 3), "budget_seconds": 0.4,
             "survivors": result["surviving_owned"], "not_multiplied": True}
 
