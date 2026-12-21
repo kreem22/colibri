@@ -49,6 +49,8 @@ _Static_assert(C30E_COOP_MAX_EVENTS == 965u,
     (4u + 8u + 9u * 8u + 4u + 4u + 8u + 4u + 4u + 8u + 16u + 16u)  /* = 148 */
 
 _Static_assert(COOP_SCALARS_SIZE == 148u, "scalar block size mismatch");
+_Static_assert(COOP_SCALARS_SIZE == C30E_COOP_BLOB_SCALARS_SIZE,
+               "public blob scalar-block size must match the exporter layout");
 
 /* ---- checked arithmetic (same pattern as the accepted capture adapter) ---- */
 static bool coop_checked_add_u64(uint64_t a, uint64_t b, uint64_t *out) {
@@ -253,15 +255,19 @@ c30e_coop_export_status c30e_coop_export_finalize_evidence(
         return C30E_COOP_EXPORT_CAPACITY_INSUFFICIENT;
     }
 
-    /* F01 (E3B1C-F03AR1): enforce the single 64 MiB aggregate ceiling with
-     * checked arithmetic BEFORE any destination write. The accounting uses the
-     * FULL provisioned transfer storage (the complete blob: header + scalars +
-     * manifest + stats + scope + all event records = layout.total_size), not
-     * merely the bytes eventually written. A breach of the ceiling, or an
-     * overflow of the accounting arithmetic, is refused and publishes nothing. */
+    /* F01 residual (E3B1C-F03B): enforce the single 64 MiB aggregate ceiling
+     * with checked arithmetic BEFORE any destination write. The accounting uses
+     * the ACTUAL PROVISIONED TRANSFER STORAGE (storage->capacity — the full
+     * bounded storage the caller provisioned for the transfer), NOT merely the
+     * serialized bytes eventually written (layout.total_size). Provisioning
+     * slack beyond the serialized blob is real allocated storage and must be
+     * accounted: with bound = ceiling - total_size and capacity = total_size+1,
+     * the true aggregate is ceiling+1 and must be refused. A breach of the
+     * ceiling, or an overflow of the accounting arithmetic, is refused and
+     * publishes nothing. The single 64 MiB ceiling is preserved. */
     uint64_t aggregate_total = 0;
     if (!coop_checked_add_u64(evidence->aggregate_allocation_bound,
-                              layout.total_size, &aggregate_total) ||
+                              (uint64_t)storage->capacity, &aggregate_total) ||
         aggregate_total > C30E_COOP_AGGREGATE_CEILING_BYTES) {
         return C30E_COOP_EXPORT_AGGREGATE_EXCEEDED;
     }

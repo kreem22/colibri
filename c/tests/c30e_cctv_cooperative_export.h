@@ -123,6 +123,22 @@ extern "C" {
 #define C30E_COOP_MAGIC_LEN 8u
 #define C30E_COOP_HEADER_SIZE 64u
 
+/* Public cooperative-blob layout constants. These let a RECEIVER decode the
+ * pointer-free logical records (and re-derive section consistency) directly
+ * from the blob bytes, without an evidence struct. They are part of the
+ * cooperative wire format and must stay consistent with the exporter's
+ * internal scalar-block layout (enforced by _Static_assert in the .c). */
+#define C30E_COOP_BLOB_SCALARS_OFFSET C30E_COOP_HEADER_SIZE /* 64 */
+#define C30E_COOP_BLOB_SCALARS_SIZE 148u
+/* Field offsets within the scalar block. */
+#define C30E_COOP_SCALARS_QUALITY_STATUS_OFF 0u
+#define C30E_COOP_SCALARS_EVENTS_DRAINED_OFF 12u
+#define C30E_COOP_SCALARS_AGGREGATE_BOUND_OFF 36u
+#define C30E_COOP_SCALARS_SINK_ALLOC_BYTES_OFF 60u
+/* Manifest section offset within the blob (header + scalars). */
+#define C30E_COOP_BLOB_MANIFEST_OFFSET \
+    (C30E_COOP_BLOB_SCALARS_OFFSET + C30E_COOP_BLOB_SCALARS_SIZE)
+
 typedef enum {
     C30E_COOP_EXPORT_OK = 0,
     C30E_COOP_EXPORT_INVALID_ARGS = 1,        /* NULL/invalid arguments */

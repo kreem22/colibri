@@ -375,9 +375,11 @@ static int control_capacity_boundary_and_overflow(void) {
     c30e_coop_export_status r5 = c30e_coop_export_finalize_evidence(&mal, &s5);
     if (r5 != C30E_COOP_EXPORT_MALFORMED_EVIDENCE || s5.written != 0) ok = 0;
 
-    /* ---- F01 (E3B1C-F03AR1): aggregate 64 MiB ceiling enforcement ----
-     * Synthetic event_count=0 evidence gives a fixed transfer size R0. The
-     * aggregate accounting is bound + R0 and must not exceed the ceiling. */
+    /* ---- F01 (E3B1C-F03AR1/F03B): aggregate 64 MiB ceiling enforcement ----
+     * Synthetic event_count=0 evidence gives a fixed serialized blob size R0.
+     * The aggregate accounting is bound + PROVISIONED CAPACITY (F03B residual:
+     * the actual provisioned transfer storage, not merely serialized bytes) and
+     * must not exceed the ceiling. */
     c30e_cctv_evidence agg;
     memset(&agg, 0, sizeof agg);
     agg.version = C30E_COOP_EXPECTED_EVIDENCE_VERSION;
@@ -388,12 +390,12 @@ static int control_capacity_boundary_and_overflow(void) {
     agg.events = NULL;
     uint64_t r0 = 0;
     if (!c30e_coop_export_required_bytes(&agg, &r0)) ok = 0;
-    /* F01a exact ceiling: bound + R0 == ceiling => allowed */
+    /* F01a exact ceiling: bound + capacity(R0) == ceiling => allowed */
     agg.aggregate_allocation_bound = C30E_COOP_AGGREGATE_CEILING_BYTES - r0;
     c30e_coop_storage sa = {buf, (size_t)r0, 0};
     c30e_coop_export_status ra = c30e_coop_export_finalize_evidence(&agg, &sa);
     if (ra != C30E_COOP_EXPORT_OK || sa.written != (size_t)r0) ok = 0;
-    /* F01b ceiling breach (independent repro: bound = 64 MiB, transfer > 0) */
+    /* F01b ceiling breach (bound = 64 MiB, any provisioned capacity > 0) */
     agg.aggregate_allocation_bound = C30E_COOP_AGGREGATE_CEILING_BYTES;
     c30e_coop_storage sb = {buf, (size_t)r0, 0};
     c30e_coop_export_status rb = c30e_coop_export_finalize_evidence(&agg, &sb);
@@ -403,6 +405,14 @@ static int control_capacity_boundary_and_overflow(void) {
     c30e_coop_storage sc = {buf, (size_t)r0, 0};
     c30e_coop_export_status rc = c30e_coop_export_finalize_evidence(&agg, &sc);
     if (rc != C30E_COOP_EXPORT_AGGREGATE_EXCEEDED || sc.written != 0) ok = 0;
+    /* F01d (F03B residual repro) capacity-slack breach: bound accounts for the
+     * serialized blob (ceiling - R0) but the PROVISIONED capacity is R0+1, so
+     * the true aggregate is ceiling+1 and must be refused even though the
+     * serialized bytes alone would fit. */
+    agg.aggregate_allocation_bound = C30E_COOP_AGGREGATE_CEILING_BYTES - r0;
+    c30e_coop_storage sd = {buf, (size_t)r0 + 1, 0};
+    c30e_coop_export_status rd = c30e_coop_export_finalize_evidence(&agg, &sd);
+    if (rd != C30E_COOP_EXPORT_AGGREGATE_EXCEEDED || sd.written != 0) ok = 0;
 
     /* ---- F02 (E3B1C-F03AR1): source extent / evidence consistency ----
      * Safely allocated synthetic inputs (no invalid pointer access). */
@@ -439,11 +449,11 @@ static int control_capacity_boundary_and_overflow(void) {
            c30e_coop_export_status_name(r1), c30e_coop_export_status_name(r2),
            c30e_coop_export_status_name(r3), c30e_coop_export_status_name(r4),
            c30e_coop_export_status_name(r5));
-    printf("  F01 aggregate: exact=%s breach=%s overflow=%s; "
+    printf("  F01 aggregate: exact=%s breach=%s overflow=%s slack=%s; "
            "F02 consistency: count-mismatch=%s extent-insufficient=%s\n",
            c30e_coop_export_status_name(ra), c30e_coop_export_status_name(rb),
-           c30e_coop_export_status_name(rc), c30e_coop_export_status_name(r6),
-           c30e_coop_export_status_name(r7));
+           c30e_coop_export_status_name(rc), c30e_coop_export_status_name(rd),
+           c30e_coop_export_status_name(r6), c30e_coop_export_status_name(r7));
     free(buf);
     release_all(ctx, ev);
     return ok ? 0 : 1;
