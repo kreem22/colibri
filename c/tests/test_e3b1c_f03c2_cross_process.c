@@ -39,6 +39,14 @@
  *      producer no longer asserts supervisor completion observation. A
  *      discriminating control shows completion is NOT reported when that
  *      validation does not succeed.
+ *   A' (R3A) Completion-observation operation must succeed before its resulting
+ *      status is interpreted. `validate_completion_outcome` returns a tri-state:
+ *      1 = observation succeeded AND outcome successful; 0 = observation
+ *      succeeded AND outcome unsuccessful (observed unsuccessful producer
+ *      outcome); -1 = observation FAILED (artifact unavailable / short header /
+ *      read error). An observation failure is NOT evidence of successful normal
+ *      completion and is distinguished from an observed unsuccessful producer
+ *      outcome. New discriminating control `observation_failure_distinction`.
  *   B  Resource accounting: normal controls pass the ACTUAL receiver-owned
  *      allocation (the provisioned artifact size) as `owned_copy_bytes`; the
  *      aggregate ceiling control remains a SYNTHETIC accounting-only negative
@@ -316,25 +324,34 @@ static const char *actual_owned_arg(const char *tmpdir, char *buf, size_t buflen
 /* R3-A: the supervisor obtains (producer exit status + artifact) and validates
  * the completion outcome before completion may be reported. `producer_rc` is
  * the supervisor-observed producer outcome; a nonzero value models a failed
- * outcome even when an artifact is present (synthetic outcome substitution). */
+ * outcome even when an artifact is present (synthetic outcome substitution).
+ *
+ * R3A correction: tri-state completion observation result.
+ *   1 = observation succeeded AND producer outcome successful (completion observed)
+ *   0 = observation succeeded AND producer outcome unsuccessful (observed unsuccessful)
+ *  -1 = observation FAILED (artifact unavailable / short header / read error).
+ *       An observation failure is NOT evidence of successful normal completion
+ *       and is distinguished from an observed unsuccessful producer outcome.
+ * The completion-observation operation (reading the artifact) must succeed
+ * before its resulting status is interpreted. */
 static int validate_completion_outcome(const char *tmpdir, uint64_t expected_attempt,
                                       int producer_rc) {
     if (producer_rc != 0) {
         printf("completion_outcome_validated=0 cause=producer_exit\n");
-        return 0;
+        return 0; /* observed unsuccessful producer outcome */
     }
     char path[4096]; snprintf(path, sizeof path, "%s/evidence.bin", tmpdir);
     int fd = open(path, O_RDONLY);
     if (fd < 0) {
-        printf("completion_outcome_validated=0 cause=no_artifact\n");
-        return 0;
+        printf("completion_outcome_validated=-1 cause=no_artifact\n");
+        return -1; /* observation failure */
     }
     c30e_coop_transfer_header hdr;
     ssize_t n = read(fd, &hdr, sizeof hdr);
     close(fd);
     if (n != (ssize_t)sizeof hdr) {
-        printf("completion_outcome_validated=0 cause=short_header\n");
-        return 0;
+        printf("completion_outcome_validated=-1 cause=short_header\n");
+        return -1; /* observation failure */
     }
     size_t sz = 0;
     int ok = artifact_size(tmpdir, &sz) == 0 &&
@@ -348,7 +365,7 @@ static int validate_completion_outcome(const char *tmpdir, uint64_t expected_att
         hdr.declared_total_size == (uint64_t)sz;
     printf("completion_outcome_validated=%d cause=%s\n", ok ? 1 : 0,
            ok ? "artifact_verified" : "artifact_mismatch");
-    return ok ? 1 : 0;
+    return ok ? 1 : 0; /* observed unsuccessful (mismatched artifact) */
 }
 
 /* R3-C negative control helper: re-sign the FNV-1a-64 integrity checksum over
@@ -387,7 +404,10 @@ static int control_normal(void) {
     if (prc != 0) { cleanup_tmpdir(); return 1; }
     int validated = validate_completion_outcome(g_tmpdir, 42, prc);
     char owned[32]; actual_owned_arg(g_tmpdir, owned, sizeof owned);
-    int rc = spawn_role("receiver", g_tmpdir, "42", validated ? "1" : "0", owned);
+    /* R3A: only validated==1 (observation succeeded AND outcome successful)
+     * maps to completion_observed=1. Observation failure (-1) and observed
+     * unsuccessful (0) both map to completion_observed=0. */
+    int rc = spawn_role("receiver", g_tmpdir, "42", validated == 1 ? "1" : "0", owned);
     cleanup_tmpdir();
     if (validated != 1 || rc != 0) return 1;
     return verify_cleanup();
@@ -465,7 +485,10 @@ static int control_release(void) {
     if (prc != 0) { cleanup_tmpdir(); return 1; }
     int validated = validate_completion_outcome(g_tmpdir, 42, prc);
     char owned[32]; actual_owned_arg(g_tmpdir, owned, sizeof owned);
-    int rc = spawn_role("receiver", g_tmpdir, "42", validated ? "1" : "0", owned);
+    /* R3A: only validated==1 (observation succeeded AND outcome successful)
+     * maps to completion_observed=1. Observation failure (-1) and observed
+     * unsuccessful (0) both map to completion_observed=0. */
+    int rc = spawn_role("receiver", g_tmpdir, "42", validated == 1 ? "1" : "0", owned);
     cleanup_tmpdir();
     if (validated != 1 || rc != 0) return 1;
     return verify_cleanup();
@@ -478,7 +501,10 @@ static int control_preservation(void) {
     if (prc != 0) { cleanup_tmpdir(); return 1; }
     int validated = validate_completion_outcome(g_tmpdir, 42, prc);
     char owned[32]; actual_owned_arg(g_tmpdir, owned, sizeof owned);
-    int rc = spawn_role("receiver", g_tmpdir, "42", validated ? "1" : "0", owned);
+    /* R3A: only validated==1 (observation succeeded AND outcome successful)
+     * maps to completion_observed=1. Observation failure (-1) and observed
+     * unsuccessful (0) both map to completion_observed=0. */
+    int rc = spawn_role("receiver", g_tmpdir, "42", validated == 1 ? "1" : "0", owned);
     cleanup_tmpdir();
     if (validated != 1 || rc != 0) return 1;
     return verify_cleanup();
@@ -494,7 +520,10 @@ static int control_completion_validation(void) {
     if (prc != 0) { cleanup_tmpdir(); return 1; }
     int validated = validate_completion_outcome(g_tmpdir, 42, 2);
     char owned[32]; actual_owned_arg(g_tmpdir, owned, sizeof owned);
-    int rc = spawn_role("receiver", g_tmpdir, "42", validated ? "1" : "0", owned);
+    /* R3A: only validated==1 (observation succeeded AND outcome successful)
+     * maps to completion_observed=1. Observation failure (-1) and observed
+     * unsuccessful (0) both map to completion_observed=0. */
+    int rc = spawn_role("receiver", g_tmpdir, "42", validated == 1 ? "1" : "0", owned);
     cleanup_tmpdir();
     if (validated != 0 || rc != 12) return 1;
     return verify_cleanup();
@@ -546,6 +575,25 @@ static int control_record_content(void) {
     return verify_cleanup();
 }
 
+/* Control 11 (R3A): observation failure vs observed unsuccessful outcome.
+ * The artifact is removed before supervisor validation, so the observation
+ * operation FAILS (validated == -1). This is DISTINCT from control 9's
+ * observed unsuccessful producer outcome (validated == 0). Neither may be
+ * reported as successful completion (validated == 1). */
+static int control_observation_failure(void) {
+    if (make_tmpdir()) return 1;
+    int prc = spawn_role("producer", g_tmpdir, "42", "1048576", NULL);
+    if (prc != 0) { cleanup_tmpdir(); return 1; }
+    /* Remove the artifact so the supervisor's observation operation fails. */
+    char path[4096]; snprintf(path, sizeof path, "%s/evidence.bin", g_tmpdir);
+    unlink(path);
+    int validated = validate_completion_outcome(g_tmpdir, 42, prc);
+    cleanup_tmpdir();
+    /* Observation failure (-1), NOT observed unsuccessful (0), NOT success (1). */
+    if (validated != -1) return 1;
+    return 0;
+}
+
 static int role_supervisor(void) {
     run_control("normal_cooperative_exchange", control_normal);
     run_control("incomplete_evidence_refusal", control_incomplete);
@@ -557,6 +605,7 @@ static int role_supervisor(void) {
     run_control("logical_record_preservation", control_preservation);
     run_control("completion_validation_gating", control_completion_validation); /* R3-A */
     run_control("record_content_mismatch_refusal", control_record_content);     /* R3-C */
+    run_control("observation_failure_distinction", control_observation_failure); /* R3A */
     printf("TOTAL %d FAILURES %d\n", g_total, g_failures);
     return g_failures == 0 ? 0 : 1;
 }
