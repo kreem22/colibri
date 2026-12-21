@@ -281,8 +281,21 @@ static int spawn_role(const char *role, const char *arg1, const char *arg2, cons
         execl(g_exe, g_exe, role, arg1, arg2, arg3, arg4, (char *)NULL);
         _exit(127);
     }
+    if (pid < 0) {
+        /* fork failed — infrastructure failure, not successful completion */
+        printf("spawn_role: fork failed\n");
+        return 1;
+    }
     int status = 0;
-    waitpid(pid, &status, 0);
+    pid_t w = waitpid(pid, &status, 0);
+    if (w < 0) {
+        /* R3B: waitpid failed — observation failure (infrastructure), not
+         * successful completion. The supervisor's observation of the intended
+         * cooperating fixture component did not succeed; this must NOT be
+         * interpreted as successful normal completion. */
+        printf("spawn_role: waitpid failed for pid %d\n", (int)pid);
+        return 1;
+    }
     return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
 }
 
@@ -594,6 +607,23 @@ static int control_observation_failure(void) {
     return 0;
 }
 
+/* Control 12 (R3B): spawn_role observation boundary. Verifies that spawn_role
+ * returns the actual observed exit code of the cooperating fixture component,
+ * not a default success value. The producer with insufficient capacity (128
+ * bytes) exits with code 2; spawn_role must return 2, not 0. This demonstrates
+ * that the supervisor's observation of the intended component succeeded and
+ * the resulting status is correctly interpreted. Observation failure (waitpid
+ * failure) is handled separately and returns 1 (infrastructure failure), not 0. */
+static int control_spawn_observation_boundary(void) {
+    if (make_tmpdir()) return 1;
+    /* Producer with insufficient capacity exits with code 2. */
+    int prc = spawn_role("producer", g_tmpdir, "42", "128", NULL);
+    cleanup_tmpdir();
+    /* spawn_role must return the actual observed exit code (2), not 0. */
+    if (prc != 2) return 1;
+    return 0;
+}
+
 static int role_supervisor(void) {
     run_control("normal_cooperative_exchange", control_normal);
     run_control("incomplete_evidence_refusal", control_incomplete);
@@ -606,6 +636,7 @@ static int role_supervisor(void) {
     run_control("completion_validation_gating", control_completion_validation); /* R3-A */
     run_control("record_content_mismatch_refusal", control_record_content);     /* R3-C */
     run_control("observation_failure_distinction", control_observation_failure); /* R3A */
+    run_control("spawn_observation_boundary", control_spawn_observation_boundary); /* R3B */
     printf("TOTAL %d FAILURES %d\n", g_total, g_failures);
     return g_failures == 0 ? 0 : 1;
 }
