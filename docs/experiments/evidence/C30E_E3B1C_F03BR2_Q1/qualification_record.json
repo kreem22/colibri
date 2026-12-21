@@ -1,0 +1,29 @@
+{
+  "schema": "c30e.e3b1c-f03br2-q1.qualification-record/1",
+  "assignment": "E3B1C-F03BR2-Q1",
+  "implementation_revision": "755839448804d309e58567373aee69c453b171bd",
+  "review_baseline": "626b5a22b467ff14b593e1cb3a9bb9c2c3762eed",
+  "protected_feature_baseline": "0c6f18b4a2b3286a69a0f51d4952a1166cecf7b5",
+  "branch": "review/C30E-F01-ownership",
+  "compiler": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+  "target": "arm64-apple-darwin27.2.0",
+  "build_options": {
+    "normal": "-std=c11 -O1 -DC30E_CCTV_ENABLED=1 -Ic -I c/tests",
+    "asan_ubsan": "-std=c11 -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -DC30E_CCTV_ENABLED=1 -Ic -I c/tests"
+  },
+  "commands": {
+    "transfer_normal": "clang -std=c11 -O1 -DC30E_CCTV_ENABLED=1 -Ic -I c/tests c/tests/test_e3b1c_f03b_cooperative_transfer.c c/tests/c30e_cctv_cooperative_transfer.c c/tests/c30e_cctv_cooperative_export.c c/c30e_cctv_observer.c c/c30e_cctv_capture.c c/c30e_cctv_validator.c -lpthread -o test_transfer_normal",
+    "transfer_asan": "clang -std=c11 -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -DC30E_CCTV_ENABLED=1 -Ic -I c/tests c/tests/test_e3b1c_f03b_cooperative_transfer.c c/tests/c30e_cctv_cooperative_transfer.c c/tests/c30e_cctv_cooperative_export.c c/c30e_cctv_observer.c c/c30e_cctv_capture.c c/c30e_cctv_validator.c -lpthread -o test_transfer_asan",
+    "export_normal": "clang -std=c11 -O1 -DC30E_CCTV_ENABLED=1 -Ic -I c/tests c/tests/test_e3b1c_f03a_cooperative_export.c c/tests/c30e_cctv_cooperative_export.c c/c30e_cctv_observer.c c/c30e_cctv_capture.c c/c30e_cctv_validator.c -lpthread -o test_export_normal",
+    "export_asan": "clang -std=c11 -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -DC30E_CCTV_ENABLED=1 -Ic -I c/tests c/tests/test_e3b1c_f03a_cooperative_export.c c/tests/c30e_cctv_cooperative_export.c c/c30e_cctv_observer.c c/c30e_cctv_capture.c c/c30e_cctv_validator.c -lpthread -o test_export_asan"
+  },
+  "results": {
+    "transfer_normal": {"exit": 0, "summary": "21/21 PASS"},
+    "transfer_asan": {"exit": 0, "summary": "21/21 PASS"},
+    "export_normal": {"exit": 0, "summary": "8/8 PASS"},
+    "export_asan": {"exit": 0, "summary": "8/8 PASS"}
+  },
+  "sanitizer_reports": 0,
+  "verdict": "QUALIFIED",
+  "scope": "in-process cooperative-transfer qualification only; no cross-process qualification claimed"
+}

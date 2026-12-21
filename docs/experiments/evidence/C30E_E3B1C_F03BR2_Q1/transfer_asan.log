@@ -1,0 +1,46 @@
+  produce=ok accept=ok accepted=1 integrity=1 provenance=1 abi=1 completeness=0 blob=2064 total=2144
+CONTROL control_valid_cooperative_transfer PASS
+  begin=1 finalize=1 ev=0x0; produce(NULL)=invalid_args produce(zeroed)=not_finalized accept(unproduced)=0
+CONTROL control_observer_off_refusal PASS
+  insufficient=capacity_insufficient excessive=aggregate_exceeded exact_ceiling=ok overflow=aggregate_exceeded
+CONTROL control_provisioned_capacity PASS
+  marker-cleared=publication_incomplete declared-overflow=lengths_exceed_bounds
+CONTROL control_incomplete_transfer PASS
+  corrupted-blob=checksum_mismatch malformed-blob=blob_malformed
+CONTROL control_corrupted_malformed_transfer PASS
+  attempt_mismatch accepted=0 provenance=0
+CONTROL control_stale_attempt_identity PASS
+  producer_failed=producer_failed; marker-alone-with-corruption=checksum_mismatch (not accepted)
+CONTROL control_producer_completion_failure PASS
+  events_preserved=1 validator api=OK class=INDETERMINATE complete=0 findings=14
+CONTROL control_exact_preservation_and_validator PASS
+  exact=1 breach=0 overflow=0 owned_copies=1 (shared storage once)
+CONTROL control_resource_accounting PASS
+  total_size_zero accepted=0 reject=total_size_mismatch
+CONTROL control_declared_total_size_zero PASS
+  relabelled attempt accepted=0 reject=checksum_mismatch
+CONTROL control_attempt_relabel_checksum PASS
+  descriptor_id changed accepted=0 reject=descriptor_mismatch
+CONTROL control_descriptor_binding PASS
+  reused channel produce=attempt_reused accepted=0 reject=lifecycle_invalid
+  failed produce=not_finalized accepted=0 reject=lifecycle_invalid
+CONTROL control_lifecycle_invalidation PASS
+  header_size=0 accepted=0 reject=header_size_mismatch
+CONTROL control_blob_header_size_zero PASS
+  final_snapshot=0 accepted=0 reject=final_snapshot_unavailable
+CONTROL control_final_snapshot_unavailable PASS
+  completion_not_observed accepted=0; observed accepted=1
+CONTROL control_receiver_owned_completion PASS
+  no_copies accepted=1; breach accepted=0 reject=aggregate_exceeded
+CONTROL control_accept_path_resource_accounting PASS
+  produce(NULL)=invalid_args accepted=0 reject=lifecycle_invalid
+CONTROL control_f01_null_evidence_invalidates PASS
+  UINT64_MAX refused=1; exact accepted=1; over-by-one refused=1
+CONTROL control_f02_overflow_boundaries PASS
+  header-only blob accepted=0 reject=blob_malformed
+  zero-blob accepted=0 reject=blob_malformed
+CONTROL control_f03_truncated_blobs PASS
+  bad_magic format=0 integrity=0 abi=0 attempt=0 provenance=0
+CONTROL control_f04_verdict_consistency PASS
+SUMMARY total=21 passed=21 failed=0
+SCOPE in-process cooperative-transfer qualification only; NO cross-process qualification claimed; production lifecycle NOT qualified
