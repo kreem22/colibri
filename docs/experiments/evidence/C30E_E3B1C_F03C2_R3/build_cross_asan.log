@@ -1,0 +1,2 @@
+$ clang -std=c11 -O1 -DC30E_CCTV_ENABLED=1 -Ic -fsanitize=address,undefined -fno-sanitize-recover=all c/tests/test_e3b1c_f03c2_cross_process.c c/tests/c30e_cctv_cooperative_transfer.c c/tests/c30e_cctv_cooperative_export.c c/c30e_cctv_observer.c c/c30e_cctv_capture.c c/c30e_cctv_validator.c -lpthread -o /private/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/opencode/f03c2-r3-qual/evidence-stage/test_cross_asan
+exit=0

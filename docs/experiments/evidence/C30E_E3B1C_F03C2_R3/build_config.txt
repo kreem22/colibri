@@ -1,0 +1,7 @@
+=== BUILD CONFIGURATION ===
+Apple clang version 21.0.0 (clang-2100.4.1.1)
+Target: arm64-apple-darwin27.2.0
+Thread model: posix
+target: #define __clang_major__ 21
+impl_sha: 4bfa79f55f2fb3e475a435f17e318448fd073e97
+test_source_sha256: bd1675a7d8edfcac7290b6cba7a8f8a259596c97761531599207d3afbecde57d

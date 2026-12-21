@@ -1,0 +1,4 @@
+=== SANITIZER REPORT SCAN ===
+cross_process_asan.log: sanitizer_reports=0
+transfer_regression_asan.log: sanitizer_reports=0
+exporter_regression_asan.log: sanitizer_reports=0

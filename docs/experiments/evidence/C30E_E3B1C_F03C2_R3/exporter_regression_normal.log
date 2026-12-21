@@ -1,0 +1,22 @@
+$ /private/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/opencode/f03c2-r3-qual/evidence-stage/test_export_normal
+  export=ok written=2064 required=2064 event_count=3 aggregate=1583776<=64MiB
+CONTROL control_genuine_capture_and_export PASS
+  non-zero quality/loss facts preserved verbatim (all scalars)
+  event_count=3 records byte-exact; manifest/stats/scope/all-scalars preserved
+CONTROL control_exact_preservation PASS
+  begin=1 finalize=1 ev=0x0; export(NULL)=invalid_args export(zeroed)=not_finalized written=0
+CONTROL control_observer_off PASS
+  R=2064; R-1=capacity_insufficient R=ok R+128=ok; 966=overflow_refused; malformed=malformed_evidence
+  F01 aggregate: exact=ok breach=aggregate_exceeded overflow=aggregate_exceeded slack=aggregate_exceeded; F02 consistency: count-mismatch=evidence_inconsistent extent-insufficient=evidence_inconsistent
+CONTROL control_capacity_boundary_and_overflow PASS
+  NULL/wrong-version/no-snapshot/zero-capacity all refused, written=0
+CONTROL control_missing_invalid_evidence PASS
+  all failure paths: written=0, buffer untouched, no magic published
+CONTROL control_no_partial_success PASS
+  export const/non-retaining; independent copies; release boundary clean
+CONTROL control_ownership_and_release PASS
+  api=OK class=INDETERMINATE dims_eval=31 unqual=59 complete=0 findings=11 identity_bound=1 (shared logical-record compatibility only; NOT extraction qualification)
+CONTROL control_frozen_validator_compatibility PASS
+SUMMARY total=8 passed=8 failed=0
+SCOPE cooperative-prototype logical-record compatibility only; production lifecycle NOT qualified; no debugger/extraction/timing claim
+exit=0
