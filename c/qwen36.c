@@ -39,6 +39,7 @@
 #define Q36_ATTN_SGEMM_AVAILABLE 0
 #endif
 #include "c30e_e1_iq2_accounting.h"
+#include "phase_workers.h"   /* PRE-C31-05 opt-in per-phase OpenMP budgets; no-op unless enabled */
 #include <limits.h>
 #if defined(C30E_CCTV_ENABLED) && C30E_CCTV_ENABLED
 #include "c30e_cctv_capture.h"
@@ -466,9 +467,15 @@ static void q36_perf_init(void) {
     g_q36_perf_initialized = 1;
 }
 static void q36_perf_phase(int phase) {
-    if (phase == Q36_PERF_VERIFY) g_q36_e1_phase = E1_PHASE_VERIFY;
-    else if (phase == Q36_PERF_DECODE || phase == Q36_PERF_MTP_DRAFT)
+    if (phase == Q36_PERF_VERIFY) {
+        g_q36_e1_phase = E1_PHASE_VERIFY;
+        /* Explicit verification treatment: never folded into ordinary decode
+         * silently. The opt-in setting decides which budget this forward uses. */
+        phase_workers_set_verify();
+    } else if (phase == Q36_PERF_DECODE || phase == Q36_PERF_MTP_DRAFT) {
         g_q36_e1_phase = E1_PHASE_DECODE;
+        phase_workers_set(PW_DECODE);   /* MTP draft is decode-shaped; MTP stays off in PRE-C31 */
+    }
     if (g_q36_perf_enabled) g_q36_perf_phase = phase;
 }
 static void q36_perf_iq2(int metal) {
@@ -11212,6 +11219,7 @@ static int q36_seq_alloc(Model *m, Q36Seq *q) {
  * the logits it would alone. Decode rows are never an image's. S rows of logits. */
 static float *q36_step_rows(Model *m, const Q36Row *rows, const int *ids, int S) {
     /* serve_mux uses this path for ordinary decode without q36_spec_begin(). */
+    phase_workers_set(PW_DECODE);   /* mux decode has no spec_begin phase switch */
     g_q36_e1_phase = E1_PHASE_DECODE;
     Cfg *c = &m->c; int D = c->hidden;
     if (g_pilot && m->token_count > 0) {
@@ -12710,6 +12718,7 @@ static void generate(Model *m, const int *prompt, int np, int n_new, int *out) {
         m->kv_len = 0;
     }
     for (int i = 0; i < np; i++) out[i] = prompt[i];
+    phase_workers_set(PW_PREFILL);   /* at the real prefill boundary, not inferred from rows */
     g_q36_e1_phase = E1_PHASE_PREFILL;
     float *logit = (pc == np) ? pc_logit
                               : step(m, prompt + pc, np - pc, pc);
@@ -12927,6 +12936,7 @@ static int c30e_cache_qual_run(Model *m, const int *prompt, const int *full,
            q36_prefill_active() keys on g_q36_prefill_timing, not on
            g_q36_e1_phase, so establish and clear it around the forward. */
         Q36PrefillTiming prefill_timing = {0};
+        phase_workers_set(PW_PREFILL);
         g_q36_e1_phase = E1_PHASE_PREFILL;
         g_q36_prefill_timing = &prefill_timing;
         c30e_memory_phase("prefill");
@@ -13732,6 +13742,7 @@ static int q36_serve_start(Model *m, ServeReq *q, int **ids_out, int *np_out, fl
     long mp_experts0 = g_mp_experts, mp_pairs0 = g_mp_pairs, mp_calls0 = g_mp_calls;
     memcpy(prefill_tm_start, g_tm_pre, sizeof prefill_tm_start);
     memcpy(dn_pre_sub_start, g_dn_pre_sub, sizeof dn_pre_sub_start);
+    phase_workers_set(PW_PREFILL);   /* the serve prefill boundary (always-on marker) */
     g_q36_e1_phase = E1_PHASE_PREFILL;
     g_q36_prefill_timing = &prefill_timing;
     if (!prefill_control && reuse < np) {
@@ -13875,6 +13886,7 @@ static void serve_one_turn(Model *m, ServeReq *q){
             if(sbn>0) serve_data(q->id,(char*)sbuf,sbn);
             printf("ERROR %s CANCELLED\n",q->id); fflush(stdout);
             free(ids);
+            phase_workers_restore();   /* leave no phase state behind on early exit */
             return;
         }
         /* The next logits are not needed after the final requested token.
@@ -13986,6 +13998,7 @@ static void serve_one_turn(Model *m, ServeReq *q){
     q36c_report(m);
     vk_tier_turn(m, "turn");
 #endif
+    phase_workers_restore();   /* per-request: next request re-arms its own prefill budget */
 }
 /* one request on its own; a conversation it parked comes back when its turn ends */
 static void serve_one(Model *m, ServeReq *q){
@@ -14543,6 +14556,7 @@ static void serve_mux(Model *m){
     fprintf(stderr, "[qwen36] KV_SLOTS=%d: %llu decode steps, %llu rows (%.2f a step)\n", n, steps, nrows,
             steps ? (double)nrows / (double)steps : 0.0);
     q36_mux_bind(m, 0);
+    phase_workers_restore();   /* mux sessions ended: restore the startup budget */
     free(rq); free(rows); free(tok); free(who);
 }
 
@@ -14943,6 +14957,7 @@ int main(int argc, char **argv) {
      * the hot team (omp_tune.h), which re-runs the engine once with libgomp's settings. */
     coli_omp_hot_team(argv, "qwen36", coli_omp_env_on("COLI_CUDA") || coli_omp_env_on("COLI_METAL"));
     coli_omp_tune_threads("qwen36");
+    phase_workers_init();   /* opt-in; captures the startup ICV before model scratch is sized */
     const char *snap = getenv("SNAP");
     if (!snap) { coli_print_launcher_help("Qwen3.6", "SNAP=<model directory> ./qwen36 ..."); return 1; }
     {   /* the disk prompt cache's directory, beside the snapshot (or wherever
