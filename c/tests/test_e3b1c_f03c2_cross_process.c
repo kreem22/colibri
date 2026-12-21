@@ -1,5 +1,5 @@
 /*
- * E3B1C-F03C2 — Cross-process cooperative fixture (synthetic, test-side only).
+ * E3B1C-F03C2-R1 — Cross-process cooperative fixture (synthetic, test-side only).
  *
  * Separate, explicitly cooperating local test components: a producer process
  * and a receiver process, communicating via a supervisor-provisioned bounded
@@ -14,12 +14,20 @@
  *       c/tests/c30e_cctv_cooperative_transfer.c \
  *       c/tests/c30e_cctv_cooperative_export.c \
  *       c/c30e_cctv_observer.c c/c30e_cctv_capture.c c/c30e_cctv_validator.c \
- *       -lpthread -o /tmp/test_e3b1c_f03c2_cross_process
+ *       -lpthread -o <path>/test_e3b1c_f03c2_cross_process
  *
  * Usage:
- *   fixture producer <tmpdir> <attempt_id> <capacity>
- *   fixture receiver <tmpdir> <attempt_id> <completion_observed>
- *   fixture supervisor
+ *   fixture producer <tmpdir> <attempt_id> <capacity> <exe_path>
+ *   fixture receiver <tmpdir> <attempt_id> <completion_observed> <exe_path>
+ *   fixture supervisor <exe_path>
+ *
+ * Receiver exit codes (discriminating controls):
+ *   0  accepted
+ *   10 refused: lengths_exceed_bounds
+ *   11 refused: attempt_mismatch
+ *   12 refused: completion_not_observed
+ *   13 refused: other validation refusal
+ *   1  infrastructure failure (file missing, read error, allocation failure)
  */
 #include "c30e_cctv_cooperative_transfer.h"
 #include "c30e_cctv_validator.h"
@@ -91,18 +99,23 @@ static int role_producer(const char *tmpdir, uint64_t attempt_id, size_t capacit
         printf("producer refused: %s\n", c30e_coop_transfer_status_name(st));
         free(storage); release_all(ctx, ev); return 2;
     }
-    /* Preservation of logical records: verify exported blob event records match source. */
+    /* Logical-record preservation: verify exported event records match source. */
     const c30e_coop_transfer_header *hdr = (const c30e_coop_transfer_header *)storage;
     uint64_t blob_total = hdr->declared_blob_size;
     const uint8_t *blob = storage + sizeof(c30e_coop_transfer_header);
-    /* blob layout: header(212) + scalars + manifest + stats + scope + events;
-       we verify the event records by re-reading them from the source evidence
-       and comparing counts via the exporter's own layout. */
     c30e_coop_layout layout;
     if (!c30e_coop_export_layout(ev, &layout)) {
         free(storage); release_all(ctx, ev); return 1;
     }
     if (layout.event_count != (uint64_t)ev->event_count) {
+        free(storage); release_all(ctx, ev); return 1;
+    }
+    /* Compare event records: source vs exported blob. */
+    const uint8_t *src_events = (const uint8_t *)ev->events;
+    const uint8_t *blob_events = blob + layout.events_offset;
+    if (layout.event_count > 0 &&
+        memcmp(src_events, blob_events, (size_t)layout.event_count * sizeof(c30e_cctv_event)) != 0) {
+        printf("producer: event record mismatch\n");
         free(storage); release_all(ctx, ev); return 1;
     }
     /* Write header+blob to the supervisor-provisioned temp file. */
@@ -143,21 +156,31 @@ static int role_receiver(const char *tmpdir, uint64_t attempt_id, int completion
     ch.supervisor_completion_observed = (uint32_t)completion_observed;
     c30e_coop_transfer_verdict verdict;
     memset(&verdict, 0, sizeof verdict);
-    c30e_coop_transfer_status st = c30e_coop_transfer_accept(&ch, &verdict, 0);
+    /* Independently owned storage: receiver-owned copies accounted separately. */
+    c30e_coop_transfer_status st = c30e_coop_transfer_accept(&ch, &verdict, (uint64_t)size);
     printf("receiver verdict: accepted=%d integrity=%d provenance=%d abi=%d completeness=%d reject=%s\n",
            verdict.accepted, verdict.transfer_integrity_ok, verdict.provenance_ok,
            verdict.abi_compatible, verdict.capture_completeness_established,
            c30e_coop_transfer_reject_name((c30e_coop_transfer_reject)verdict.reject_reason));
     free(storage); /* normal resource release */
-    return (st == C30E_COOP_TRANSFER_OK && verdict.accepted) ? 0 : 1;
+    if (st == C30E_COOP_TRANSFER_OK && verdict.accepted) return 0;
+    /* Discriminating exit codes by reject reason */
+    switch (verdict.reject_reason) {
+    case C30E_COOP_TRANSFER_REJECT_LENGTHS_EXCEED_BOUNDS: return 10;
+    case C30E_COOP_TRANSFER_REJECT_ATTEMPT_MISMATCH: return 11;
+    case C30E_COOP_TRANSFER_REJECT_COMPLETION_NOT_OBSERVED: return 12;
+    default: return 13;
+    }
 }
 
 /* ---- supervisor ---- */
 static char g_tmpdir[4096];
+static const char *g_exe = NULL;
+
 static int spawn_role(const char *role, const char *arg1, const char *arg2, const char *arg3) {
     pid_t pid = fork();
     if (pid == 0) {
-        execl("/tmp/test_e3b1c_f03c2_cross_process", "fixture", role, arg1, arg2, arg3, (char *)NULL);
+        execl(g_exe, g_exe, role, arg1, arg2, arg3, (char *)NULL);
         _exit(127);
     }
     int status = 0;
@@ -171,67 +194,65 @@ static int make_tmpdir(void) {
     return d ? 0 : 1;
 }
 
+static void cleanup_tmpdir(void) {
+    char path[4096]; snprintf(path, sizeof path, "%s/evidence.bin", g_tmpdir);
+    unlink(path); rmdir(g_tmpdir);
+}
+
 /* Control 1: normal cooperative exchange */
 static int control_normal(void) {
     if (make_tmpdir()) return 1;
     int rc = spawn_role("producer", g_tmpdir, "42", "1048576");
-    if (rc != 0) return 1;
+    if (rc != 0) { cleanup_tmpdir(); return 1; }
     rc = spawn_role("receiver", g_tmpdir, "42", "1");
-    if (rc != 0) return 1;
-    /* cleanup */
-    char path[4096]; snprintf(path, sizeof path, "%s/evidence.bin", g_tmpdir);
-    unlink(path); rmdir(g_tmpdir);
-    return 0;
+    cleanup_tmpdir();
+    return (rc == 0) ? 0 : 1;
 }
 
 /* Control 2: incomplete evidence refusal (truncated file) */
 static int control_incomplete(void) {
     if (make_tmpdir()) return 1;
     int rc = spawn_role("producer", g_tmpdir, "42", "1048576");
-    if (rc != 0) return 1;
-    /* truncate the file to half */
+    if (rc != 0) { cleanup_tmpdir(); return 1; }
     char path[4096]; snprintf(path, sizeof path, "%s/evidence.bin", g_tmpdir);
     struct stat st;
-    if (stat(path, &st) != 0) return 1;
+    if (stat(path, &st) != 0) { cleanup_tmpdir(); return 1; }
     size_t half = (size_t)st.st_size / 2;
     int fd = open(path, O_WRONLY);
-    if (fd < 0) return 1;
+    if (fd < 0) { cleanup_tmpdir(); return 1; }
     ftruncate(fd, (off_t)half);
     close(fd);
     rc = spawn_role("receiver", g_tmpdir, "42", "1");
-    unlink(path); rmdir(g_tmpdir);
-    return (rc != 0) ? 0 : 1; /* receiver must refuse */
+    cleanup_tmpdir();
+    return (rc == 10) ? 0 : 1; /* expected: lengths_exceed_bounds */
 }
 
 /* Control 3: unavailable provenance refusal (wrong attempt_id) */
 static int control_provenance(void) {
     if (make_tmpdir()) return 1;
     int rc = spawn_role("producer", g_tmpdir, "42", "1048576");
-    if (rc != 0) return 1;
+    if (rc != 0) { cleanup_tmpdir(); return 1; }
     rc = spawn_role("receiver", g_tmpdir, "99", "1"); /* wrong attempt */
-    char path[4096]; snprintf(path, sizeof path, "%s/evidence.bin", g_tmpdir);
-    unlink(path); rmdir(g_tmpdir);
-    return (rc != 0) ? 0 : 1;
+    cleanup_tmpdir();
+    return (rc == 11) ? 0 : 1; /* expected: attempt_mismatch */
 }
 
 /* Control 4: unavailable completion evidence refusal */
 static int control_completion(void) {
     if (make_tmpdir()) return 1;
     int rc = spawn_role("producer", g_tmpdir, "42", "1048576");
-    if (rc != 0) return 1;
+    if (rc != 0) { cleanup_tmpdir(); return 1; }
     rc = spawn_role("receiver", g_tmpdir, "42", "0"); /* not observed */
-    char path[4096]; snprintf(path, sizeof path, "%s/evidence.bin", g_tmpdir);
-    unlink(path); rmdir(g_tmpdir);
-    return (rc != 0) ? 0 : 1;
+    cleanup_tmpdir();
+    return (rc == 12) ? 0 : 1; /* expected: completion_not_observed */
 }
 
 /* Control 5: resource-ceiling enforcement (tiny capacity) */
 static int control_resource(void) {
     if (make_tmpdir()) return 1;
     int rc = spawn_role("producer", g_tmpdir, "42", "128"); /* too small */
-    char path[4096]; snprintf(path, sizeof path, "%s/evidence.bin", g_tmpdir);
-    unlink(path); rmdir(g_tmpdir);
-    return (rc != 0) ? 0 : 1; /* producer must refuse */
+    cleanup_tmpdir();
+    return (rc == 2) ? 0 : 1; /* expected: producer refuses */
 }
 
 /* Control 6: normal resource release — receiver frees storage; verified by
@@ -239,22 +260,20 @@ static int control_resource(void) {
 static int control_release(void) {
     if (make_tmpdir()) return 1;
     int rc = spawn_role("producer", g_tmpdir, "42", "1048576");
-    if (rc != 0) return 1;
+    if (rc != 0) { cleanup_tmpdir(); return 1; }
     rc = spawn_role("receiver", g_tmpdir, "42", "1");
-    char path[4096]; snprintf(path, sizeof path, "%s/evidence.bin", g_tmpdir);
-    unlink(path); rmdir(g_tmpdir);
+    cleanup_tmpdir();
     return (rc == 0) ? 0 : 1;
 }
 
 /* Control 7: preservation of logical evidence records (producer verified
-   layout/event_count match; receiver accepts). */
+   event records match source; receiver accepts). */
 static int control_preservation(void) {
     if (make_tmpdir()) return 1;
     int rc = spawn_role("producer", g_tmpdir, "42", "1048576");
-    if (rc != 0) return 1;
+    if (rc != 0) { cleanup_tmpdir(); return 1; }
     rc = spawn_role("receiver", g_tmpdir, "42", "1");
-    char path[4096]; snprintf(path, sizeof path, "%s/evidence.bin", g_tmpdir);
-    unlink(path); rmdir(g_tmpdir);
+    cleanup_tmpdir();
     return (rc == 0) ? 0 : 1;
 }
 
@@ -281,8 +300,10 @@ int main(int argc, char **argv) {
         int obs = argc >= 5 ? atoi(argv[4]) : 1;
         return role_receiver(argv[2], attempt, obs);
     }
-    if (argc >= 2 && strcmp(argv[1], "supervisor") == 0)
+    if (argc >= 2 && strcmp(argv[1], "supervisor") == 0) {
+        g_exe = argc >= 3 ? argv[2] : argv[0];
         return role_supervisor();
-    printf("usage: fixture <producer|receiver|supervisor> ...\n");
+    }
+    printf("usage: fixture <producer|receiver|supervisor> <exe_path> ...\n");
     return 1;
 }
