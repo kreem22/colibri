@@ -1,0 +1,45 @@
+{
+  "schema": "c30e.e3b1c-f03b.cooperative-transfer-controls/1",
+  "assignment": "E3B1C-F03B",
+  "implementation_revision": "c7c1d91edb3bef3850e15a0d2a270841882f6d82",
+  "executed_from_committed_tree": true,
+  "qualification_mode": "in-process deterministic; NO cross-process qualification claimed",
+  "builds": {
+    "transfer_normal": {"flags": "-std=c11 -O1 -Wall -Wextra -DC30E_CCTV_ENABLED=1", "warnings": 0, "exit": 0, "passed": 9, "count": 9},
+    "transfer_asan_ubsan": {"flags": "-fsanitize=address,undefined -fno-sanitize-recover=all -g -O1", "runtime": "UBSAN_OPTIONS=halt_on_error=1 ASAN_OPTIONS=halt_on_error=1:abort_on_error=1:detect_leaks=0", "sanitizer_reports": 0, "exit": 0, "passed": 9, "count": 9},
+    "exporter_normal": {"flags": "-std=c11 -O1 -Wall -Wextra -DC30E_CCTV_ENABLED=1", "warnings": 0, "exit": 0, "passed": 8, "count": 8},
+    "exporter_asan_ubsan": {"flags": "-fsanitize=address,undefined -fno-sanitize-recover=all -g -O1", "sanitizer_reports": 0, "exit": 0, "passed": 8, "count": 8}
+  },
+  "f01_residual": {
+    "description": "exporter aggregate ceiling now accounts for the ACTUAL PROVISIONED TRANSFER STORAGE (storage->capacity), not merely serialized bytes",
+    "exporter_subcases": {"exact_ceiling": "ok", "ceiling_breach": "aggregate_exceeded", "arithmetic_overflow": "aggregate_exceeded", "capacity_slack_breach_repro": "aggregate_exceeded"},
+    "transfer_aggregate": {"insufficient_capacity": "capacity_insufficient", "excessive_capacity_breach": "aggregate_exceeded", "exact_ceiling": "ok", "arithmetic_overflow": "aggregate_exceeded"}
+  },
+  "transfer_controls": {
+    "control_valid_cooperative_transfer": {"passed": true, "observed": {"produce": "ok", "accept": "ok", "accepted": 1, "transfer_integrity_ok": 1, "provenance_ok": 1, "abi_compatible": 1, "capture_completeness_established": 0, "blob_bytes": 2064, "transfer_total_bytes": 2136}},
+    "control_observer_off_refusal": {"passed": true, "observed": {"begin": "disabled", "finalize": "disabled", "evidence": null, "produce_null": "invalid_args", "produce_zeroed": "not_finalized", "accept_unproduced_accepted": 0}},
+    "control_provisioned_capacity": {"passed": true, "observed": {"insufficient": "capacity_insufficient", "excessive": "aggregate_exceeded", "exact_ceiling": "ok", "overflow": "aggregate_exceeded"}},
+    "control_incomplete_transfer": {"passed": true, "observed": {"marker_cleared": "publication_incomplete", "declared_overflow": "lengths_exceed_bounds"}},
+    "control_corrupted_malformed_transfer": {"passed": true, "observed": {"corrupted_event_byte": "checksum_mismatch", "malformed_blob_magic": "blob_malformed"}},
+    "control_stale_attempt_identity": {"passed": true, "observed": {"accepted": 0, "reject": "attempt_mismatch", "provenance_ok": 0}},
+    "control_producer_completion_failure": {"passed": true, "observed": {"producer_status_failed": "producer_failed", "marker_alone_with_corruption": "checksum_mismatch (not accepted)"}},
+    "control_exact_preservation_and_validator": {"passed": true, "observed": {"events_preserved_byte_exact": true, "validator_api": "OK", "classification": "INDETERMINATE", "completeness_established": 0, "note": "shared logical-record compatibility only; NOT extraction qualification"}},
+    "control_resource_accounting": {"passed": true, "observed": {"exact_ceiling_within": true, "breach_by_one_refused": true, "overflow_refused": true, "owned_copies_accounted": true, "shared_storage_counted_once": true}}
+  },
+  "cross_process_qualification": {
+    "claimed": false,
+    "blocker": "Supervisor-provisioned bounded storage with inherited-descriptor semantics (memfd/mmap provisioning + inheritance to a direct child), new producer-executable identity/authorization binding, and verified bounded cleanup safety for a complete transfer fixture are NOT demonstrated by existing evidence. F02B-B demonstrated cooperative direct-child TASK_AUDIT_TOKEN self-report over a creation-time pipe and direct-child reaping, not evidence-transfer descriptor provisioning. Safe cross-process qualification therefore cannot be established within this assignment's boundaries; deterministic in-process results are preserved and no cross-process qualification is claimed.",
+    "deterministic_results_preserved": true
+  },
+  "count": 9,
+  "passed": 9,
+  "failed": 0,
+  "ok": true,
+  "real_process_operations": false,
+  "real_process_signals_attempted": 0,
+  "debugger_sessions": 0,
+  "model_launches": 0,
+  "metal_dispatch": 0,
+  "filesystem_destinations_chosen_by_producer": 0,
+  "scope": "in-process cooperative-transfer qualification only; production lifecycle NOT qualified; no cross-process atomic publication or provenance qualification claim"
+}
