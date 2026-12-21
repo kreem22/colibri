@@ -59,11 +59,14 @@ static uint64_t coop_t_checksum(const c30e_coop_transfer_header *hdr,
 bool c30e_coop_transfer_aggregate_within_ceiling(
     uint64_t capture_aggregate_bound,
     uint64_t provisioned_transfer_storage,
+    uint64_t mapping_overhead,
     uint64_t owned_copy_bytes,
     uint64_t *out_aggregate) {
     uint64_t sum = 0;
     if (!coop_t_checked_add_u64(capture_aggregate_bound,
                                 provisioned_transfer_storage, &sum))
+        return false;
+    if (!coop_t_checked_add_u64(sum, mapping_overhead, &sum))
         return false;
     if (!coop_t_checked_add_u64(sum, owned_copy_bytes, &sum))
         return false;
@@ -80,8 +83,10 @@ c30e_coop_transfer_status c30e_coop_transfer_produce(
     const c30e_cctv_evidence *evidence) {
     if (!channel || !channel->storage || channel->capacity == 0)
         return C30E_COOP_TRANSFER_INVALID_ARGS;
-    if (!evidence)
+    if (!evidence) {
+        coop_t_invalidate(channel);
         return C30E_COOP_TRANSFER_INVALID_ARGS;
+    }
 
     /* Fresh, single-use attempt: a channel that is not FRESH is reused or
      * already published; refuse and invalidate. */
@@ -118,7 +123,7 @@ c30e_coop_transfer_status c30e_coop_transfer_produce(
     if (!c30e_coop_transfer_aggregate_within_ceiling(
             evidence->aggregate_allocation_bound,
             (uint64_t)channel->capacity,
-            C30E_COOP_TRANSFER_OVERHEAD_BYTES, &aggregate)) {
+            C30E_COOP_TRANSFER_OVERHEAD_BYTES, 0, &aggregate)) {
         coop_t_invalidate(channel);
         return C30E_COOP_TRANSFER_AGGREGATE_EXCEEDED;
     }
@@ -179,7 +184,7 @@ c30e_coop_transfer_status c30e_coop_transfer_accept(
     c30e_coop_transfer_header hdr;
     memcpy(&hdr, channel->storage, sizeof hdr);
 
-    int format_ok = 1, integrity_ok = 1, abi_ok = 1, attempt_ok = 1, provenance_ok = 1;
+    int format_ok = 0, integrity_ok = 0, abi_ok = 0, attempt_ok = 0, provenance_ok = 0;
     uint32_t reject = C30E_COOP_TRANSFER_REJECT_NONE;
 
     /* (1) Expected transfer role and version. */
@@ -191,6 +196,9 @@ c30e_coop_transfer_status c30e_coop_transfer_accept(
     } else if (hdr.role != C30E_COOP_TRANSFER_ROLE) {
         reject = C30E_COOP_TRANSFER_REJECT_BAD_ROLE; format_ok = 0; provenance_ok = 0;
     }
+    if (reject == C30E_COOP_TRANSFER_REJECT_NONE) {
+        format_ok = 1; provenance_ok = 1;
+    }
 
     /* (2) Attempt and descriptor binding. */
     if (reject == C30E_COOP_TRANSFER_REJECT_NONE) {
@@ -200,6 +208,9 @@ c30e_coop_transfer_status c30e_coop_transfer_accept(
         } else if (hdr.descriptor_id != channel->descriptor_id) {
             reject = C30E_COOP_TRANSFER_REJECT_DESCRIPTOR_MISMATCH;
             attempt_ok = 0; provenance_ok = 0;
+        }
+        if (reject == C30E_COOP_TRANSFER_REJECT_NONE) {
+            attempt_ok = 1; provenance_ok = 1;
         }
     }
 
@@ -225,7 +236,7 @@ c30e_coop_transfer_status c30e_coop_transfer_accept(
         if (!c30e_coop_transfer_aggregate_within_ceiling(
                 hdr.capture_aggregate_bound,
                 (uint64_t)channel->capacity,
-                C30E_COOP_TRANSFER_OVERHEAD_BYTES + owned_copy_bytes, &aggregate)) {
+                C30E_COOP_TRANSFER_OVERHEAD_BYTES, owned_copy_bytes, &aggregate)) {
             reject = C30E_COOP_TRANSFER_REJECT_AGGREGATE_EXCEEDED;
             integrity_ok = 0;
         }
@@ -274,6 +285,13 @@ c30e_coop_transfer_status c30e_coop_transfer_accept(
                 reject = C30E_COOP_TRANSFER_REJECT_ABI_INCOMPATIBLE;
                 abi_ok = 0;
             } else {
+                /* Establish the complete minimum structural extent before
+                 * reading any section-specific field. */
+                if (hdr.declared_blob_size < C30E_COOP_BLOB_SCALARS_OFFSET +
+                                                  C30E_COOP_BLOB_SCALARS_SIZE) {
+                    reject = C30E_COOP_TRANSFER_REJECT_BLOB_MALFORMED;
+                    abi_ok = 0;
+                } else {
                 /* Finalized-evidence conditions: final_snapshot_available must
                  * be set in the scalar block (offset 4 within scalars). */
                 uint8_t final_snapshot = blob[C30E_COOP_BLOB_SCALARS_OFFSET + 4];
@@ -321,6 +339,7 @@ c30e_coop_transfer_status c30e_coop_transfer_accept(
                         }
                     }
                 }
+                }
             }
         }
     }
@@ -355,6 +374,10 @@ c30e_coop_transfer_status c30e_coop_transfer_accept(
         integrity_ok = 0;
     }
 
+    if (reject == C30E_COOP_TRANSFER_REJECT_NONE) {
+        integrity_ok = 1;
+        abi_ok = 1;
+    }
     verdict->provenance_ok = provenance_ok;
     verdict->format_compatible = format_ok;
     verdict->transfer_integrity_ok = integrity_ok;

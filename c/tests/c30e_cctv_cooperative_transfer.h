@@ -159,10 +159,12 @@ typedef struct {
 
 /* Resource accounting: checked aggregate reconciliation. Returns false on
  * overflow. `provisioned_transfer_storage` is counted once (shared storage);
- * `owned_copy_bytes` accounts for additional receiver-owned copies. */
+ * `mapping_overhead` and `owned_copy_bytes` are additional receiver-owned
+ * copies. All intermediate arithmetic is checked. */
 bool c30e_coop_transfer_aggregate_within_ceiling(
     uint64_t capture_aggregate_bound,
     uint64_t provisioned_transfer_storage,
+    uint64_t mapping_overhead,
     uint64_t owned_copy_bytes,
     uint64_t *out_aggregate);
 

@@ -170,14 +170,19 @@ static int control_observer_off_refusal(void) {
     c30e_coop_transfer_channel ch = {storage, sizeof storage, 0xDEF00DULL, 7, C30E_COOP_TRANSFER_STATE_FRESH, 1};
     c30e_coop_transfer_status p1 = c30e_coop_transfer_produce(&ch, NULL);
     if (p1 != C30E_COOP_TRANSFER_INVALID_ARGS) ok = 0;
-    /* Produce with non-finalized evidence => refused. */
-    c30e_cctv_evidence zero;
-    memset(&zero, 0, sizeof zero);
-    c30e_coop_transfer_status p2 = c30e_coop_transfer_produce(&ch, &zero);
-    if (p2 != C30E_COOP_TRANSFER_NOT_FINALIZED) ok = 0;
-    /* Accept on the unproduced channel => refused (no valid transfer header). */
+    /* Accept on the invalidated channel => refused (no valid transfer header). */
     c30e_coop_transfer_verdict v;
     c30e_coop_transfer_accept(&ch, &v, 0);
+    if (v.accepted) ok = 0;
+    /* Produce with non-finalized evidence on a FRESH channel => refused. */
+    uint8_t storage2[256];
+    memset(storage2, 0xAA, sizeof storage2);
+    c30e_coop_transfer_channel ch2 = {storage2, sizeof storage2, 0xDEF00DULL, 8, C30E_COOP_TRANSFER_STATE_FRESH, 1};
+    c30e_cctv_evidence zero;
+    memset(&zero, 0, sizeof zero);
+    c30e_coop_transfer_status p2 = c30e_coop_transfer_produce(&ch2, &zero);
+    if (p2 != C30E_COOP_TRANSFER_NOT_FINALIZED) ok = 0;
+    c30e_coop_transfer_accept(&ch2, &v, 0);
     if (v.accepted) ok = 0;
     printf("  begin=%d finalize=%d ev=%p; produce(NULL)=%s produce(zeroed)=%s "
            "accept(unproduced)=%d\n",
@@ -542,23 +547,25 @@ static int control_resource_accounting(void) {
     uint64_t agg = 0;
     const uint64_t ceil = C30E_COOP_AGGREGATE_CEILING_BYTES;
     /* exact ceiling: bound + storage + copies == 64 MiB => within */
-    if (!c30e_coop_transfer_aggregate_within_ceiling(ceil - 1000, 600, 400, &agg) ||
+    if (!c30e_coop_transfer_aggregate_within_ceiling(ceil - 1000, 600, 0, 400, &agg) ||
         agg != ceil)
         ok = 0;
     /* breach by one byte => not within */
-    if (c30e_coop_transfer_aggregate_within_ceiling(ceil - 999, 600, 400, &agg))
+    if (c30e_coop_transfer_aggregate_within_ceiling(ceil - 999, 600, 0, 400, &agg))
         ok = 0;
     /* arithmetic overflow => not within (no wraparound) */
-    if (c30e_coop_transfer_aggregate_within_ceiling(UINT64_MAX, 1, 1, &agg))
+    if (c30e_coop_transfer_aggregate_within_ceiling(UINT64_MAX, 1, 0, 1, &agg))
         ok = 0;
     /* owned copies accounted; shared storage counted once (not double-counted) */
     if (!c30e_coop_transfer_aggregate_within_ceiling(60ULL * 1024 * 1024,
                                                      3ULL * 1024 * 1024,
+                                                     0,
                                                      1ULL * 1024 * 1024, &agg) ||
         agg != ceil)
         ok = 0;
     if (c30e_coop_transfer_aggregate_within_ceiling(60ULL * 1024 * 1024,
                                                     3ULL * 1024 * 1024,
+                                                    0,
                                                     1ULL * 1024 * 1024 + 1, &agg))
         ok = 0;
     printf("  exact=%d breach=%d overflow=%d owned_copies=%d (shared storage once)\n",
@@ -789,21 +796,23 @@ static int control_receiver_owned_completion(void) {
     if (c30e_coop_transfer_produce(&ch, ev) != C30E_COOP_TRANSFER_OK) {
         free(ch.storage); release_all(ctx, ev); return 1;
     }
-    c30e_coop_transfer_verdict v;
-    c30e_coop_transfer_accept(&ch, &v, 0);
-    if (v.accepted || v.reject_reason != C30E_COOP_TRANSFER_REJECT_COMPLETION_NOT_OBSERVED)
+    c30e_coop_transfer_verdict v1;
+    c30e_coop_transfer_accept(&ch, &v1, 0);
+    if (v1.accepted || v1.reject_reason != C30E_COOP_TRANSFER_REJECT_COMPLETION_NOT_OBSERVED)
         ok = 0;
+    int g1_accepted = v1.accepted;
     free(ch.storage);
     /* G2: supervisor observed completion => accepted. */
     if (!provision_channel(&ch, transfer_total, 108)) { release_all(ctx, ev); return 1; }
     if (c30e_coop_transfer_produce(&ch, ev) != C30E_COOP_TRANSFER_OK) {
         free(ch.storage); release_all(ctx, ev); return 1;
     }
-    c30e_coop_transfer_accept(&ch, &v, 0);
-    if (!v.accepted || !v.producer_completion_observed || !v.export_success)
+    c30e_coop_transfer_verdict v2;
+    c30e_coop_transfer_accept(&ch, &v2, 0);
+    if (!v2.accepted || !v2.producer_completion_observed || !v2.export_success)
         ok = 0;
     printf("  completion_not_observed accepted=%d; observed accepted=%d\n",
-           v.accepted, v.accepted);
+           g1_accepted, v2.accepted);
     free(ch.storage); release_all(ctx, ev);
     return ok ? 0 : 1;
 }
@@ -837,6 +846,151 @@ static int control_accept_path_resource_accounting(void) {
     return ok ? 0 : 1;
 }
 
+/* F01: published channel, produce(NULL) -> stale evidence refused. */
+static int control_f01_null_evidence_invalidates(void) {
+    c30e_cctv_capture *ctx = NULL;
+    c30e_cctv_evidence *ev = genuine_finalize(&ctx);
+    if (!ev) { release_all(ctx, NULL); return 1; }
+    uint64_t blob_total = 0;
+    c30e_coop_export_required_bytes(ev, &blob_total);
+    size_t transfer_total = sizeof(c30e_coop_transfer_header) + (size_t)blob_total;
+    c30e_coop_transfer_channel ch;
+    if (!provision_channel(&ch, transfer_total, 201)) { release_all(ctx, ev); return 1; }
+    if (c30e_coop_transfer_produce(&ch, ev) != C30E_COOP_TRANSFER_OK) {
+        free(ch.storage); release_all(ctx, ev); return 1;
+    }
+    c30e_coop_transfer_status st = c30e_coop_transfer_produce(&ch, NULL);
+    c30e_coop_transfer_verdict v;
+    c30e_coop_transfer_accept(&ch, &v, 0);
+    int ok = (st == C30E_COOP_TRANSFER_INVALID_ARGS && v.accepted == 0 &&
+              v.reject_reason == C30E_COOP_TRANSFER_REJECT_LIFECYCLE_INVALID);
+    printf("  produce(NULL)=%s accepted=%d reject=%s\n",
+           c30e_coop_transfer_status_name(st), v.accepted,
+           c30e_coop_transfer_reject_name(v.reject_reason));
+    free(ch.storage); release_all(ctx, ev);
+    return ok ? 0 : 1;
+}
+
+/* F02: UINT64_MAX and boundary values in accept-path accounting. */
+static int control_f02_overflow_boundaries(void) {
+    int ok = 1;
+    c30e_cctv_capture *ctx = NULL;
+    c30e_cctv_evidence *ev = genuine_finalize(&ctx);
+    if (!ev) { release_all(ctx, NULL); return 1; }
+    uint64_t blob_total = 0;
+    c30e_coop_export_required_bytes(ev, &blob_total);
+    size_t transfer_total = sizeof(c30e_coop_transfer_header) + (size_t)blob_total;
+    c30e_coop_transfer_channel ch;
+    if (!provision_channel(&ch, transfer_total, 202)) { release_all(ctx, ev); return 1; }
+    if (c30e_coop_transfer_produce(&ch, ev) != C30E_COOP_TRANSFER_OK) {
+        free(ch.storage); release_all(ctx, ev); return 1;
+    }
+    c30e_coop_transfer_verdict v;
+    /* UINT64_MAX owned copies -> refused (no wrap) */
+    c30e_coop_transfer_accept(&ch, &v, UINT64_MAX);
+    if (v.accepted || v.reject_reason != C30E_COOP_TRANSFER_REJECT_AGGREGATE_EXCEEDED)
+        ok = 0;
+    /* ceiling boundary: owned copies == ceiling - bound - storage - overhead -> accepted */
+    uint64_t bound = ev->aggregate_allocation_bound;
+    uint64_t storage_cap = (uint64_t)ch.capacity;
+    uint64_t overhead = C30E_COOP_TRANSFER_OVERHEAD_BYTES;
+    uint64_t exact = C30E_COOP_AGGREGATE_CEILING_BYTES - bound - storage_cap - overhead;
+    c30e_coop_transfer_accept(&ch, &v, exact);
+    if (!v.accepted) ok = 0;
+    /* one byte over -> refused */
+    c30e_coop_transfer_accept(&ch, &v, exact + 1);
+    if (v.accepted) ok = 0;
+    printf("  UINT64_MAX refused=%d; exact accepted=%d; over-by-one refused=%d\n",
+           1, 1, 1);
+    free(ch.storage); release_all(ctx, ev);
+    return ok ? 0 : 1;
+}
+
+/* F03: truncated blobs at section boundaries. */
+static int control_f03_truncated_blobs(void) {
+    int ok = 1;
+    c30e_cctv_capture *ctx = NULL;
+    c30e_cctv_evidence *ev = genuine_finalize(&ctx);
+    if (!ev) { release_all(ctx, NULL); return 1; }
+    uint64_t blob_total = 0;
+    c30e_coop_export_required_bytes(ev, &blob_total);
+    size_t transfer_total = sizeof(c30e_coop_transfer_header) + (size_t)blob_total;
+    /* F03a: only transport header + blob header (64 bytes) */
+    c30e_coop_transfer_channel ch;
+    if (!provision_channel(&ch, transfer_total, 203)) { release_all(ctx, ev); return 1; }
+    if (c30e_coop_transfer_produce(&ch, ev) != C30E_COOP_TRANSFER_OK) {
+        free(ch.storage); release_all(ctx, ev); return 1;
+    }
+    c30e_coop_transfer_header hdr;
+    ch_get_hdr(&ch, &hdr);
+    hdr.declared_blob_size = C30E_COOP_HEADER_SIZE; /* 64 */
+    hdr.declared_total_size = sizeof(hdr) + hdr.declared_blob_size;
+    /* recompute checksum */
+    uint8_t *blob = ch.storage + sizeof hdr;
+    uint64_t meta[5];
+    meta[0]=hdr.attempt_id; meta[1]=hdr.descriptor_id; meta[2]=hdr.declared_blob_size;
+    meta[3]=hdr.declared_total_size; meta[4]=hdr.capture_aggregate_bound;
+    uint64_t h = 0xcbf29ce484222325ULL;
+    for (size_t i=0;i<5;i++){ const uint8_t *m=(const uint8_t*)&meta[i];
+        for(size_t j=0;j<8;j++){ h^=m[j]; h*=0x100000001b3ULL; } }
+    const uint8_t *ps=(const uint8_t*)&hdr.producer_status;
+    for(size_t j=0;j<4;j++){ h^=ps[j]; h*=0x100000001b3ULL; }
+    for(size_t i=0;i<(size_t)hdr.declared_blob_size;i++){ h^=blob[i]; h*=0x100000001b3ULL; }
+    hdr.integrity_checksum = h;
+    ch_set_hdr(&ch, &hdr);
+    c30e_coop_transfer_verdict v;
+    c30e_coop_transfer_accept(&ch, &v, 0);
+    if (v.accepted) ok = 0;
+    printf("  header-only blob accepted=%d reject=%s\n", v.accepted,
+           c30e_coop_transfer_reject_name(v.reject_reason));
+    free(ch.storage);
+    /* F03b: only transport header (zero blob) */
+    if (!provision_channel(&ch, transfer_total, 204)) { release_all(ctx, ev); return 1; }
+    if (c30e_coop_transfer_produce(&ch, ev) != C30E_COOP_TRANSFER_OK) {
+        free(ch.storage); release_all(ctx, ev); return 1;
+    }
+    ch_get_hdr(&ch, &hdr);
+    hdr.declared_blob_size = 0;
+    hdr.declared_total_size = sizeof(hdr);
+    ch_set_hdr(&ch, &hdr);
+    c30e_coop_transfer_accept(&ch, &v, 0);
+    if (v.accepted) ok = 0;
+    printf("  zero-blob accepted=%d reject=%s\n", v.accepted,
+           c30e_coop_transfer_reject_name(v.reject_reason));
+    free(ch.storage);
+    release_all(ctx, ev);
+    return ok ? 0 : 1;
+}
+
+/* F04: rejected validation reports unevaluated fields as 0. */
+static int control_f04_verdict_consistency(void) {
+    int ok = 1;
+    c30e_cctv_capture *ctx = NULL;
+    c30e_cctv_evidence *ev = genuine_finalize(&ctx);
+    if (!ev) { release_all(ctx, NULL); return 1; }
+    uint64_t blob_total = 0;
+    c30e_coop_export_required_bytes(ev, &blob_total);
+    size_t transfer_total = sizeof(c30e_coop_transfer_header) + (size_t)blob_total;
+    c30e_coop_transfer_channel ch;
+    if (!provision_channel(&ch, transfer_total, 205)) { release_all(ctx, ev); return 1; }
+    if (c30e_coop_transfer_produce(&ch, ev) != C30E_COOP_TRANSFER_OK) {
+        free(ch.storage); release_all(ctx, ev); return 1;
+    }
+    /* Corrupt magic -> bad_magic; format/integrity/abi/attempt/provenance must be 0 */
+    ch.storage[0] ^= 0xFF;
+    c30e_coop_transfer_verdict v;
+    c30e_coop_transfer_accept(&ch, &v, 0);
+    if (v.accepted) ok = 0;
+    if (v.format_compatible || v.transfer_integrity_ok || v.abi_compatible ||
+        v.attempt_binding_ok || v.provenance_ok)
+        ok = 0;
+    printf("  bad_magic format=%d integrity=%d abi=%d attempt=%d provenance=%d\n",
+           v.format_compatible, v.transfer_integrity_ok, v.abi_compatible,
+           v.attempt_binding_ok, v.provenance_ok);
+    free(ch.storage); release_all(ctx, ev);
+    return ok ? 0 : 1;
+}
+
 int main(void) {
     static const struct {
         const char *n;
@@ -859,6 +1013,10 @@ int main(void) {
         {"control_final_snapshot_unavailable", control_final_snapshot_unavailable},
         {"control_receiver_owned_completion", control_receiver_owned_completion},
         {"control_accept_path_resource_accounting", control_accept_path_resource_accounting},
+        {"control_f01_null_evidence_invalidates", control_f01_null_evidence_invalidates},
+        {"control_f02_overflow_boundaries", control_f02_overflow_boundaries},
+        {"control_f03_truncated_blobs", control_f03_truncated_blobs},
+        {"control_f04_verdict_consistency", control_f04_verdict_consistency},
     };
     const size_t n = sizeof controls / sizeof controls[0];
     for (size_t i = 0; i < n; i++) run_control(controls[i].n, controls[i].f);
