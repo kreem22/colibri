@@ -1,0 +1,15 @@
+receiver verdict: accepted=1 integrity=1 provenance=1 abi=1 completeness=0 reject=none
+CONTROL normal_cooperative_exchange PASS
+receiver verdict: accepted=0 integrity=0 provenance=1 abi=0 completeness=0 reject=lengths_exceed_bounds
+CONTROL incomplete_evidence_refusal PASS
+receiver verdict: accepted=0 integrity=0 provenance=0 abi=0 completeness=0 reject=attempt_mismatch
+CONTROL unavailable_provenance_refusal PASS
+receiver verdict: accepted=0 integrity=0 provenance=1 abi=0 completeness=0 reject=completion_not_observed
+CONTROL unavailable_completion_refusal PASS
+producer refused: capacity_insufficient
+CONTROL resource_ceiling_enforcement PASS
+receiver verdict: accepted=1 integrity=1 provenance=1 abi=1 completeness=0 reject=none
+CONTROL normal_resource_release PASS
+receiver verdict: accepted=1 integrity=1 provenance=1 abi=1 completeness=0 reject=none
+CONTROL logical_record_preservation PASS
+TOTAL 7 FAILURES 0
