@@ -1,0 +1,28 @@
+{
+  "schema": "c30e.e3b1c-f03br1.cooperative-transfer-controls/1",
+  "assignment": "E3B1C-F03BR1",
+  "baseline": "662251f999483f24af4bf111f402abc5e2016213",
+  "protected_feature_baseline": "0c6f18b4a2b3286a69a0f51d4952a1166cecf7b5",
+  "branch": "review/C30E-F01-ownership",
+  "normal": {"transfer": "17/17 PASS", "exporter": "8/8 PASS"},
+  "asan_ubsan": {"transfer": "17/17 PASS", "exporter": "8/8 PASS"},
+  "counterexamples_reproduced_against_baseline": {
+    "A_declared_total_size_zero": "accepted (baseline)",
+    "B_relabelled_attempt_checksum_unchanged": "accepted (baseline)",
+    "C_descriptor_id_changed": "accepted (baseline)",
+    "D_failed_production_old_evidence_accepted": "accepted (baseline)",
+    "E_blob_header_size_zero": "accepted (baseline)",
+    "F_final_snapshot_unavailable": "accepted (baseline)"
+  },
+  "corrections": [
+    "declared_total_size reconciled exactly against header+blob",
+    "complete required blob format, section boundaries and finalized-evidence conditions validated",
+    "transfer acceptance bound to fresh, single-use, supervisor-owned attempt and channel identity",
+    "transport metadata bound into integrity verification (FNV-1a-64 over metadata+blob)",
+    "explicit publication lifecycle: failed/incomplete production invalidates prior evidence",
+    "exporter success separated from supervisor-observed producer completion evidence",
+    "aggregate allocation reconciled against receiver-owned provisioning facts incl. overhead and owned copies",
+    "verdict terminology distinguishes format/integrity/attempt/provenance/completion/completeness"
+  ],
+  "scope": "in-process cooperative-transfer qualification only; no cross-process qualification claimed"
+}

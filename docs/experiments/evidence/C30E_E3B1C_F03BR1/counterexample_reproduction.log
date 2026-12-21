@@ -1,0 +1,7 @@
+baseline accepted=1 reject=none
+A declared_total_size=0 accepted=1 reject=none
+B relabelled attempt accepted=1 reject=none
+C descriptor_id changed accepted=1 reject=none
+D failed produce=not_finalized D old evidence after failed produce accepted=1 reject=none
+E blob total=0 accepted=1 reject=none
+F final_snapshot_available=0 accepted=1 reject=none
