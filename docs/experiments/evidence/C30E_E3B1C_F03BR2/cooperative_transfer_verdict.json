@@ -1,0 +1,21 @@
+{
+  "schema": "c30e.e3b1c-f03br2.cooperative-transfer-controls/1",
+  "assignment": "E3B1C-F03BR2",
+  "baseline": "bf6642f177c21a9ec0d667237b91b267a1a3ec2f",
+  "protected_feature_baseline": "0c6f18b4a2b3286a69a0f51d4952a1166cecf7b5",
+  "branch": "review/C30E-F01-ownership",
+  "normal": {"transfer": "21/21 PASS", "exporter": "8/8 PASS"},
+  "asan_ubsan": {"transfer": "21/21 PASS", "exporter": "8/8 PASS"},
+  "residuals_reproduced_against_baseline": {
+    "F01_null_evidence_invalidates": "stale evidence accepted (baseline)",
+    "F02_aggregate_arithmetic_wrap": "UINT64_MAX owned copies accepted (baseline)",
+    "F03_bounded_decoding": "final_snapshot read before extent validation (baseline)",
+    "F04_verdict_consistency": "unevaluated fields reported as verified (baseline)"
+  },
+  "invariants": [
+    "No failed operation leaves acceptable stale evidence",
+    "No unchecked arithmetic participates in resource accounting",
+    "No field is accessed before its extent is validated"
+  ],
+  "scope": "in-process cooperative-transfer qualification only; no cross-process qualification claimed"
+}

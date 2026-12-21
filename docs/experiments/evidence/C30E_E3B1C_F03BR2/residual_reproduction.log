@@ -1,0 +1,4 @@
+F01 produce(NULL)=invalid_args F01 stale evidence accepted=1 reject=none integrity=1 format=1 abi=1 attempt=1 provenance=1
+F02 owned=UINT64_MAX accepted=1 reject=none integrity=1 format=1 abi=1 attempt=1 provenance=1
+F03 truncated blob accepted=0 reject=blob_malformed integrity=0 format=1 abi=1 attempt=1 provenance=1
+F04 bad magic accepted=0 reject=bad_magic integrity=1 format=0 abi=1 attempt=1 provenance=0
