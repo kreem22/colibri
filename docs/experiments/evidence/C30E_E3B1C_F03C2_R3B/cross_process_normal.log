@@ -1,0 +1,30 @@
+receiver verdict: accepted=1 integrity=1 attempt_binding=1 abi=1 completeness=0 export_success=1 completion_observed=1 owned_copy_bytes=2144 reject=none
+completion_outcome_validated=1 cause=artifact_verified
+CONTROL normal_cooperative_exchange PASS
+receiver verdict: accepted=0 integrity=0 attempt_binding=1 abi=0 completeness=0 export_success=1 completion_observed=1 owned_copy_bytes=0 reject=lengths_exceed_bounds
+CONTROL incomplete_evidence_refusal PASS
+receiver verdict: accepted=0 integrity=0 attempt_binding=0 abi=0 completeness=0 export_success=1 completion_observed=1 owned_copy_bytes=0 reject=attempt_mismatch
+CONTROL attempt_mismatch_refusal PASS
+receiver verdict: accepted=0 integrity=0 attempt_binding=1 abi=0 completeness=0 export_success=1 completion_observed=0 owned_copy_bytes=0 reject=completion_not_observed
+CONTROL unavailable_completion_refusal PASS
+receiver verdict: accepted=0 integrity=0 attempt_binding=1 abi=0 completeness=0 export_success=1 completion_observed=1 owned_copy_bytes=67108865 reject=aggregate_exceeded
+CONTROL aggregate_ceiling_refusal PASS
+producer refused: capacity_insufficient
+CONTROL insufficient_capacity_refusal PASS
+receiver verdict: accepted=1 integrity=1 attempt_binding=1 abi=1 completeness=0 export_success=1 completion_observed=1 owned_copy_bytes=2144 reject=none
+completion_outcome_validated=1 cause=artifact_verified
+CONTROL normal_resource_release PASS
+receiver verdict: accepted=1 integrity=1 attempt_binding=1 abi=1 completeness=0 export_success=1 completion_observed=1 owned_copy_bytes=2144 reject=none
+completion_outcome_validated=1 cause=artifact_verified
+CONTROL logical_record_preservation PASS
+receiver verdict: accepted=0 integrity=0 attempt_binding=1 abi=0 completeness=0 export_success=1 completion_observed=0 owned_copy_bytes=2144 reject=completion_not_observed
+completion_outcome_validated=0 cause=producer_exit
+CONTROL completion_validation_gating PASS
+receiver verdict: accepted=1 integrity=1 attempt_binding=1 abi=1 completeness=0 export_success=1 completion_observed=1 owned_copy_bytes=2144 reject=none
+receiver: logical-record content mismatch at receiving boundary
+CONTROL record_content_mismatch_refusal PASS
+completion_outcome_validated=-1 cause=no_artifact
+CONTROL observation_failure_distinction PASS
+producer refused: capacity_insufficient
+CONTROL spawn_observation_boundary PASS
+TOTAL 12 FAILURES 0
