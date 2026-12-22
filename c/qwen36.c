@@ -39,6 +39,7 @@
 #define Q36_ATTN_SGEMM_AVAILABLE 0
 #endif
 #include "c30e_e1_iq2_accounting.h"
+#include "expert_demand_obs.h"
 #include "phase_workers.h"   /* PRE-C31-05 opt-in per-phase OpenMP budgets; no-op unless enabled */
 #include <limits.h>
 #if defined(C30E_CCTV_ENABLED) && C30E_CCTV_ENABLED
@@ -7975,6 +7976,14 @@ static int moe_gq_decode(Model *m, int layer, const float *x, float *out, const 
         for (int d = 0; d < D; d++) out[d] += w[k] * ys[d];
     }
     for (int k = 0; k < n; k++) slot_release(sl[k]);
+    if (edo_on()) {
+        int ph = (int)q36_e1_phase();
+        int shp = q36_exp_i8_on() ? EDO_SHAPE_INT8_IDOT
+                : (gx->hg == GQ_IQ2_XXS && gx->hu == GQ_IQ2_XXS && gx->hd == GQ_IQ3_XXS)
+                  ? EDO_SHAPE_IQ2_GQ : EDO_SHAPE_OTHER_GQ;
+        edo_call(ph, 1, (uint64_t)n, (uint64_t)(K - n), EDO_PATH_SPEC_DECODE, shp);
+        for (int k = 0; k < n; k++) edo_group(ph, 1, shp);
+    }
     return 0;
 }
 
@@ -7986,6 +7995,15 @@ static void moe_gq_run(Model *m, int layer, const float *x, int S, float *out, c
     int mp = S > 1 && q36_moe_prof();
     if (mp) g_mp_calls++;
     static int nodec = -1; if (nodec < 0) { const char *e = getenv("GQ_NODECODE"); nodec = e && *e == '1'; }
+    int _edo_on = edo_on();
+    int _edo_pref = (S > 1) && q36_prefill_active();
+    int _edo_ph = (S > 1) ? (_edo_pref ? E1_PHASE_PREFILL : E1_PHASE_VERIFY)
+                          : (int)q36_e1_phase();
+    int _edo_path = (S == 1) ? (nodec ? EDO_PATH_NODECODE_GROUPED : EDO_PATH_GENERIC_DECODE_FALLBACK)
+                             : (_edo_pref ? EDO_PATH_GROUPED_PREFILL : EDO_PATH_GROUPED_VERIFY);
+    int _edo_shape = q36_exp_i8_on() ? EDO_SHAPE_INT8_IDOT
+                   : (gx->hg == GQ_IQ2_XXS && gx->hu == GQ_IQ2_XXS && gx->hd == GQ_IQ3_XXS)
+                     ? EDO_SHAPE_IQ2_GQ : EDO_SHAPE_OTHER_GQ;
     if (S == 1 && !nodec) {
         double _xd_whole = q36_exec_begin();
         int _dec_ok = !moe_gq_decode(m, layer, x, out, idx, val);
@@ -8005,6 +8023,10 @@ static void moe_gq_run(Model *m, int layer, const float *x, int S, float *out, c
     float *wt = falloc((int64_t)S * K);
     for (int r = 0; r < S * K; r++) if (idx[r] >= 0) cnt[idx[r] + 1]++;
     for (int e = 0; e < E; e++) cnt[e + 1] += cnt[e];            /* start offsets */
+    if (_edo_on) {   /* cnt[E] is the production counting-sort's exact valid-pair total */
+        uint64_t vp = (uint64_t)cnt[E], ip = (uint64_t)S * (uint64_t)K - vp;
+        edo_call(_edo_ph, S, vp, ip, _edo_path, _edo_shape);
+    }
     int *fill = malloc(sizeof(int) * (size_t)E); memcpy(fill, cnt, sizeof(int) * (size_t)E);
     for (int r = 0; r < S * K; r++) if (idx[r] >= 0) { int p = fill[idx[r]]++; tok[p] = r / K; wt[p] = val[r]; }
     int nmax = 0; for (int e = 0; e < E; e++) { int n = cnt[e + 1] - cnt[e]; if (n > nmax) nmax = n; }
@@ -8013,8 +8035,10 @@ static void moe_gq_run(Model *m, int layer, const float *x, int S, float *out, c
     float *AS = falloc((int64_t)nmax);
     if (!AQ || !HQ) { fprintf(stderr, "OOM expert int8 scratch\n"); exit(1); }
     gq_act act; memset(&act, 0, sizeof act);
+    int _edo_groups = 0;
     for (int e = 0; e < E; e++) {
         int n = cnt[e + 1] - cnt[e]; if (!n) continue;
+        if (_edo_on) { edo_group(_edo_ph, (uint64_t)n, _edo_shape); _edo_groups++; }
         const int *tl = tok + cnt[e]; const float *wl = wt + cnt[e];
 #ifdef C30E_FIRST_DIVERGENCE
         int capture_row = -1, capture_iq2 = 0, capture_metal = 0;
@@ -8225,6 +8249,7 @@ static void moe_gq_run(Model *m, int layer, const float *x, int S, float *out, c
     if (c30e_capture.file)
         c30e_capture_write(out + (int64_t)c30e_capture.row * D, sizeof(float), D);
 #endif
+    if (_edo_on) edo_empty_groups(_edo_ph, (uint64_t)E - (uint64_t)_edo_groups);
     q36_exec_moe_enter(_prev_hook);
     q36_exec_end(_whole_reg, _xp_whole, 1);
     gq_act_free(&act);
@@ -8276,6 +8301,7 @@ static void moe_ex(Model *m, Layer *l, int layer, float *x, int S, float *out,
      * takes a token at a time */
     const int qt_rows = qt_ready() && qt_experts_on() && !(c->muse && S >= 16);
     int use_gq = g_gguf && !vkt_ready() && !qt_rows;   /* the device tiers take a GGUF's experts */
+    if (!use_gq && edo_on()) edo_incomplete(EDO_INC_UNSUPPORTED_PATH);
     int use_qq = !use_gq && qq_active();
     int use_qt = !use_gq && !use_qq && qt_rows;   /* a trunk-only tier leaves the experts to the paths below */
     /* the Vulkan tier takes the routed experts of every format it was given
@@ -12693,6 +12719,7 @@ static void q36_spec_report(const Q36Spec *sp, const char *scope) {
 static Q36Spec g_q36_run_spec;   /* generate()'s, reported by main() */
 
 static void generate(Model *m, const int *prompt, int np, int n_new, int *out) {
+    edo_reset();
     Cfg *c = &m->c;
     /* Same ceiling serve_one() enforces. Past max_position_embeddings the RoPE
      * positions leave the range the model was trained on, so this is a
@@ -12752,6 +12779,7 @@ static void generate(Model *m, const int *prompt, int np, int n_new, int *out) {
           if (tm_on()) g_tm_step += tm_now()-_s0; }
     }
     q36_spec_end(m, sp);
+    edo_report("generate");
 }
 
 static int tf_nll(Model *m, const int *full, int nfull, int np, double *nll_out) {
@@ -14002,8 +14030,10 @@ static void serve_one_turn(Model *m, ServeReq *q){
 }
 /* one request on its own; a conversation it parked comes back when its turn ends */
 static void serve_one(Model *m, ServeReq *q){
+    edo_reset();
     serve_one_turn(m, q);
     q36_unpark(m);
+    edo_report("serve");
 }
 
 /* ======================= Clef: DECIDE on the same engine ======================= *
