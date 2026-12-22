@@ -1,141 +1,146 @@
-/* PRE-C31-12A — integrated, model-free qualification of the opt-in observer
- * call sites in the real qwen36.c moe_gq_run() / moe_gq_decode() paths.
- * Synthetic quantized bytes (zero codes, f16 scale head 00 20) only; no
- * GGUF/model load, no Metal, no service, no inference request.
- * Build: cc -O2 -mcpu=native -Xpreprocessor -fopenmp test_expert_demand_engine.c
- *        ../qwen36_tier.c -lomp -framework Accelerate -lm */
+/* Actual routed expert call sites, safely provisioned synthetic quantized data.
+ * No model loader, model weight file, inference request, service or GPU.
+ * Run in fresh processes: grouped | specialized | fallback | idot | generic.
+ * Each process compares observation-disabled and enabled numerical outputs.
+ */
 #define main qwen36_main_unused
 #include "../qwen36.c"
 #undef main
-#include <stdio.h>
+#include <assert.h>
 
-static int fails = 0;
-#define CHECK(c, name) do { if (c) printf("PASS %s\n", name); \
-    else { printf("FAIL %s\n", name); fails++; } } while (0)
+enum { TD = 256, TI = 256, TE = 4, TK = 2, TS = 65 };
+static unsigned char gate[32768], up[32768], down[32768];
+static Slot slots[TE];
+static int index_by_expert[TE];
+static Layer layers[2];
+static GqExp gx[2];
+static LCache caches[2];
+static float x[TS * TD], baseline[TS * TD], observed[TS * TD];
+static int routes[TS * TK];
+static float weights[TS * TK];      /* float, not the previous attempt's int[] */
+static Model model;
 
-#define D 256
-#define I 256
-#define E 4
-#define K 2
-#define NPAGES 32768
-
-static uint8_t wg[NPAGES], wu[NPAGES], wd[NPAGES];
-static Slot slots[E];
-static int idx_by_e[E];
-static LCache cache;
-static GqExp gx;
-static Model m;
-static Layer layers[1];
-
-static void init_synth(void) {
-    memset(&m, 0, sizeof m); memset(&gx, 0, sizeof gx);
-    memset(wg, 0, sizeof wg); memset(wu, 0, sizeof wu); memset(wd, 0, sizeof wd);
-    /* bounded synthetic IQ2/IQ3 quantized bytes: zero codes, sane f16 scales */
-    int64_t rb2 = gq_row_bytes(GQ_IQ2_XXS, D), rb3 = gq_row_bytes(GQ_IQ3_XXS, I);
-    for (int o = 0; o < I; o++) { wg[o * rb2] = 0x00; wg[o * rb2 + 1] = 0x20;
-                                  wu[o * rb2] = 0x00; wu[o * rb2 + 1] = 0x20; }
-    for (int o = 0; o < D; o++) { wd[o * rb3] = 0x00; wd[o * rb3 + 1] = 0x20; }
-    gx.hg = GQ_IQ2_XXS; gx.hu = GQ_IQ2_XXS; gx.hd = GQ_IQ3_XXS;
-    gx.hb_g = rb2 * I; gx.hb_u = rb2 * I; gx.hb_d = rb3 * D;
-    for (int e = 0; e < E; e++) {
-        slots[e] = (Slot){ .eid = e, .zcg = wg, .zcu = wu, .zcd = wd };
-        idx_by_e[e] = e;
+static void setup(void) {
+    int64_t rb2 = gq_row_bytes(GQ_IQ2_XXS, TD), rb3 = gq_row_bytes(GQ_IQ3_XXS, TI);
+    assert(rb2 > 0 && rb3 > 0 && rb2 * TI <= sizeof gate && rb3 * TD <= sizeof down);
+    for (int o = 0; o < TI; o++) {
+        gate[o * rb2 + 1] = up[o * rb2 + 1] = 0x20;
+        for (int b = 2; b < rb2; b++) {
+            gate[o * rb2 + b] = (unsigned char)(o + b);
+            up[o * rb2 + b] = (unsigned char)(o * 3 + b);
+        }
     }
-    cache = (LCache){ .slots = slots, .slot_by_expert = idx_by_e, .n = E, .cap = K };
-    m.c = (Cfg){ .hidden = D, .inter = I, .n_experts = E, .topk = K, .n_layers = 1 };
-    m.gqx = &gx; m.cache = &cache; m.L = layers;
+    for (int o = 0; o < TD; o++) {
+        down[o * rb3 + 1] = 0x20;
+        for (int b = 2; b < rb3; b++) down[o * rb3 + b] = (unsigned char)(o + 2 * b);
+    }
+    for (int e = 0; e < TE; e++) {
+        slots[e] = (Slot){.eid=e, .zcg=gate, .zcu=up, .zcd=down};
+        index_by_expert[e] = e;
+    }
+    for (int l = 0; l < 2; l++) {
+        gx[l] = (GqExp){.hg=GQ_IQ2_XXS, .hu=GQ_IQ2_XXS, .hd=GQ_IQ3_XXS,
+            .tg=GQ_IQ2_XXS, .tu=GQ_IQ2_XXS, .td=GQ_IQ3_XXS,
+            .hb_g=rb2*TI, .hb_u=rb2*TI, .hb_d=rb3*TD};
+        caches[l] = (LCache){.slots=slots, .slot_by_expert=index_by_expert, .n=TE, .cap=TK};
+    }
+    model.c = (Cfg){.hidden=TD, .inter=TI, .n_layers=2, .n_experts=TE, .topk=TK};
+    model.gqx = gx; model.L = layers; model.cache = caches;
+    for (int i = 0; i < TS * TD; i++) x[i] = (float)((i % 31) - 15) * 0.01f;
 }
-
-static uint64_t weighted_exact(const edo_phase *p) {
-    uint64_t s = 0;
-    for (int b = 1; b <= 64; b++) s += (uint64_t)b * p->hist[b];
-    return s;
+static void run(int S, int phase, int negative, int enabled) {
+    memset(observed, 0, sizeof observed);
+    for (int r = 0; r < S; r++) {
+        routes[2*r] = 0; routes[2*r+1] = negative ? -1 : 1;
+        weights[2*r] = 0.6f; weights[2*r+1] = 0.4f;
+    }
+    if (enabled) { edo_set_phase(phase); edo_forward(S); }
+    for (int l = 0; l < 2; l++) {
+        moe_gq_run(&model, l, x, S, observed, routes, weights);
+        for (int e = 0; e < TE; e++) assert(!slots[e].busy);
+    }
+    if (enabled) edo_forward_end(1);
 }
-static int conserved(const edo_phase *p) {
-    return p->total_rows == p->valid_pairs
-        && weighted_exact(p) == p->total_rows
-        && p->hist[EDO_HIST_N - 1] == 0;
+static void free_synth(void) {
+    if (model.ehit) {
+        for (int l = 0; l < 2; l++) free(model.ehit[l]);
+        free(model.ehit);
+    }
+    for (int e = 0; e < TE; e++) { free(slots[e].gi8); free(slots[e].rgi8); }
 }
-
 int main(int argc, char **argv) {
-    int spec_only = argc > 1 && !strcmp(argv[1], "spec");
-    if (!spec_only) setenv("GQ_NODECODE", "1", 1);  /* cache nodec=1 for this process */
-    init_synth();
-    float x[8 * D] = {0}, out[8 * D] = {0};
-    for (int i = 0; i < 8 * D; i++) x[i] = (float)((i % 7) + 1) * 0.01f;
+    assert(argc == 2);
+    const char *mode = argv[1];
+    int grouped = !strcmp(mode, "grouped"), fallback = !strcmp(mode, "fallback");
+    int idot = !strcmp(mode, "idot"), generic = !strcmp(mode, "generic");
+    if (grouped || idot) setenv("GQ_NODECODE", "1", 1);
+    else unsetenv("GQ_NODECODE");
+    if (idot) setenv("Q36_EXP_I8", "1", 1); else unsetenv("Q36_EXP_I8");
+    if (generic) setenv("GQ_EXACT", "1", 1); else unsetenv("GQ_EXACT");
+    setup();
+    g_gguf = 1;   /* synthetic in-memory GQ container mode; no loader or file */
+    if (fallback) for (int l = 0; l < 2; l++) caches[l].cap = 1; /* decode declines */
+    int S = grouped || generic ? 6 : idot ? 2 : 1;
+    int ph = S > 1 ? EDO_PREFILL : EDO_DECODE;
+    unsetenv("COLI_EXPERT_DEMAND_OBS"); edo_init();
+    edo_state before = g_edo;
+    run(S, ph, 0, 0);
+    memcpy(baseline, observed, (size_t)S * TD * sizeof(float));
+    assert(!memcmp(&before, &g_edo, sizeof g_edo));
+    setenv("COLI_EXPERT_DEMAND_OBS", "1", 1); edo_init();
+    q36_edo_begin(&model);
+    run(S, ph, 0, 1); edo_validate();
+    assert(!g_edo.errors);
+    assert(!memcmp(baseline, observed, (size_t)S * TD * sizeof(float)));
+    int nonzero = 0;
+    for (int i = 0; i < S * TD; i++) { assert(isfinite(observed[i])); nonzero |= observed[i] != 0; }
+    assert(nonzero);  /* not a zero-output noninterference test */
+    edo_phase *p = &g_edo.ph[ph];
+    assert(p->forwards == 1 && p->calls == 2 && p->layer_calls[1] == 1);
+    assert(p->demand.rows == (uint64_t)S * TK * 2 && p->demand.hist[S] == 4);
+    int path = S > 1 ? EDO_GROUPED : fallback ? EDO_FALLBACK : EDO_SPECIALIZED;
+    assert(p->paths[path] == 2);
+    assert(g_edo.shapes[0].key.path == path && g_edo.shapes[0].key.D == TD);
+    assert(g_edo.shapes[0].key.cpu_branch == (idot ? EDO_CPU_IDOT :
+        generic ? EDO_CPU_GENERIC : path == EDO_SPECIALIZED ? EDO_CPU_SPECIALIZED : EDO_CPU_PAIR));
+    if (path != EDO_SPECIALIZED) assert(p->empty_groups == 4);
+    puts("PASS disabled byte-unchanged; enabled numerical byte equality; finite nonzero outputs");
+    puts("PASS real routed-call rows, layer/forward distinction, actual path and shape labels");
+    edo_report(mode);
 
-    int i1[K] = {0, 1}; float v1[K] = {0.6f, 0.4f};
-    if (spec_only) {
-        /* Specialized single-token decode in a fresh process (nodec unset) */
-        setenv("COLI_EXPERT_DEMAND_OBS", "1", 1);
-        g_edo_init = 1;
-        g_q36_e1_phase = E1_PHASE_DECODE;
-        edo_reset();
-        int dec_ok = moe_gq_decode(&m, 0, x, out, i1, v1);
-        const edo_phase *dc = &g_edo.ph[E1_PHASE_DECODE - 1];
-        CHECK(dec_ok == 0 && dc->calls == 1 && dc->groups == 2
-              && dc->hist[1] == 2 && dc->total_rows == 2
-              && dc->path[EDO_PATH_SPEC_DECODE] == 1
-              && dc->path[EDO_PATH_GENERIC_DECODE_FALLBACK] == 0 && conserved(dc),
-              "specialized_decode_label_and_rows");
-        CHECK(!edo_on() || g_edo.ph[E1_PHASE_PREFILL - 1].calls == 0,
-              "spec_process_phase_isolation");
-        edo_report("integrated_spec");
-        printf(fails ? "ENGINE-DEMAND QUAL FAIL %d\n" : "ENGINE-DEMAND QUAL PASS\n", fails);
-        return fails ? 1 : 0;
+    if (grouped) {
+        /* Same process, independent request; 65-row overflow group and negative routes. */
+        q36_edo_begin(&model);
+        run(65, EDO_PREFILL, 1, 1); edo_validate();
+        assert(!g_edo.errors && g_edo.ph[0].valid_pairs == 130 &&
+            g_edo.ph[0].excluded_pairs == 130 && g_edo.ph[0].demand.hist[65] == 2 &&
+            g_edo.ph[0].demand.overflow_rows == 130);
+        edo_report("overflow_request");
+        q36_edo_begin(&model);
+        q36_perf_phase(Q36_PERF_VERIFY); /* actual engine phase setter */
+        run(8, EDO_VERIFY, 0, 1); edo_validate();
+        assert(!g_edo.errors && g_edo.ph[EDO_VERIFY].demand.hist[8] == 4 &&
+            g_edo.ph[0].calls == 0 && g_edo.ph[1].calls == 0);
+        edo_report("verify_request");
+        q36_edo_begin(&model);
+        run(1, EDO_PREFILL, 1, 1); edo_validate();
+        assert(!g_edo.errors && g_edo.ph[0].paths[EDO_FORCED] == 2 &&
+            g_edo.ph[EDO_DECODE].calls == 0); /* one-row prefill != decode */
+        edo_report("one_row_prefill");
+        puts("PASS real >64 rows, negative routes, verify phase, one-row prefill, request isolation");
+        g_q36_mux_slots = 2;
+        q36_edo_begin(&model);
+        assert(!g_edo_active && (g_edo.errors & EDO_UNSUPPORTED));
+        edo_report("unsupported_mux_fixture");
+        g_q36_mux_slots = 1;
+        g_q36_mtp.on = 1;
+        q36_edo_begin(&model);
+        assert(!g_edo_active && (g_edo.errors & EDO_UNSUPPORTED));
+        edo_report("unsupported_mtp_fixture");
+        g_q36_mtp.on = 0;
+        puts("PASS actual request entry refuses multiplexed/MTP scope without cross-request data");
     }
-    /* 1. Disabled default: strict no-op on real grouped call */
-    unsetenv("COLI_EXPERT_DEMAND_OBS");
-    g_edo_init = -1;
-    int idx[8 * K], val[8 * K];
-    for (int s = 0; s < 6; s++) { idx[s * K] = s & 1; idx[s * K + 1] = (s & 1) ^ 1;
-                                  val[s * K] = 0.6f; val[s * K + 1] = 0.4f; }
-    g_q36_e1_phase = E1_PHASE_PREFILL;
-    Q36PrefillTiming timing = {0};
-    g_q36_prefill_timing = &timing;
-    moe_gq_run(&m, 0, x, 6, out, idx, val);
-    CHECK(!edo_on() && g_edo.ph[0].calls == 0 && g_edo.ph[0].groups == 0,
-          "engine_disabled_strict_noop");
-
-    /* 2. Enabled: phase-separated grouped calls with conservation */
-    setenv("COLI_EXPERT_DEMAND_OBS", "1", 1);
-    g_edo_init = 1;   /* qualification hook for cached opt-in read */
-    edo_reset();
-    moe_gq_run(&m, 0, x, 6, out, idx, val);
-    const edo_phase *pf = &g_edo.ph[E1_PHASE_PREFILL - 1];
-    CHECK(pf->calls == 1 && pf->groups == 2 && pf->empty_groups == 2,
-          "prefill_group_and_empty_counts");
-    CHECK(pf->total_rows == 12 && pf->hist[6] == 2 && pf->valid_pairs == 12
-          && pf->invalid_pairs == 0 && conserved(pf), "prefill_grouped_rows_conserved");
-    CHECK(pf->width_sum == 6 && pf->width_hist[6] == 1
-          && pf->path[EDO_PATH_GROUPED_PREFILL] == 1
-          && pf->shape[EDO_SHAPE_IQ2_GQ] == 1, "prefill_width_path_shape");
-
-    /* Verify phase: S=8 (committed speculative verify width ceiling) */
-    g_q36_prefill_timing = NULL;
-    g_q36_e1_phase = E1_PHASE_VERIFY;
-    int iv[8 * K], vv[8 * K];
-    for (int s = 0; s < 8; s++) { iv[s * K] = 0; iv[s * K + 1] = 1;
-                                  vv[s * K] = 0.5f; vv[s * K + 1] = 0.5f; }
-    edo_reset();
-    moe_gq_run(&m, 0, x, 8, out, iv, vv);
-    const edo_phase *vf = &g_edo.ph[E1_PHASE_VERIFY - 1];
-    CHECK(vf->calls == 1 && vf->groups == 2 && vf->empty_groups == 2
-          && vf->total_rows == 16 && vf->hist[8] == 2 && conserved(vf),
-          "verify_width8_grouped_rows");
-    CHECK(vf->path[EDO_PATH_GROUPED_VERIFY] == 1 && pf->calls == 0,
-          "verify_path_and_reset_isolation");
-
-    /* Generic single-token fallback (GQ_NODECODE=1) */
-    g_q36_e1_phase = E1_PHASE_DECODE;
-    edo_reset();
-    moe_gq_run(&m, 0, x, 1, out, i1, v1);
-    const edo_phase *dc = &g_edo.ph[E1_PHASE_DECODE - 1];
-    CHECK(dc->calls == 1 && dc->groups == 2 && dc->total_rows == 2
-          && dc->hist[1] == 2 && dc->path[EDO_PATH_NODECODE_GROUPED] == 1
-          && conserved(dc), "generic_nodecode_grouped_label");
-
-    edo_report("integrated_grouped");
-    printf(fails ? "ENGINE-DEMAND QUAL FAIL %d\n" : "ENGINE-DEMAND QUAL PASS\n", fails);
-    return fails ? 1 : 0;
+    printf("PASS static storage bytes=%zu\n", sizeof g_edo);
+    free_synth();
+    return 0;
 }

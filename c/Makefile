@@ -1792,7 +1792,7 @@ qpack.o: qpack.c .build-config
 # gate, and the frozen E1 result / M1 trace headers under COLI_METAL and the
 # Metal camera predicate) are real prerequisites: a relevant header change
 # must trigger the recompile/relink, never a silent reuse of stale objects.
-qwen36$(EXE): qwen36.c c30e_e1_iq2_accounting.h c30e_cctv_capture.h c30e_e1_iq2_result.h c30e_e1_iq2_gpu_trace.h $(QWEN36_TIER_OBJ) $(QWEN36_QPACK_OBJ) $(QWEN36_CCTV_OBJ) $(CUDA_OBJ) $(METAL_OBJ) $(VK_OBJ) $(VK_SPV) .build-config $(C30E_CCTV_CONFIG_FORCE)
+qwen36$(EXE): qwen36.c expert_demand_obs.h c30e_e1_iq2_accounting.h c30e_cctv_capture.h c30e_e1_iq2_result.h c30e_e1_iq2_gpu_trace.h $(QWEN36_TIER_OBJ) $(QWEN36_QPACK_OBJ) $(QWEN36_CCTV_OBJ) $(CUDA_OBJ) $(METAL_OBJ) $(VK_OBJ) $(VK_SPV) .build-config $(C30E_CCTV_CONFIG_FORCE)
 	$(QWEN36_CCTV_LINK_PREPARE) $(CC) $(QWEN36_CFLAGS) $(QWEN36_CCTV_CFLAGS) qwen36.c $(QWEN36_TIER_OBJ) $(QWEN36_QPACK_OBJ) $(QWEN36_CCTV_OBJ) $(CUDA_OBJ) $(METAL_OBJ) $(VK_OBJ) -o $(QWEN36_CCTV_LINK_OUTPUT) $(strip $(QWEN36_LDFLAGS) $(QWEN36_CCTV_LDFLAGS)) $(QWEN36_CCTV_LINK_COMMIT) && printf '%s\n' '$(subst ','\'',$(C30E_CCTV_CONFIG))' > .c30e-cctv-build-config
 
 # Qwen-Image-2.1 text-to-image (docs/qwen-image.md). It reads the diffusers
