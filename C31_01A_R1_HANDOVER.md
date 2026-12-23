@@ -7,7 +7,12 @@
 **Original implementation:** `7d7241646fc90f6280e42f13f015ee366e9b30b7`
 **Implementation commit:** `25e054305ea641cd7cbae31d1fe961c453df1bf7`
 **Separate evidence commit:** recorded in `C31-01A-R1/evidence-commit.txt` in the research archive.
-**Session:** RESUMED. Engineering model ID, concrete provider, and reasoning mode are not exposed by the Auto-routed runtime.
+**Engineering agent:** GitHub Copilot coding agent; selected custom-agent identity is not exposed.
+**Actual engineering model ID:** Not exposed; Auto selects dynamically.
+**Engineering provider:** Not exposed; Auto routing.
+**Runtime / harness:** Copilot App session in the local experimental worktree; clang/Makefile build and the model-free C qualification harness.
+**Reasoning mode:** Not exposed by the runtime.
+**Session:** RESUMED.
 
 ## Finding reconciliation
 
