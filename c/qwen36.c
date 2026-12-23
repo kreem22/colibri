@@ -7973,6 +7973,225 @@ static int moe_gq_decode(Model *m, int layer, const float *x, float *out, const 
 
 static int q36_prefill_active(void);   /* exact phase signal, defined with the prefill timer */
 
+
+/* ---------- C31-01A: experimental transient cooperative prefill ------------
+ * COLI_C31_DRY switch (temporary; retirement is a separate future assignment):
+ *   unset or "0"  -> canonical execution only (this code is never entered)
+ *   "1"           -> actual experimental cooperative execution when eligible
+ *   anything else -> conservatively treated as canonical (refusal), and the
+ *                    value is reported once when COLI_C31_DIAG=1.
+ * Eligibility contract (ALL must hold; otherwise canonical execution):
+ *   switch on; prompt prefill phase (S>1 and q36_prefill_active()); grouped
+ *   CPU path; IQ2_XXS gate/up + IQ3_XXS down; not the i8/idot path; no Metal
+ *   eligibility; no active instrumentation (exec profile, MoE profiler, IQ2
+ *   verbose, C30E capture); exactly two nonempty expert groups, taken in the
+ *   canonical ascending-id iteration order (the first two nonempty groups;
+ *   no reordering of the accumulation sequence); both widths in [8,16];
+ *   both experts already resident in the layer cache (slot_indexed hit, no
+ *   load, no queue) and safely holdable; tier machinery inactive.
+ * The coordinating caller owns both slot holds for the whole concurrent
+ * window (busy counts prevent eviction); the helper never touches the cache,
+ * routing, model state or the shared accumulation buffer. Both bodies
+ * complete before the results are accumulated in the original expert-id
+ * order with the original arithmetic. Aggregate requested computational team
+ * size is 3+3 = 6 including both caller threads. Diagnostics count
+ * eligible/refused opportunities only when COLI_C31_DIAG=1; the disabled
+ * canonical path gains no observability overhead. */
+static long long c31_diag_eligible, c31_diag_refused, c31_diag_executed;
+static const char *c31_diag_last_reason;
+static int c31_dry_mode(void) {
+    static int v = -1;
+    if (v < 0) {
+        const char *e = getenv("COLI_C31_DRY");
+        if (!e || !*e || (e[0] == '0' && !e[1])) v = 0;
+        else if (e[0] == '1' && !e[1]) v = 1;
+        else {   /* invalid value: conservative refusal */
+            v = 0;
+            if (getenv("COLI_C31_DIAG") && getenv("COLI_C31_DIAG")[0] == '1')
+                fprintf(stderr, "[c31] COLI_C31_DRY invalid value '%s': canonical execution\n", e);
+        }
+    }
+    return v;
+}
+static int c31_diag_on(void) {
+    static int v = -1;
+    if (v < 0) { const char *e = getenv("COLI_C31_DIAG"); v = e && e[0] == '1' && !e[1]; }
+    return v;
+}
+/* One expert's body, arithmetic identical to the canonical loop body: gather,
+ * gate/up, per-expert scales, SiLU product, down, per-expert scale, optional
+ * post-normalization. Writes ONLY the caller-provided scratch, never `out`. */
+static int c31_expert_body(const Model *m, int layer, const GqExp *gx, Slot *sl,
+                           const float *x, int n, const int *tl,
+                           float *X, float *G, float *U, float *Y, int D, int I) {
+    for (int r = 0; r < n; r++) memcpy(X + (int64_t)r * D, x + (int64_t)tl[r] * D, sizeof(float) * (size_t)D);
+    gq_act act; memset(&act, 0, sizeof act);
+    if (gq_act_set(&act, X, n, D)) return 0;
+    gq_matmul2_act(G, gq_slot_W(sl, gx, 0), gx->hg, U, gq_slot_W(sl, gx, 1), gx->hu, &act, I);
+    if (gx->sg) for (int64_t q = 0; q < (int64_t)n * I; q++) G[q] *= gx->sg[sl->eid];
+    if (gx->su) for (int64_t q = 0; q < (int64_t)n * I; q++) U[q] *= gx->su[sl->eid];
+    for (int64_t q = 0; q < (int64_t)n * I; q++) { float gv = G[q]; G[q] = (gv / (1.f + expf(-gv))) * U[q]; }
+    if (gq_matmul(Y, G, gq_slot_W(sl, gx, 2), gx->hd, n, I, D)) { gq_act_free(&act); return 0; }
+    if (gx->sd) for (int64_t q = 0; q < (int64_t)n * D; q++) Y[q] *= gx->sd[sl->eid];
+    if (m->L[layer].post_en)
+        for (int r = 0; r < n; r++) rmsnorm_scaled(Y + (int64_t)r * D, Y + (int64_t)r * D, m->L[layer].post_en, D, m->c.post_eps);
+    gq_act_free(&act);
+    return 1;
+}
+/* helper context: one independent expert body computed concurrently */
+typedef struct {
+    const Model *m; int layer; const GqExp *gx; Slot *sl;
+    const float *x; int n; const int *tl;
+    float *X, *G, *U, *Y; int D, I;
+    int ok;
+    pthread_mutex_t mtx; pthread_cond_t cv; int go, done, stop;
+} C31Helper;
+static void *c31_helper_loop(void *p) {
+    C31Helper *h = (C31Helper*)p;
+    omp_set_num_threads(3);   /* requested team for the helper's body; caller restores its own ICV */
+    for (;;) {
+        if (pthread_mutex_lock(&h->mtx) != 0) { h->ok = 0; return NULL; }
+        while (!h->go && !h->stop)
+            if (pthread_cond_wait(&h->cv, &h->mtx) != 0) { h->ok = 0; pthread_mutex_unlock(&h->mtx); return NULL; }
+        if (h->stop && !h->go) { pthread_mutex_unlock(&h->mtx); break; }
+        h->go = 0;
+        if (pthread_mutex_unlock(&h->mtx) != 0) { h->ok = 0; return NULL; }
+        h->ok = c31_expert_body(h->m, h->layer, h->gx, h->sl, h->x, h->n, h->tl, h->X, h->G, h->U, h->Y, h->D, h->I);
+        if (pthread_mutex_lock(&h->mtx) != 0) { h->ok = 0; return NULL; }
+        h->done = 1;
+        if (pthread_cond_signal(&h->cv) != 0) { h->ok = 0; pthread_mutex_unlock(&h->mtx); return NULL; }
+        if (pthread_mutex_unlock(&h->mtx) != 0) { h->ok = 0; return NULL; }
+    }
+    return NULL;
+}
+/* Attempt the experimental cooperative pair. Returns 1 when the pair was
+ * executed and accumulated experimentally; 0 = canonical execution (refusal
+ * before any experimental dispatch, all provisional resources released). */
+static int c31_pair_attempt(Model *m, int layer, int S, int D, int I, const float *x,
+                            const int *cnt, const int *tok, const float *wt, float *out) {
+    const char *reason = NULL;
+    Slot *s1 = NULL, *s2 = NULL;
+    float *X1=NULL,*G1=NULL,*U1=NULL,*Y1=NULL,*X2=NULL,*G2=NULL,*U2=NULL,*Y2=NULL;
+    int admitted = 0, e1 = -1, e2 = -1, n1 = 0, n2 = 0;
+    int prev_threads = omp_get_max_threads();
+    do {
+        if (!c31_dry_mode()) { reason = "switch_off"; break; }
+        if (S <= 1 || !q36_prefill_active()) { reason = "phase_not_prefill"; break; }
+        if (q36_moe_prof()) { reason = "moe_profiler_active"; break; }
+        if (g_exec.on) { reason = "exec_profile_active"; break; }
+        if (q36_iq2_verbose_on()) { reason = "iq2_verbose_active"; break; }
+#ifdef C30E_FIRST_DIVERGENCE
+        if (c30e_capture.file) { reason = "c30e_capture_active"; break; }
+#endif
+#ifdef COLI_METAL
+        if (q36_iq2_metal_enabled()) { reason = "metal_enabled"; break; }
+#endif
+        if (q36_exp_i8_on()) { reason = "i8_path"; break; }
+        if (qt_ready()) { reason = "tier_active"; break; }
+        const GqExp *gx = &m->gqx[layer];
+        if (gx->hg != GQ_IQ2_XXS || gx->hu != GQ_IQ2_XXS || gx->hd != GQ_IQ3_XXS) { reason = "quant_family"; break; }
+        /* the FIRST two nonempty groups in canonical ascending-id order */
+        int E = m->c.n_experts, found = 0;
+        for (int e = 0; e < E && found < 2; e++) {
+            int n = cnt[e + 1] - cnt[e];
+            if (!n) continue;
+            if (found == 0) { e1 = e; n1 = n; } else { e2 = e; n2 = n; }
+            found++;
+        }
+        if (found != 2) { reason = "need_two_nonempty_groups"; break; }
+        if (n1 < 8 || n1 > 16 || n2 < 8 || n2 > 16) { reason = "width_out_of_8_16"; break; }
+        /* a third nonempty group would still run canonically afterwards, but
+         * the initial contract pairs exactly the first two and leaves the rest
+         * canonical; refuse when more than two groups exist to keep the
+         * qualified shape exact */
+        int groups = 0;
+        for (int e = 0; e < E; e++) if (cnt[e + 1] - cnt[e]) groups++;
+        if (groups != 2) { reason = "group_count_not_two"; break; }
+        /* cache ownership: both experts already resident (no load, no queue),
+         * distinct slots; holds are taken under the cache mutex so eviction
+         * cannot touch them for the whole window; no new slot is needed, so
+         * the pair cannot exhaust the cache or race a demand load */
+        if (pthread_mutex_lock(&g_pilot_mx) != 0) { reason = "cache_mutex"; break; }
+        s1 = slot_indexed(m, layer, e1);
+        s2 = slot_indexed(m, layer, e2);
+        if (!s1 || !s2 || s1 == s2) { pthread_mutex_unlock(&g_pilot_mx); s1 = s2 = NULL; reason = "not_resident"; break; }
+        if (m->is_queued[layer * E + e1] || m->is_queued[layer * E + e2]) {
+            pthread_mutex_unlock(&g_pilot_mx); s1 = s2 = NULL; reason = "load_queued"; break;
+        }
+        slot_hold(s1); slot_hold(s2);
+        if (pthread_mutex_unlock(&g_pilot_mx) != 0) { reason = "cache_mutex"; break; }
+        admitted = 1;
+        /* scratch bound: checked arithmetic, explicit ceiling before allocating */
+        const int64_t MAXSCR = (int64_t)64 * 1024 * 1024;   /* 64 MiB experimental scratch ceiling */
+        int64_t need = 0;
+        int64_t f4 = 4;
+        need += 2 * ((int64_t)n1 * D + (int64_t)n1 * I + (int64_t)n1 * I + (int64_t)n1 * D) * f4;
+        need += 2 * ((int64_t)n2 * D + (int64_t)n2 * I + (int64_t)n2 * I + (int64_t)n2 * D) * f4;
+        if (n1 <= 0 || n2 <= 0 || D <= 0 || I <= 0 || need <= 0 || need > MAXSCR) { reason = "scratch_bound"; break; }
+        X1 = malloc((size_t)n1 * D * f4); G1 = malloc((size_t)n1 * I * f4); U1 = malloc((size_t)n1 * I * f4); Y1 = malloc((size_t)n1 * D * f4);
+        X2 = malloc((size_t)n2 * D * f4); G2 = malloc((size_t)n2 * I * f4); U2 = malloc((size_t)n2 * I * f4); Y2 = malloc((size_t)n2 * D * f4);
+        if (!X1||!G1||!U1||!Y1||!X2||!G2||!U2||!Y2) { reason = "scratch_oom"; break; }
+        /* lazy kernel configuration caches are serial here, before any
+         * concurrent computation (established PRE-C31-08..14 discipline) */
+        int _e1 = gq_exact_mode(), _e2 = gq_dec1(), _e3 = gq_fuse(); (void)_e1; (void)_e2; (void)_e3;
+        const int *tl1 = tok + cnt[e1]; const float *wl1 = wt + cnt[e1];
+        const int *tl2 = tok + cnt[e2]; const float *wl2 = wt + cnt[e2];
+        C31Helper h = {m, layer, gx, s2, x, n2, tl2, X2, G2, U2, Y2, D, I, 1,
+                       PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER, 0, 0, 0};
+        pthread_t th;
+        if (pthread_create(&th, NULL, c31_helper_loop, &h) != 0) { reason = "helper_create"; break; }
+        /* dispatch: helper takes e2, caller computes e1 concurrently */
+        if (pthread_mutex_lock(&h.mtx) != 0) { reason = "helper_sync"; h.stop = 1; pthread_cond_signal(&h.cv); pthread_join(th, NULL); break; }
+        h.go = 1; h.done = 0;
+        pthread_cond_signal(&h.cv);
+        pthread_mutex_unlock(&h.mtx);
+        omp_set_num_threads(3);   /* requested team for the caller's body */
+        int ok1 = c31_expert_body(m, layer, gx, s1, x, n1, tl1, X1, G1, U1, Y1, D, I);
+        /* completion + join inside the expert execution lifetime */
+        if (pthread_mutex_lock(&h.mtx) != 0) { reason = "helper_sync"; }
+        else {
+            while (!h.done)
+                if (pthread_cond_wait(&h.cv, &h.mtx) != 0) { reason = "helper_sync"; break; }
+            pthread_mutex_unlock(&h.mtx);
+        }
+        h.stop = 1;
+        if (pthread_mutex_lock(&h.mtx) != 0) { reason = "helper_sync"; }
+        else { pthread_cond_signal(&h.cv); pthread_mutex_unlock(&h.mtx); }
+        if (pthread_join(th, NULL) != 0) { reason = "helper_join"; }
+        omp_set_num_threads(prev_threads);   /* restore the invoking thread's configuration */
+        if (!ok1 || !h.ok) { reason = "body_compute_failed"; break; }
+        /* both computations complete: accumulate in the ORIGINAL expert-id
+         * order (ascending), the exact canonical arithmetic, routed weights
+         * included; the helper never wrote `out` */
+        for (int pass = 0; pass < 2; pass++) {
+            int e    = pass ? e2 : e1;
+            int n    = pass ? n2 : n1;
+            const int *tl   = pass ? tl2 : tl1;
+            const float *wl = pass ? wl2 : wl1;
+            const float *Y  = pass ? Y2 : Y1;
+            (void)e;
+            for (int r = 0; r < n; r++) {
+                float *os = out + (int64_t)tl[r] * D; const float *ys = Y + (int64_t)r * D; const float w = wl[r];
+                for (int d = 0; d < D; d++) os[d] += w * ys[d];
+            }
+        }
+        slot_release(s1); slot_release(s2);
+        free(X1); free(G1); free(U1); free(Y1); free(X2); free(G2); free(U2); free(Y2);
+        if (c31_diag_on()) { c31_diag_executed++; c31_diag_eligible++; }
+        return 1;
+    } while (0);
+    /* refusal path: release provisional resources; canonical execution follows */
+    if (admitted) { slot_release(s1); slot_release(s2); }
+    free(X1); free(G1); free(U1); free(Y1); free(X2); free(G2); free(U2); free(Y2);
+    if (c31_diag_on()) {
+        c31_diag_refused++;
+        if (!reason) reason = "unknown";
+        c31_diag_last_reason = reason;
+        fprintf(stderr, "[c31] refused: %s\n", reason);
+    }
+    return 0;
+}
+
 static void moe_gq_run(Model *m, int layer, const float *x, int S, float *out, const int *idx, const float *val) {
     Cfg *c = &m->c; const int D = q36_eh(c), K = c->topk, I = c->inter, E = c->n_experts;
     const GqExp *gx = &m->gqx[layer];
@@ -8006,6 +8225,15 @@ static void moe_gq_run(Model *m, int layer, const float *x, int S, float *out, c
     float *AS = falloc((int64_t)nmax);
     if (!AQ || !HQ) { fprintf(stderr, "OOM expert int8 scratch\n"); exit(1); }
     gq_act act; memset(&act, 0, sizeof act);
+    /* C31-01A: experimental transient cooperative pair (COLI_C31_DRY=1).
+     * Refusal falls through to the untouched canonical loop below. */
+    if (c31_pair_attempt(m, layer, S, D, I, x, cnt, tok, wt, out)) {
+        q36_exec_moe_enter(_prev_hook);
+        q36_exec_end(_whole_reg, _xp_whole, 1);
+        gq_act_free(&act);
+        free(cnt); free(tok); free(wt); free(fill); free(X); free(G); free(U); free(Y); free(AQ); free(HQ); free(AS);
+        return;
+    }
     for (int e = 0; e < E; e++) {
         int n = cnt[e + 1] - cnt[e]; if (!n) continue;
         const int *tl = tok + cnt[e]; const float *wl = wt + cnt[e];
