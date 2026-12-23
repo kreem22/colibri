@@ -8347,11 +8347,18 @@ static C31Result c31_pair_attempt(Model *m, int layer, int S, int D, int I, cons
 #ifdef _OPENMP
         if (omp_in_parallel()) { refusal = C31_REF_NESTED; break; }
         prev_threads = omp_get_max_threads();
-        if (prev_threads < 3 || omp_get_thread_limit() < 6 ||
+        /* Workforce budget authority: this narrow prototype dispatches two
+         * teams of three threads (the invoking expert body and one transient
+         * helper). The admitted worker budget must explicitly cover the full
+         * requested aggregate of six, so the C31 experimental path never
+         * increases the authorized computational budget. Budgets above six
+         * remain eligible: this is a minimum threshold, not an exact match.
+         * Requested team sizes are not measurements of physical core
+         * occupancy. */
+        if (prev_threads < 6 || omp_get_thread_limit() < 6 ||
             omp_get_num_procs() < 6 || omp_get_dynamic()) {
             refusal = C31_REF_BUDGET; break;
         }
-        if (prev_threads < 1) { refusal = C31_REF_BUDGET; break; }
 #else
         refusal = C31_REF_BUDGET;
         break;

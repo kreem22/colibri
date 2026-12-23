@@ -705,6 +705,79 @@ static int scenario(const char *name, const char *dir) {
         c31_qual_fail_body_eid = active_eids[1];
         run_moe(out, x, ROWS, idx, val);
         check(0, "postdispatch_failure_must_not_fallback");
+    } else if (!strcmp(name, "wbudget")) {
+        /* F01 workforce-budget authority. Each invocation calls the real
+         * c31_pair_attempt() admission boundary, which reads the invoking
+         * thread budget through omp_get_max_threads(); no predicate is
+         * simulated. The prototype requests two teams of three threads. */
+        setenv("COLI_C31_DRY", "1", 1); setenv("COLI_C31_DIAG", "1", 1);
+        int *cnt = malloc((EXPERTS + 1) * sizeof(int));
+        int *tok = NULL; float *wt = NULL;
+        build_grouped_routes(ROWS, TOPK, idx, val, cnt, &tok, &wt);
+        int pair1 = -1, pair2 = -1, result;
+        char cname[80];
+        for (int budget = 1; budget <= 5; budget++) {
+            omp_set_num_threads(budget);
+            memset(&c31_diag, 0, sizeof c31_diag);
+            result = c31_pair_attempt(&M, 0, ROWS, HIDDEN, INTER, x, cnt, tok,
+                                      wt, out, &pair1, &pair2);
+            snprintf(cname, sizeof cname, "worker_budget_%d_refused", budget);
+            check(result == C31_REFUSED &&
+                  c31_diag.refusal[C31_REF_BUDGET] == 1 &&
+                  c31_diag.refused == 1 && c31_diag.attempts == 1, cname);
+            check(omp_get_max_threads() == budget,
+                  "worker_budget_invoking_setting_unchanged_after_refusal");
+            check(M.hits == 0 && M.clock == start_clock &&
+                  c31_qual_pair_completed == 0,
+                  "worker_budget_refusal_no_cache_or_compute");
+        }
+        omp_set_num_threads(6);
+        memset(&c31_diag, 0, sizeof c31_diag);
+        result = c31_pair_attempt(&M, 0, ROWS, HIDDEN, INTER, x, cnt, tok,
+                                  wt, out, &pair1, &pair2);
+        check(result == C31_COMPLETED, "worker_budget_6_eligible_execution");
+        check(c31_diag.completed_pairs == 1 && c31_diag.refused == 0 &&
+              c31_diag.attempts == 1 && c31_qual_pair_completed == 1,
+              "worker_budget_6_pair_completed");
+        check(omp_get_max_threads() == 6,
+              "worker_budget_invoking_setting_restored_after_success");
+        /* Above six: minimum-threshold behavior remains eligible. */
+        omp_set_num_threads(8);
+        memset(&c31_diag, 0, sizeof c31_diag);
+        result = c31_pair_attempt(&M, 0, ROWS, HIDDEN, INTER, x, cnt, tok,
+                                  wt, out, &pair1, &pair2);
+        check(result == C31_COMPLETED &&
+              c31_diag.refusal[C31_REF_BUDGET] == 0 &&
+              c31_diag.completed_pairs == 1,
+              "worker_budget_above_6_remains_eligible");
+        check(omp_get_max_threads() == 8,
+              "worker_budget_invoking_setting_restored_above_6");
+        free(cnt); free(tok); free(wt);
+    } else if (!strcmp(name, "wbudget-limit")) {
+        /* F01 insufficient OpenMP thread limit. The launcher must set
+         * OMP_THREAD_LIMIT below 6 so the real omp_get_thread_limit()
+         * admission read is the binding constraint; the invoked budget is
+         * held at six so the worker-count check is not the trigger. */
+        setenv("COLI_C31_DRY", "1", 1); setenv("COLI_C31_DIAG", "1", 1);
+        check(omp_get_thread_limit() < 6, "thread_limit_control_below_six");
+        int *cnt = malloc((EXPERTS + 1) * sizeof(int));
+        int *tok = NULL; float *wt = NULL;
+        build_grouped_routes(ROWS, TOPK, idx, val, cnt, &tok, &wt);
+        int pair1 = -1, pair2 = -1;
+        omp_set_num_threads(6);
+        check(omp_get_max_threads() == 6, "thread_limit_control_budget_six");
+        int result = c31_pair_attempt(&M, 0, ROWS, HIDDEN, INTER, x, cnt, tok,
+                                      wt, out, &pair1, &pair2);
+        check(result == C31_REFUSED &&
+              c31_diag.refusal[C31_REF_BUDGET] == 1 &&
+              c31_diag.refused == 1 && c31_diag.attempts == 1,
+              "insufficient_thread_limit_refused");
+        check(omp_get_max_threads() == 6,
+              "thread_limit_refusal_invoking_setting_unchanged");
+        check(M.hits == 0 && M.clock == start_clock &&
+              c31_qual_pair_completed == 0,
+              "thread_limit_refusal_no_cache_or_compute");
+        free(cnt); free(tok); free(wt);
     } else {
         check(0, "known_scenario");
     }
