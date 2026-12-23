@@ -724,7 +724,7 @@ static int scenario(const char *name, const char *dir) {
             check(c31_qual_pair_completed == 1, "pair_execution_observed");
         }
     }
-    printf("{\"kind\":\"summary\",\"scenario\":\"%s\",\"fail\":%d,\"status\":%s}\n",
+    printf("{\"kind\":\"summary\",\"scenario\":\"%s\",\"fail\":%d,\"status\":\"%s\"}\n",
            name, failures, failures ? "failed" : "passed");
     return failures ? 1 : 0;
 }
