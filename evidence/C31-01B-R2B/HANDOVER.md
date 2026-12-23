@@ -3,7 +3,7 @@
 ## Publication Summary
 
 ### Implementation Commit
-- Hash: 7e48e020 (to be updated after push)
+- Hash: 7e48e020
 - Branch: exp/c31-01-cooperative-prefill
 - Baseline: 4481e62a0e4004a92f9ca9473ecc5871b4ce2a96
 
@@ -22,7 +22,7 @@
 - SHA256SUMS - Checksum manifest
 
 ### Protected Branch Continuity
-- exp/c31-01-cooperative-prefill: 7e48e020 (pending push)
+- exp/c31-01-cooperative-prefill: caccdc12
 - exp/pre-c31-05-phase-workers: 2b468176 ✓
 - review/C30E-F01-ownership: 9b8a4ad8 ✓
 - feature-C30E-CCTV: 0c6f18b4 ✓
