@@ -1,0 +1,7 @@
+# C31-01B-R2 Evidence Checksum Manifest
+# Generated for the evidence-preserving runner qualification
+# This manifest excludes itself per policy
+
+2a2dcecf3f07a2f543ffabb958fd4be4b19ef98ef84059dee89fb1fa75d856f1  ./COMPLETION_REPORT.md
+53d4766146b7aef937dcc7c6d10fbe07dc5626c3b3a2e35e4d8fe4ad02d587b7  ./qualification_tests.py
+9c8f479df51303cbefdca77de1c85b9f7cf93ff9b2340244ee42b0057922a973  ./run_arm.sh
