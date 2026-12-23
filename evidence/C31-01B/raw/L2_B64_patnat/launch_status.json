@@ -1,0 +1,17 @@
+{
+  "tag": "L2_B64_patnat",
+  "arm": "B",
+  "c31_dry": 1,
+  "c31_diag": 1,
+  "omp_num_threads": 6,
+  "host": "127.0.0.1",
+  "engine_binary": "/Users/creemac/colibri/Colibri-Research-Archive/C31-01A-R2/attempt-20261223T043912Z-r1/build/qwen36-experimental-committed",
+  "engine_sha256": "03fd4b15e4f6b505474c36b1662fe4b4a0deb5b2a87da194a629ccac1f14278f",
+  "order": "pattern,natural",
+  "start_utc": "2026-12-23T13:41:34Z",
+  "client_start_utc": "2026-12-23T13:41:36Z",
+  "client_end_utc": "2026-12-23T13:43:31Z",
+  "end_utc": "2026-12-23T13:43:32Z",
+  "client_exit_status": 0,
+  "port_closed_after": true
+}

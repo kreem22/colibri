@@ -1,0 +1,36 @@
+# Supplemental corrected checksum manifest for C31-01B evidence
+# Generated to exclude self-referential entry and verify byte-identical restoration
+# Original manifest had 1 failed entry (self-referential SHA256SUMS)
+# This manifest excludes the SHA256SUMS file itself
+
+ba68e2b97438afc9b07f6f3dc55f68e3a2ede0730075cc5b4f9e7dc3e5afdff3  ./analyze_c31.py
+a765401788d3bdfeb88c81356f1467c147af4c16d10ca6f08de627c9c9631d7f  ./COMPLETION_REPORT.md
+72172ac0ea72753a22700ea7db001e6919e647a89765c40b955a98ad0caad23c  ./EVIDENCE.md
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  ./logs/L1_A6_patnat/client.err
+270f7bba0227fb81804fe4289b61bd6c741530b72cc73fe13cd3cae40e0bfbd9  ./logs/L1_A6_patnat/client.out
+4cdad5524b8380b0c08c46c1ef32a52ba98bbbd63f52a72c0581dda83b046f29  ./logs/L1_A6_patnat/phase_workers_diag.txt
+4e4af8459e71ff18972949939f62cd1872a1ff6d1b18cd3ed315a63932d7dac6  ./logs/L1_A6_patnat/post-resources.txt
+796c83a09b4066e7ffc2687db01e0cbda987bbbb2369b06188f29f6ffae7866e  ./logs/L1_A6_patnat/pre-resources.txt
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  ./logs/L2_B64_patnat/client.err
+f095ab1feedeb01221755b4130b45bec18d40807b8819b6d132b60c1599b4227  ./logs/L2_B64_patnat/client.out
+9571a5f9c978858f3b2233e346427ee6e1364f4874be653d956eed936369919f  ./logs/L2_B64_patnat/phase_workers_diag.txt
+373d38ce0116d78f1325bde7ec1e295060b5d150641081715e3863b407f4b4a1  ./logs/L2_B64_patnat/post-resources.txt
+1694ff4f9a5466754d306a037f4d690757cb7eda224f966654b06db7536268ef  ./logs/L2_B64_patnat/pre-resources.txt
+851ca0e2414c0020a729414e5b7129e1aca50cabaf988ef1c0c36905f10b1b4d  ./preflight.sh
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  ./raw/L1_A6_patnat/c31_summary.json
+117f956a79d511ca6b1491716f5937978f6a23c683a527ad68ef1c84b5c3526e  ./raw/L1_A6_patnat/launch_status.json
+06f75fddd4a9480ed92b25f490d7f68bf21183fcf51e189b788a1dd36523f8e1  ./raw/L1_A6_patnat/manifest.json
+25d829e9538f44b2a3c5902daecc4acc70cc5a994f37649c77b60f0b62e30284  ./raw/L1_A6_patnat/req-01-pattern.json
+b56e3d3441806177a80d533ec6bb43a65372e55dfd0b699cad2300a3e8f4689b  ./raw/L1_A6_patnat/req-02-pattern.json
+41e3fe3eb69b4bd9355fe356a1c16449bc1bcc1a0a43b321c9459373e220c342  ./raw/L1_A6_patnat/req-03-pattern.json
+092fd5f2c437d1747d81a5f558f331cc48b41dc589dcde69129b1040c15b123f  ./raw/L1_A6_patnat/req-04-natural.json
+478e458630302fb0b3c8b0fdaa8e88af5d961a43f720e79692458add5b95ab6e  ./raw/L1_A6_patnat/req-05-natural.json
+0b612d0b06ec7473c619fec64a3fe98dcb74e7b21c3ebdc6bbf93da936cd6b7a  ./raw/L2_B64_patnat/c31_summary.json
+ba7111e42fd1f35132ca92ab637a5e6826c516db272af0dbcac426f1b277b879  ./raw/L2_B64_patnat/launch_status.json
+63209ab47758d4fdebc3ee49c966939bd31b1dbce04a8d2899b02df3cd25d312  ./raw/L2_B64_patnat/manifest.json
+5c5fe600180ddc2e08efb4fd40f7de3696547fc4adde9f1e839a0cb25d6d876b  ./raw/L2_B64_patnat/req-01-pattern.json
+7054866f76bd127182051cdad0e1a85973e82429bc94143310b1c266f850354f  ./raw/L2_B64_patnat/req-02-pattern.json
+822be66fa8a8ff05971490553bdc87250a49d64729f21207366686a50680a418  ./raw/L2_B64_patnat/req-03-pattern.json
+1acda2cf05bdeab43a5a11e0aa7ef31209d304be2f4cb3dad561e92652bf7389  ./raw/L2_B64_patnat/req-04-natural.json
+da1909bd66d4b745c3f138dd6389d4a7ccc58193750ebdc461ad4ecb5fd593dc  ./raw/L2_B64_patnat/req-05-natural.json
+c57596c9ce35e416a7c8b85a9ef052f7e5ea1976c06411c8f0f61bd53c7644ed  ./run_arm.sh
