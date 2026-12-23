@@ -1,0 +1,102 @@
+"""Exercise actual runner with real harmless gateway and client subprocesses."""
+import json,os,sys,tempfile,unittest
+from pathlib import Path
+import runner as r
+FIX=Path(__file__).with_name("fixture.py").resolve()
+class Tests(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.c=Path(self.temp.name)/"campaign"
+        r.init(self.c,"fixture")
+    def spec(self,mode="canonical",client="ok",identity="same"):
+        return dict(gateway=[sys.executable,str(FIX),"gateway",mode],
+                    client=[sys.executable,str(FIX),"client",client],cwd=FIX.parent,
+                    env=dict(os.environ,PYTHONDONTWRITEBYTECODE="1"),
+                    ready=lambda proc,p:"READY" in (p/"gateway.log").read_text(),
+                    restored=lambda:True,preflight=lambda:{"identity":identity},
+                    cooldown=0,window=30,shutdown=2,ready_timeout=.5,
+                    workload_hash=r.WORKLOAD_HASH)
+    def run_a(self,**kw):
+        res=r.execute(self.c,"A",self.spec(**kw),"fixture")
+        self.assertTrue(res["ok"],res)
+        return res
+    def run_b(self,mode="positive",**kw):
+        return r.execute(self.c,"B",self.spec(mode,**kw),"fixture")
+    def test_real_process_pair(self):
+        a=self.run_a(); b=self.run_b()
+        self.assertTrue(b["ok"],b)
+        self.assertEqual(b["completed_pairs"],1)
+        self.assertEqual(a["gateway_exit"],0)
+        self.assertEqual(b["client_exit"],0)
+        self.assertNotEqual(a["gateway_pid"],b["gateway_pid"])
+        with self.assertRaises(r.Refusal): self.run_b()
+    def test_zero_participation(self):
+        self.run_a(); b=self.run_b("zero")
+        self.assertTrue(b["ok"],b); self.assertEqual(b["classification"],"no_participation")
+    def test_duplicate_unchanged(self):
+        self.run_a()
+        snapshot={p:r.sha(p) for p in self.c.rglob("*") if p.is_file()}
+        with self.assertRaises(r.Refusal): self.run_a()
+        self.assertEqual(snapshot,{p:r.sha(p) for p in snapshot})
+    def test_corrupt_ledger(self):
+        l=self.c/"ledger.jsonl"; l.write_text("broken\n")
+        with self.assertRaises(ValueError): self.run_a()
+        self.assertEqual(l.read_text(),"broken\n")
+    def test_interrupted_reservation(self):
+        r.append(self.c,{"event":"reserve","arm":"A","time":1})
+        with self.assertRaises(r.Refusal): self.run_a()
+    def test_existing_attempt(self):
+        (self.c/"A").mkdir()
+        with self.assertRaises(r.Refusal): self.run_a()
+    def test_lock(self):
+        with r.locked(self.c):
+            with self.assertRaises(BlockingIOError): self.run_a()
+    def test_gateway_early_exit(self):
+        a=r.execute(self.c,"A",self.spec("early_exit"),"fixture")
+        self.assertFalse(a["ok"]);self.assertEqual(a["gateway_exit"],7)
+        with self.assertRaises(r.Refusal): self.run_a()
+    def test_health_timeout(self):
+        a=r.execute(self.c,"A",self.spec("never_ready"),"fixture")
+        self.assertFalse(a["ok"]); self.assertIn("readiness timeout",a["error"])
+    def test_client_failure(self):
+        a=r.execute(self.c,"A",self.spec(client="client_fail"),"fixture")
+        self.assertFalse(a["ok"]); self.assertEqual(a["client_exit"],9)
+    def test_missing_diagnostic(self):
+        self.run_a(); self.assertFalse(self.run_b("missing")["ok"])
+    def test_invalid_diagnostic(self):
+        self.run_a(); self.assertFalse(self.run_b("invalid")["ok"])
+    def test_duplicate_diagnostic(self):
+        self.run_a(); self.assertFalse(self.run_b("duplicate")["ok"])
+    def test_unexpected_A_diagnostic(self):
+        a=r.execute(self.c,"A",self.spec("positive"),"fixture")
+        self.assertFalse(a["ok"])
+    def test_identity_changed(self):
+        self.run_a()
+        with self.assertRaises(r.Refusal): self.run_b(identity="other")
+        self.assertFalse((self.c/"B").exists())
+    def test_wrong_arm(self):
+        with self.assertRaises(r.Refusal): self.run_b()
+    def test_content_mismatch(self):
+        self.run_a(); self.assertFalse(self.run_b(client="mismatch")["ok"])
+    def test_warm_request(self):
+        a=r.execute(self.c,"A",self.spec(client="warm"),"fixture")
+        self.assertFalse(a["ok"])
+    def test_shutdown_failure(self):
+        self.run_a(); b=self.run_b("shutdown_fail")
+        self.assertFalse(b["ok"]);self.assertEqual(b["gateway_exit"],8)
+    def test_engine_failure(self):
+        self.run_a(); b=self.run_b("engine_fail")
+        self.assertFalse(b["ok"]); self.assertEqual(b["gateway_exit"],0)
+        self.assertIn("engine failure",b["error"])
+    def test_prior_artifact_tamper(self):
+        self.run_a()
+        (self.c/"A"/"client.log").write_text("corrupted")
+        with self.assertRaises(r.Refusal): self.run_b()
+    def test_no_manifest_self_reference(self):
+        self.run_a()
+        for line in (self.c/"A"/"SHA256SUMS").read_text().splitlines():
+            digest,name=line.split("  ",1)
+            self.assertNotEqual(name,"SHA256SUMS")
+            self.assertEqual(digest,r.sha(self.c/"A"/name))
+if __name__=="__main__": unittest.main(verbosity=2)
