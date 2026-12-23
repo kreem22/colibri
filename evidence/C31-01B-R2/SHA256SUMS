@@ -3,5 +3,6 @@
 # This manifest excludes itself per policy
 
 2a2dcecf3f07a2f543ffabb958fd4be4b19ef98ef84059dee89fb1fa75d856f1  ./COMPLETION_REPORT.md
+14213e6da1c08021384d97c2a65a9923989bff727078ca0b5f314910d58ded63  ./EVIDENCE_PUBLICATION.md
 53d4766146b7aef937dcc7c6d10fbe07dc5626c3b3a2e35e4d8fe4ad02d587b7  ./qualification_tests.py
 9c8f479df51303cbefdca77de1c85b9f7cf93ff9b2340244ee42b0057922a973  ./run_arm.sh
