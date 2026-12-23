@@ -6432,7 +6432,7 @@ static int prefill_replan_cap(void) {
  * fuori dalla regione QWEN36_NO_MAIN: expert_get la chiama anche nel build
  * del segment adapter, dove il resto della telemetria serve non esiste. */
 static pthread_mutex_t g_ehit_mx = PTHREAD_MUTEX_INITIALIZER;
-static void ehit_mark(Model *m, int layer, int eid){
+static int ehit_mark(Model *m, int layer, int eid){
     const Cfg *c=&m->c;
     /* The first touch can come from a parallel region (qwen36: the tier
      * warmstart's omp loop calls expert_get from twelve threads at once):
@@ -6442,16 +6442,28 @@ static void ehit_mark(Model *m, int layer, int eid){
      * it once under a lock (double-checked), and read it with acquire order. */
     uint8_t **ehit=__atomic_load_n(&m->ehit,__ATOMIC_ACQUIRE);
     if(!ehit){
-        pthread_mutex_lock(&g_ehit_mx);
-        ehit=m->ehit;
+        int rc=pthread_mutex_lock(&g_ehit_mx);
+        if(rc){fprintf(stderr,"qwen36: ehit mutex lock failed (%d)\n",rc);return 0;}
+        ehit=__atomic_load_n(&m->ehit,__ATOMIC_ACQUIRE);
         if(!ehit){
             ehit=calloc((size_t)c->n_layers,sizeof(uint8_t*));
-            for(int i=0;i<c->n_layers;i++) ehit[i]=calloc((size_t)c->n_experts,1);
-            __atomic_store_n(&m->ehit,ehit,__ATOMIC_RELEASE);
+            int ok=ehit!=NULL;
+            for(int i=0;ok&&i<c->n_layers;i++){
+                ehit[i]=calloc((size_t)c->n_experts,1);
+                if(!ehit[i])ok=0;
+            }
+            if(ok)__atomic_store_n(&m->ehit,ehit,__ATOMIC_RELEASE);
+            else{
+                if(ehit)for(int i=0;i<c->n_layers;i++)free(ehit[i]);
+                free(ehit);ehit=NULL;
+            }
         }
-        pthread_mutex_unlock(&g_ehit_mx);
+        rc=pthread_mutex_unlock(&g_ehit_mx);
+        if(rc){fprintf(stderr,"qwen36: ehit mutex unlock failed (%d)\n",rc);return 0;}
+        if(!ehit){fprintf(stderr,"qwen36: ehit table allocation failed\n");return 0;}
     }
     if(layer>=0&&layer<c->n_layers&&eid>=0&&eid<c->n_experts) ehit[layer][eid]=1;
+    return ehit!=NULL;
 }
 /* hold=1 marks the slot busy before the lock drops, so nothing can evict it
  * between this lookup and the caller's slot_release. */
@@ -7974,31 +7986,9 @@ static int moe_gq_decode(Model *m, int layer, const float *x, float *out, const 
 static int q36_prefill_active(void);   /* exact phase signal, defined with the prefill timer */
 
 
-/* ---------- C31-01A: experimental transient cooperative prefill ------------
- * COLI_C31_DRY switch (temporary; retirement is a separate future assignment):
- *   unset or "0"  -> canonical execution only (this code is never entered)
- *   "1"           -> actual experimental cooperative execution when eligible
- *   anything else -> conservatively treated as canonical (refusal), and the
- *                    value is reported once when COLI_C31_DIAG=1.
- * Eligibility contract (ALL must hold; otherwise canonical execution):
- *   switch on; prompt prefill phase (S>1 and q36_prefill_active()); grouped
- *   CPU path; IQ2_XXS gate/up + IQ3_XXS down; not the i8/idot path; no Metal
- *   eligibility; no active instrumentation (exec profile, MoE profiler, IQ2
- *   verbose, C30E capture); exactly two nonempty expert groups, taken in the
- *   canonical ascending-id iteration order (the first two nonempty groups;
- *   no reordering of the accumulation sequence); both widths in [8,16];
- *   both experts already resident in the layer cache (slot_indexed hit, no
- *   load, no queue) and safely holdable; tier machinery inactive.
- * The coordinating caller owns both slot holds for the whole concurrent
- * window (busy counts prevent eviction); the helper never touches the cache,
- * routing, model state or the shared accumulation buffer. Both bodies
- * complete before the results are accumulated in the original expert-id
- * order with the original arithmetic. Aggregate requested computational team
- * size is 3+3 = 6 including both caller threads. Diagnostics count
- * eligible/refused opportunities only when COLI_C31_DIAG=1; the disabled
- * canonical path gains no observability overhead. */
-static long long c31_diag_eligible, c31_diag_refused, c31_diag_executed;
-static const char *c31_diag_last_reason;
+/* ---------- C31-01A-R1: one transient prefix-pair experiment ---------------
+ * COLI_C31_DRY unset/0 is canonical. Value 1 enables one first-prefix pair
+ * attempt per grouped MoE call; every later group remains canonical. */
 static int c31_dry_mode(void) {
     static int v = -1;
     if (v < 0) {
@@ -8013,183 +8003,457 @@ static int c31_dry_mode(void) {
     }
     return v;
 }
+
+typedef enum {
+    C31_REF_PHASE,
+    C31_REF_MOE_PROFILER,
+    C31_REF_EXEC_PROFILE,
+    C31_REF_IQ2_VERBOSE,
+    C31_REF_C30E_CAPTURE,
+    C31_REF_METAL,
+    C31_REF_I8,
+    C31_REF_TIER,
+    C31_REF_QUANT,
+    C31_REF_EXACT,
+    C31_REF_KERNEL,
+    C31_REF_GROUPS,
+    C31_REF_WIDTH,
+    C31_REF_NESTED,
+    C31_REF_BUDGET,
+    C31_REF_CACHE_LOCK,
+    C31_REF_NOT_RESIDENT,
+    C31_REF_QUEUED,
+    C31_REF_BUSY,
+    C31_REF_REPRESENTATION,
+    C31_REF_SCRATCH_BOUND,
+    C31_REF_SCRATCH_OOM,
+    C31_REF_HELPER_CREATE,
+    C31_REF_COUNT
+} C31Refusal;
+static const char *const c31_refusal_names[C31_REF_COUNT] = {
+    "phase", "moe_profiler", "exec_profile", "iq2_verbose",
+    "c30e_capture", "metal", "i8_path", "tier", "quant_family",
+    "exact_mode", "kernel_contract", "groups", "prefix_width",
+    "nested_openmp", "worker_budget", "cache_lock", "not_resident",
+    "load_queued", "slot_busy", "weight_representation",
+    "scratch_bound", "scratch_oom", "helper_create"
+};
+typedef struct {
+    unsigned long long attempts, completed_pairs, cooperative_groups;
+    unsigned long long canonical_after_pair_groups, refused, postdispatch_failures;
+    unsigned long long refusal[C31_REF_COUNT];
+    unsigned long long prefill_attempts, other_phase_attempts;
+    unsigned long long group_samples, group_total;
+    int group_min, group_max;
+    unsigned long long width_samples, first_width_total, second_width_total;
+    int first_width_min, first_width_max, second_width_min, second_width_max;
+} C31Diagnostics;
+static C31Diagnostics c31_diag;
+static int c31_diag_report_registered;
+static void c31_diag_report(void) {
+    fprintf(stderr,
+            "{\"kind\":\"c31_summary\",\"attempts\":%llu,"
+            "\"completed_pairs\":%llu,\"cooperative_groups\":%llu,"
+            "\"canonical_after_pair_groups\":%llu,\"refused\":%llu,"
+            "\"postdispatch_failures\":%llu,\"phase\":{\"prefill\":%llu,"
+            "\"other\":%llu},\"nonempty_groups\":{\"samples\":%llu,"
+            "\"total\":%llu,\"min\":%d,\"max\":%d},"
+            "\"prefix_widths\":{\"samples\":%llu,\"first_min\":%d,"
+            "\"first_max\":%d,\"first_total\":%llu,\"second_min\":%d,"
+            "\"second_max\":%d,\"second_total\":%llu},"
+            "\"requested_team_sizes\":[3,3],\"requested_aggregate\":6,"
+            "\"refusal_reasons\":{",
+            c31_diag.attempts, c31_diag.completed_pairs,
+            c31_diag.cooperative_groups,
+            c31_diag.canonical_after_pair_groups, c31_diag.refused,
+            c31_diag.postdispatch_failures, c31_diag.prefill_attempts,
+            c31_diag.other_phase_attempts, c31_diag.group_samples,
+            c31_diag.group_total, c31_diag.group_samples ? c31_diag.group_min : 0,
+            c31_diag.group_max, c31_diag.width_samples,
+            c31_diag.width_samples ? c31_diag.first_width_min : 0,
+            c31_diag.first_width_max, c31_diag.first_width_total,
+            c31_diag.width_samples ? c31_diag.second_width_min : 0,
+            c31_diag.second_width_max, c31_diag.second_width_total);
+    for (int i = 0; i < C31_REF_COUNT; i++)
+        fprintf(stderr, "%s\"%s\":%llu", i ? "," : "",
+                c31_refusal_names[i], c31_diag.refusal[i]);
+    fputs("}}\n", stderr);
+    fflush(stderr);
+}
 static int c31_diag_on(void) {
     static int v = -1;
     if (v < 0) { const char *e = getenv("COLI_C31_DIAG"); v = e && e[0] == '1' && !e[1]; }
+    if (v && !c31_diag_report_registered) {
+        if (atexit(c31_diag_report) != 0) {
+            fputs("[c31] diagnostic summary registration failed\n", stderr);
+            fflush(stderr);
+        } else c31_diag_report_registered = 1;
+    }
     return v;
 }
-/* One expert's body, arithmetic identical to the canonical loop body: gather,
- * gate/up, per-expert scales, SiLU product, down, per-expert scale, optional
- * post-normalization. Writes ONLY the caller-provided scratch, never `out`. */
-static int c31_expert_body(const Model *m, int layer, const GqExp *gx, Slot *sl,
-                           const float *x, int n, const int *tl,
-                           float *X, float *G, float *U, float *Y, int D, int I) {
-    for (int r = 0; r < n; r++) memcpy(X + (int64_t)r * D, x + (int64_t)tl[r] * D, sizeof(float) * (size_t)D);
-    gq_act act; memset(&act, 0, sizeof act);
-    if (gq_act_set(&act, X, n, D)) return 0;
-    gq_matmul2_act(G, gq_slot_W(sl, gx, 0), gx->hg, U, gq_slot_W(sl, gx, 1), gx->hu, &act, I);
-    if (gx->sg) for (int64_t q = 0; q < (int64_t)n * I; q++) G[q] *= gx->sg[sl->eid];
-    if (gx->su) for (int64_t q = 0; q < (int64_t)n * I; q++) U[q] *= gx->su[sl->eid];
-    for (int64_t q = 0; q < (int64_t)n * I; q++) { float gv = G[q]; G[q] = (gv / (1.f + expf(-gv))) * U[q]; }
-    if (gq_matmul(Y, G, gq_slot_W(sl, gx, 2), gx->hd, n, I, D)) { gq_act_free(&act); return 0; }
-    if (gx->sd) for (int64_t q = 0; q < (int64_t)n * D; q++) Y[q] *= gx->sd[sl->eid];
-    if (m->L[layer].post_en)
-        for (int r = 0; r < n; r++) rmsnorm_scaled(Y + (int64_t)r * D, Y + (int64_t)r * D, m->L[layer].post_en, D, m->c.post_eps);
-    gq_act_free(&act);
+typedef enum { C31_REFUSED, C31_COMPLETED, C31_FAILED } C31Result;
+typedef struct {
+    float *X, *G, *U, *Y;
+    gq_act gu_act, down_act;
+} C31Scratch;
+static int c31_size_mul(size_t a, size_t b, size_t *out) {
+    if (b && a > SIZE_MAX / b) return 0;
+    *out = a * b;
     return 1;
 }
-/* helper context: one independent expert body computed concurrently */
+static int c31_size_add(size_t a, size_t b, size_t *out) {
+    if (a > SIZE_MAX - b) return 0;
+    *out = a + b;
+    return 1;
+}
+static int c31_act_bytes(int64_t count, size_t *out) {
+    if (count <= 0 || count > INT_MAX) return 0;
+    size_t n = (size_t)count, d, s, l4, total = n;
+    if (!c31_size_mul(n / 32 + 1, sizeof(float), &d) ||
+        !c31_size_mul(n / 16 + 1, sizeof(int32_t), &s) ||
+        !c31_size_mul(n / 4 + 1, sizeof(int32_t), &l4) ||
+        !c31_size_add(total, d, &total) ||
+        !c31_size_add(total, s, &total) ||
+        !c31_size_add(total, l4, &total)) return 0;
+    *out = total;
+    return 1;
+}
+static int c31_act_alloc(gq_act *a, int64_t count) {
+    size_t d, s, l4;
+    if (count <= 0 || count > INT_MAX ||
+        !c31_size_mul((size_t)count / 32 + 1, sizeof(float), &d) ||
+        !c31_size_mul((size_t)count / 16 + 1, sizeof(int32_t), &s) ||
+        !c31_size_mul((size_t)count / 4 + 1, sizeof(int32_t), &l4)) return 0;
+    a->cap = (int)count;
+    a->q = (int8_t *)malloc((size_t)count);
+    a->d = (float *)malloc(d);
+    a->s = (int32_t *)malloc(s);
+    a->l4 = (int32_t *)malloc(l4);
+    if (!a->q || !a->d || !a->s || !a->l4) {
+        gq_act_free(a);
+        return 0;
+    }
+    return 1;
+}
+static void c31_scratch_free(C31Scratch *s) {
+    gq_act_free(&s->gu_act);
+    gq_act_free(&s->down_act);
+    free(s->X); free(s->G); free(s->U); free(s->Y);
+    memset(s, 0, sizeof *s);
+}
+static int c31_scratch_bytes(int n1, int n2, int D, int I, size_t *out) {
+    const int ns[2] = {n1, n2};
+    size_t total = 0;
+    for (int k = 0; k < 2; k++) {
+        int64_t nd = (int64_t)ns[k] * D, ni = (int64_t)ns[k] * I;
+        size_t fcount, fbytes, act_x, act_g;
+        if (ns[k] <= 0 || D <= 0 || I <= 0 ||
+            nd > INT_MAX || ni > INT_MAX ||
+            nd > (INT64_MAX - ni) / 2 ||
+            !c31_size_mul((size_t)(2 * nd + 2 * ni), sizeof(float), &fbytes) ||
+            !c31_act_bytes(nd, &act_x) || !c31_act_bytes(ni, &act_g) ||
+            !c31_size_add(fbytes, act_x, &fcount) ||
+            !c31_size_add(fcount, act_g, &fcount) ||
+            !c31_size_add(total, fcount, &total)) return 0;
+    }
+    *out = total;
+    return 1;
+}
+static int c31_scratch_alloc(C31Scratch *s, int n, int D, int I) {
+    size_t xd, gi;
+    int64_t nd = (int64_t)n * D, ni = (int64_t)n * I;
+    if (!c31_size_mul((size_t)nd, sizeof(float), &xd) ||
+        !c31_size_mul((size_t)ni, sizeof(float), &gi)) return 0;
+    s->X = (float *)malloc(xd);
+    s->G = (float *)malloc(gi);
+    s->U = (float *)malloc(gi);
+    s->Y = (float *)malloc(xd);
+    if (!s->X || !s->G || !s->U || !s->Y ||
+        !c31_act_alloc(&s->gu_act, nd) ||
+        !c31_act_alloc(&s->down_act, ni)) {
+        c31_scratch_free(s);
+        return 0;
+    }
+    return 1;
+}
+/* One expert body, using preallocated integer-kernel activations. */
+static int c31_expert_body(const Model *m, int layer, const GqExp *gx, Slot *sl,
+                           const float *x, int n, const int *tl,
+                           C31Scratch *sc, int D, int I) {
+#ifdef COLI_C31_QUAL_TEST
+    extern int c31_qual_fail_body_eid;
+    extern int c31_qual_force_act_failure_eid;
+    extern int c31_qual_fail_size_once;
+    if (c31_qual_fail_body_eid == sl->eid) return 0;
+    if (c31_qual_force_act_failure_eid == sl->eid) {
+        sc->gu_act.cap = 0;
+        __atomic_store_n(&c31_qual_fail_size_once, 1, __ATOMIC_RELEASE);
+    }
+#endif
+    for (int r = 0; r < n; r++) memcpy(sc->X + (int64_t)r * D, x + (int64_t)tl[r] * D, sizeof(float) * (size_t)D);
+    if (gq_act_set(&sc->gu_act, sc->X, n, D)) {
+        gq_act_free(&sc->gu_act);
+        return 0;
+    }
+    gq_matmul2_act(sc->G, gq_slot_W(sl, gx, 0), gx->hg,
+                   sc->U, gq_slot_W(sl, gx, 1), gx->hu, &sc->gu_act, I);
+    if (gx->sg) for (int64_t q = 0; q < (int64_t)n * I; q++) sc->G[q] *= gx->sg[sl->eid];
+    if (gx->su) for (int64_t q = 0; q < (int64_t)n * I; q++) sc->U[q] *= gx->su[sl->eid];
+    for (int64_t q = 0; q < (int64_t)n * I; q++) { float gv = sc->G[q]; sc->G[q] = (gv / (1.f + expf(-gv))) * sc->U[q]; }
+    if (gq_act_set(&sc->down_act, sc->G, n, I)) {
+        gq_act_free(&sc->down_act);
+        return 0;
+    }
+    gq_matmul_act(sc->Y, &sc->down_act, gq_slot_W(sl, gx, 2), gx->hd, D);
+    if (gx->sd) for (int64_t q = 0; q < (int64_t)n * D; q++) sc->Y[q] *= gx->sd[sl->eid];
+    if (m->L[layer].post_en)
+        for (int r = 0; r < n; r++) rmsnorm_scaled(sc->Y + (int64_t)r * D, sc->Y + (int64_t)r * D, m->L[layer].post_en, D, m->c.post_eps);
+    return 1;
+}
+#ifdef _OPENMP
+#define C31_OMP_SET_NUM_THREADS(n) omp_set_num_threads(n)
+#else
+#define C31_OMP_SET_NUM_THREADS(n) ((void)(n))
+#endif
+/* One helper thread computes one body and exits; join is the completion fence. */
 typedef struct {
     const Model *m; int layer; const GqExp *gx; Slot *sl;
     const float *x; int n; const int *tl;
-    float *X, *G, *U, *Y; int D, I;
+    C31Scratch *scratch; int D, I;
     int ok;
-    pthread_mutex_t mtx; pthread_cond_t cv; int go, done, stop;
 } C31Helper;
-static void *c31_helper_loop(void *p) {
+static void *c31_helper_once(void *p) {
     C31Helper *h = (C31Helper*)p;
-    omp_set_num_threads(3);   /* requested team for the helper's body; caller restores its own ICV */
-    for (;;) {
-        if (pthread_mutex_lock(&h->mtx) != 0) { h->ok = 0; return NULL; }
-        while (!h->go && !h->stop)
-            if (pthread_cond_wait(&h->cv, &h->mtx) != 0) { h->ok = 0; pthread_mutex_unlock(&h->mtx); return NULL; }
-        if (h->stop && !h->go) { pthread_mutex_unlock(&h->mtx); break; }
-        h->go = 0;
-        if (pthread_mutex_unlock(&h->mtx) != 0) { h->ok = 0; return NULL; }
-        h->ok = c31_expert_body(h->m, h->layer, h->gx, h->sl, h->x, h->n, h->tl, h->X, h->G, h->U, h->Y, h->D, h->I);
-        if (pthread_mutex_lock(&h->mtx) != 0) { h->ok = 0; return NULL; }
-        h->done = 1;
-        if (pthread_cond_signal(&h->cv) != 0) { h->ok = 0; pthread_mutex_unlock(&h->mtx); return NULL; }
-        if (pthread_mutex_unlock(&h->mtx) != 0) { h->ok = 0; return NULL; }
-    }
+    C31_OMP_SET_NUM_THREADS(3);
+    h->ok = c31_expert_body(h->m, h->layer, h->gx, h->sl, h->x,
+                            h->n, h->tl, h->scratch, h->D, h->I);
     return NULL;
 }
-/* Attempt the experimental cooperative pair. Returns 1 when the pair was
- * executed and accumulated experimentally; 0 = canonical execution (refusal
- * before any experimental dispatch, all provisional resources released). */
-static int c31_pair_attempt(Model *m, int layer, int S, int D, int I, const float *x,
-                            const int *cnt, const int *tok, const float *wt, float *out) {
-    const char *reason = NULL;
+static void c31_diag_refused(C31Refusal reason);
+static void c31_fatal_sync(const char *operation, int error, int postdispatch) {
+    if (c31_diag_on()) {
+        if (postdispatch) c31_diag.postdispatch_failures++;
+        else c31_diag_refused(C31_REF_CACHE_LOCK);
+        c31_diag_report();
+    }
+    fprintf(stderr, "[c31] %s failed (%d); terminating without fallback or resource release\n",
+            operation, error);
+    fflush(stderr);
+    _Exit(1);
+}
+#ifdef COLI_C31_QUAL_TEST
+extern int c31_qual_pthread_create(pthread_t *, const pthread_attr_t *,
+                                   void *(*)(void *), void *);
+extern int c31_qual_pthread_join(pthread_t, void **);
+#define C31_PTHREAD_CREATE c31_qual_pthread_create
+#define C31_PTHREAD_JOIN c31_qual_pthread_join
+#else
+#define C31_PTHREAD_CREATE pthread_create
+#define C31_PTHREAD_JOIN pthread_join
+#endif
+static void c31_diag_attempt(int prefill, int groups, int n1, int n2) {
+    c31_diag.attempts++;
+    if (prefill) c31_diag.prefill_attempts++; else c31_diag.other_phase_attempts++;
+    if (groups > 0) {
+        if (!c31_diag.group_samples || groups < c31_diag.group_min) c31_diag.group_min = groups;
+        if (groups > c31_diag.group_max) c31_diag.group_max = groups;
+        c31_diag.group_samples++;
+        c31_diag.group_total += (unsigned)groups;
+    }
+    if (n1 > 0 && n2 > 0) {
+        if (!c31_diag.width_samples || n1 < c31_diag.first_width_min) c31_diag.first_width_min = n1;
+        if (!c31_diag.width_samples || n1 > c31_diag.first_width_max) c31_diag.first_width_max = n1;
+        if (!c31_diag.width_samples || n2 < c31_diag.second_width_min) c31_diag.second_width_min = n2;
+        if (!c31_diag.width_samples || n2 > c31_diag.second_width_max) c31_diag.second_width_max = n2;
+        c31_diag.width_samples++;
+        c31_diag.first_width_total += (unsigned)n1;
+        c31_diag.second_width_total += (unsigned)n2;
+    }
+}
+static void c31_diag_refused(C31Refusal reason) {
+    c31_diag.refused++;
+    if (reason >= 0 && reason < C31_REF_COUNT) c31_diag.refusal[reason]++;
+}
+static void c31_cache_unlock(int postdispatch) {
+    int rc = pthread_mutex_unlock(&g_pilot_mx);
+    if (rc) c31_fatal_sync("cache mutex unlock", rc, postdispatch);
+}
+static int c31_cache_commit(Model *m, int layer, int e1, int e2, Slot *s1, Slot *s2) {
+    int rc = pthread_mutex_lock(&g_pilot_mx);
+    if (rc) c31_fatal_sync("cache mutex lock", rc, 1);
+    if (slot_indexed(m, layer, e1) != s1 || slot_indexed(m, layer, e2) != s2) {
+        c31_cache_unlock(1);
+        return 0;
+    }
+    m->hits++; s1->used = ++m->clock;
+    m->hits++; s2->used = ++m->clock;
+    c31_cache_unlock(1);
+    if (!ehit_mark(m, layer, e1) || !ehit_mark(m, layer, e2))
+        c31_fatal_sync("expert access mark", EIO, 1);
+    return 1;
+}
+/* Returns 0 with all provisional resources released, 1 when the prefix pair
+ * completed, or -1 after a dispatched computation failed (no canonical replay). */
+static C31Result c31_pair_attempt(Model *m, int layer, int S, int D, int I, const float *x,
+                                  const int *cnt, const int *tok, const float *wt, float *out,
+                                  int *paired_e1, int *paired_e2) {
+    C31Refusal refusal = C31_REF_PHASE;
     Slot *s1 = NULL, *s2 = NULL;
-    float *X1=NULL,*G1=NULL,*U1=NULL,*Y1=NULL,*X2=NULL,*G2=NULL,*U2=NULL,*Y2=NULL;
-    int admitted = 0, e1 = -1, e2 = -1, n1 = 0, n2 = 0;
-    int prev_threads = omp_get_max_threads();
+    C31Scratch a = {0}, b = {0};
+    int e1 = -1, e2 = -1, n1 = 0, n2 = 0, groups = 0, found = 0;
+    int held = 0, prev_threads = 1;
+    size_t scratch_bytes = 0;
+    const int prefill = S > 1 && q36_prefill_active();
+    int diag = c31_diag_on();
+    for (int e = 0; e < m->c.n_experts; e++) {
+        int n = cnt[e + 1] - cnt[e];
+        if (!n) continue;
+        groups++;
+        if (found == 0) { e1 = e; n1 = n; }
+        else if (found == 1) { e2 = e; n2 = n; }
+        found++;
+    }
+    if (diag) c31_diag_attempt(prefill, groups, n1, n2);
     do {
-        if (!c31_dry_mode()) { reason = "switch_off"; break; }
-        if (S <= 1 || !q36_prefill_active()) { reason = "phase_not_prefill"; break; }
-        if (q36_moe_prof()) { reason = "moe_profiler_active"; break; }
-        if (g_exec.on) { reason = "exec_profile_active"; break; }
-        if (q36_iq2_verbose_on()) { reason = "iq2_verbose_active"; break; }
+        if (!prefill) { refusal = C31_REF_PHASE; break; }
+        if (q36_moe_prof()) { refusal = C31_REF_MOE_PROFILER; break; }
+        if (g_exec.on) { refusal = C31_REF_EXEC_PROFILE; break; }
+        if (q36_iq2_verbose_on()) { refusal = C31_REF_IQ2_VERBOSE; break; }
 #ifdef C30E_FIRST_DIVERGENCE
-        if (c30e_capture.file) { reason = "c30e_capture_active"; break; }
+        if (c30e_capture.file) { refusal = C31_REF_C30E_CAPTURE; break; }
 #endif
 #ifdef COLI_METAL
-        if (q36_iq2_metal_enabled()) { reason = "metal_enabled"; break; }
+        if (q36_iq2_metal_enabled()) { refusal = C31_REF_METAL; break; }
 #endif
-        if (q36_exp_i8_on()) { reason = "i8_path"; break; }
-        if (qt_ready()) { reason = "tier_active"; break; }
+        if (q36_exp_i8_on()) { refusal = C31_REF_I8; break; }
+        if (qt_ready()) { refusal = C31_REF_TIER; break; }
         const GqExp *gx = &m->gqx[layer];
-        if (gx->hg != GQ_IQ2_XXS || gx->hu != GQ_IQ2_XXS || gx->hd != GQ_IQ3_XXS) { reason = "quant_family"; break; }
-        /* the FIRST two nonempty groups in canonical ascending-id order */
-        int E = m->c.n_experts, found = 0;
-        for (int e = 0; e < E && found < 2; e++) {
-            int n = cnt[e + 1] - cnt[e];
-            if (!n) continue;
-            if (found == 0) { e1 = e; n1 = n; } else { e2 = e; n2 = n; }
-            found++;
+        if (gx->hg != GQ_IQ2_XXS || gx->hu != GQ_IQ2_XXS || gx->hd != GQ_IQ3_XXS) {
+            refusal = C31_REF_QUANT; break;
         }
-        if (found != 2) { reason = "need_two_nonempty_groups"; break; }
-        if (n1 < 8 || n1 > 16 || n2 < 8 || n2 > 16) { reason = "width_out_of_8_16"; break; }
-        /* a third nonempty group would still run canonically afterwards, but
-         * the initial contract pairs exactly the first two and leaves the rest
-         * canonical; refuse when more than two groups exist to keep the
-         * qualified shape exact */
-        int groups = 0;
-        for (int e = 0; e < E; e++) if (cnt[e + 1] - cnt[e]) groups++;
-        if (groups != 2) { reason = "group_count_not_two"; break; }
-        /* cache ownership: both experts already resident (no load, no queue),
-         * distinct slots; holds are taken under the cache mutex so eviction
-         * cannot touch them for the whole window; no new slot is needed, so
-         * the pair cannot exhaust the cache or race a demand load */
-        if (pthread_mutex_lock(&g_pilot_mx) != 0) { reason = "cache_mutex"; break; }
+        if (gq_exact_mode()) { refusal = C31_REF_EXACT; break; }
+        if (found < 2) { refusal = C31_REF_GROUPS; break; }
+        if (n1 < 8 || n1 > 16 || n2 < 8 || n2 > 16) { refusal = C31_REF_WIDTH; break; }
+        if (D <= 0 || I <= 0 || D % 16 || I % 16 ||
+            !gq_int_ok(gx->hg, D) || !gq_int_ok(gx->hu, D) ||
+            !gq_int_ok(gx->hd, I)) { refusal = C31_REF_KERNEL; break; }
+        int64_t rbg = gq_row_bytes(gx->hg, D), rbu = gq_row_bytes(gx->hu, D);
+        int64_t rbd = gq_row_bytes(gx->hd, I);
+        if (rbg <= 0 || rbu <= 0 || rbd <= 0 ||
+            rbg > INT64_MAX / I || rbu > INT64_MAX / I ||
+            rbd > INT64_MAX / D ||
+            gx->hb_g != rbg * I || gx->hb_u != rbu * I ||
+            gx->hb_d != rbd * D) { refusal = C31_REF_REPRESENTATION; break; }
+#ifdef _OPENMP
+        if (omp_in_parallel()) { refusal = C31_REF_NESTED; break; }
+        prev_threads = omp_get_max_threads();
+        if (prev_threads < 3 || omp_get_thread_limit() < 6 ||
+            omp_get_num_procs() < 6 || omp_get_dynamic()) {
+            refusal = C31_REF_BUDGET; break;
+        }
+        if (prev_threads < 1) { refusal = C31_REF_BUDGET; break; }
+#else
+        refusal = C31_REF_BUDGET;
+        break;
+#endif
+        /* Bound all incremental float and activation-quantization scratch for
+         * both experts, including the reachable down-projection inputs. */
+        if (!c31_scratch_bytes(n1, n2, D, I, &scratch_bytes) ||
+            scratch_bytes > (size_t)64 * 1024 * 1024) {
+            refusal = C31_REF_SCRATCH_BOUND; break;
+        }
+        int rc = pthread_mutex_lock(&g_pilot_mx);
+        if (rc) c31_fatal_sync("cache mutex lock", rc, 0);
+        int E = m->c.n_experts;
         s1 = slot_indexed(m, layer, e1);
         s2 = slot_indexed(m, layer, e2);
-        if (!s1 || !s2 || s1 == s2) { pthread_mutex_unlock(&g_pilot_mx); s1 = s2 = NULL; reason = "not_resident"; break; }
-        if (m->is_queued[layer * E + e1] || m->is_queued[layer * E + e2]) {
-            pthread_mutex_unlock(&g_pilot_mx); s1 = s2 = NULL; reason = "load_queued"; break;
+        if (!s1 || !s2 || s1 == s2) {
+            c31_cache_unlock(0); s1 = s2 = NULL;
+            refusal = C31_REF_NOT_RESIDENT; break;
         }
+        if (m->is_queued[layer * E + e1] || m->is_queued[layer * E + e2]) {
+            c31_cache_unlock(0); s1 = s2 = NULL;
+            refusal = C31_REF_QUEUED; break;
+        }
+        /* A busy slot may be owned by an in-flight hybrid promotion. Refuse
+         * before taking holds; after our holds, promotion cannot start. */
+        if (slot_busy(s1) || slot_busy(s2)) {
+            c31_cache_unlock(0); s1 = s2 = NULL;
+            refusal = C31_REF_BUSY; break;
+        }
+        for (int k = 0; k < 3; k++)
+            if (!gq_slot_W(s1, gx, k) || !gq_slot_W(s2, gx, k)) {
+                c31_cache_unlock(0); s1 = s2 = NULL;
+                refusal = C31_REF_REPRESENTATION; break;
+            }
+        if (refusal == C31_REF_REPRESENTATION) break;
         slot_hold(s1); slot_hold(s2);
-        if (pthread_mutex_unlock(&g_pilot_mx) != 0) { reason = "cache_mutex"; break; }
-        admitted = 1;
-        /* scratch bound: checked arithmetic, explicit ceiling before allocating */
-        const int64_t MAXSCR = (int64_t)64 * 1024 * 1024;   /* 64 MiB experimental scratch ceiling */
-        int64_t need = 0;
-        int64_t f4 = 4;
-        need += 2 * ((int64_t)n1 * D + (int64_t)n1 * I + (int64_t)n1 * I + (int64_t)n1 * D) * f4;
-        need += 2 * ((int64_t)n2 * D + (int64_t)n2 * I + (int64_t)n2 * I + (int64_t)n2 * D) * f4;
-        if (n1 <= 0 || n2 <= 0 || D <= 0 || I <= 0 || need <= 0 || need > MAXSCR) { reason = "scratch_bound"; break; }
-        X1 = malloc((size_t)n1 * D * f4); G1 = malloc((size_t)n1 * I * f4); U1 = malloc((size_t)n1 * I * f4); Y1 = malloc((size_t)n1 * D * f4);
-        X2 = malloc((size_t)n2 * D * f4); G2 = malloc((size_t)n2 * I * f4); U2 = malloc((size_t)n2 * I * f4); Y2 = malloc((size_t)n2 * D * f4);
-        if (!X1||!G1||!U1||!Y1||!X2||!G2||!U2||!Y2) { reason = "scratch_oom"; break; }
-        /* lazy kernel configuration caches are serial here, before any
-         * concurrent computation (established PRE-C31-08..14 discipline) */
-        int _e1 = gq_exact_mode(), _e2 = gq_dec1(), _e3 = gq_fuse(); (void)_e1; (void)_e2; (void)_e3;
+        held = 1;
+        c31_cache_unlock(0);
+        if (!c31_scratch_alloc(&a, n1, D, I) ||
+            !c31_scratch_alloc(&b, n2, D, I)) {
+            refusal = C31_REF_SCRATCH_OOM; break;
+        }
+        /* Initialize cached kernel selectors on the caller before dispatch. */
+        (void)gq_dec1();
+        (void)gq_fuse();
         const int *tl1 = tok + cnt[e1]; const float *wl1 = wt + cnt[e1];
         const int *tl2 = tok + cnt[e2]; const float *wl2 = wt + cnt[e2];
-        C31Helper h = {m, layer, gx, s2, x, n2, tl2, X2, G2, U2, Y2, D, I, 1,
-                       PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER, 0, 0, 0};
+        C31Helper h = {m, layer, gx, s2, x, n2, tl2, &b, D, I, 0};
         pthread_t th;
-        if (pthread_create(&th, NULL, c31_helper_loop, &h) != 0) { reason = "helper_create"; break; }
-        /* dispatch: helper takes e2, caller computes e1 concurrently */
-        if (pthread_mutex_lock(&h.mtx) != 0) { reason = "helper_sync"; h.stop = 1; pthread_cond_signal(&h.cv); pthread_join(th, NULL); break; }
-        h.go = 1; h.done = 0;
-        pthread_cond_signal(&h.cv);
-        pthread_mutex_unlock(&h.mtx);
-        omp_set_num_threads(3);   /* requested team for the caller's body */
-        int ok1 = c31_expert_body(m, layer, gx, s1, x, n1, tl1, X1, G1, U1, Y1, D, I);
-        /* completion + join inside the expert execution lifetime */
-        if (pthread_mutex_lock(&h.mtx) != 0) { reason = "helper_sync"; }
-        else {
-            while (!h.done)
-                if (pthread_cond_wait(&h.cv, &h.mtx) != 0) { reason = "helper_sync"; break; }
-            pthread_mutex_unlock(&h.mtx);
+        C31_OMP_SET_NUM_THREADS(3);
+#ifdef COLI_C31_QUAL_TEST
+        extern int c31_qual_pthread_create_fail;
+        if (c31_qual_pthread_create_fail) rc = 1;
+        else
+#endif
+        rc = C31_PTHREAD_CREATE(&th, NULL, c31_helper_once, &h);
+        if (rc) {
+            C31_OMP_SET_NUM_THREADS(prev_threads);
+            refusal = C31_REF_HELPER_CREATE; break;
         }
-        h.stop = 1;
-        if (pthread_mutex_lock(&h.mtx) != 0) { reason = "helper_sync"; }
-        else { pthread_cond_signal(&h.cv); pthread_mutex_unlock(&h.mtx); }
-        if (pthread_join(th, NULL) != 0) { reason = "helper_join"; }
-        omp_set_num_threads(prev_threads);   /* restore the invoking thread's configuration */
-        if (!ok1 || !h.ok) { reason = "body_compute_failed"; break; }
-        /* both computations complete: accumulate in the ORIGINAL expert-id
-         * order (ascending), the exact canonical arithmetic, routed weights
-         * included; the helper never wrote `out` */
+        if (!c31_cache_commit(m, layer, e1, e2, s1, s2))
+            c31_fatal_sync("resident slot changed after dispatch", -1, 1);
+        int ok1 = c31_expert_body(m, layer, gx, s1, x, n1, tl1, &a, D, I);
+        rc = C31_PTHREAD_JOIN(th, NULL);
+        if (rc) c31_fatal_sync("pthread_join", rc, 1);
+        C31_OMP_SET_NUM_THREADS(prev_threads);
+        if (!ok1 || !h.ok) {
+            c31_scratch_free(&a); c31_scratch_free(&b);
+            slot_release(s1); slot_release(s2);
+            held = 0;
+            if (diag) c31_diag.postdispatch_failures++;
+            return C31_FAILED;
+        }
+        /* Accumulate only after join verified both completed bodies. */
         for (int pass = 0; pass < 2; pass++) {
-            int e    = pass ? e2 : e1;
-            int n    = pass ? n2 : n1;
-            const int *tl   = pass ? tl2 : tl1;
+            int n = pass ? n2 : n1;
+            const int *tl = pass ? tl2 : tl1;
             const float *wl = pass ? wl2 : wl1;
-            const float *Y  = pass ? Y2 : Y1;
-            (void)e;
+            const float *Y = pass ? b.Y : a.Y;
             for (int r = 0; r < n; r++) {
                 float *os = out + (int64_t)tl[r] * D; const float *ys = Y + (int64_t)r * D; const float w = wl[r];
                 for (int d = 0; d < D; d++) os[d] += w * ys[d];
             }
         }
+        c31_scratch_free(&a); c31_scratch_free(&b);
         slot_release(s1); slot_release(s2);
-        free(X1); free(G1); free(U1); free(Y1); free(X2); free(G2); free(U2); free(Y2);
-        if (c31_diag_on()) { c31_diag_executed++; c31_diag_eligible++; }
-        return 1;
+        held = 0;
+        *paired_e1 = e1; *paired_e2 = e2;
+        if (diag) {
+            c31_diag.completed_pairs++;
+            c31_diag.cooperative_groups += 2;
+        }
+#ifdef COLI_C31_QUAL_TEST
+        extern int c31_qual_pair_completed;
+        c31_qual_pair_completed++;
+#endif
+        return C31_COMPLETED;
     } while (0);
-    /* refusal path: release provisional resources; canonical execution follows */
-    if (admitted) { slot_release(s1); slot_release(s2); }
-    free(X1); free(G1); free(U1); free(Y1); free(X2); free(G2); free(U2); free(Y2);
-    if (c31_diag_on()) {
-        c31_diag_refused++;
-        if (!reason) reason = "unknown";
-        c31_diag_last_reason = reason;
-        fprintf(stderr, "[c31] refused: %s\n", reason);
-    }
-    return 0;
+    c31_scratch_free(&a); c31_scratch_free(&b);
+    if (held) { slot_release(s1); slot_release(s2); }
+    if (diag) c31_diag_refused(refusal);
+    return C31_REFUSED;
 }
 
 static void moe_gq_run(Model *m, int layer, const float *x, int S, float *out, const int *idx, const float *val) {
@@ -8225,16 +8489,19 @@ static void moe_gq_run(Model *m, int layer, const float *x, int S, float *out, c
     float *AS = falloc((int64_t)nmax);
     if (!AQ || !HQ) { fprintf(stderr, "OOM expert int8 scratch\n"); exit(1); }
     gq_act act; memset(&act, 0, sizeof act);
-    /* C31-01A: experimental transient cooperative pair (COLI_C31_DRY=1).
-     * Refusal falls through to the untouched canonical loop below. */
-    if (c31_pair_attempt(m, layer, S, D, I, x, cnt, tok, wt, out)) {
-        q36_exec_moe_enter(_prev_hook);
-        q36_exec_end(_whole_reg, _xp_whole, 1);
-        gq_act_free(&act);
-        free(cnt); free(tok); free(wt); free(fill); free(X); free(G); free(U); free(Y); free(AQ); free(HQ); free(AS);
-        return;
+    /* One first-prefix pair only; its later groups resume in canonical order. */
+    int c31_e1 = -1, c31_e2 = -1;
+    C31Result c31_result = C31_REFUSED;
+    if (c31_dry_mode())
+        c31_result = c31_pair_attempt(m, layer, S, D, I, x, cnt, tok, wt, out,
+                                      &c31_e1, &c31_e2);
+    if (c31_result == C31_FAILED) {
+        fprintf(stderr, "[c31] dispatched pair failed; refusing incomplete grouped output\n");
+        exit(1);
     }
+    int c31_completed = c31_result == C31_COMPLETED;
     for (int e = 0; e < E; e++) {
+        if (c31_completed && (e == c31_e1 || e == c31_e2)) continue;
         int n = cnt[e + 1] - cnt[e]; if (!n) continue;
         const int *tl = tok + cnt[e]; const float *wl = wt + cnt[e];
 #ifdef C30E_FIRST_DIVERGENCE
@@ -8441,6 +8708,16 @@ static void moe_gq_run(Model *m, int layer, const float *x, int S, float *out, c
         }
         if (mp) g_mp_mm += tm_now() - _d0;
         slot_release(sl);
+        if (c31_completed && c31_diag_on())
+            c31_diag.canonical_after_pair_groups++;
+#ifdef COLI_C31_QUAL_TEST
+        if (c31_completed) {
+            extern int c31_qual_canonical_order[];
+            extern int c31_qual_canonical_count;
+            if (c31_qual_canonical_count < 256)
+                c31_qual_canonical_order[c31_qual_canonical_count++] = e;
+        }
+#endif
     }
 #ifdef C30E_FIRST_DIVERGENCE
     if (c30e_capture.file)
