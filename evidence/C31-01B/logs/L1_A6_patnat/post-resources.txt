@@ -1,0 +1,8 @@
+utc=2026-12-23T13:38:40Z
+loadavg={ 3.20 2.20 1.91 }
+mem_pressure_brief=Pages free: 208450  
+vm_free_pages=
+vm_inactive_pages=
+engine_procs=
+port_listener=
+promptcache_listing=
