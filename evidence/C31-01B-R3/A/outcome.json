@@ -1,0 +1,13 @@
+{
+  "arm": "A",
+  "classification": "canonical",
+  "client_exit": 0,
+  "client_pid": 13188,
+  "completed_pairs": null,
+  "engine_exit": 0,
+  "engine_pid": 13170,
+  "gateway_exit": 0,
+  "gateway_pid": 13151,
+  "ok": true,
+  "restored": true
+}

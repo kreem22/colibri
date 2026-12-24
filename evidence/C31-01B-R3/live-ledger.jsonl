@@ -1,0 +1,5 @@
+{"budget": 2, "event": "init", "mode": "real", "schema": 1}
+{"arm": "A", "event": "reserve", "time": 1798093230.930495}
+{"arm": "A", "event": "finish", "ok": true, "outcome_sha": "7e86cd1389ad8bcb414dec1d7ca228fb32b424d3991b9234fd0e1b4daf97b739", "time": 1798093334.490447}
+{"arm": "B", "event": "reserve", "time": 1798094118.2342348}
+{"arm": "B", "event": "finish", "ok": true, "outcome_sha": "09bf1dcde15b836fe3f17b2496c5d510bc15308e64d869daa6c28b7b793b331a", "time": 1798094221.883554}

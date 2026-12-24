@@ -1,0 +1,41 @@
+{
+  "cache_files": {
+    "pfx_4e7c6e856e33289c9e00e5eb7a7956e4.bin": "b51d5c800c51c7c5bfb4c218bb62a0240df57ea36967fc4da71bcef4b3c33c7f",
+    "pfx_51bfaa20c73c9703bf2d3e51be232d7b.bin": "472f16cf4496fa3dd5e8bef6c06a931889ed2c2aaa1a5bf7b1229201a1d3b8c7",
+    "pfx_9ecbc2aa7191b0704745d9391640e0f8.bin": "981c82d9077e3875609f22772f666091930f27330aa0cb33eeafb29fee08e7f4",
+    "pfx_a076c2e0daf46e6431aa59e576eaebfc.bin": "d4f4b27a4bbcbbfc748bcd678ded8031d13f0212d37e31ff7cbfabba0b658973",
+    "pfx_b27a8c87449fb693cff5eda731ef438b.bin": "ad79962a55e1382ba57a2db4632c4c26b1d57ab57bdac84685c336613bd93fd0",
+    "pfx_db5d84a22f43bab25762fbb7987a671a.bin": "0c8ff7ac613b55a6f9a80e55172fc468d7ccb9f9c818127bf630b1ecf28bde18",
+    "pfx_efcd1c5fbea574c234f68f7bbbc6a10a.bin": "47e8b699d59f5c840144bd6d368139b4aa8eff2a057b53c88e2d13d4e769b65e",
+    "pfx_f715544bba2081dc88ad5cf57708ed84.bin": "dbd23ba2e2b564ac6e2f52a2e98023b3d9abda89fc2186b9d17bb125576026fb"
+  },
+  "client_sha256": "6a972b60ea7de9e2055e9866673201b1de34d3f9c1577b803fb20eebdd5154c0",
+  "configuration": {
+    "COLI_C31_DIAG": "1",
+    "COLI_ENGINE": "/Users/creemac/colibri/Colibri-Research-Archive/C31-01A-R2/attempt-20261223T043912Z-r1/build/qwen36-experimental-committed",
+    "COLI_KV_SLOTS": "1",
+    "COLI_LOOKUP": "1",
+    "COLI_LOOKUP_DRAFTS": "5",
+    "COLI_PROMPT_CACHE": "0",
+    "COLI_SPEC_GATE": "1",
+    "COLI_TIMERS": "0",
+    "OMP_NUM_THREADS": "6",
+    "PYTHONPATH": "/Users/creemac/colibri/worktrees/c31-01a",
+    "Q36_MTP": "0"
+  },
+  "engine_revision": "b8cf6c2a59fbeab9742ed7739654a2749e527fa5",
+  "engine_sha256": "03fd4b15e4f6b505474c36b1662fe4b4a0deb5b2a87da194a629ccac1f14278f",
+  "gateway_entry_sha256": "26c573c53187ff3e7120db4e885a93fa16d4ce677f7113453f01c37bd1628187",
+  "gguf_sha256": "627e2b05f83088448e27861ec392d56efc2b178783cae5adfa4ad2d988441203",
+  "head": "0b2e718a80b258eee9b86cf4381061cd1e43e921",
+  "model_files": {
+    ".coli_analysis.json": "332aed390df84af5729aa0261d604b3b3b2b2ccd57573d89141c5ccee87b1d98",
+    "config.json": "264950fd24740fe57bf451737bf31bf423210a9d8d9949718b2289ecc3016096",
+    "generation_config.json": "6e897dde5bfdeeeb17a99b54ea625774d91a031d6e27b6e61a87a28988e1b5cc",
+    "gguf.json": "f15935ce8232f13ee96dcd6026edb58322d1f28955ce986ba9a5876c36b327e0",
+    "tokenizer.json": "aef33b834eb88f4b341793dea22e04777dad152cc02a144ffb238d15e4d14e10",
+    "tokenizer_config.json": "83296eb234364ec856e41d56d7db433613744bb8e273d7aa0dc6e46320b36f7b"
+  },
+  "runner_sha256": "ba830782b742c3467c1924cdfbcc416f886ed89ce2e20663e1de194eb0b3b895",
+  "workload_sha256": "b63140312e1f1e611400550bf3dfc1b932c0660d9e47a628dd1fac30905e156f"
+}
