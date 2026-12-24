@@ -32,7 +32,7 @@ Analyzer completeness reconciliation: validates observations = emitted + dropped
 and emitted records against the summary; rejects malformed/missing/inconsistent
 evidence.
 Implementation commit: `8a01a8aebe34da2e5488c98d7addc9c541d170f3`
-Evidence commit: to be recorded
+Evidence commit: `7ee6c1fd`
 Actual remote HEAD: pending push and verification
 Protected branch continuity: protected revisions unchanged
 Archive location: `~/colibri/Colibri-Research-Archive/C31-02A-R1/`
