@@ -24,13 +24,13 @@ shadow fixture, disabled observer and enabled observer checks.
 Resource bounds: 64 snapshots, 32 groups/snapshot, 64 KiB scratch cap inherited
 from C31, no per-token storage; overflow and truncation reported.
 Implementation commit: `e67e918c`
-Evidence commit: to be recorded after evidence publication
+Evidence commit: `ae822753`
 Actual remote HEAD: pending push and verification
 Protected branch continuity: pending push verification; protected refs are not
 to be modified or pushed.
 Recommended real-model observation: one server launch, canonical mode,
 observation switch enabled, exclusive independent campaign directory.
-Archive location: to be set in permanent research archive
+Archive location: `~/colibri/Colibri-Research-Archive/C31-02A/`
 Remaining limitations: snapshot residency is not guaranteed future residency;
 candidate counts are hypothetical and prove no performance gain.
 Blocker: Independent review. No model launch or Metal dispatch performed.
