@@ -8050,6 +8050,183 @@ typedef struct {
 } C31Diagnostics;
 static C31Diagnostics c31_diag;
 static int c31_diag_report_registered;
+/* C31 opportunity observation: disabled by default.  Each snapshot is a
+ * bounded read-only cache-state observation, never a hold or residency
+ * guarantee.  It is not consulted by c31_pair_attempt or any scheduler. */
+#define C31_OP_SNAPSHOT_LIMIT 64
+#define C31_OP_GROUP_LIMIT 32
+typedef struct {
+    int recorded;
+    int layer, forward_width, total_groups, group_count, truncated;
+    int expert[C31_OP_GROUP_LIMIT], width[C31_OP_GROUP_LIMIT];
+    int resident[C31_OP_GROUP_LIMIT], busy[C31_OP_GROUP_LIMIT];
+    int queued[C31_OP_GROUP_LIMIT];
+    int gate_type, up_type, down_type, d_dim, i_dim;
+    int integer_kernel_ok, incomplete, overflow;
+    C31Refusal first_fail;
+} C31OpportunitySnapshot;
+typedef struct {
+    unsigned long long observations, dropped, incomplete, truncations;
+    C31OpportunitySnapshot snapshot[C31_OP_SNAPSHOT_LIMIT];
+} C31OpportunityDiagnostics;
+static C31OpportunityDiagnostics c31_opportunity;
+static int c31_scratch_bytes(int n1, int n2, int D, int I, size_t *out);
+static int c31_opportunity_on(void) {
+    static int v = -1;
+    if (v < 0) {
+        const char *e = getenv("COLI_C31_OPPORTUNITY_OBS");
+        v = e && e[0] == '1' && !e[1];
+    }
+    return v;
+}
+static C31Refusal c31_observed_first_fail(Model *m, int layer, int S, int D, int I,
+                                          int found, int n1, int n2) {
+    const int prefill = S > 1 && q36_prefill_active();
+    if (!prefill) return C31_REF_PHASE;
+    if (q36_moe_prof()) return C31_REF_MOE_PROFILER;
+    if (g_exec.on) return C31_REF_EXEC_PROFILE;
+    if (q36_iq2_verbose_on()) return C31_REF_IQ2_VERBOSE;
+#ifdef C30E_FIRST_DIVERGENCE
+    if (c30e_capture.file) return C31_REF_C30E_CAPTURE;
+#endif
+#ifdef COLI_METAL
+    if (q36_iq2_metal_enabled()) return C31_REF_METAL;
+#endif
+    if (q36_exp_i8_on()) return C31_REF_I8;
+    if (qt_ready()) return C31_REF_TIER;
+    const GqExp *gx = &m->gqx[layer];
+    if (gx->hg != GQ_IQ2_XXS || gx->hu != GQ_IQ2_XXS || gx->hd != GQ_IQ3_XXS)
+        return C31_REF_QUANT;
+    if (gq_exact_mode()) return C31_REF_EXACT;
+    if (found < 2) return C31_REF_GROUPS;
+    if (n1 < 8 || n1 > 16 || n2 < 8 || n2 > 16) return C31_REF_WIDTH;
+    if (D <= 0 || I <= 0 || D % 16 || I % 16 ||
+        !gq_int_ok(gx->hg, D) || !gq_int_ok(gx->hu, D) ||
+        !gq_int_ok(gx->hd, I)) return C31_REF_KERNEL;
+    int64_t rbg = gq_row_bytes(gx->hg, D), rbu = gq_row_bytes(gx->hu, D);
+    int64_t rbd = gq_row_bytes(gx->hd, I);
+    if (rbg <= 0 || rbu <= 0 || rbd <= 0 ||
+        rbg > INT64_MAX / I || rbu > INT64_MAX / I ||
+        rbd > INT64_MAX / D ||
+        gx->hb_g != rbg * I || gx->hb_u != rbu * I ||
+        gx->hb_d != rbd * D) return C31_REF_REPRESENTATION;
+#ifdef _OPENMP
+    if (omp_in_parallel()) return C31_REF_NESTED;
+    if (omp_get_max_threads() < 6 || omp_get_thread_limit() < 6 ||
+        omp_get_num_procs() < 6 || omp_get_dynamic()) return C31_REF_BUDGET;
+#else
+    return C31_REF_BUDGET;
+#endif
+    size_t scratch_bytes = 0;
+    if (!c31_scratch_bytes(n1, n2, D, I, &scratch_bytes) ||
+        scratch_bytes > (size_t)64 * 1024 * 1024) return C31_REF_SCRATCH_BOUND;
+    return C31_REF_COUNT;
+}
+static void c31_opportunity_report(void) {
+    fputs("{\"kind\":\"c31_opportunity_summary\",\"observations\":", stderr);
+    fprintf(stderr, "%llu,\"dropped\":%llu,\"incomplete\":%llu,\"truncations\":%llu}\n",
+            c31_opportunity.observations, c31_opportunity.dropped,
+            c31_opportunity.incomplete, c31_opportunity.truncations);
+    fflush(stderr);
+}
+static int c31_opportunity_report_registered;
+static void c31_opportunity_observe(Model *m, int layer, int S, int D, int I,
+                                    const int *cnt) {
+    if (!c31_opportunity_on() || S <= 1 || !q36_prefill_active()) return;
+    if (!c31_opportunity_report_registered) {
+        if (atexit(c31_opportunity_report) == 0) c31_opportunity_report_registered = 1;
+    }
+    c31_opportunity.observations++;
+    if (c31_opportunity.observations > C31_OP_SNAPSHOT_LIMIT)
+        c31_opportunity.dropped++;
+    unsigned slot = (unsigned)(c31_opportunity.observations - 1);
+    if (slot >= C31_OP_SNAPSHOT_LIMIT) return;
+    C31OpportunitySnapshot *s = &c31_opportunity.snapshot[slot];
+    memset(s, 0, sizeof *s);
+    s->recorded = 1; s->layer = layer; s->forward_width = S;
+    s->gate_type = m->gqx[layer].hg; s->up_type = m->gqx[layer].hu;
+    s->down_type = m->gqx[layer].hd; s->d_dim = D; s->i_dim = I;
+    s->integer_kernel_ok = gq_int_ok(s->gate_type, D) &&
+                           gq_int_ok(s->up_type, D) &&
+                           gq_int_ok(s->down_type, I);
+    int found = 0, n1 = 0, n2 = 0, rc;
+    for (int e = 0; e < m->c.n_experts; e++) {
+        int n = cnt[e + 1] - cnt[e];
+        if (!n) continue;
+        s->total_groups++;
+        if (found == 0) n1 = n;
+        else if (found == 1) n2 = n;
+        if (found < C31_OP_GROUP_LIMIT) {
+            s->expert[found] = e; s->width[found] = n;
+            s->resident[found] = 0; s->busy[found] = 0; s->queued[found] = 0;
+        } else s->truncated = 1;
+        found++;
+    }
+    s->group_count = found < C31_OP_GROUP_LIMIT ? found : C31_OP_GROUP_LIMIT;
+    if (found > C31_OP_GROUP_LIMIT) c31_opportunity.truncations++;
+    s->overflow = found > C31_OP_GROUP_LIMIT;
+    rc = pthread_mutex_lock(&g_pilot_mx);
+    if (rc) {
+        s->incomplete = 1;
+        c31_opportunity.incomplete++;
+    } else {
+        int E = m->c.n_experts;
+        for (int i = 0; i < s->group_count; i++) {
+            int e = s->expert[i];
+            Slot *sl = slot_indexed(m, layer, e);
+            s->resident[i] = sl != NULL;
+            s->busy[i] = sl ? slot_busy(sl) : 0;
+            s->queued[i] = m->is_queued[layer * E + e] != 0;
+        }
+        if (pthread_mutex_unlock(&g_pilot_mx)) {
+            s->incomplete = 1;
+            c31_opportunity.incomplete++;
+        }
+    }
+    s->first_fail = c31_observed_first_fail(m, layer, S, D, I, found, n1, n2);
+    if (s->first_fail == C31_REF_COUNT && s->group_count >= 2 &&
+        (!s->resident[0] || !s->resident[1])) s->first_fail = C31_REF_NOT_RESIDENT;
+    if (s->first_fail == C31_REF_COUNT && s->group_count >= 2 &&
+        (m->is_queued[layer * m->c.n_experts + s->expert[0]] ||
+         m->is_queued[layer * m->c.n_experts + s->expert[1]]))
+        s->first_fail = C31_REF_QUEUED;
+    if (s->first_fail == C31_REF_COUNT && s->group_count >= 2 &&
+        (s->busy[0] || s->busy[1])) s->first_fail = C31_REF_BUSY;
+    fprintf(stderr,
+            "{\"kind\":\"c31_opportunity\",\"layer\":%d,\"forward_width\":%d,"
+            "\"total_groups\":%d,\"captured_groups\":%d,\"truncated\":%s,"
+            "\"gate_type\":\"%s\",\"up_type\":\"%s\",\"down_type\":\"%s\","
+            "\"d_dim\":%d,\"i_dim\":%d,\"integer_kernel_ok\":%s,"
+            "\"incomplete_snapshot\":%s,\"snapshot_residency_only\":true,"
+            "\"group\":{\"expert\":[",
+            layer, S, s->total_groups, s->group_count,
+            s->overflow ? "true" : "false", gq_type_name(s->gate_type),
+            gq_type_name(s->up_type), gq_type_name(s->down_type),
+            D, I, s->integer_kernel_ok ? "true" : "false",
+            s->incomplete ? "true" : "false");
+    for (int i = 0; i < s->group_count; i++)
+        fprintf(stderr, "%s%d", i ? "," : "", s->expert[i]);
+    fputs("],\"width\":[", stderr);
+    for (int i = 0; i < s->group_count; i++)
+        fprintf(stderr, "%s%d", i ? "," : "", s->width[i]);
+    fputs("],\"resident\":[", stderr);
+    for (int i = 0; i < s->group_count; i++)
+        fprintf(stderr, "%s%s", i ? "," : "", s->resident[i] ? "true" : "false");
+    fputs("],\"busy\":[", stderr);
+    for (int i = 0; i < s->group_count; i++)
+        fprintf(stderr, "%s%s", i ? "," : "", s->busy[i] ? "true" : "false");
+    fputs("],\"queued\":[", stderr);
+    for (int i = 0; i < s->group_count; i++)
+        fprintf(stderr, "%s%s", i ? "," : "", s->queued[i] ? "true" : "false");
+    fprintf(stderr, "]},\"first_prefix_pair_widths\":[%d,%d],"
+                    "\"adjacent_candidate_pairs_available\":%d,"
+                    "\"first_failing_reason\":\"%s\"}\n",
+            s->group_count > 0 ? s->width[0] : 0,
+            s->group_count > 1 ? s->width[1] : 0,
+            s->group_count > 1 ? s->group_count - 1 : 0,
+            s->first_fail == C31_REF_COUNT ? "none" : c31_refusal_names[s->first_fail]);
+    fflush(stderr);
+}
 static void c31_diag_report(void) {
     fprintf(stderr,
             "{\"kind\":\"c31_summary\",\"attempts\":%llu,"
@@ -8490,6 +8667,7 @@ static void moe_gq_run(Model *m, int layer, const float *x, int S, float *out, c
     for (int e = 0; e < E; e++) cnt[e + 1] += cnt[e];            /* start offsets */
     int *fill = malloc(sizeof(int) * (size_t)E); memcpy(fill, cnt, sizeof(int) * (size_t)E);
     for (int r = 0; r < S * K; r++) if (idx[r] >= 0) { int p = fill[idx[r]]++; tok[p] = r / K; wt[p] = val[r]; }
+    c31_opportunity_observe(m, layer, S, D, I, cnt);
     int nmax = 0; for (int e = 0; e < E; e++) { int n = cnt[e + 1] - cnt[e]; if (n > nmax) nmax = n; }
     float *X = falloc((int64_t)nmax * D), *G = falloc((int64_t)nmax * I), *U = falloc((int64_t)nmax * I), *Y = falloc((int64_t)nmax * D);
     int8_t *AQ = malloc((size_t)nmax * D), *HQ = malloc((size_t)nmax * D);

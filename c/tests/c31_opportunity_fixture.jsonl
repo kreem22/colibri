@@ -1,0 +1,3 @@
+{"kind":"c31_opportunity","gate_type":"IQ2_XXS","up_type":"IQ2_XXS","down_type":"IQ3_XXS","integer_kernel_ok":true,"group":{"width":[10,10,17,8],"resident":[true,true,false,true],"expert":[0,1,2,3]}}
+{"kind":"c31_opportunity","gate_type":"IQ2_XXS","up_type":"IQ2_XXS","down_type":"IQ3_S","integer_kernel_ok":true,"group":{"width":[8,16],"resident":[true,true],"expert":[4,5]}}
+{"kind":"c31_opportunity","gate_type":"IQ2_XXS","up_type":"IQ2_XXS","down_type":"IQ3_XXS","integer_kernel_ok":false,"group":{"width":[7,7],"resident":[true,true],"expert":[6,7]}}

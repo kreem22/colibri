@@ -334,6 +334,8 @@ static void reset_test_state(void) {
 #ifndef C31_QUAL_BASELINE
     memset(&c31_diag, 0, sizeof c31_diag);
     c31_diag_report_registered = 0;
+    memset(&c31_opportunity, 0, sizeof c31_opportunity);
+    c31_opportunity_report_registered = 0;
 #endif
     g_q36_prefill_timing = &timing;
     g_exec.on = 0;
