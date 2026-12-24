@@ -1,0 +1,7 @@
+[probe] req-00-probe 13.90s tok=8 dps=12.443 sha=1cc02b6c86e0
+[pattern] req-01-pattern 23.37s tok=192 dps=16.030 sha=bd5d50786786
+[pattern] req-02-pattern 23.16s tok=192 dps=16.133 sha=bd5d50786786
+[pattern] req-03-pattern 23.34s tok=192 dps=16.112 sha=bd5d50786786
+[natural] req-04-natural  8.81s tok=96 dps=15.509 sha=9650d0d6783c
+[natural] req-05-natural  7.75s tok=96 dps=16.925 sha=84f8a1ed7166
+[client] done pattern,natural (5 measured requests)

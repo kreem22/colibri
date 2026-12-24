@@ -1,0 +1,27 @@
+test_client_failure (test_runner.Tests.test_client_failure) ... ok
+test_content_mismatch (test_runner.Tests.test_content_mismatch) ... ok
+test_corrupt_ledger (test_runner.Tests.test_corrupt_ledger) ... ok
+test_duplicate_diagnostic (test_runner.Tests.test_duplicate_diagnostic) ... ok
+test_duplicate_unchanged (test_runner.Tests.test_duplicate_unchanged) ... ok
+test_engine_failure (test_runner.Tests.test_engine_failure) ... ok
+test_existing_attempt (test_runner.Tests.test_existing_attempt) ... ok
+test_gateway_early_exit (test_runner.Tests.test_gateway_early_exit) ... ok
+test_health_timeout (test_runner.Tests.test_health_timeout) ... ok
+test_identity_changed (test_runner.Tests.test_identity_changed) ... ok
+test_interrupted_reservation (test_runner.Tests.test_interrupted_reservation) ... ok
+test_invalid_diagnostic (test_runner.Tests.test_invalid_diagnostic) ... ok
+test_lock (test_runner.Tests.test_lock) ... ok
+test_missing_diagnostic (test_runner.Tests.test_missing_diagnostic) ... ok
+test_no_manifest_self_reference (test_runner.Tests.test_no_manifest_self_reference) ... ok
+test_prior_artifact_tamper (test_runner.Tests.test_prior_artifact_tamper) ... ok
+test_real_process_pair (test_runner.Tests.test_real_process_pair) ... ok
+test_shutdown_failure (test_runner.Tests.test_shutdown_failure) ... ok
+test_unexpected_A_diagnostic (test_runner.Tests.test_unexpected_A_diagnostic) ... ok
+test_warm_request (test_runner.Tests.test_warm_request) ... ok
+test_wrong_arm (test_runner.Tests.test_wrong_arm) ... ok
+test_zero_participation (test_runner.Tests.test_zero_participation) ... ok
+
+----------------------------------------------------------------------
+Ran 22 tests in 5.366s
+
+OK

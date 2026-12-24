@@ -1,0 +1,31 @@
+[qwen36] RAM plan: 2 expert cache slots/layer, below one token's route; starting at 8 (--cap or --ram sets more)
+[gguf] /Users/creemac/.lmstudio/models/unsloth/Qwen3.6-35B-A3B-MTP-GGUF/Qwen3.6-35B-A3B-UD-IQ2_XXS.gguf: 1 file(s), 753 tensors, read in place (native ggml types, no conversion)
+== qwen36 Phase-2 engine | cache=8/layer bits=4 ctx=80000 pilot=0 wide=1 hot=0 smooth=0.30 conf=0.92 ==
+[tok] loaded 248320 pieces (max id 248319) from /Users/creemac/.lmstudio/models/unsloth/Qwen3.6-35B-A3B-MTP-GGUF/Qwen3.6-35B-A3B-UD-IQ2_XXS.colibri/tokenizer.json
+[gguf] qwen35moe: 40 layers (10 attention), hidden 2048, 256 experts top-8, inter 512, vocab 248320, DeltaNet v/k heads 32/16
+[gguf] experts: layer 0 gate IQ2_XXS up IQ2_XXS down IQ3_XXS, 1.17 MB per expert at most
+resident weights loaded in 1.2s | RSS after load: 2.45 GB
+[qwen36] expert format on disk: GGUF native ggml types (the CUDA and Vulkan tiers hold the file's blocks)
+[gateway] input modalities: text (the engine loaded no vision tower; a picture gets a 400)
+OpenAI-compatible API listening on http://127.0.0.1:8001/v1
+[api] 127.0.0.1 - "GET /health HTTP/1.1" 200 -
+[qwen36] KV cache: float16, 0.02 GiB at 1024 positions (half of float32; Q36_KV=f32 keeps float32)
+[qwen36 spec gate] turn 1: T(1) 103.6 ms, rows 2:1.19, rho 0.29, acceptance by position 0.67 0.50 0.50 0.50 0.50
+[qwen36 lookup] turn 1: 1.17 tokens/forward (6 forwards per 7 tokens) | acceptance 100.0% (1/1 drafts in 1 verifies) | gate on, 3 declined, 1 probes
+[api] 127.0.0.1 - "POST /v1/chat/completions HTTP/1.1" 200 -
+[qwen36 spec gate] turn 2: T(1) 60.1 ms, rows 2:2.01, rho 0.98, acceptance by position 0.40 0.50 0.50 0.50 0.50
+[qwen36 lookup] turn 2: 1.03 tokens/forward (186 forwards per 191 tokens) | acceptance 38.5% (5/13 drafts in 13 verifies) | gate on, 161 declined, 13 probes
+[api] 127.0.0.1 - "POST /v1/chat/completions HTTP/1.1" 200 -
+[qwen36 spec gate] turn 3: T(1) 60.0 ms, rows 2:1.99, rho 0.97, acceptance by position 0.40 0.50 0.50 0.50 0.50
+[qwen36 lookup] turn 3: 1.03 tokens/forward (186 forwards per 191 tokens) | acceptance 38.5% (5/13 drafts in 13 verifies) | gate on, 161 declined, 13 probes
+[api] 127.0.0.1 - "POST /v1/chat/completions HTTP/1.1" 200 -
+[qwen36 spec gate] turn 4: T(1) 60.2 ms, rows 2:1.98, rho 0.96, acceptance by position 0.40 0.50 0.50 0.50 0.50
+[qwen36 lookup] turn 4: 1.03 tokens/forward (186 forwards per 191 tokens) | acceptance 38.5% (5/13 drafts in 13 verifies) | gate on, 161 declined, 13 probes
+[api] 127.0.0.1 - "POST /v1/chat/completions HTTP/1.1" 200 -
+[qwen36 spec gate] turn 5: T(1) 59.7 ms, rows, rho 0.50, acceptance by position 0.50 0.50 0.50 0.50 0.50
+[qwen36 lookup] turn 5: 1.00 tokens/forward (95 forwards per 95 tokens) | acceptance 0.0% (0/0 drafts in 0 verifies) | gate on, 1 declined, 0 probes
+[api] 127.0.0.1 - "POST /v1/chat/completions HTTP/1.1" 200 -
+[qwen36 spec gate] turn 6: T(1) 59.2 ms, rows 2:2.12, rho 0.82, acceptance by position 0.33 0.50 0.50 0.50 0.50
+[qwen36 lookup] turn 6: 1.00 tokens/forward (95 forwards per 95 tokens) | acceptance 0.0% (0/1 drafts in 1 verifies) | gate on, 6 declined, 1 probes
+[api] 127.0.0.1 - "POST /v1/chat/completions HTTP/1.1" 200 -
+{"kind":"c31_summary","attempts":1880,"completed_pairs":0,"cooperative_groups":0,"canonical_after_pair_groups":0,"refused":1880,"postdispatch_failures":0,"phase":{"prefill":240,"other":1640},"nonempty_groups":{"samples":1880,"total":65178,"min":8,"max":230},"prefix_widths":{"samples":1880,"first_min":1,"first_max":68,"first_total":4866,"second_min":1,"second_max":95,"second_total":5513},"requested_team_sizes":[3,3],"requested_aggregate":6,"refusal_reasons":{"phase":1640,"moe_profiler":0,"exec_profile":0,"iq2_verbose":0,"c30e_capture":0,"metal":0,"i8_path":0,"tier":0,"quant_family":18,"exact_mode":0,"kernel_contract":0,"groups":0,"prefix_width":219,"nested_openmp":0,"worker_budget":0,"cache_lock":0,"not_resident":3,"load_queued":0,"slot_busy":0,"weight_representation":0,"scratch_bound":0,"scratch_oom":0,"helper_create":0}}
