@@ -29,6 +29,8 @@ int c31_qual_join_failure_after_real_join;
 int c31_qual_fail_body_eid = -1;
 int c31_qual_force_act_failure_eid = -1;
 int c31_qual_pair_completed;
+int c31_qual_force_observer_incomplete;
+int c31_qual_reset_observer_switch;
 int c31_qual_canonical_order[256];
 int c31_qual_canonical_count;
 
@@ -326,6 +328,8 @@ static void reset_test_state(void) {
     memset(c31_qual_canonical_order, 0, sizeof c31_qual_canonical_order);
     c31_qual_pthread_create_fail = 0;
     c31_qual_join_failure_after_real_join = 0;
+    c31_qual_force_observer_incomplete = 0;
+    c31_qual_reset_observer_switch = 1;
     c31_qual_fail_size_once = 0;
     c31_qual_live_allocations = 0;
     memset(c31_qual_allocations, 0, sizeof c31_qual_allocations);
@@ -644,6 +648,127 @@ static int scenario(const char *name, const char *dir) {
         check(M.hits == 0 && M.clock == start_clock &&
               slots[0].busy == 0 && c31_qual_pair_completed == 0,
               "pre_dispatch_control_did_not_access_cache_or_compute");
+        free(cnt); free(tok); free(wt);
+    } else if (!strcmp(name, "observer")) {
+        unsetenv("COLI_C31_OPPORTUNITY_OBS");
+        unsetenv("COLI_C31_DRY");
+        run_moe(out, x, ROWS, idx, val);
+        check(c31_opportunity.observations == 0 && c31_opportunity.emitted == 0,
+              "disabled_observer_strict_noop");
+        check(memcmp(out, ref, OUT_BYTES) == 0,
+              "disabled_observer_preserves_canonical_output");
+
+        reset_test_state();
+        memset(out, 0, OUT_BYTES);
+        setup_model(top8_eids, 9, 0);
+        make_top8(idx, val);
+        make_input(x, ROWS);
+        setenv("COLI_C31_OPPORTUNITY_OBS", "1", 1);
+        run_moe(out, x, ROWS, idx, val);
+        check(memcmp(out, ref, OUT_BYTES) == 0,
+              "enabled_observer_preserves_canonical_output");
+        check(c31_opportunity.observations == 1 &&
+              c31_opportunity.emitted == 1 && c31_opportunity.dropped == 0,
+              "enabled_observer_single_complete_snapshot");
+        check(M.hits == (unsigned)groups && M.clock == start_clock + (unsigned)groups,
+              "enabled_observer_preserves_cache_accounting");
+
+        reset_test_state();
+        setenv("COLI_C31_OPPORTUNITY_OBS", "1", 1);
+        int *cnt = malloc((EXPERTS + 1) * sizeof(int));
+        memset(cnt, 0, (EXPERTS + 1) * sizeof(int));
+        for (int e = 0; e < 40; e++) cnt[e + 1] = cnt[e] + 10;
+        for (int e = 40; e < EXPERTS; e++) cnt[e + 1] = cnt[e];
+        c31_opportunity_observe(&M, 0, ROWS, HIDDEN, INTER, cnt);
+        check(c31_opportunity.observations == 1 &&
+              c31_opportunity.emitted == 1 && c31_opportunity.truncations == 0,
+              "observer_captures_more_than_thirty_two_groups");
+        free(cnt);
+
+        reset_test_state();
+        setenv("COLI_C31_OPPORTUNITY_OBS", "1", 1);
+        M.c.n_experts = 257;
+        free(M.cache[0].slot_by_expert);
+        M.cache[0].slot_by_expert = malloc(257 * sizeof(int));
+        for (int i = 0; i < 257; i++) M.cache[0].slot_by_expert[i] = -1;
+        free(M.is_queued);
+        M.is_queued = calloc(257, 1);
+        cnt = malloc(258 * sizeof(int));
+        memset(cnt, 0, 258 * sizeof(int));
+        for (int e = 0; e < 257; e++) cnt[e + 1] = cnt[e] + 10;
+        c31_opportunity_observe(&M, 0, ROWS, HIDDEN, INTER, cnt);
+        check(c31_opportunity.observations == 1 &&
+              c31_opportunity.truncations == 1,
+              "group_cap_overflow_explicitly_truncated");
+        M.c.n_experts = EXPERTS;
+        free(M.cache[0].slot_by_expert);
+        M.cache[0].slot_by_expert = malloc(EXPERTS * sizeof(int));
+        for (int i = 0; i < EXPERTS; i++) M.cache[0].slot_by_expert[i] = -1;
+        free(M.is_queued);
+        M.is_queued = calloc(EXPERTS, 1);
+        free(cnt);
+
+        reset_test_state();
+        setenv("COLI_C31_OPPORTUNITY_OBS", "1", 1);
+        cnt = malloc((EXPERTS + 1) * sizeof(int));
+        memset(cnt, 0, (EXPERTS + 1) * sizeof(int));
+        for (int e = 0; e < EXPERTS; e++) cnt[e + 1] = cnt[e] + 10;
+        for (int i = 0; i < C31_OP_SNAPSHOT_LIMIT; i++)
+            c31_opportunity_observe(&M, 0, ROWS, HIDDEN, INTER, cnt);
+        check(c31_opportunity.observations == C31_OP_SNAPSHOT_LIMIT &&
+              c31_opportunity.emitted == C31_OP_SNAPSHOT_LIMIT &&
+              c31_opportunity.dropped == 0,
+              "exact_observation_ceiling");
+        memset(&c31_opportunity, 0, sizeof c31_opportunity);
+        for (int i = 0; i <= C31_OP_SNAPSHOT_LIMIT; i++)
+            c31_opportunity_observe(&M, 0, ROWS, HIDDEN, INTER, cnt);
+        check(c31_opportunity.observations == C31_OP_SNAPSHOT_LIMIT + 1 &&
+              c31_opportunity.emitted == C31_OP_SNAPSHOT_LIMIT &&
+              c31_opportunity.dropped == 1,
+              "observation_cap_overflow_stream_limit");
+        check(c31_opportunity.truncations == 0,
+              "exact_observation_ceiling_without_group_overflow");
+        free(cnt);
+
+        reset_test_state();
+        setenv("COLI_C31_OPPORTUNITY_OBS", "1", 1);
+        slots[0].busy = 1;
+        M.is_queued[active_eids[1]] = 1;
+        cnt = malloc((EXPERTS + 1) * sizeof(int));
+        int *tok = NULL; float *wt = NULL;
+        memset(cnt, 0, (EXPERTS + 1) * sizeof(int));
+        build_grouped_routes(ROWS, TOPK, idx, val, cnt, &tok, &wt);
+        c31_opportunity_observe(&M, 0, ROWS, HIDDEN, INTER, cnt);
+        check(c31_opportunity.incomplete == 0 &&
+              c31_opportunity.observations == 1,
+              "busy_queued_snapshot_remains_complete");
+        slots[0].busy = 0;
+        M.is_queued[active_eids[1]] = 0;
+        free(cnt); free(tok); free(wt);
+
+        reset_test_state();
+        setenv("COLI_C31_OPPORTUNITY_OBS", "1", 1);
+        c31_qual_force_observer_incomplete = 1;
+        cnt = malloc((EXPERTS + 1) * sizeof(int));
+        tok = NULL; wt = NULL;
+        memset(cnt, 0, (EXPERTS + 1) * sizeof(int));
+        build_grouped_routes(ROWS, TOPK, idx, val, cnt, &tok, &wt);
+        c31_opportunity_observe(&M, 0, ROWS, HIDDEN, INTER, cnt);
+        check(c31_opportunity.incomplete == 1,
+              "incomplete_cache_observation_unknown");
+        free(cnt); free(tok); free(wt);
+
+        reset_test_state();
+        setenv("COLI_C31_OPPORTUNITY_OBS", "1", 1);
+        M.gqx[0].hd = GQ_IQ3_S;
+        cnt = malloc((EXPERTS + 1) * sizeof(int));
+        tok = NULL; wt = NULL;
+        memset(cnt, 0, (EXPERTS + 1) * sizeof(int));
+        build_grouped_routes(ROWS, TOPK, idx, val, cnt, &tok, &wt);
+        c31_opportunity_observe(&M, 0, ROWS, HIDDEN, INTER, cnt);
+        check(c31_opportunity.observations == 1,
+              "unsupported_quantization_snapshot_recorded");
+        M.gqx[0].hd = GQ_IQ3_XXS;
         free(cnt); free(tok); free(wt);
     } else if (!strcmp(name, "scratch-bound")) {
         size_t bytes = 0, product = 0, sum = 0;
