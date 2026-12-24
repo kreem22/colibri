@@ -31,7 +31,7 @@ and 256 experts, below the 512/256 configured ceilings.
 Analyzer completeness reconciliation: validates observations = emitted + dropped
 and emitted records against the summary; rejects malformed/missing/inconsistent
 evidence.
-Implementation commit: to be recorded
+Implementation commit: `8a01a8aebe34da2e5488c98d7addc9c541d170f3`
 Evidence commit: to be recorded
 Actual remote HEAD: pending push and verification
 Protected branch continuity: protected revisions unchanged
