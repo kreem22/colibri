@@ -17,8 +17,8 @@ C31-02A-R1 observer-enabled archive record pass.
 Campaign adapter qualification: enabled and disabled harmless subprocess
 fixtures pass; no campaign initialized or launched.
 Observer binary identity: `18c0b65721c388d51bdbf2028357866044cc4c1a947cf71fd9bc3e921407c154`
-Implementation commit: to be recorded
-Evidence commit: to be recorded
+Implementation commit: `d91c9532`
+Evidence commit: `b2e169d0`
 Actual remote HEAD: pending push and verification
 Protected branch continuity: protected revisions unchanged
 Archive location: `~/colibri/Colibri-Research-Archive/C31-02A-R2/`
