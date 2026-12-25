@@ -1,0 +1,3 @@
+{"budget": 1, "event": "init", "mode": "real", "schema": 1}
+{"event": "reserve", "time": 1798169578.8885949}
+{"event": "finish", "ok": true, "outcome_sha": "ac3d75c5704ba5edb5ebeba9d58b814b573d2b4fe499378f0f97680c0a1c48f3", "time": 1798169685.4528158}
