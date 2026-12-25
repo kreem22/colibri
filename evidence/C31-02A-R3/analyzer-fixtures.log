@@ -1,0 +1,4 @@
+# C31-02A-R3 qualification from committed source 48b885e5
+# command: python3 c/tests/test_c31_opportunity.py
+{"kind": "c31_opportunity_fixture_test", "pass": true, "snapshots": 4}
+exit=0

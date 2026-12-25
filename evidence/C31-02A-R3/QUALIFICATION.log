@@ -1,0 +1,30 @@
+# C31-02A-R3 campaign runner qualification from committed source 48b885e5
+# command: PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 -m unittest -v test_campaign_runner
+test_artifact_preservation (test_campaign_runner.Tests.test_artifact_preservation) ... ok
+test_client_failure (test_campaign_runner.Tests.test_client_failure) ... ok
+test_correctness_mismatch (test_campaign_runner.Tests.test_correctness_mismatch) ... ok
+test_corrupt_ledger (test_campaign_runner.Tests.test_corrupt_ledger) ... ok
+test_duplicate_observer_summary (test_campaign_runner.Tests.test_duplicate_observer_summary) ... ok
+test_engine_failure (test_campaign_runner.Tests.test_engine_failure) ... ok
+test_executable_identity_mismatch (test_campaign_runner.Tests.test_executable_identity_mismatch) ... ok
+test_existing_campaign_refusal (test_campaign_runner.Tests.test_existing_campaign_refusal) ... ok
+test_gateway_failure (test_campaign_runner.Tests.test_gateway_failure) ... ok
+test_init_existing_campaign (test_campaign_runner.Tests.test_init_existing_campaign) ... ok
+test_interrupted_reservation (test_campaign_runner.Tests.test_interrupted_reservation) ... ok
+test_invalid_observer_snapshot (test_campaign_runner.Tests.test_invalid_observer_snapshot) ... ok
+test_invalid_observer_summary (test_campaign_runner.Tests.test_invalid_observer_summary) ... ok
+test_lock (test_campaign_runner.Tests.test_lock) ... ok
+test_missing_observer_summary (test_campaign_runner.Tests.test_missing_observer_summary) ... ok
+test_no_manifest_self_reference (test_campaign_runner.Tests.test_no_manifest_self_reference) ... ok
+test_readiness_timeout (test_campaign_runner.Tests.test_readiness_timeout) ... ok
+test_second_launch_refusal (test_campaign_runner.Tests.test_second_launch_refusal) ... ok
+test_service_restoration_failure (test_campaign_runner.Tests.test_service_restoration_failure) ... ok
+test_shutdown_failure (test_campaign_runner.Tests.test_shutdown_failure) ... ok
+test_successful_single_launch (test_campaign_runner.Tests.test_successful_single_launch) ... ok
+test_warm_request (test_campaign_runner.Tests.test_warm_request) ... ok
+
+----------------------------------------------------------------------
+Ran 22 tests in 3.564s
+
+OK
+exit=0
