@@ -1,0 +1,13 @@
+# C31-02B-R1 real-preflight qualification
+# command: /opt/homebrew/bin/python3 -m unittest -v test_real_preflight
+# runs from committed source f7bcfb31 (clean worktree); no model launched.
+
+test_canonical_observer_only_configuration (test_real_preflight.RealPreflightTests.test_canonical_observer_only_configuration) ... ok
+test_preflight_rejects_tampered_observer_identity (test_real_preflight.RealPreflightTests.test_preflight_rejects_tampered_observer_identity) ... ok
+test_real_preflight_passes_and_pins_identities (test_real_preflight.RealPreflightTests.test_real_preflight_passes_and_pins_identities) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 5.733s
+
+OK
+exit=0

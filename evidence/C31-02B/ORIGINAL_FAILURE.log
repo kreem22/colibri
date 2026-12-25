@@ -1,0 +1,30 @@
+# C31-02B original launch failure evidence (preserved, not overwritten)
+# Captured after the first C31-02B run attempt failed at preflight.
+
+## Failure: NameError in accepted campaign implementation 48b885e5
+## Command: /opt/homebrew/bin/python3 evidence/C31-02A-R3/campaign_runner.py run --owner-approved
+
+## Traceback:
+Traceback (most recent call last):
+  File "/Users/creemac/colibri/worktrees/c31-01a/evidence/C31-02A-R3/campaign_runner.py", line 402, in <module>
+    raise SystemExit(main())
+                     ~~~~^^^^
+  File "/Users/creemac/colibri/worktrees/c31-01a/evidence/C31-02A-R3/campaign_runner.py", line 394, in main
+    result = execute(CAMPAIGN, real_spec(), "real")
+  File "/Users/creemac/colibri/worktrees/c31-01a/evidence/C31-02A-R3/campaign_runner.py", line 215, in execute
+    identity = spec["preflight"]()
+  File "/Users/creemac/colibri/worktrees/c31-01a/evidence/C31-02A-R3/campaign_runner.py", line 332, in preflight
+    require(git("merge-base", "--is-ancestor", BASE, HEAD) == "", "baseline missing")
+                                                     ^^^^
+NameError: name 'HEAD' is not defined
+RUN_EXIT=1
+
+## Defect: line 332 passed bare name HEAD instead of the string "HEAD".
+## R2B reference (correct): require(git("merge-base","--is-ancestor",BASE,"HEAD")=="" ,"baseline missing")
+
+## Campaign state at failure (no reservation consumed, no launch):
+### ledger.jsonl:
+{"budget": 1, "event": "init", "mode": "real", "schema": 1}
+### attempt directory:
+absent
+### reservation count: 0
