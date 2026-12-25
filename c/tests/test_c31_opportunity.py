@@ -54,6 +54,42 @@ assert rows[2]["pairs"][0]["hypothetical_complete_eligibility"] is False
 assert rows[3]["pairs"][0]["unknown_or_incomplete"] is True
 assert rows[3]["pairs"][0]["observed_resident_available"] is False
 
+# F10: a first-prefix width refusal must not clear later adjacent pairs.
+prefix_fixture = "c/tests/c31_opportunity_prefix_width_fixture.jsonl"
+proc = subprocess.run([sys.executable, script, prefix_fixture], check=True,
+                      stdout=subprocess.PIPE, text=True)
+pw = json.loads(proc.stdout)
+pw_pairs = pw["snapshots"][0]["pairs"]
+assert [p["widths"] for p in pw_pairs] == [[7, 8], [8, 8], [8, 8]]
+unverified = ["kernel_contract", "weight_representation",
+              "nested_openmp", "worker_budget", "scratch_bound"]
+first, later1, later2 = pw_pairs
+assert first["position"] == "current_first_prefix"
+assert first["width_compatible"] is False
+assert first["observed_resident"] is True
+assert first["observed_resident_available"] is True
+assert first["evidenced_conditions_satisfied"] is False
+assert first["unverified_conditions"] == unverified
+assert first["unknown_or_incomplete"] is True
+assert first["hypothetical_complete_eligibility"] is False
+for p in (later1, later2):
+    assert p["position"] == "later_adjacent"
+    assert p["width_compatible"] is True
+    assert p["observed_resident"] is True
+    assert p["observed_resident_available"] is True
+    # All evidenced conditions pass, but the conditions after the refused
+    # prefix_width check were never evaluated and must not count as passed.
+    assert p["evidenced_conditions_satisfied"] is True
+    assert p["unverified_conditions"] == unverified
+    assert p["unknown_or_incomplete"] is True
+    assert p["hypothetical_complete_eligibility"] is False
+assert pw["aggregate_candidates"]["hypothetical_complete_eligibility"] == 0
+assert pw["aggregate_candidates"]["evidenced_conditions_satisfied"] == 2
+assert pw["aggregate_candidates"]["pairs_with_unverified_conditions"] == 3
+assert pw["aggregate_candidates"]["observed_resident_available"] == 3
+assert pw["coverage"]["emitted_observations"] == 1
+assert pw["coverage"]["total_observations"] == 1
+
 malformed = '{"kind":"c31_opportunity_summary","observations":1,"emitted":1,"dropped":0,"truncated":0,"incomplete":0}\n'
 with tempfile.NamedTemporaryFile("w", delete=False) as f:
     f.write(malformed)

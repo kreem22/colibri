@@ -171,16 +171,30 @@ def evaluate(s):
     truncated = s["truncated"]
     known_refusal = s["first_failing_reason"]
     pairs = []
-    global_refusals = {
-        "phase", "moe_profiler", "exec_profile", "iq2_verbose",
-        "c30e_capture", "metal", "i8_path", "tier", "quant_family",
-        "exact_mode", "kernel_contract", "groups", "nested_openmp",
-        "worker_budget", "scratch_bound", "scratch_oom", "helper_create",
-    }
-    prefix_pair_refusals = {
-        "prefix_width", "cache_lock", "not_resident", "load_queued",
-        "slot_busy", "weight_representation",
-    }
+    # Order in which c31_observed_first_fail() evaluates the global checks.
+    # first_failing_reason identifies the first check that failed; every check
+    # after it was never evaluated and must not be treated as passed.
+    # "weight_representation" is ambiguous (global hb_* layout check vs. the
+    # first-pair post-check); it is treated as the global check, which is the
+    # conservative reading. scratch_oom/helper_create are dispatch-time outcomes
+    # and never appear in first_failing_reason, so they are outside this order.
+    global_check_order = [
+        "phase", "moe_profiler", "exec_profile", "iq2_verbose", "c30e_capture",
+        "metal", "i8_path", "tier", "quant_family", "exact_mode", "groups",
+        "prefix_width", "kernel_contract", "weight_representation",
+        "nested_openmp", "worker_budget", "scratch_bound",
+    ]
+    # Post-checks applied to the first prefix pair only, after every global
+    # check has passed. They are not part of the global order.
+    post_check_refusals = {"cache_lock", "not_resident", "load_queued", "slot_busy"}
+    if known_refusal in global_check_order:
+        unverified_global = [
+            name for name in global_check_order[global_check_order.index(known_refusal) + 1:]
+            if name != "prefix_width"  # per-pair width is always evaluable from the array
+        ]
+    else:
+        # "none" or a post-check refusal: every global check was evaluated.
+        unverified_global = []
     quant_ok = (
         s["gate_type"] == "IQ2_XXS" and
         s["up_type"] == "IQ2_XXS" and
@@ -201,14 +215,17 @@ def evaluate(s):
         )
         pair_measured = pair in MEASURED_SHAPES
         first_prefix = i == 0
-        unknown_ok = incomplete or truncated
-        complete_eligibility = available_ok and quant_ok and current_width
-        if known_refusal in global_refusals:
-            unknown_ok = True
-            complete_eligibility = False
-        elif known_refusal in prefix_pair_refusals and first_prefix:
-            complete_eligibility = False
-            unknown_ok = incomplete
+        unverified = list(unverified_global)
+        if incomplete or truncated:
+            unverified.append("residency")
+        global_failed = known_refusal in global_check_order and known_refusal != "prefix_width"
+        post_check_failed = known_refusal in post_check_refusals and first_prefix
+        evidenced_ok = (
+            quant_ok and current_width and available_ok
+            and not global_failed and not post_check_failed
+        )
+        complete_eligibility = evidenced_ok and not unverified
+        unknown_ok = bool(unverified)
         pairs.append({
             "pair": [i, i + 1],
             "widths": [wi, wj],
@@ -220,6 +237,8 @@ def evaluate(s):
             "quantization_kernel_compatible": quant_ok,
             "observed_resident": resident_ok,
             "observed_resident_available": available_ok,
+            "evidenced_conditions_satisfied": evidenced_ok,
+            "unverified_conditions": unverified,
             "unknown_or_incomplete": unknown_ok,
             "hypothetical_complete_eligibility": complete_eligibility,
             "known_first_refusal": known_refusal,
@@ -240,6 +259,8 @@ def evaluate(s):
             "observed_resident": sum(p["observed_resident"] for p in pairs),
             "observed_resident_available": sum(p["observed_resident_available"] for p in pairs),
             "unknown_or_incomplete": sum(p["unknown_or_incomplete"] for p in pairs),
+            "evidenced_conditions_satisfied": sum(p["evidenced_conditions_satisfied"] for p in pairs),
+            "pairs_with_unverified_conditions": sum(1 for p in pairs if p["unverified_conditions"]),
             "hypothetical_complete_eligibility": sum(p["hypothetical_complete_eligibility"] for p in pairs),
         },
     }
@@ -272,6 +293,8 @@ def main():
         "observed_resident": sum(x["counts"]["observed_resident"] for x in evaluated),
         "observed_resident_available": sum(x["counts"]["observed_resident_available"] for x in evaluated),
         "unknown_or_incomplete": sum(x["counts"]["unknown_or_incomplete"] for x in evaluated),
+        "evidenced_conditions_satisfied": sum(x["counts"]["evidenced_conditions_satisfied"] for x in evaluated),
+        "pairs_with_unverified_conditions": sum(x["counts"]["pairs_with_unverified_conditions"] for x in evaluated),
         "hypothetical_complete_eligibility": sum(x["counts"]["hypothetical_complete_eligibility"] for x in evaluated),
     }
     result = {
