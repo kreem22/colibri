@@ -329,7 +329,7 @@ def real_spec():
             "exp/pre-c31-05-phase-workers": "2b468176c9ac0368370fbbc700b426a593185887",
         }.items():
             require(git("rev-parse", ref) == digest, "protected ref changed: " + ref)
-        require(git("merge-base", "--is-ancestor", BASE, HEAD) == "", "baseline missing")
+        require(git("merge-base", "--is-ancestor", BASE, "HEAD") == "", "baseline missing")
         require(git("branch", "--show-current") == "exp/c31-01-cooperative-prefill", "wrong branch")
         require(not git("status", "--porcelain", "--untracked-files=no"), "tracked worktree changes")
         require(port_free(), "port occupied")
