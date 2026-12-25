@@ -66,8 +66,10 @@ Do not reset or remove it. A failure requires orchestration review, not a new
 campaign or retry.
 
 Implementation commit: 48b885e596b16424543c4ce44e88de66f03e50bb
-Evidence commit: (bound in the follow-up handover commit)
-Actual remote HEAD: (bound in the follow-up handover commit)
+Evidence commit: 76ddfb2a
+Actual remote HEAD: 76ddfb2a00d49e347fb47fbbc46d915fa0254639
+(verified via `git ls-remote fork exp/c31-01-cooperative-prefill` after the
+evidence push; this bind commit records those values and is pushed afterward)
 Protected branch continuity:
 - feature-C30E-CCTV: 0c6f18b4a2b3286a69a0f51d4952a1166cecf7b5 (unchanged)
 - review/C30E-F01-ownership: 9b8a4ad8a7c8f289f21fece444238a43fee6e1d3 (unchanged)
