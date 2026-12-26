@@ -141,3 +141,10 @@ model-free C qualification harness.
   invariant; canonical fatal OOM path preserved by source inspection only.
 - Blocker / recommended next action: independent review before any
   eligibility expansion; R3 remains STOPPED. STOP FOR INDEPENDENT REVIEW.
+
+**Final publication note:** evidence commit `bd6373da23200e9909ee1be42a1631ea13f7e405`
+(handover append + verified archive SHA256SUMS) pushed to
+`fork/exp/c31-01-cooperative-prefill`; `git ls-remote fork` verified that HEAD
+and all three protected refs unchanged. This handover append records the
+verified HEAD at its push boundary; see the mandatory completion report for
+the final remote HEAD after this append.

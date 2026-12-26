@@ -31,7 +31,7 @@ orchestration, no eligibility expansion, no production default changes.
 - [x] Evidence + publication — archive, separate commits, push, verify.
 
 **Implementation commit:** 58eb9edeb299cfbc9e7d4930b3bf8a2c16dad23d
-**Actual remote HEAD:** (recorded in append-only handover after push)
+**Actual remote HEAD:** `bd6373da23200e9909ee1be42a1631ea13f7e405` (fork/exp/c31-01-cooperative-prefill; final publication HEAD in completion report)
 **Protected refs verified unchanged:** see handover append.
 
 ## Constraints
