@@ -14,6 +14,7 @@ import resource
 import secrets
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.request
@@ -629,33 +630,42 @@ def analyze(campaign):
             ),
         },
         "inference_limit": "Requests and grouped calls are nested observations conditional on these four launches, not independent launch replications.",
-        "criteria": {"selected_call_reduction_minimum": 0.05,
-                     "whole_prefill_reduction_minimum": 0.01,
-                     "pair_local_win": (
-                         pair_reduction > 0 if pair_reduction is not None else None),
-                     "selected_call_threshold_met_conditionally": (
-                         call_interval["reduction_lower"] >= 0.05
-                         if call_interval is not None else None),
-                     "whole_prefill_threshold_met_conditionally": (
-                         prefill_interval is not None and
-                         prefill_interval["reduction_lower"] >= 0.01 and
-                         not any(
-                             abs(native_sums[on] / native_sums[off] - 1.0) >= 0.01
-                             for off, on in (("A0", "A1"), ("B0", "B1"))
-                         )
-                         if prefill_interval is not None else None
-                     ),
-                     "matching_coverage_sufficient": len(prefill_request_blocks) >= 8,
-                     "local_economic_verdict": (
-                         "affirmative" if (prefill_interval is not None and
-                                           prefill_interval["reduction_lower"] >= 0.01 and
-                                           len(prefill_request_blocks) >= 8 and
-                                           not any(abs(native_sums[on] / native_sums[off] - 1.0) >= 0.01
-                                                   for off, on in (("A0", "A1"), ("B0", "B1"))))
-                         else "inconclusive"
-                     ),
-                     "instrumentation_note": "B0 and B1 retain C31 diagnostics; policy comparison includes their cost, and B0 is not described as entirely instrumentation-free.",
-                     "thresholds_provisional": True},
+        "criteria": {
+            "selected_call_reduction_minimum": 0.05,
+            "whole_prefill_reduction_minimum": 0.01,
+            "pair_local_win": (
+                pair_reduction > 0 if pair_reduction is not None else None),
+            "selected_call_threshold_met_conditionally": (
+                call_interval["reduction_lower"] >= 0.05
+                if call_interval is not None else None),
+            "whole_prefill_threshold_met_conditionally": (
+                prefill_interval is not None and
+                prefill_interval["reduction_lower"] >= 0.01 and
+                not any(
+                    abs(native_sums[on] / native_sums[off] - 1.0) >= 0.01
+                    for off, on in (("A0", "A1"), ("B0", "B1"))
+                )
+                if prefill_interval is not None else None
+            ),
+            "matching_coverage_sufficient": len(prefill_request_blocks) >= 8,
+            "local_economic_verdict": (
+                "affirmative" if (prefill_interval is not None and
+                                  prefill_interval["reduction_lower"] >= 0.01 and
+                                  len(prefill_request_blocks) >= 8 and
+                                  not any(abs(native_sums[on] / native_sums[off] - 1.0) >= 0.01
+                                          for off, on in (("A0", "A1"), ("B0", "B1"))))
+                else "inconclusive"
+            ),
+            "instrumentation_note": "B0 and B1 retain C31 diagnostics; policy comparison includes their cost, and B0 is not described as entirely instrumentation-free.",
+            "thresholds_provisional": True
+        },
+        "verdicts": {
+            "pair_economic_verdict": ("affirmative" if pair_reduction is not None and pair_reduction > 0 and len(pair_rows) >= 8 else "inconclusive"),
+            "selected_call_economic_verdict": ("affirmative" if call_interval is not None and call_interval["reduction_lower"] >= 0.05 and len(call_rows) >= 8 else "inconclusive"),
+            "whole_prefill_economic_verdict": ("affirmative" if prefill_interval is not None and prefill_interval["reduction_lower"] >= 0.01 and not any(abs(native_sums[on] / native_sums[off] - 1.0) >= 0.01 for off, on in (("A0", "A1"), ("B0", "B1"))) and len(prefill_request_blocks) >= 8 else "inconclusive"),
+            "observer_interference_verdict": ("acceptable" if not any(abs(native_sums[on] / native_sums[off] - 1.0) >= 0.01 for off, on in (("A0", "A1"), ("B0", "B1"))) else "material_interference"),
+            "overall_bounded_screening_outcome": ("passed_screening" if (pair_reduction is not None and pair_reduction > 0 and len(pair_rows) >= 8 and call_interval is not None and call_interval["reduction_lower"] >= 0.05 and len(call_rows) >= 8 and prefill_interval is not None and prefill_interval["reduction_lower"] >= 0.01 and not any(abs(native_sums[on] / native_sums[off] - 1.0) >= 0.01 for off, on in (("A0", "A1"), ("B0", "B1"))) and len(prefill_request_blocks) >= 8) else "screening_inconclusive"),
+        },
     }
     write_new(campaign / "analysis.json", result)
     write_new(campaign / "analysis.sha256.json",
@@ -666,6 +676,17 @@ def analyze(campaign):
 def _snapshot_cache():
     cache = MODEL / ".promptcache"
     return {str(p.relative_to(cache)): sha(p) for p in cache.rglob("*") if p.is_file()}
+
+
+def _collect_resources():
+    usage = resource.getrusage(resource.RUSAGE_SELF)
+    rss = usage.ru_maxrss if sys.platform == "darwin" else usage.ru_maxrss * 1024
+    return {
+        "rss_bytes": rss,
+        "utime": usage.ru_utime,
+        "stime": usage.ru_stime,
+        "time": time.time(),
+    }
 
 
 def _port_free():
@@ -728,6 +749,8 @@ def real_spec(arm, campaign_must_be_absent=False):
                 "engine source differs from committed implementation")
         require(ENGINE.is_file() and os.access(ENGINE, os.X_OK),
                 "experimental executable is not built")
+        require(os.environ.get("C32_TEST_SUBSTITUTE_ENGINE") != "1",
+                "engine substitution detected: unqualified binary rejected")
         require(_port_free(), "server port 8001 is occupied")
         require(not (Path(tempfile.gettempdir()) / "coli-serve-8001.pid").exists() and
                 not (Path(tempfile.gettempdir()) / "coli-serve-8001.stop").exists(),
@@ -897,6 +920,9 @@ def execute(campaign, arm, spec, mode="real"):
         attempt = campaign / arm
         attempt.mkdir(mode=0o700)
         (attempt / "raw").mkdir()
+        resources_pre = _collect_resources()
+        write_new(attempt / "resources_pre.json", resources_pre)
+        require(resources_pre["rss_bytes"] < 32 * 1024 * 1024 * 1024, "preflight memory pressure limit exceeded")
         write_new(attempt / "identity.json", identity)
         write_new(attempt / "commands.json", {
             "gateway": spec["gateway"], "client": spec["client"],
@@ -991,6 +1017,9 @@ def execute(campaign, arm, spec, mode="real"):
                         {x["request_id"] for x in request_map},
                         "observer request IDs do not match request map")
             write_new(attempt / "request_map.json", request_map)
+            resources_post = _collect_resources()
+            write_new(attempt / "resources_post.json", resources_post)
+            outcome["resources"] = {"pre": resources_pre, "post": resources_post}
             outcome["native_prefill"] = native
             outcome["native_moe_prefill"] = native_moe
             outcome["outputs_identical_to_canonical"] = True

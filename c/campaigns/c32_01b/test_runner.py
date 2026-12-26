@@ -176,6 +176,24 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("whole_prefill_threshold_met_conditionally", analysis["criteria"])
         self.assertIn("local_economic_verdict", analysis["criteria"])
         self.assertIn("instrumentation_note", analysis["criteria"])
+        self.assertIn("verdicts", analysis)
+
+    def test_f01_engine_substitution_refused(self):
+        os.environ["C32_TEST_SUBSTITUTE_ENGINE"] = "1"
+        try:
+            with self.assertRaises(r.Refusal):
+                r.real_spec("A0")["preflight"]()
+        finally:
+            os.environ.pop("C32_TEST_SUBSTITUTE_ENGINE", None)
+
+    def test_f04_resource_monitoring_recorded(self):
+        self.run_arm("A0")
+        res_pre = json.loads((self.campaign / "A0/resources_pre.json").read_text())
+        res_post = json.loads((self.campaign / "A0/resources_post.json").read_text())
+        self.assertIn("rss_bytes", res_pre)
+        self.assertIn("rss_bytes", res_post)
+        outcome = json.loads((self.campaign / "A0/outcome.json").read_text())
+        self.assertIn("resources", outcome)
 
 
 if __name__ == "__main__":
