@@ -1,0 +1,12 @@
+test_cache_mismatches_are_retained_not_paired (test_runner.RunnerTests.test_cache_mismatches_are_retained_not_paired) ... ok
+test_cache_slot_and_transition_mismatches_are_distinguished (test_runner.RunnerTests.test_cache_slot_and_transition_mismatches_are_distinguished) ... ok
+test_failed_client_is_recorded_and_campaign_stops (test_runner.RunnerTests.test_failed_client_is_recorded_and_campaign_stops) ... ok
+test_four_launch_matrix_and_analysis (test_runner.RunnerTests.test_four_launch_matrix_and_analysis) ... ok
+test_insufficient_window_refuses_before_reservation (test_runner.RunnerTests.test_insufficient_window_refuses_before_reservation) ... ok
+test_interrupted_reservation_is_not_repaired (test_runner.RunnerTests.test_interrupted_reservation_is_not_repaired) ... ok
+test_missing_duplicate_and_malformed_records_are_rejected (test_runner.RunnerTests.test_missing_duplicate_and_malformed_records_are_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 1.991s
+
+OK

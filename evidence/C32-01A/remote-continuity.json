@@ -1,0 +1,14 @@
+{
+  "repository": "https://github.com/kreem22/colibri",
+  "push_remote": "fork",
+  "target_branch": "exp/c31-01-cooperative-prefill",
+  "target_head_before_push": "c1c73153bf64c25b860a05b8180b33e9394ba46e",
+  "protected_heads_before_push": {
+    "feature-C30E-CCTV": "0c6f18b4a2b3286a69a0f51d4952a1166cecf7b5",
+    "review/C30E-F01-ownership": "9b8a4ad8a7c8f289f21fece444238a43fee6e1d3",
+    "exp/pre-c31-05-phase-workers": "2b468176c9ac0368370fbbc700b426a593185887"
+  },
+  "pre_push_read_only_ref_check": "passed",
+  "final_target_head_after_push": "Recorded in archive-root/PUBLICATION_VERIFICATION.md after push",
+  "final_verification_record": "archive-root/PUBLICATION_VERIFICATION.md"
+}

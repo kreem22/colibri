@@ -1,0 +1,32 @@
+{
+  "assignment": "C32-01A",
+  "repository": "kreem22/colibri",
+  "branch": "exp/c31-01-cooperative-prefill",
+  "authorized_baseline": "c1c73153bf64c25b860a05b8180b33e9394ba46e",
+  "accepted_c31_implementation": "afeb22359118e10fcb4179b56dadbe51142cc550",
+  "implementation_commit": "86b6315613742fe3ed99b9100f1be62a4e3393c6",
+  "implementation_commits": [
+    "6603944e59f65a1b34e4e71a2ebf7fc416f8ce06",
+    "86b6315613742fe3ed99b9100f1be62a4e3393c6"
+  ],
+  "qwen36_source_blob": "fb8584186350ebd8910e9cba966438d4c5f9eca2",
+  "experimental_executable": {
+    "relative_path": "c/build/c32-01a/qwen36-experimental",
+    "sha256": "df2730c135bf33db514cabffc853dd3e937d3464b6f6876a062e79704ae92931",
+    "backend": "CPU-only",
+    "metal": false,
+    "build_command": "clang -O3 -Xclang -fopenmp -I/opt/homebrew/opt/libomp/include -Wall -Wextra -Wno-unused-parameter -Wno-misleading-indentation -Wno-unused-function -MMD -MP qwen36.c -o build/c32-01a/qwen36-experimental -lm -L/opt/homebrew/opt/libomp/lib -lomp -framework Accelerate"
+  },
+  "actual_non_mutating_preflight": {
+    "result": "passed",
+    "runner_sha256": "d4f54b66163328905285318874284b70c3b68ed9a088fd13e23d47f78f768a40",
+    "live_campaign_initialized": false,
+    "model_launches_consumed": 0,
+    "metal_dispatches_consumed": 0
+  },
+  "protected_revisions": {
+    "feature-C30E-CCTV": "0c6f18b4a2b3286a69a0f51d4952a1166cecf7b5",
+    "review/C30E-F01-ownership": "9b8a4ad8a7c8f289f21fece444238a43fee6e1d3",
+    "exp/pre-c31-05-phase-workers": "2b468176c9ac0368370fbbc700b426a593185887"
+  }
+}

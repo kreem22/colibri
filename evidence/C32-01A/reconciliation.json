@@ -1,0 +1,99 @@
+{
+  "schema": 1,
+  "assignment": "C32-01A",
+  "status": "complete_for_bounded_observer_and_screen_preparation",
+  "implementation_commits": [
+    "6603944e59f65a1b34e4e71a2ebf7fc416f8ce06",
+    "86b6315613742fe3ed99b9100f1be62a4e3393c6"
+  ],
+  "live_profitability_result": "not_measured",
+  "observer": {
+    "opt_in": "COLI_C32_ECON_OBS=1",
+    "disabled_by_default": true,
+    "records_per_prefill_capacity": 512,
+    "hot_path_allocation": false,
+    "hot_path_io": false,
+    "prompt_or_weight_capture": false,
+    "actual_model_launches": 0,
+    "actual_metal_dispatches": 0
+  },
+  "historical_c31_05b": {
+    "prefill_grouped_calls": 240,
+    "calls_with_compatible_candidates": 206,
+    "structural_candidate_instances": 1223,
+    "attempts": 206,
+    "completions": 206,
+    "refusals": 0,
+    "post_dispatch_failures": 0,
+    "selected_cooperative_groups": 412,
+    "all_nonempty_groups": 35747,
+    "groups_before": 6944,
+    "groups_after": 28391,
+    "call_coverage": 0.8583333333333333,
+    "group_count_coverage": 0.011525442694491846,
+    "selected_pair_routed_row_occurrences": 4553,
+    "all_group_routed_row_denominator": null,
+    "routed_row_coverage": null,
+    "computational_cost_coverage": null,
+    "preparation_interval_ms": 13.002,
+    "preparation_interval_is_total_cooperation_cost": false,
+    "misdescribed_107_230_range": "nonempty expert-group counts per grouped call, not rows"
+  },
+  "historical_aggregate_seconds": {
+    "native_moe_prefill": {
+      "canonical_A": 31.589887,
+      "cooperative_B": 31.561168
+    },
+    "native_prefill": {
+      "canonical_A": 45.597256,
+      "cooperative_B": 46.219212
+    },
+    "client_request_wall": {
+      "canonical_A": 97.553302207933,
+      "cooperative_B": 98.096962915995
+    }
+  },
+  "future_screen": {
+    "campaign_initialized": false,
+    "launch_order": ["A0", "B0", "B1", "A1"],
+    "launch_pair_contrasts": [
+      {"name": "observer_off", "canonical": "A0", "cooperative": "B0"},
+      {"name": "observer_on", "canonical": "A1", "cooperative": "B1"}
+    ],
+    "measured_requests_per_launch": 10,
+    "request_identities": 5,
+    "repetitions_per_identity": 2,
+    "additional_unmeasured_probe_requests_per_launch": 2,
+    "launch_ceiling": 4,
+    "supervised_window_seconds": 3600,
+    "per_launch_deadline_seconds": 720,
+    "cooldown_seconds": 60,
+    "shutdown_reserve_seconds": 45,
+    "worst_case_reserved_seconds": 3105,
+    "remaining_window_buffer_seconds": 495,
+    "estimated_client_wall_seconds_per_10_measured_requests": 195.650265123928,
+    "original_50_request_per_launch_estimate_seconds": 978.25132561964,
+    "original_four_launch_estimate_minutes": 65.2167550413093,
+    "estimate_is_live_validation": false,
+    "conditional_block_interval": "95% percentile bootstrap within five request identities, conditional on observed launches",
+    "minimum_effects_provisional": {
+      "selected_grouped_call_reduction": 0.05,
+      "whole_prefill_reduction": 0.01
+    }
+  },
+  "qualification": {
+    "c32_runner_fixture_tests": 7,
+    "c32_normal_and_asan_ubsan_fixture_matrix": "passed for Q36_GQ_ZC=0 and 1",
+    "c31_05a_normal_and_asan_ubsan_regressions": "passed for Q36_GQ_ZC=0 and 1",
+    "leak_sanitizer": "not run; ASan/UBSan used detect_leaks=0",
+    "actual_runner_preflight": "passed",
+    "final_runner_sha256": "d4f54b66163328905285318874284b70c3b68ed9a088fd13e23d47f78f768a40",
+    "live_campaign_initialization": "not performed"
+  },
+  "protected_remote_heads_before_push": {
+    "feature-C30E-CCTV": "0c6f18b4a2b3286a69a0f51d4952a1166cecf7b5",
+    "review/C30E-F01-ownership": "9b8a4ad8a7c8f289f21fece444238a43fee6e1d3",
+    "exp/pre-c31-05-phase-workers": "2b468176c9ac0368370fbbc700b426a593185887"
+  },
+  "final_remote_head_verification": "Recorded in archive-root/PUBLICATION_VERIFICATION.md after push"
+}
