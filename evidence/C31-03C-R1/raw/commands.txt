@@ -1,0 +1,41 @@
+BUILD 0 build/c31-03c-r1/qual-c31-acquire
+BUILD 0 build/c31-03c-r1/qual-c31-acquire-asan
+BUILD 0 build/c31-03c-r1/qual-c31-acquire-b
+BUILD 0 build/c31-03c-r1/qual-c31-acquire-b-asan
+BUILD 0 build/c31-03c-r1/qual-c31-acquire-c
+BUILD 0 build/c31-03c-r1/qual-c31-acquire-c-asan
+BUILD 0 build/c31-03c-r1/qual-c31-acquire-r1
+BUILD 0 build/c31-03c-r1/qual-c31-acquire-r1-asan
++ env Q36_GQ_ZC=0 ./build/c31-03c-r1/qual-c31-acquire
+EXIT 0 qual_c31_acquire_zc0
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 ./build/c31-03c-r1/qual-c31-acquire-asan
+EXIT 0 qual_c31_acquire_asan_zc0
++ env Q36_GQ_ZC=1 ./build/c31-03c-r1/qual-c31-acquire
+EXIT 0 qual_c31_acquire_zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 ./build/c31-03c-r1/qual-c31-acquire-asan
+EXIT 0 qual_c31_acquire_asan_zc1
++ env Q36_GQ_ZC=0 ./build/c31-03c-r1/qual-c31-acquire-b
+EXIT 0 qual_c31_acquire_b_zc0
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 ./build/c31-03c-r1/qual-c31-acquire-b-asan
+EXIT 0 qual_c31_acquire_b_asan_zc0
++ env Q36_GQ_ZC=1 ./build/c31-03c-r1/qual-c31-acquire-b
+EXIT 0 qual_c31_acquire_b_zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 ./build/c31-03c-r1/qual-c31-acquire-b-asan
+EXIT 0 qual_c31_acquire_b_asan_zc1
++ env Q36_GQ_ZC=0 ./build/c31-03c-r1/qual-c31-acquire-c
+EXIT 0 qual_c31_acquire_c_zc0
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 ./build/c31-03c-r1/qual-c31-acquire-c-asan
+EXIT 0 qual_c31_acquire_c_asan_zc0
++ env Q36_GQ_ZC=1 ./build/c31-03c-r1/qual-c31-acquire-c
+EXIT 0 qual_c31_acquire_c_zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 ./build/c31-03c-r1/qual-c31-acquire-c-asan
+EXIT 0 qual_c31_acquire_c_asan_zc1
++ env Q36_GQ_ZC=0 ./build/c31-03c-r1/qual-c31-acquire-r1
+EXIT 0 qual_c31_acquire_r1_zc0
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 ./build/c31-03c-r1/qual-c31-acquire-r1-asan
+EXIT 0 qual_c31_acquire_r1_asan_zc0
++ env Q36_GQ_ZC=1 ./build/c31-03c-r1/qual-c31-acquire-r1
+EXIT 0 qual_c31_acquire_r1_zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 ./build/c31-03c-r1/qual-c31-acquire-r1-asan
+EXIT 0 qual_c31_acquire_r1_asan_zc1
+SHA256SUMS 1

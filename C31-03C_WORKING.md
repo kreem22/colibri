@@ -1,6 +1,6 @@
-# C31-03C — Guarded Acquisition Integration and Safety Closure (working record)
+# C31-03C-R1 — Acquisition Integrity and Qualification Closure (working record)
 
-**Baseline (verified):** e2b7c87da4345b8657670f9c550c362fa4e95ed3 @
+**Authorized baseline:** `17ed7f1b6d89102e4db90fe89fd1c4200c65f2d8` @
 exp/c31-01-cooperative-prefill (worktree ~/colibri/worktrees/c31-01a).
 
 **Protected refs (must remain unchanged):**
@@ -8,26 +8,33 @@ exp/c31-01-cooperative-prefill (worktree ~/colibri/worktrees/c31-01a).
 - review/C30E-F01-ownership = 9b8a4ad8a7c8f289f21fece444238a43fee6e1d3
 - exp/pre-c31-05-phase-workers = 2b468176c9ac0368370fbbc700b426a593185887
 
-**Objective:** move the qualified acquisition concept into one guarded
-experimental execution path. No production default changes.
+**Objective:** correct the independently identified F01-F07 defects in the
+actual integrated acquisition implementation. No redesign, no new
+orchestration, no eligibility expansion, no production default changes.
 
-**Opt-in:** COLI_C31_DRY=1 AND COLI_C31_ACQUIRE=1.
+**Opt-in:** COLI_C31_DRY=1 AND COLI_C31_ACQUIRE=1 (evaluated live on every call).
 
 ## Phases
-- [x] F01 — reproduce admission defect (cap=1, A absent, B resident); fix simultaneous securability.
-- [x] F02 — ownership/atomicity contract (reservation under lock).
-- [x] F03 — accounting separation (one logical demand access per expert).
-- [x] F04 — dispatch boundary (REFUSED/COMPLETED/FAILED; no replay after post-dispatch failure).
-- [x] F05 — integrated qualification via moe_gq_run.
-- [x] Qualification — preserve C31-03A/B controls; normal + fail-fast ASan/UBSan.
-- [x] Evidence + publication — archive, commits, push, verify.
+- [x] F01 — reproduce hold leak on baseline; independent per-expert ownership;
+      four residency combinations; scratch/helper/rollback; sentinel handling.
+- [x] F02 — remove cached gate; independent-process A/A2/B/C qualification;
+      positive participation controls and negative controls.
+- [x] F03 — refuse queued/loading pair experts; deterministic PILOT interleavings.
+- [x] F04 — refuse busy A and busy B; preserve representation checks and verify
+      post-acquisition pre-dispatch representation.
+- [x] F05 — reconcile canonical accounting; preparation counters separate from
+      completed cooperative execution.
+- [x] F06 — recoverable experimental slot allocation with bounded fault
+      injection; canonical fatal behavior untouched.
+- [x] F07 — preserve all qualification suites; normal and fail-fast
+      ASan/UBSan (-fno-sanitize-recover=all); explicit skips.
+- [x] Evidence + publication — archive, separate commits, push, verify.
 
-**Actual remote HEAD:** `858c0778e4267ae9edc2ae32ec1bfbfb82f0cd5b` (fork/exp/c31-01-cooperative-prefill)
-**Protected refs verified unchanged:**
-- feature-C30E-CCTV = 0c6f18b4a2b3286a69a0f51d4952a1166cecf7b5
-- review/C30E-F01-ownership = 9b8a4ad8a7c8f289f21fece444238a43fee6e1d3
-- exp/pre-c31-05-phase-workers = 2b468176c9ac0368370fbbc700b426a593185887
+**Implementation commit:** 58eb9edeb299cfbc9e7d4930b3bf8a2c16dad23d
+**Actual remote HEAD:** (recorded in append-only handover after push)
+**Protected refs verified unchanged:** see handover append.
 
 ## Constraints
 No real-model launches; no Metal dispatches; no production eligibility expansion;
-no production default changes; no CCTV/R3 changes; preserve Brewer config and state.
+no production default changes; no CCTV/R3 changes; preserve Brewer config/state.
+R3 remains STOPPED. STOP FOR INDEPENDENT REVIEW.

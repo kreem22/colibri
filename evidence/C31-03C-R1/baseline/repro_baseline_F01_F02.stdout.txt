@@ -1,0 +1,2 @@
+F01 result=C31_REFUSED A.busy=1 B.busy=1 published_A=1 published_B=1
+F02 same_process dry=0 acquire=1 canonical_pairs=0 experimental_pairs=0 pair_delta=0 byte_identical=true

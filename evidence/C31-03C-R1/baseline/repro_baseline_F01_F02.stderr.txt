@@ -1,0 +1,3 @@
+[gguf] colibri container: experts packed, one read each (layer 0 gate IQ2_XXS up IQ2_XXS down IQ3_XXS, 0.06 MB)
+[gguf] colibri container: experts packed, one read each (layer 0 gate IQ2_XXS up IQ2_XXS down IQ3_XXS, 0.06 MB)
+[gguf] colibri container: experts packed, one read each (layer 0 gate IQ2_XXS up IQ2_XXS down IQ3_XXS, 0.06 MB)
