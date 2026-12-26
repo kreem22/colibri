@@ -164,6 +164,19 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(len(ledger.read_text().splitlines()), 1)
         self.assertFalse((self.campaign / "A0").exists())
 
+    def test_f01_invalid_identity_refused(self):
+        campaign2 = Path(self.temp.name) / "campaign2"
+        with self.assertRaises(r.Refusal):
+            r.init(campaign2, {})
+
+    def test_f02_material_interference_and_f03_coverage(self):
+        for arm in r.ORDER:
+            self.run_arm(arm)
+        analysis = json.loads((self.campaign / "analysis.json").read_text())
+        self.assertIn("whole_prefill_threshold_met_conditionally", analysis["criteria"])
+        self.assertIn("local_economic_verdict", analysis["criteria"])
+        self.assertIn("instrumentation_note", analysis["criteria"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

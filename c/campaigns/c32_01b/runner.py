@@ -96,6 +96,8 @@ def locked(campaign):
 
 
 def init(campaign, identity):
+    require(isinstance(identity, dict) and "stable" in identity, "invalid campaign identity structure")
+    require(isinstance(identity["stable"], dict) and len(identity["stable"]) > 0, "missing stable campaign bindings")
     campaign.mkdir(mode=0o700)
     (campaign / "lock").touch(exist_ok=False)
     (campaign / "ledger.jsonl").touch(exist_ok=False)
@@ -635,8 +637,24 @@ def analyze(campaign):
                          call_interval["reduction_lower"] >= 0.05
                          if call_interval is not None else None),
                      "whole_prefill_threshold_met_conditionally": (
-                         prefill_interval["reduction_lower"] >= 0.01
-                         if prefill_interval is not None else None),
+                         prefill_interval is not None and
+                         prefill_interval["reduction_lower"] >= 0.01 and
+                         not any(
+                             abs(native_sums[on] / native_sums[off] - 1.0) >= 0.01
+                             for off, on in (("A0", "A1"), ("B0", "B1"))
+                         )
+                         if prefill_interval is not None else None
+                     ),
+                     "matching_coverage_sufficient": len(prefill_request_blocks) >= 8,
+                     "local_economic_verdict": (
+                         "affirmative" if (prefill_interval is not None and
+                                           prefill_interval["reduction_lower"] >= 0.01 and
+                                           len(prefill_request_blocks) >= 8 and
+                                           not any(abs(native_sums[on] / native_sums[off] - 1.0) >= 0.01
+                                                   for off, on in (("A0", "A1"), ("B0", "B1"))))
+                         else "inconclusive"
+                     ),
+                     "instrumentation_note": "B0 and B1 retain C31 diagnostics; policy comparison includes their cost, and B0 is not described as entirely instrumentation-free.",
                      "thresholds_provisional": True},
     }
     write_new(campaign / "analysis.json", result)
