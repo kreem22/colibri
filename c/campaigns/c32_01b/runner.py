@@ -193,6 +193,10 @@ def _span(record, name, positive=False):
     return span
 
 
+def _encloses(parent, child):
+    return parent[0] <= child[0] <= child[1] <= parent[1]
+
+
 def observer_records(log, enabled, arm):
     calls, prefills = _json_events(log)
     if not enabled:
@@ -227,8 +231,10 @@ def observer_records(log, enabled, arm):
                 type(r.get("routed_rows")) is int and r["routed_rows"] > 0 and
                 type(r.get("nonempty_groups")) is int and r["nonempty_groups"] > 0,
                 "incomplete/malformed grouped-call record")
-        for name in ("selection", "grouped_call_wall"):
-            _span(r, name, positive=(name == "grouped_call_wall"))
+        group_wall = _span(r, "grouped_call_wall", positive=True)
+        selection = _span(r, "selection")
+        require(_encloses(group_wall, selection),
+                "selection interval escapes grouped-call parent")
         selected = r.get("selected_experts")
         widths = r.get("selected_widths")
         require(isinstance(selected, list) and len(selected) == 2 and
@@ -239,10 +245,14 @@ def observer_records(log, enabled, arm):
             require(selected[1] >= 0 and all(x > 0 for x in widths) and
                     type(r.get("pair_rows")) is int and r["pair_rows"] == sum(widths),
                     "invalid selected-pair dimensions")
-            _span(r, "pair_wall", positive=True)
+            pair_wall = _span(r, "pair_wall", positive=True)
+            require(_encloses(group_wall, pair_wall) and
+                    selection[1] <= pair_wall[0],
+                    "selected-pair interval escapes grouped-call/selection order")
             if r.get("following_groups", 0) > 0:
                 continuation = _span(r, "canonical_continuation")
-                require(continuation[0] >= _span(r, "pair_wall", True)[1],
+                require(continuation[0] >= pair_wall[1] and
+                        _encloses(group_wall, continuation),
                         "canonical continuation overlaps selected pair")
             for key in ("cache_observed", "cache_pre_resident"):
                 require(isinstance(r.get(key), list) and len(r[key]) == 2 and
@@ -258,13 +268,29 @@ def observer_records(log, enabled, arm):
                 require(r.get("outcome") == "canonical" and
                         r.get("selection_observer_only") is True,
                         "canonical observer changed execution policy")
-            elif r.get("outcome") == "completed":
+            else:
+                require(r.get("selection_observer_only") is False,
+                        "cooperative arm used observer-only selection")
+            if arm.startswith("B") and r.get("outcome") == "completed":
+                component_spans = []
                 for name in ("admission", "acquisition", "scratch_allocation",
                              "worker_configuration", "helper_worker_configuration",
                              "helper_creation", "caller_body", "helper_body",
                              "completion_join", "worker_restore", "ordered_accumulation",
                              "scratch_release", "ownership_release"):
-                    _span(r, name)
+                    component_spans.append(_span(r, name))
+                require(all(_encloses(pair_wall, span) for span in component_spans),
+                        "cooperative component interval escapes selected-pair parent")
+            if arm.startswith("A") or r.get("outcome") == "refused":
+                releases = r.get("timing_ns", {}).get("canonical_owner_release")
+                require(isinstance(releases, list) and len(releases) == 2,
+                        "missing canonical ownership-release intervals")
+                for release in releases:
+                    require(isinstance(release, list) and len(release) == 2 and
+                            all(type(x) is int and x > 0 for x in release) and
+                            release[1] >= release[0] and
+                            _encloses(pair_wall, release),
+                            "invalid canonical ownership-release interval")
         else:
             require(r.get("outcome") == "no_candidate", "unexpected no-candidate outcome")
         grouped[rid].append(r)
