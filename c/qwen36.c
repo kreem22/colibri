@@ -9066,11 +9066,10 @@ static C31Result c31_acquire_pair_attempt(Model *m, int layer, int S, int D, int
                     s->eid = -1;
                     o.s[k] = s;
                     o.reserved[k] = 1; o.free_res[k] = 1;
-                    int alloc_attempts_before = 0;
 #ifdef COLI_C31_QUAL_TEST
                     extern int c31_qual_slot_alloc_attempts;
                     extern int c31_qual_slot_alloc_successes;
-                    alloc_attempts_before = c31_qual_slot_alloc_attempts;
+                    int alloc_attempts_before = c31_qual_slot_alloc_attempts;
 #endif
                     int alloc_ok = c31_slot_ensure_allocated(m, layer, s);
 #ifdef COLI_C31_QUAL_TEST
