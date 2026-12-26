@@ -1,0 +1,32 @@
+{
+  "identity": {
+    "canonical_manifest_sha256": "92d75c893251a2d79712b38f0439f52c10fd3ef0c55a637a192305b72bc41b83",
+    "client_sha256": "6a972b60ea7de9e2055e9866673201b1de34d3f9c1577b803fb20eebdd5154c0",
+    "engine_sha256": "155d9d887baddc0148a9e46cfc2a74ab3599b87e5c9b2bca9c685a6884b0aec2",
+    "engine_source_blob": "2bdecb4662b079abd1745ddba6418e7bf3034a69",
+    "experiment_switch_matrix": {
+      "A": {
+        "COLI_C31_ACQUIRE": "0",
+        "COLI_C31_DIAG": "0",
+        "COLI_C31_DRY": "0",
+        "COLI_C31_PAIR_POLICY": null
+      },
+      "B": {
+        "COLI_C31_ACQUIRE": "1",
+        "COLI_C31_DIAG": "1",
+        "COLI_C31_DRY": "1",
+        "COLI_C31_PAIR_POLICY": "adjacent"
+      }
+    },
+    "future_launch_budget": 2,
+    "gateway_entry_sha256": "3b851d546f5a363706f9d90653e4922701614b0d20842d2b88a4ab2ccb4b213f",
+    "gguf_sha256": "627e2b05f83088448e27861ec392d56efc2b178783cae5adfa4ad2d988441203",
+    "head": "afeb22359118e10fcb4179b56dadbe51142cc550",
+    "reference_runner_sha256": "ba830782b742c3467c1924cdfbcc416f886ed89ce2e20663e1de194eb0b3b895",
+    "runner_sha256": "b14a81a4bf55e55b6d4fb2eec1424e79b7f73407d46654d535fbb8385bd4d8e3",
+    "workload_sha256": "b63140312e1f1e611400550bf3dfc1b932c0660d9e47a628dd1fac30905e156f"
+  },
+  "launches_consumed": 0,
+  "live_campaign_initialized": false,
+  "preflight": "passed"
+}

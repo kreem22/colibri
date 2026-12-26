@@ -1,0 +1,19 @@
+{
+  "assignment": "C31-05A-R1",
+  "authorized_baseline": "edc7ce08a2885448c7dc279c3663b238cacbfb31",
+  "implementation_commit": "afeb22359118e10fcb4179b56dadbe51142cc550",
+  "repository": "kreem22/colibri",
+  "branch": "exp/c31-01-cooperative-prefill",
+  "source_blob": "2bdecb4662b079abd1745ddba6418e7bf3034a69",
+  "experimental_executable_sha256": "155d9d887baddc0148a9e46cfc2a74ab3599b87e5c9b2bca9c685a6884b0aec2",
+  "agent": "GitHub Copilot coding agent",
+  "actual_model_id": "Unavailable under Auto routing",
+  "provider": "GitHub Copilot Auto routing; underlying model provider unavailable",
+  "runtime_harness": "GitHub Copilot App local CLI project session on macOS",
+  "reasoning_mode": "Auto; underlying mode unavailable",
+  "session": "RESUMED",
+  "model_launches_consumed": 0,
+  "metal_dispatches_consumed": 0,
+  "live_campaign_initialized": false,
+  "performance_qualification": false
+}
