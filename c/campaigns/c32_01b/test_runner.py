@@ -179,12 +179,61 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("verdicts", analysis)
 
     def test_f01_engine_substitution_refused(self):
-        os.environ["C32_TEST_SUBSTITUTE_ENGINE"] = "1"
+        # Genuine executable substitution fixture: a substituted binary must be
+        # refused by the corrected identity mechanism.
+        import tempfile as _tf
+        with _tf.TemporaryDirectory() as td:
+            substituted = Path(td) / "substituted-engine"
+            substituted.write_bytes(b"not-the-qualified-binary")
+            substituted.chmod(0o755)
+            original = r.ENGINE
+            try:
+                r.ENGINE = substituted
+                with self.assertRaisesRegex(r.Refusal, "identity mismatch"):
+                    r._verify_engine_identity()
+            finally:
+                r.ENGINE = original
+
+    def test_f02_verdicts_and_f03_coverage(self):
+        for arm in r.ORDER:
+            self.run_arm(arm)
+        analysis = json.loads((self.campaign / "analysis.json").read_text())
+        verdicts = analysis["verdicts"]
+        # Separate verdicts preserved
+        self.assertIn("pair_economic_verdict", verdicts)
+        self.assertIn("selected_call_economic_verdict", verdicts)
+        self.assertIn("whole_prefill_economic_verdict", verdicts)
+        # F02: explicit consistency and interference verdicts
+        self.assertIn("observer_on_off_consistency_verdict", verdicts)
+        self.assertIn("observer_interference_verdict", verdicts)
+        self.assertIn("insufficient_matching_verdict", verdicts)
+        # F03-A: coverage is a ratio, not an absolute count
+        self.assertIn("pair_coverage", analysis["criteria"])
+        self.assertIn("call_coverage", analysis["criteria"])
+        self.assertGreaterEqual(analysis["criteria"]["pair_coverage"], 0.8)
+        self.assertGreaterEqual(analysis["criteria"]["call_coverage"], 0.8)
+        self.assertEqual(verdicts["insufficient_matching_verdict"], "sufficient")
+
+    def test_f03_b_single_observation_yields_no_interval(self):
+        # A single usable observation must not produce a confidence interval
+        self.assertIsNone(r._conditional_block_interval([{"artifact_id": "a", "repetition": 1, "canonical_wall_ns": 1, "cooperative_wall_ns": 1}]))
+        self.assertIsNone(r._conditional_block_interval([]))
+
+    def test_f04_watchdog_stops_owned_subprocess(self):
+        import subprocess as sp
+        watchdog = r._ResourceWatchdog(1, poll=0.05)
+        proc = sp.Popen(["sleep", "5"])
+        watchdog.pids.append(proc.pid)
+        watchdog.start()
         try:
-            with self.assertRaises(r.Refusal):
-                r.real_spec("A0")["preflight"]()
+            # limit of 1 byte forces a stop
+            import time as _t
+            _t.sleep(0.5)
+            self.assertIsNotNone(watchdog.stop_reason)
         finally:
-            os.environ.pop("C32_TEST_SUBSTITUTE_ENGINE", None)
+            watchdog.stop()
+            proc.terminate()
+            proc.wait(timeout=5)
 
     def test_f04_resource_monitoring_recorded(self):
         self.run_arm("A0")

@@ -8265,7 +8265,7 @@ static void c32_econ_emit_prefill(void) {
                 "\"selected_widths\":[%d,%d],\"pair_rows\":%d,\"selected_position\":%d,"
                 "\"preceding_groups\":%d,\"following_groups\":%d,"
                 "\"selection_observer_only\":%s,\"cache_observed\":[%s,%s],"
-                "\"cache_pre_resident\":[%s,%s],\"cache_pre_slot\":[%d,%d],"
+                "\"cache_pre_resident\":[%s,%s],\"cache_pre_slot\":[%d,%d],\"cache_pre_pair_resident\":%s,"
                 "\"cache_hit\":[%s,%s],\"cache_miss\":[%s,%s],\"cache_load\":[%s,%s],"
                 "\"cache_slot\":[%d,%d],\"outcome\":\"%s\",\"incomplete\":%s,"
                 "\"timing_ns\":{\"selection\":[%llu,%llu],\"pair_wall\":[%llu,%llu],"
@@ -8291,6 +8291,7 @@ static void c32_econ_emit_prefill(void) {
                 r->cache_pre_resident[0] ? "true" : "false",
                 r->cache_pre_resident[1] ? "true" : "false",
                 r->cache_pre_slot[0], r->cache_pre_slot[1],
+                r->cache_pre_pair_resident ? "true" : "false",
                 r->cache_hit[0] ? "true" : "false", r->cache_hit[1] ? "true" : "false",
                 r->cache_miss[0] ? "true" : "false", r->cache_miss[1] ? "true" : "false",
                 r->cache_load[0] ? "true" : "false", r->cache_load[1] ? "true" : "false",

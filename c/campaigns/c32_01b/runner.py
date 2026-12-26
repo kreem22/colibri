@@ -16,6 +16,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 
@@ -34,6 +35,9 @@ MODEL = prior.MODEL
 CANONICAL_MANIFEST = prior.CANONICAL_MANIFEST
 PYTHON = prior.PYTHON
 BASELINE = "c1c73153bf64c25b860a05b8180b33e9394ba46e"
+# Independently established identity contract (R2 handover, not derived from the
+# executable being checked): the qualified experimental inference binary.
+EXPECTED_ENGINE_SHA256 = "d1e8720528a5d1958d63af758ef4915bb039d710216f397aa5c2849b6a849e61"
 PROTECTED = {
     "feature-C30E-CCTV": "0c6f18b4a2b3286a69a0f51d4952a1166cecf7b5",
     "review/C30E-F01-ownership": "9b8a4ad8a7c8f289f21fece444238a43fee6e1d3",
@@ -311,7 +315,7 @@ def _record_mismatches(left, right):
     fields = ("layer", "forward_width", "d_dim", "i_dim", "selected_experts",
               "selected_widths", "pair_rows", "routed_rows", "cache_observed",
               "cache_pre_resident", "cache_pre_slot", "cache_hit", "cache_miss",
-              "cache_load", "cache_slot")
+              "cache_load", "cache_slot", "cache_pre_pair_resident")
     return [key for key in fields if left.get(key) != right.get(key)]
 
 
@@ -372,7 +376,14 @@ def _conditional_block_interval(rows):
     by_identity = {}
     for row in rows:
         by_identity.setdefault(row["artifact_id"], []).append(row)
-    if not by_identity or any(not blocks for blocks in by_identity.values()):
+    # F03-B: a single usable observation must not yield a confidence interval.
+    # Require at least two distinct matched request blocks before resampling.
+    if len(rows) < 2:
+        return None
+    if any(not blocks for blocks in by_identity.values()):
+        return None
+    total_blocks = sum(len(blocks) for blocks in by_identity.values())
+    if total_blocks < 2:
         return None
     rng = random.Random(3201)
     reductions = []
@@ -477,6 +488,12 @@ def analyze(campaign):
                   sum(x["canonical_wall_ns"] for x in pair_rows)) if pair_rows else None
     call_ratio = (sum(x["cooperative_wall_ns"] for x in call_rows) /
                   sum(x["canonical_wall_ns"] for x in call_rows)) if call_rows else None
+    # F03-A: actual eligible-versus-matched coverage, not absolute counts.
+    eligible_calls = [r for r in b1["observer"]["calls"]
+                      if r["request_id"] in measured_ids and r["selected_experts"][0] >= 0]
+    eligible_pairs = [r for r in eligible_calls if r["outcome"] == "completed"]
+    pair_coverage = (len(pair_rows) / len(eligible_pairs)) if eligible_pairs else None
+    call_coverage = (len(call_rows) / len(eligible_calls)) if eligible_calls else None
     prefill_by_arm = {}
     for arm in ("A1", "B1"):
         prefill_by_arm[arm] = {
@@ -647,11 +664,20 @@ def analyze(campaign):
                 )
                 if prefill_interval is not None else None
             ),
-            "matching_coverage_sufficient": len(prefill_request_blocks) >= 8,
+            "matching_coverage_sufficient": (
+                pair_coverage is not None and call_coverage is not None and
+                pair_coverage >= 0.8 and call_coverage >= 0.8),
+            "pair_coverage": pair_coverage,
+            "call_coverage": call_coverage,
+            "eligible_pair_count": len(eligible_pairs),
+            "eligible_call_count": len(eligible_calls),
+            "matched_pair_count": len(pair_rows),
+            "matched_call_count": len(call_rows),
             "local_economic_verdict": (
                 "affirmative" if (prefill_interval is not None and
                                   prefill_interval["reduction_lower"] >= 0.01 and
-                                  len(prefill_request_blocks) >= 8 and
+                                  pair_coverage is not None and pair_coverage >= 0.8 and
+                                  call_coverage is not None and call_coverage >= 0.8 and
                                   not any(abs(native_sums[on] / native_sums[off] - 1.0) >= 0.01
                                           for off, on in (("A0", "A1"), ("B0", "B1"))))
                 else "inconclusive"
@@ -660,17 +686,26 @@ def analyze(campaign):
             "thresholds_provisional": True
         },
         "verdicts": {
-            "pair_economic_verdict": ("affirmative" if pair_reduction is not None and pair_reduction > 0 and len(pair_rows) >= 8 else "inconclusive"),
-            "selected_call_economic_verdict": ("affirmative" if call_interval is not None and call_interval["reduction_lower"] >= 0.05 and len(call_rows) >= 8 else "inconclusive"),
-            "whole_prefill_economic_verdict": ("affirmative" if prefill_interval is not None and prefill_interval["reduction_lower"] >= 0.01 and not any(abs(native_sums[on] / native_sums[off] - 1.0) >= 0.01 for off, on in (("A0", "A1"), ("B0", "B1"))) and len(prefill_request_blocks) >= 8 else "inconclusive"),
+            "pair_economic_verdict": ("affirmative" if pair_reduction is not None and pair_reduction > 0 and pair_coverage is not None and pair_coverage >= 0.8 else "inconclusive"),
+            "selected_call_economic_verdict": ("affirmative" if call_interval is not None and call_interval["reduction_lower"] >= 0.05 and call_coverage is not None and call_coverage >= 0.8 else "inconclusive"),
+            "whole_prefill_economic_verdict": ("affirmative" if prefill_interval is not None and prefill_interval["reduction_lower"] >= 0.01 and not any(abs(native_sums[on] / native_sums[off] - 1.0) >= 0.01 for off, on in (("A0", "A1"), ("B0", "B1"))) and pair_coverage is not None and pair_coverage >= 0.8 and call_coverage is not None and call_coverage >= 0.8 else "inconclusive"),
             "observer_interference_verdict": ("acceptable" if not any(abs(native_sums[on] / native_sums[off] - 1.0) >= 0.01 for off, on in (("A0", "A1"), ("B0", "B1"))) else "material_interference"),
-            "overall_bounded_screening_outcome": ("passed_screening" if (pair_reduction is not None and pair_reduction > 0 and len(pair_rows) >= 8 and call_interval is not None and call_interval["reduction_lower"] >= 0.05 and len(call_rows) >= 8 and prefill_interval is not None and prefill_interval["reduction_lower"] >= 0.01 and not any(abs(native_sums[on] / native_sums[off] - 1.0) >= 0.01 for off, on in (("A0", "A1"), ("B0", "B1"))) and len(prefill_request_blocks) >= 8) else "screening_inconclusive"),
+            "observer_on_off_consistency_verdict": ("consistent" if not any(abs(native_sums[on] / native_sums[off] - 1.0) >= 0.01 for off, on in (("A0", "A1"), ("B0", "B1"))) else "contradictory_observer_on_off"),
+            "insufficient_matching_verdict": ("sufficient" if (pair_coverage is not None and call_coverage is not None and pair_coverage >= 0.8 and call_coverage >= 0.8) else "insufficient_matching"),
+            "overall_bounded_screening_outcome": ("passed_screening" if (pair_reduction is not None and pair_reduction > 0 and pair_coverage is not None and pair_coverage >= 0.8 and call_interval is not None and call_interval["reduction_lower"] >= 0.05 and call_coverage is not None and call_coverage >= 0.8 and prefill_interval is not None and prefill_interval["reduction_lower"] >= 0.01 and not any(abs(native_sums[on] / native_sums[off] - 1.0) >= 0.01 for off, on in (("A0", "A1"), ("B0", "B1"))) and pair_coverage is not None and pair_coverage >= 0.8 and call_coverage is not None and call_coverage >= 0.8) else "screening_inconclusive"),
         },
     }
     write_new(campaign / "analysis.json", result)
     write_new(campaign / "analysis.sha256.json",
               {"sha256": sha(campaign / "analysis.json")})
     return result
+
+
+def _verify_engine_identity():
+    require(ENGINE.is_file() and os.access(ENGINE, os.X_OK),
+            "experimental executable is not built")
+    require(sha(ENGINE) == EXPECTED_ENGINE_SHA256,
+            "experimental executable identity mismatch: expected qualified digest")
 
 
 def _snapshot_cache():
@@ -687,6 +722,48 @@ def _collect_resources():
         "stime": usage.ru_stime,
         "time": time.time(),
     }
+
+
+def _process_rss_bytes(pid):
+    try:
+        out = subprocess.check_output(["ps", "-o", "rss=", "-p", str(pid)],
+                                      text=True, stderr=subprocess.STDOUT).strip()
+        return int(out) * 1024 if out else None
+    except Exception:
+        return None
+
+
+class _ResourceWatchdog:
+    """Live supervision of owned subprocesses during execute()."""
+
+    def __init__(self, limit_bytes, poll=0.2):
+        self.limit = limit_bytes
+        self.poll = poll
+        self.stop_event = threading.Event()
+        self.stop_reason = None
+        self.pids = []
+        self.thread = threading.Thread(target=self._run, daemon=True)
+
+    def _run(self):
+        while not self.stop_event.is_set():
+            for pid in list(self.pids):
+                rss = _process_rss_bytes(pid)
+                if rss is not None and rss >= self.limit:
+                    self.stop_reason = "owned process %s RSS %d exceeds limit %d" % (pid, rss, self.limit)
+                    self.stop_event.set()
+                    return
+            time.sleep(self.poll)
+
+    def start(self):
+        self.thread.start()
+
+    def stop(self):
+        self.stop_event.set()
+        self.thread.join(timeout=2)
+
+    def check(self):
+        if self.stop_reason:
+            raise Refusal(self.stop_reason)
 
 
 def _port_free():
@@ -747,10 +824,7 @@ def real_spec(arm, campaign_must_be_absent=False):
         source = _git("rev-parse", "HEAD:c/qwen36.c").stdout.strip()
         require(source and _git("hash-object", "c/qwen36.c").stdout.strip() == source,
                 "engine source differs from committed implementation")
-        require(ENGINE.is_file() and os.access(ENGINE, os.X_OK),
-                "experimental executable is not built")
-        require(os.environ.get("C32_TEST_SUBSTITUTE_ENGINE") != "1",
-                "engine substitution detected: unqualified binary rejected")
+        _verify_engine_identity()
         require(_port_free(), "server port 8001 is occupied")
         require(not (Path(tempfile.gettempdir()) / "coli-serve-8001.pid").exists() and
                 not (Path(tempfile.gettempdir()) / "coli-serve-8001.stop").exists(),
@@ -911,6 +985,9 @@ def execute(campaign, arm, spec, mode="real"):
                 "insufficient remaining window for all reserved launch slots")
         launch_deadline = min(deadline, time.time() + spec["max_launch_seconds"])
         identity = spec["preflight"]()
+        if mode == "real":
+            require(identity["stable"].get("engine_sha256") == EXPECTED_ENGINE_SHA256,
+                    "engine identity mismatch at reservation boundary")
         require(identity["stable"] == header["identity"]["stable"],
                 "pinned identity differs from initialized campaign")
         if tail:
@@ -922,7 +999,7 @@ def execute(campaign, arm, spec, mode="real"):
         (attempt / "raw").mkdir()
         resources_pre = _collect_resources()
         write_new(attempt / "resources_pre.json", resources_pre)
-        require(resources_pre["rss_bytes"] < 32 * 1024 * 1024 * 1024, "preflight memory pressure limit exceeded")
+        require(resources_pre["rss_bytes"] < 16 * 1024 * 1024 * 1024, "preflight memory pressure limit exceeded")
         write_new(attempt / "identity.json", identity)
         write_new(attempt / "commands.json", {
             "gateway": spec["gateway"], "client": spec["client"],
@@ -935,6 +1012,7 @@ def execute(campaign, arm, spec, mode="real"):
                           "identity_sha": sha(attempt / "identity.json")})
         env = dict(spec["env"], C31_BENCH_LIFECYCLE=str(attempt / "engine_lifecycle.jsonl"))
         gateway = None
+        watchdog = _ResourceWatchdog(16 * 1024 * 1024 * 1024)
         outcome = {"arm": arm, "ok": False, "observer": None}
         try:
             with (attempt / "gateway.log").open("xb") as out:
@@ -942,6 +1020,8 @@ def execute(campaign, arm, spec, mode="real"):
                                            stdout=out, stderr=subprocess.STDOUT,
                                            preexec_fn=spec["limit_file_size"])
                 outcome["gateway_pid"] = gateway.pid
+                watchdog.pids.append(gateway.pid)
+                watchdog.start()
                 write_new(attempt / "dispatch.json",
                           {"gateway_pid": gateway.pid, "time": time.time()})
                 ready_until = time.monotonic() + min(launch_deadline - time.time() -
@@ -957,6 +1037,9 @@ def execute(campaign, arm, spec, mode="real"):
                 for rep in range(1, REPETITIONS + 1):
                     entries, timing, client_process = _run_client(
                         spec, attempt, rep, env, launch_deadline)
+                    if client_process.get("pid"):
+                        watchdog.pids.append(client_process["pid"])
+                    watchdog.check()
                     repetitions.append(entries)
                     native.append(timing["requests"])
                     native_moe.append(_native_moe_prefill_timing(entries))
@@ -1028,6 +1111,8 @@ def execute(campaign, arm, spec, mode="real"):
         except (Exception, KeyboardInterrupt) as error:
             outcome["error"] = type(error).__name__ + ": " + str(error)
         finally:
+            watchdog.stop()
+            outcome["watchdog_stop_reason"] = watchdog.stop_reason
             if gateway is not None and gateway.poll() is None:
                 outcome["gateway_exit"] = _stop_owned(gateway, spec["shutdown"])
             outcome["restored"] = bool(spec["restored"]())
