@@ -57,3 +57,21 @@ are preserved verbatim under
 `~/colibri/Colibri-Research-Archive/C31-04A/preliminary/`; they are superseded
 by the committed final `r4` qualification and are kept outside the repository
 to avoid publishing redundant 129 MiB of interim logs.
+
+## Entry 3 — first publication push verification
+
+On 2026-12-26, evidence commit
+`a6918799b727b3d92bfc567421f44c3d5422b88a` was pushed to
+`fork` (`https://github.com/kreem22/colibri.git`) on the authorized branch
+`exp/c31-01-cooperative-prefill`. Immediately afterward, `git ls-remote`
+reported that exact remote HEAD. The protected refs still matched the
+authorized revisions: `feature-C30E-CCTV` at
+`0c6f18b4a2b3286a69a0f51d4952a1166cecf7b5`,
+`review/C30E-F01-ownership` at
+`9b8a4ad8a7c8f289f21fece444238a43fee6e1d3`, and
+`exp/pre-c31-05-phase-workers` at
+`2b468176c9ac0368370fbbc700b426a593185887`.
+
+This append is a separate evidence-only update; verify the branch again after
+publishing it. No model launches or Metal dispatches were made. Stop for
+independent review; R3 remains STOPPED.
