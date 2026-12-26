@@ -77,7 +77,7 @@ checksum manifest for it (additive, no historical rewrite).
 - [x] PHASE 6 — qualification: preserve 51 controls (rebuild + rerun
       qual_c31_acquire from committed source); new controls normal +
       fail-fast ASan/UBSan; limitations reported.
-- [ ] PHASE 7 — evidence + publication: archive under
+- [x] PHASE 7 — evidence + publication: archive under
       ~/colibri/Colibri-Research-Archive/C31-03B/ (source identity, build
       commands, executable checksums, raw results, failure evidence, economic
       reconciliation, SHA256SUMS); supplemental C31-03A manifest; separate
