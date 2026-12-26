@@ -1,0 +1,24 @@
+COMMAND: PYTHONDONTWRITEBYTECODE=1 python3 docs/experiments/evidence/C32-01A-R5A/baseline-bootstrap-reproduction.py
+{
+  "baseline_commit": "20f8d27f205898ea3f264fb925f52cbc3f1af645",
+  "baseline_runner_sha256": "0ceb43000f97da77f1b541113292c9d1af76e8895644fd48fc6ecfd051b657c0",
+  "exhaustive_two_draw_with_replacement": [
+    0.19999999999999996,
+    0.050000000000000044,
+    0.050000000000000044,
+    -0.10000000000000009
+  ],
+  "interval": {
+    "confidence": 0.95,
+    "distinct_blocks": 2,
+    "method": "paired percentile bootstrap resampling request blocks within request identity",
+    "reduction_lower": 0.050000000000000044,
+    "reduction_upper": 0.050000000000000044,
+    "resamples": 10000,
+    "scope": "conditional within the two observed launches; not a launch-level interval",
+    "seed": 3201
+  },
+  "unique_artifact_repetition_identities": 2
+}
+
+EXIT_STATUS: 0

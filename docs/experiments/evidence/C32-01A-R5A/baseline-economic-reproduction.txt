@@ -1,0 +1,13 @@
+COMMAND: PYTHONDONTWRITEBYTECODE=1 python3 docs/experiments/evidence/C32-01A-R5A/baseline-economic-reproduction.py
+{
+  "baseline_commit": "20f8d27f205898ea3f264fb925f52cbc3f1af645",
+  "baseline_overall_verdict": "passed_screening",
+  "baseline_runner_sha256": "0ceb43000f97da77f1b541113292c9d1af76e8895644fd48fc6ecfd051b657c0",
+  "observer_interference": "acceptable",
+  "observer_off_policy_contrast": 0.0019999999999997797,
+  "observer_on_policy_contrast": -0.010912698412698374,
+  "observer_policy_consistency": "contradictory_observer_on_off",
+  "whole_prefill_reduction": 0.09999999999999998
+}
+
+EXIT_STATUS: 0

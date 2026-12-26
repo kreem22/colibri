@@ -1,0 +1,33 @@
+COMMAND: (cd c/campaigns/c32_01b && PYTHONDONTWRITEBYTECODE=1 python3 test_runner.py -v)
+test_actual_analyzer_blocks_opposite_policy_contrasts (__main__.RunnerTests.test_actual_analyzer_blocks_opposite_policy_contrasts) ... ok
+test_actual_analyzer_material_interference_blocks_prefill_verdict (__main__.RunnerTests.test_actual_analyzer_material_interference_blocks_prefill_verdict) ... ok
+test_actual_analyzer_point_hurdle_does_not_replace_conservative_interval (__main__.RunnerTests.test_actual_analyzer_point_hurdle_does_not_replace_conservative_interval) ... ok
+test_bootstrap_matches_independent_exhaustive_two_block_reference (__main__.RunnerTests.test_bootstrap_matches_independent_exhaustive_two_block_reference) ... ok
+test_bootstrap_negative_controls_and_multiple_artifacts (__main__.RunnerTests.test_bootstrap_negative_controls_and_multiple_artifacts) ... ok
+test_cache_mismatches_are_retained_not_paired (__main__.RunnerTests.test_cache_mismatches_are_retained_not_paired) ... ok
+test_cache_slot_and_transition_mismatches_are_distinguished (__main__.RunnerTests.test_cache_slot_and_transition_mismatches_are_distinguished) ... ok
+test_coverage_asymmetry_duplicates_and_refusals (__main__.RunnerTests.test_coverage_asymmetry_duplicates_and_refusals) ... ok
+test_coverage_exact_thresholds_and_zero_population (__main__.RunnerTests.test_coverage_exact_thresholds_and_zero_population) ... ok
+test_economic_verdicts_use_conservative_hurdles_and_policy_consistency (__main__.RunnerTests.test_economic_verdicts_use_conservative_hurdles_and_policy_consistency) ... ok
+test_f01_engine_substitution_refused (__main__.RunnerTests.test_f01_engine_substitution_refused) ... ok
+test_f01_invalid_identity_refused (__main__.RunnerTests.test_f01_invalid_identity_refused) ... ok
+test_f02_material_interference_and_f03_coverage (__main__.RunnerTests.test_f02_material_interference_and_f03_coverage) ... ok
+test_f02_verdicts_and_f03_coverage (__main__.RunnerTests.test_f02_verdicts_and_f03_coverage) ... ok
+test_f03_b_single_observation_yields_no_interval (__main__.RunnerTests.test_f03_b_single_observation_yields_no_interval) ... ok
+test_f04_clean_execution_has_no_watchdog_stop (__main__.RunnerTests.test_f04_clean_execution_has_no_watchdog_stop) ... ok
+test_f04_gateway_resource_violation_during_readiness (__main__.RunnerTests.test_f04_gateway_resource_violation_during_readiness) ... ok
+test_f04_host_pressure_violation_stops_campaign (__main__.RunnerTests.test_f04_host_pressure_violation_stops_campaign) ... ok
+test_f04_resource_monitoring_recorded (__main__.RunnerTests.test_f04_resource_monitoring_recorded) ... ok
+test_f04_watchdog_stops_owned_subprocess (__main__.RunnerTests.test_f04_watchdog_stops_owned_subprocess) ... ok
+test_failed_client_is_recorded_and_campaign_stops (__main__.RunnerTests.test_failed_client_is_recorded_and_campaign_stops) ... ok
+test_four_launch_matrix_and_analysis (__main__.RunnerTests.test_four_launch_matrix_and_analysis) ... ok
+test_insufficient_window_refuses_before_reservation (__main__.RunnerTests.test_insufficient_window_refuses_before_reservation) ... ok
+test_interrupted_reservation_is_not_repaired (__main__.RunnerTests.test_interrupted_reservation_is_not_repaired) ... ok
+test_missing_duplicate_and_malformed_records_are_rejected (__main__.RunnerTests.test_missing_duplicate_and_malformed_records_are_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 25 tests in 9.277s
+
+OK
+
+EXIT_STATUS: 0

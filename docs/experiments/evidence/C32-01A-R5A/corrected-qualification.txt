@@ -1,0 +1,172 @@
+COMMAND: PYTHONDONTWRITEBYTECODE=1 python3 docs/experiments/evidence/C32-01A-R5A/qualification.py
+{
+  "actual_analyzer_controls": {
+    "material_observer_interference": {
+      "observer_interference": "material_interference",
+      "overall": "screening_inconclusive",
+      "whole_prefill_reduction": 0.09999999999999998,
+      "whole_prefill_verdict": "inconclusive"
+    },
+    "opposite_policy_contrasts": {
+      "observer_interference": "acceptable",
+      "observer_off_policy": 0.0019999999999997797,
+      "observer_on_off_consistency": "contradictory_observer_on_off",
+      "observer_on_policy": -0.010912698412698374,
+      "overall": "screening_inconclusive",
+      "whole_prefill_lower": 0.09999999999999998,
+      "whole_prefill_reduction": 0.09999999999999998,
+      "whole_prefill_verdict": "affirmative"
+    },
+    "point_hurdle_but_interval_fails": {
+      "conservative_hurdle_met": false,
+      "point_estimate_meets_5_percent": true,
+      "selected_call_lower": 0.04600000000000004,
+      "selected_call_reduction": 0.05500000000000005,
+      "verdict": "inconclusive"
+    }
+  },
+  "bootstrap_controls": {
+    "control": {
+      "artifact_strata": 1,
+      "confidence": 0.95,
+      "distinct_blocks": 2,
+      "method": "paired percentile bootstrap resampling repetition blocks within artifact strata",
+      "reduction_lower": -0.10000000000000009,
+      "reduction_upper": 0.19999999999999996,
+      "resamples": 10000,
+      "scope": "conditional within the two observed launches; not a launch-level interval",
+      "seed": 3201
+    },
+    "duplicate_identity_rejected": true,
+    "identical_multiple_artifact_strata": {
+      "artifact_strata": 2,
+      "confidence": 0.95,
+      "distinct_blocks": 4,
+      "method": "paired percentile bootstrap resampling repetition blocks within artifact strata",
+      "reduction_lower": 0.0,
+      "reduction_upper": 0.0,
+      "resamples": 10000,
+      "scope": "conditional within the two observed launches; not a launch-level interval",
+      "seed": 3201
+    },
+    "independent_exhaustive_reference": [
+      -0.10000000000000009,
+      0.050000000000000044,
+      0.050000000000000044,
+      0.19999999999999996
+    ],
+    "insufficient_repetitions": null,
+    "invalid_denominator_rejected": true,
+    "known_benefit": {
+      "artifact_strata": 1,
+      "confidence": 0.95,
+      "distinct_blocks": 2,
+      "method": "paired percentile bootstrap resampling repetition blocks within artifact strata",
+      "reduction_lower": 0.19999999999999996,
+      "reduction_upper": 0.19999999999999996,
+      "resamples": 10000,
+      "scope": "conditional within the two observed launches; not a launch-level interval",
+      "seed": 3201
+    },
+    "known_regression": {
+      "artifact_strata": 1,
+      "confidence": 0.95,
+      "distinct_blocks": 2,
+      "method": "paired percentile bootstrap resampling repetition blocks within artifact strata",
+      "reduction_lower": -0.19999999999999996,
+      "reduction_upper": -0.19999999999999996,
+      "resamples": 10000,
+      "scope": "conditional within the two observed launches; not a launch-level interval",
+      "seed": 3201
+    },
+    "nonfinite_timing_rejected": true,
+    "null_effect": {
+      "artifact_strata": 1,
+      "confidence": 0.95,
+      "distinct_blocks": 2,
+      "method": "paired percentile bootstrap resampling repetition blocks within artifact strata",
+      "reduction_lower": 0.0,
+      "reduction_upper": 0.0,
+      "resamples": 10000,
+      "scope": "conditional within the two observed launches; not a launch-level interval",
+      "seed": 3201
+    },
+    "one_observation": null,
+    "zero_observations": null
+  },
+  "coverage_controls": {
+    "0%": {
+      "call_matching_coverage": 0.0,
+      "completed_pair_matching_coverage": 0.0,
+      "participation_coverage": 1.0,
+      "unmatched_canonical_record_count": 100
+    },
+    "100%": {
+      "call_matching_coverage": 1.0,
+      "completed_pair_matching_coverage": 1.0,
+      "participation_coverage": 1.0,
+      "unmatched_canonical_record_count": 0
+    },
+    "79%": {
+      "call_matching_coverage": 0.79,
+      "completed_pair_matching_coverage": 0.79,
+      "participation_coverage": 1.0,
+      "unmatched_canonical_record_count": 21
+    },
+    "80%": {
+      "call_matching_coverage": 0.8,
+      "completed_pair_matching_coverage": 0.8,
+      "participation_coverage": 1.0,
+      "unmatched_canonical_record_count": 20
+    },
+    "81%": {
+      "call_matching_coverage": 0.81,
+      "completed_pair_matching_coverage": 0.81,
+      "participation_coverage": 1.0,
+      "unmatched_canonical_record_count": 19
+    }
+  },
+  "coverage_edge_controls": {
+    "asymmetric_populations": {
+      "call_matching_coverage": 0.6666666666666666,
+      "canonical_selected": 6,
+      "cooperative_attempts": 4,
+      "pair_matching_coverage": 1.0,
+      "unmatched_cooperative_records": 2
+    },
+    "duplicate_record_rejected": true,
+    "missing_cooperative_record": {
+      "call_matching_coverage": 0.75,
+      "diagnostic_reconciliation_holds": false,
+      "mismatch": {
+        "call_id": 4,
+        "fields": [
+          "missing_cooperative"
+        ],
+        "request_id": 1
+      }
+    },
+    "refusals": {
+      "attempts": 4,
+      "call_matching_coverage": 1.0,
+      "completions": 0,
+      "pair_matching_coverage": null,
+      "refusals": 4
+    },
+    "zero_eligible_population": {
+      "call_matching_coverage": null,
+      "diagnostic_reconciliation_holds": true,
+      "pair_matching_coverage": null,
+      "participation_coverage": 0.0,
+      "selections": 0,
+      "structural_opportunities": 10
+    }
+  },
+  "scope": "deterministic Python fixtures only; no model or Metal launch",
+  "tested_sources": {
+    "c/campaigns/c32_01b/runner.py": "b8b5251857588e9ef626d9bacd5d93da755e3e2ade1987e908a203105973b9a2",
+    "c/campaigns/c32_01b/test_runner.py": "83eda6445274ef72f4b31bbf28bd0c6acc6f45df9b5a1085ea5fab228d55ad88"
+  }
+}
+
+EXIT_STATUS: 0
