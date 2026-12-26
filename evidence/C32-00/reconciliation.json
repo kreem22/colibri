@@ -1,0 +1,141 @@
+{
+  "schema_version": 1,
+  "assignment": "C32-00",
+  "title": "Cooperation Economics and Research Entry",
+  "repository": "kreem22/colibri",
+  "branch": "exp/c31-01-cooperative-prefill",
+  "authorized_baseline": "34573706d5fedaff84c5aaa8c716a7541c022244",
+  "accepted_implementation": "afeb22359118e10fcb4179b56dadbe51142cc550",
+  "protected_revisions": {
+    "feature-C30E-CCTV": "0c6f18b4a2b3286a69a0f51d4952a1166cecf7b5",
+    "review/C30E-F01-ownership": "9b8a4ad8a7c8f289f21fece444238a43fee6e1d3",
+    "exp/pre-c31-05-phase-workers": "2b468176c9ac0368370fbbc700b426a593185887"
+  },
+  "source_records": {
+    "campaign": "~/colibri/Colibri-Research-Archive/C31-05B/live/",
+    "published_evidence": "evidence/C31-05B/",
+    "pre_c31_research_commit": "2b468176c9ac0368370fbbc700b426a593185887",
+    "raw_archives_preserved_in_place": true
+  },
+  "c31_closure": {
+    "verdict": "bounded cooperation established",
+    "performance_qualification": false,
+    "production_qualification": false,
+    "source_or_policy_changes_in_c32_00": false
+  },
+  "c31_05b_observation": {
+    "arms": 2,
+    "requests_per_arm": 5,
+    "grouped_calls": 9240,
+    "prefill_calls": 240,
+    "unsupported_phase_calls": 9000,
+    "prefill_calls_without_candidates": 34,
+    "prefill_calls_with_candidates": 206,
+    "structural_candidate_instances": 1223,
+    "selected_attempts": 206,
+    "completed_pairs": 206,
+    "refusals": 0,
+    "post_dispatch_failures": 0,
+    "cooperative_groups": 412,
+    "canonical_preceding_groups": 6944,
+    "canonical_following_groups": 28391,
+    "nonempty_groups_total": 35747,
+    "selected_pair_rows": {
+      "first_group_rows": 2280,
+      "second_group_rows": 2273,
+      "combined_row_occurrences": 4553,
+      "total_routed_row_denominator_available": false,
+      "coverage_fraction": null
+    },
+    "coverage": {
+      "candidate_prefill_call_fraction": 0.8583333333333333,
+      "completed_prefill_call_fraction": 0.8583333333333333,
+      "completed_all_grouped_call_fraction": 0.022294372294372294,
+      "cooperative_group_count_fraction": 0.011525296528379724,
+      "routed_row_fraction_established": false,
+      "computational_cost_fraction_established": false,
+      "group_count_proportional_to_work_assumed": false
+    },
+    "preparation": {
+      "aggregate_elapsed_ms": 13.002,
+      "timed_attempts": 206,
+      "derived_partial_elapsed_ms_per_attempt": 0.06311650485436893,
+      "included": [
+        "group/safety checks",
+        "admission and reservation",
+        "cache-lock waits",
+        "expert reads and publication",
+        "representation checks",
+        "both scratch allocations"
+      ],
+      "excluded": [
+        "pair selection",
+        "preceding canonical work",
+        "kernel-selector initialization",
+        "helper creation",
+        "caller and helper computation",
+        "join",
+        "ordered accumulation",
+        "scratch free",
+        "ownership release",
+        "following canonical work"
+      ],
+      "is_total_cooperation_cost": false
+    },
+    "ownership": {
+      "hits": 0,
+      "misses": 412,
+      "loads": 412,
+      "owned_releases": 412,
+      "rollbacks": 0,
+      "successful_restoration": true
+    },
+    "requested_team_sizes": [3, 3],
+    "requested_aggregate_workers": 6,
+    "model_server_launches_in_historical_c31_05b": 2,
+    "metal_dispatches_in_historical_c31_05b": 0
+  },
+  "independently_recomputed_timing_sums": {
+    "native_moe_prefill_s": {
+      "A_canonical": 31.589887,
+      "B_cooperative": 31.561168,
+      "B_minus_A": -0.028719,
+      "relative_change_fraction": -0.000908481574063901
+    },
+    "native_prefill_s": {
+      "A_canonical": 45.597256,
+      "B_cooperative": 46.219212,
+      "B_minus_A": 0.621956,
+      "relative_change_fraction": 0.013639253706489643
+    },
+    "client_request_wall_s": {
+      "A_canonical": 97.553302207933,
+      "B_cooperative": 98.096962915995,
+      "B_minus_A": 0.543660708062,
+      "relative_change_fraction": 0.005573500914126229
+    },
+    "causal_performance_conclusion": "not established"
+  },
+  "counterfactuals": {
+    "equivalent_serial_pair_cost_estimable_from_existing_evidence": false,
+    "per_pair_cooperative_wall_measured": false,
+    "per_pair_serial_wall_measured": false,
+    "total_routed_row_coverage_estimable": false,
+    "workload_weighted_computational_cost_coverage_estimable": false
+  },
+  "c32_01_proposal": {
+    "name": "Instrumented paired canonical-versus-cooperative prefill crossover",
+    "paired_request_blocks_per_identity": 20,
+    "request_identities": 5,
+    "supervised_server_launch_ceiling": 4,
+    "supervised_window_minutes_ceiling": 60,
+    "retry_allowed": false,
+    "minimum_worthwhile_selected_call_reduction_fraction": 0.05,
+    "minimum_worthwhile_whole_prefill_reduction_fraction": 0.01,
+    "required_95_percent_paired_bootstrap_lower_bound_exceeds_each_threshold": true
+  },
+  "c32_00_resource_use": {
+    "model_server_launches": 0,
+    "metal_dispatches": 0
+  }
+}
