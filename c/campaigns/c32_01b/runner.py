@@ -400,46 +400,265 @@ def _launch_contrast(canonical_arm, cooperative_arm, arms):
 
 
 def _conditional_block_interval(rows):
-    # F03-B: unique block identities from the actual matched workload artifact
-    # and repetition identities; validate uniqueness before resampling.
     if not rows:
         return None
-    block_ids = [(row["artifact_id"], row["repetition"]) for row in rows]
-    require(all(row.get("artifact_id") is not None and row.get("repetition") is not None
-                for row in rows), "block identity missing artifact or repetition")
-    require(all(row.get("canonical_wall_ns", 0) > 0 and row.get("cooperative_wall_ns", 0) >= 0
-                for row in rows), "invalid or nonpositive timing denominator")
-    if len(block_ids) != len(set(block_ids)):
-        return None
-    by_identity = {}
+    block_ids = []
+    by_artifact = {}
     for row in rows:
-        by_identity.setdefault((row["artifact_id"], row["repetition"]), []).append(row)
-    # A single usable observation must not yield a confidence interval.
-    if len(rows) < 2:
+        artifact_id, repetition = row.get("artifact_id"), row.get("repetition")
+        require(isinstance(artifact_id, str) and artifact_id and
+                type(repetition) is int and 1 <= repetition <= REPETITIONS,
+                "block identity missing or outside frozen repetition range")
+        canonical = row.get("canonical_wall_ns")
+        cooperative = row.get("cooperative_wall_ns")
+        require(type(canonical) in (int, float) and math.isfinite(canonical) and
+                type(cooperative) in (int, float) and math.isfinite(cooperative) and
+                canonical > 0 and cooperative >= 0,
+                "invalid or nonfinite timing/denominator")
+        block_ids.append((artifact_id, repetition))
+        by_artifact.setdefault(artifact_id, []).append(row)
+    require(len(block_ids) == len(set(block_ids)),
+            "duplicate artifact/repetition block identity")
+    if len(rows) < REPETITIONS:
         return None
-    total_blocks = sum(len(blocks) for blocks in by_identity.values())
-    if total_blocks < 2:
+    expected_repetitions = set(range(1, REPETITIONS + 1))
+    if any({row["repetition"] for row in blocks} != expected_repetitions
+           for blocks in by_artifact.values()):
         return None
     rng = random.Random(3201)
     reductions = []
     for _ in range(10000):
         sample = []
-        for blocks in by_identity.values():
+        for blocks in by_artifact.values():
             sample.extend(blocks[rng.randrange(len(blocks))] for _ in blocks)
         canonical = sum(row["canonical_wall_ns"] for row in sample)
         cooperative = sum(row["cooperative_wall_ns"] for row in sample)
-        if canonical > 0:
-            reductions.append(1.0 - cooperative / canonical)
+        require(canonical > 0 and math.isfinite(canonical) and
+                math.isfinite(cooperative), "invalid bootstrap denominator")
+        reductions.append(1.0 - cooperative / canonical)
     if not reductions:
         return None
     reductions.sort()
     return {
-        "method": "paired percentile bootstrap resampling request blocks within request identity",
+        "method": "paired percentile bootstrap resampling repetition blocks within artifact strata",
         "scope": "conditional within the two observed launches; not a launch-level interval",
         "confidence": 0.95, "resamples": len(reductions), "seed": 3201,
         "reduction_lower": reductions[int(0.025 * (len(reductions) - 1))],
         "reduction_upper": reductions[int(0.975 * (len(reductions) - 1))],
-        "distinct_blocks": len(by_identity),
+        "distinct_blocks": len(rows),
+        "artifact_strata": len(by_artifact),
+    }
+
+
+def _coverage_accounting(canonical_calls, cooperative_calls, canonical_prefills,
+                         cooperative_prefills, diagnostics, measured_ids):
+    def keyed(records, name):
+        keys = [(record.get("request_id"), record.get("call_id")) for record in records]
+        require(all(type(request_id) is int and type(call_id) is int and call_id > 0
+                    for request_id, call_id in keys), name + " has invalid call identity")
+        require(len(keys) == len(set(keys)), "duplicate " + name + " call identity")
+        return dict(zip(keys, records))
+
+    def prefill_groups(records, name):
+        result = {}
+        for record in records:
+            request_id = record.get("request_id")
+            grouped_calls = record.get("grouped_calls")
+            require(type(request_id) is int and
+                    request_id not in result and type(grouped_calls) is int and
+                    grouped_calls >= 0, name + " has invalid prefill grouping")
+            result[request_id] = grouped_calls
+        return result
+
+    all_canonical = keyed(canonical_calls, "canonical")
+    all_cooperative = keyed(cooperative_calls, "cooperative")
+    canonical_groups = prefill_groups(canonical_prefills, "canonical")
+    cooperative_groups = prefill_groups(cooperative_prefills, "cooperative")
+    expected_canonical_all = {
+        (request_id, call_id)
+        for request_id, count in canonical_groups.items()
+        for call_id in range(1, count + 1)
+    }
+    expected_cooperative_all = {
+        (request_id, call_id)
+        for request_id, count in cooperative_groups.items()
+        for call_id in range(1, count + 1)
+    }
+    expected_canonical = {key for key in expected_canonical_all
+                          if key[0] in measured_ids}
+    expected_cooperative = {key for key in expected_cooperative_all
+                            if key[0] in measured_ids}
+    canonical = {key: record for key, record in all_canonical.items()
+                 if key[0] in measured_ids}
+    cooperative = {key: record for key, record in all_cooperative.items()
+                   if key[0] in measured_ids}
+    expected_keys = expected_canonical | expected_cooperative | set(canonical) | set(cooperative)
+
+    def selected(record):
+        experts = record.get("selected_experts")
+        require(isinstance(experts, list) and experts and type(experts[0]) is int,
+                "invalid selected-call identity")
+        return experts[0] >= 0
+
+    diagnostic = diagnostics
+    require(isinstance(diagnostic, dict) and
+            isinstance(diagnostic.get("pair_selection"), dict),
+            "missing cooperative selection diagnostics")
+    selection = diagnostic["pair_selection"]
+
+    def counter(source, key):
+        value = source.get(key)
+        require(type(value) is int and value >= 0,
+                "invalid coverage diagnostic: " + key)
+        return value
+
+    structural = counter(selection, "structural_candidates")
+    diagnostic_selected = counter(selection, "selected_samples")
+    diagnostic_attempts = counter(diagnostic, "attempts")
+    diagnostic_completed = counter(diagnostic, "completed_pairs")
+    diagnostic_refused = counter(diagnostic, "refused")
+    diagnostic_failures = counter(diagnostic, "postdispatch_failures")
+    all_cooperative_selected = [record for record in all_cooperative.values()
+                                if selected(record)]
+    probe_records = [record for key, record in all_cooperative.items()
+                     if key[0] not in measured_ids]
+    probe_selected = [record for record in probe_records if selected(record)]
+    observed_candidates = sum(counter(record, "candidate_count")
+                               for record in all_cooperative.values())
+    observed_selected = len(all_cooperative_selected)
+    observed_attempts = sum(record.get("outcome") is not None
+                            for record in all_cooperative_selected)
+    observed_completed = sum(record.get("outcome") == "completed"
+                             for record in all_cooperative_selected)
+    observed_refused = sum(record.get("outcome") == "refused"
+                           for record in all_cooperative_selected)
+    observed_failures = sum(record.get("outcome") not in ("completed", "refused")
+                            for record in all_cooperative_selected)
+    probe_candidates = sum(counter(record, "candidate_count") for record in probe_records)
+    probe_selected_count = len(probe_selected)
+    probe_attempts = sum(record.get("outcome") is not None for record in probe_selected)
+    probe_completed = sum(record.get("outcome") == "completed" for record in probe_selected)
+    probe_refused = sum(record.get("outcome") == "refused" for record in probe_selected)
+    probe_failures = sum(record.get("outcome") not in ("completed", "refused")
+                         for record in probe_selected)
+    measured_candidates = structural - probe_candidates
+    measured_selected_count = diagnostic_selected - probe_selected_count
+    measured_attempts = diagnostic_attempts - probe_attempts
+    measured_completed = diagnostic_completed - probe_completed
+    measured_refused = diagnostic_refused - probe_refused
+    measured_failures = diagnostic_failures - probe_failures
+    require(min(measured_candidates, measured_attempts, measured_completed,
+                measured_refused, measured_failures) >= 0,
+            "probe records exceed the corresponding C31 diagnostic population")
+    request_call_reconciled = (
+        set(all_canonical) == expected_canonical_all and
+        set(all_cooperative) == expected_cooperative_all)
+    diagnostic_reconciled = (
+        observed_candidates == structural and observed_selected == diagnostic_selected and
+        observed_attempts == diagnostic_attempts and
+        diagnostic_selected == diagnostic_attempts and
+        observed_completed == diagnostic_completed and
+        observed_refused == diagnostic_refused and
+        observed_failures == diagnostic_failures and
+        diagnostic_attempts == diagnostic_completed + diagnostic_refused +
+        diagnostic_failures and request_call_reconciled)
+
+    missing_canonical = expected_keys - set(canonical)
+    missing_cooperative = expected_keys - set(cooperative)
+    unexpected_canonical = set(canonical) - expected_canonical
+    unexpected_cooperative = set(cooperative) - expected_cooperative
+    mismatches = []
+    matching_calls = set()
+    matching_pairs = set()
+    for key in sorted(expected_keys):
+        unexpected = []
+        if key in unexpected_canonical:
+            unexpected.append("unexpected_canonical_call")
+        if key in unexpected_cooperative:
+            unexpected.append("unexpected_cooperative_call")
+        if unexpected:
+            mismatches.append({"request_id": key[0], "call_id": key[1],
+                               "fields": unexpected})
+            continue
+        left, right = canonical.get(key), cooperative.get(key)
+        if left is None or right is None:
+            mismatches.append({
+                "request_id": key[0], "call_id": key[1],
+                "fields": ["missing_canonical" if left is None else "missing_cooperative"],
+            })
+            continue
+        if not selected(left) and not selected(right):
+            continue
+        diffs = _record_mismatches(left, right)
+        if diffs:
+            mismatches.append({"request_id": key[0], "call_id": key[1], "fields": diffs})
+            continue
+        matching_calls.add(key)
+        if right.get("outcome") == "completed":
+            matching_pairs.add(key)
+
+    canonical_selected = sum(selected(record) for record in canonical.values())
+    measured_selected = [record for record in cooperative.values() if selected(record)]
+    observed_measured_candidates = sum(counter(record, "candidate_count")
+                                       for record in cooperative.values())
+    measured_reconciliation = (
+        observed_measured_candidates == measured_candidates and
+        len(measured_selected) == measured_selected_count == measured_attempts and
+        sum(record.get("outcome") == "completed" for record in measured_selected)
+        == measured_completed and
+        sum(record.get("outcome") == "refused" for record in measured_selected)
+        == measured_refused and
+        sum(record.get("outcome") not in ("completed", "refused")
+            for record in measured_selected) == measured_failures)
+    call_population = max(measured_attempts, canonical_selected + len(missing_canonical))
+    pair_population = measured_completed
+    call_coverage = (
+        len(matching_calls) / call_population
+        if call_population and len(matching_calls) <= call_population else None)
+    pair_coverage = (
+        len(matching_pairs) / pair_population
+        if pair_population and len(matching_pairs) <= pair_population else None)
+    participation_coverage = (
+        measured_selected_count / measured_candidates if measured_candidates else None)
+    return {
+        "expected_keys": expected_keys,
+        "expected_canonical_call_records": len(expected_canonical_all),
+        "expected_cooperative_call_records": len(expected_cooperative_all),
+        "observed_canonical_call_records": len(all_canonical),
+        "observed_cooperative_call_records": len(all_cooperative),
+        "canonical": canonical,
+        "cooperative": cooperative,
+        "matching_call_keys": matching_calls,
+        "matching_pair_keys": matching_pairs,
+        "mismatches": mismatches,
+        "canonical_structural_candidates":
+            sum(counter(record, "candidate_count") for record in canonical.values()),
+        "cooperative_structural_candidates": measured_candidates,
+        "selected_calls": measured_selected_count,
+        "attempted_pairs": measured_attempts,
+        "completed_pairs": measured_completed,
+        "refused_pairs": measured_refused,
+        "postdispatch_failures": measured_failures,
+        "matched_selected_calls": len(matching_calls),
+        "matched_completed_pairs": len(matching_pairs),
+        "call_matching_population": call_population,
+        "pair_matching_population": pair_population,
+        "participation_coverage": participation_coverage,
+        "call_coverage": call_coverage,
+        "pair_coverage": pair_coverage,
+        "missing_canonical_records": len(missing_canonical),
+        "missing_cooperative_records": len(missing_cooperative),
+        "unexpected_canonical_records": len(unexpected_canonical),
+        "unexpected_cooperative_records": len(unexpected_cooperative),
+        "diagnostic_reconciliation_holds":
+            diagnostic_reconciled and measured_reconciliation,
+        "diagnostic_observed": {
+            "candidate_count": observed_candidates,
+            "selected_count": observed_attempts,
+            "completed_count": observed_completed,
+            "refused_count": observed_refused,
+            "postdispatch_failure_count": observed_failures,
+        },
     }
 
 
@@ -470,6 +689,64 @@ def _policy_contrast_sign(cooperative_total, canonical_total):
     return 1 if delta > 0 else -1
 
 
+def _economic_verdicts(pair_reduction, call_reduction, call_interval,
+                       prefill_reduction, prefill_interval, pair_coverage,
+                       call_coverage, prefill_coverage, observer_shifts,
+                       observer_off_policy, observer_on_policy,
+                       diagnostics_consistent=True):
+    selected_call_hurdle = 0.05
+    prefill_hurdle = 0.01
+    matching_sufficient = all(
+        value is not None and value >= 0.8
+        for value in (pair_coverage, call_coverage, prefill_coverage)) and \
+        diagnostics_consistent
+    interference = any(
+        value is None or abs(value) >= prefill_hurdle
+        for value in observer_shifts)
+    off_sign = observer_off_policy
+    on_sign = observer_on_policy
+    policy_consistency = (
+        "consistent" if off_sign is not None and on_sign is not None and
+        off_sign == on_sign else "contradictory_observer_on_off")
+    pair_verdict = (
+        "affirmative" if pair_reduction is not None and pair_reduction > 0 and
+        pair_coverage is not None and pair_coverage >= 0.8 else "inconclusive")
+    call_verdict = (
+        "affirmative" if call_interval is not None and
+        call_interval["reduction_lower"] >= selected_call_hurdle and
+        call_coverage is not None and call_coverage >= 0.8 else "inconclusive")
+    prefill_verdict = (
+        "affirmative" if prefill_interval is not None and
+        prefill_interval["reduction_lower"] >= prefill_hurdle and
+        not interference and matching_sufficient else "inconclusive")
+    overall = (
+        "passed_screening" if pair_verdict == "affirmative" and
+        call_verdict == "affirmative" and prefill_verdict == "affirmative" and
+        policy_consistency == "consistent" and not interference and
+        matching_sufficient else "screening_inconclusive")
+    return {
+        "matching_sufficiency": "sufficient" if matching_sufficient
+        else "insufficient_matching",
+        "observer_interference": "material_interference" if interference
+        else "acceptable",
+        "observer_on_off_consistency": policy_consistency,
+        "pair_economics": pair_verdict,
+        "selected_call_economics": call_verdict,
+        "whole_prefill_economics": prefill_verdict,
+        "overall_screening": overall,
+        "selected_call_point_estimate_meets_hurdle": (
+            call_reduction is not None and call_reduction >= selected_call_hurdle),
+        "whole_prefill_point_estimate_meets_hurdle": (
+            prefill_reduction is not None and prefill_reduction >= prefill_hurdle),
+        "selected_call_conservative_hurdle_met": (
+            call_interval is not None and
+            call_interval["reduction_lower"] >= selected_call_hurdle),
+        "whole_prefill_conservative_hurdle_met": (
+            prefill_interval is not None and
+            prefill_interval["reduction_lower"] >= prefill_hurdle),
+    }
+
+
 def analyze(campaign):
     arms = {}
     for arm in ORDER:
@@ -483,10 +760,37 @@ def analyze(campaign):
     }
     require(all(request_maps[arm] == request_maps["A0"] for arm in ORDER[1:]),
             "request/repetition map differs between launch arms")
+    all_requests = request_maps["A1"]
+    all_request_ids = [item["request_id"] for item in all_requests]
+    probe_requests = [item for item in all_requests if item["probe"]]
+    measured_requests = [item for item in request_maps["A1"] if not item["probe"]]
+    request_ids = [item["request_id"] for item in measured_requests]
+    request_blocks = [(item["artifact_id"], item["repetition"])
+                      for item in measured_requests]
+    expected_blocks = {
+        (artifact_id, repetition)
+        for artifact_id in prior.EXPECTED
+        for repetition in range(1, REPETITIONS + 1)
+    }
+    require(len(all_request_ids) == len(set(all_request_ids)) and
+            len(all_request_ids) == len(expected_blocks) + REPETITIONS and
+            all(type(item["request_id"]) is int and type(item["probe"]) is bool and
+                type(item["repetition"]) is int and
+                1 <= item["repetition"] <= REPETITIONS
+                for item in all_requests) and
+            len(probe_requests) == REPETITIONS and
+            {item["repetition"] for item in probe_requests} ==
+            set(range(1, REPETITIONS + 1)) and
+            all(isinstance(item.get("artifact_id"), str) and item["artifact_id"]
+                for item in measured_requests) and
+            len(request_ids) == len(set(request_ids)) and
+            len(request_blocks) == len(set(request_blocks)) and
+            set(request_blocks) == expected_blocks,
+            "request map violates frozen artifact/repetition identities")
     request_identity = {
         item["request_id"]: {"artifact_id": item["artifact_id"],
                              "repetition": item["repetition"]}
-        for item in request_maps["A1"] if not item["probe"]
+        for item in measured_requests
     }
     launch_pair_contrasts = {
         "observer_off": dict(_launch_contrast("A0", "B0", arms),
@@ -494,23 +798,24 @@ def analyze(campaign):
         "observer_on": dict(_launch_contrast("A1", "B1", arms),
                             execution_order=["B1", "A1"]),
     }
-    measured_ids = {x["request_id"] for x in request_maps["A1"] if not x["probe"]}
-    a_calls = {(r["request_id"], r["call_id"]): r
-               for r in a1["observer"]["calls"] if r["request_id"] in measured_ids}
-    b_calls = {(r["request_id"], r["call_id"]): r
-               for r in b1["observer"]["calls"] if r["request_id"] in measured_ids}
-    mismatches, pair_rows, call_rows = [], [], []
-    for key in sorted(set(a_calls) | set(b_calls)):
+    measured_ids = set(request_ids)
+    all_canonical_calls = a1["observer"]["calls"]
+    all_cooperative_calls = b1["observer"]["calls"]
+    canonical_calls = [r for r in all_canonical_calls if r["request_id"] in measured_ids]
+    cooperative_calls = [r for r in all_cooperative_calls if r["request_id"] in measured_ids]
+    canonical_prefills = [p for p in a1["observer"]["prefills"]
+                          if p["request_id"] in measured_ids]
+    cooperative_prefills = [p for p in b1["observer"]["prefills"]
+                            if p["request_id"] in measured_ids]
+    coverage = _coverage_accounting(
+        all_canonical_calls, all_cooperative_calls,
+        a1["observer"]["prefills"], b1["observer"]["prefills"],
+        b1.get("diagnostics"), measured_ids)
+    a_calls, b_calls = coverage["canonical"], coverage["cooperative"]
+    mismatches, pair_rows, call_rows = list(coverage["mismatches"]), [], []
+    for key in sorted(coverage["expected_keys"]):
         left, right = a_calls.get(key), b_calls.get(key)
-        if left is None or right is None:
-            mismatches.append({"request_id": key[0], "call_id": key[1],
-                               "fields": ["missing_canonical" if left is None else "missing_cooperative"]})
-            continue
-        if left["selected_experts"][0] < 0 and right["selected_experts"][0] < 0:
-            continue
-        diffs = _record_mismatches(left, right)
-        if diffs:
-            mismatches.append({"request_id": key[0], "call_id": key[1], "fields": diffs})
+        if key not in coverage["matching_call_keys"]:
             continue
         canonical_pair = _span(left, "pair_wall", True)
         cooperative_pair = _span(right, "pair_wall", True)
@@ -523,7 +828,7 @@ def analyze(campaign):
                           "canonical_wall_ns": canonical_call[1] - canonical_call[0],
                           "cooperative_wall_ns": cooperative_call[1] - cooperative_call[0],
                           "cooperative_outcome": right["outcome"]})
-        if right["outcome"] == "completed":
+        if key in coverage["matching_pair_keys"]:
             pair_rows.append({"request_id": key[0], "call_id": key[1],
                               "artifact_id": identity.get("artifact_id"),
                               "repetition": identity.get("repetition"),
@@ -533,66 +838,106 @@ def analyze(campaign):
                   sum(x["canonical_wall_ns"] for x in pair_rows)) if pair_rows else None
     call_ratio = (sum(x["cooperative_wall_ns"] for x in call_rows) /
                   sum(x["canonical_wall_ns"] for x in call_rows)) if call_rows else None
-    # F03-A: actual eligible-versus-matched coverage, not absolute counts.
-    eligible_calls = [r for r in b1["observer"]["calls"]
-                      if r["request_id"] in measured_ids and r["selected_experts"][0] >= 0]
+    eligible_calls = [r for r in cooperative_calls if r["selected_experts"][0] >= 0]
     eligible_pairs = [r for r in eligible_calls if r["outcome"] == "completed"]
-    refused_pairs = [r for r in eligible_calls if r["outcome"] == "refused"]
-    canonical_structural = [r for r in a1["observer"]["calls"]
-                            if r["request_id"] in measured_ids and r["selected_experts"][0] >= 0]
-    cooperative_structural = eligible_calls
-    # F03-A: reject duplicate observation identities before any coverage math.
-    call_keys = [(r["request_id"], r["call_id"]) for r in b1["observer"]["calls"]]
-    require(len(call_keys) == len(set(call_keys)), "duplicate cooperative observation identities")
-    call_keys_a = [(r["request_id"], r["call_id"]) for r in a1["observer"]["calls"]]
-    require(len(call_keys_a) == len(set(call_keys_a)), "duplicate canonical observation identities")
-    pair_coverage = (len(pair_rows) / len(eligible_pairs)) if eligible_pairs else None
-    call_coverage = (len(call_rows) / len(eligible_calls)) if eligible_calls else None
+    pair_coverage = coverage["pair_coverage"]
+    call_coverage = coverage["call_coverage"]
+    prefill_by_arm = {}
+    for arm, prefills in (("A1", canonical_prefills), ("B1", cooperative_prefills)):
+        keyed_prefills = {}
+        for prefill in prefills:
+            request_id = prefill["request_id"]
+            require(request_id not in keyed_prefills,
+                    "duplicate " + arm + " prefill identity")
+            keyed_prefills[request_id] = prefill
+        prefill_by_arm[arm] = keyed_prefills
+    prefill_rows = []
+    for rid in sorted(measured_ids):
+        left, right = prefill_by_arm["A1"].get(rid), prefill_by_arm["B1"].get(rid)
+        if left is None or right is None:
+            missing = "missing_canonical_prefill" if left is None else "missing_cooperative_prefill"
+            mismatches.append({"request_id": rid, "call_id": None, "fields": [missing]})
+            prefill_rows.append({"request_id": rid, "matched": False})
+            continue
+        lt, rt = left["prefill_wall_ns"], right["prefill_wall_ns"]
+        identity = request_identity[rid]
+        prefill_rows.append({"request_id": rid, "matched": True,
+                             "artifact_id": identity["artifact_id"],
+                             "repetition": identity["repetition"],
+                             "canonical_wall_ns": lt[1] - lt[0],
+                             "cooperative_wall_ns": rt[1] - rt[0]})
+    prefill_matching_coverage = (
+        sum(row["matched"] for row in prefill_rows) / len(measured_ids)
+        if measured_ids else None)
     unmatched_observations = [
         {"request_id": m["request_id"], "call_id": m["call_id"],
          "reason": ";".join(m["fields"])}
         for m in mismatches
     ]
     coverage_report = {
-        "canonical_structural_candidate_population": len(canonical_structural),
-        "cooperative_structural_candidate_population": len(cooperative_structural),
-        "selected_calls": len(eligible_calls),
-        "attempted_pairs": len(eligible_calls),
-        "completed_pairs": len(eligible_pairs),
-        "refused_pairs": len(refused_pairs),
-        "matched_selected_calls": len(call_rows),
-        "matched_completed_pairs": len(pair_rows),
+        "participation_coverage_definition":
+            "cooperative selected samples / diagnostic structural candidates",
+        "call_matching_coverage_definition":
+            "matched selected call identities / max(cooperative diagnostic attempts, canonical selected plus missing canonical call records)",
+        "pair_matching_coverage_definition":
+            "matched completed call identities / cooperative diagnostic completions",
+        "prefill_matching_coverage_definition":
+            "matched canonical/cooperative prefill request blocks / frozen measured request population",
+        "canonical_structural_candidate_population":
+            coverage["canonical_structural_candidates"],
+        "cooperative_structural_candidate_population":
+            coverage["cooperative_structural_candidates"],
+        "selected_calls": coverage["selected_calls"],
+        "attempted_pairs": coverage["attempted_pairs"],
+        "completed_pairs": coverage["completed_pairs"],
+        "refused_pairs": coverage["refused_pairs"],
+        "postdispatch_failures": coverage["postdispatch_failures"],
+        "matched_selected_calls": coverage["matched_selected_calls"],
+        "matched_completed_pairs": coverage["matched_completed_pairs"],
+        "call_matching_population": coverage["call_matching_population"],
+        "pair_matching_population": coverage["pair_matching_population"],
         "unmatched_observations": unmatched_observations,
         "unmatched_count": len(unmatched_observations),
-        "pair_coverage_definition": "matched_completed_pairs / cooperative_completed_pair_population",
-        "call_coverage_definition": "matched_selected_calls / cooperative_selected_call_population",
+        "missing_canonical_call_records": coverage["missing_canonical_records"],
+        "missing_cooperative_call_records": coverage["missing_cooperative_records"],
+        "participation_coverage": coverage["participation_coverage"],
+        "prefill_matching_coverage": prefill_matching_coverage,
         "pair_coverage": pair_coverage,
         "call_coverage": call_coverage,
-        "conservation_identity": "completed_pairs + refused_pairs + other_selected_calls == selected_calls",
-        "conservation_holds": (
-            len(eligible_pairs) + len(refused_pairs) +
-            sum(1 for r in eligible_calls if r["outcome"] not in ("completed", "refused"))
-            == len(eligible_calls)),
+        "diagnostic_reconciliation": {
+            "independently_reconciled": coverage["diagnostic_reconciliation_holds"],
+            "source": "C32 request/call records compared with C31 diagnostic counters",
+            "checks": ["structural candidate count", "selected sample count",
+                       "attempt count", "completed count", "refused count",
+                       "postdispatch failure count"],
+            "observed_counts": coverage["diagnostic_observed"],
+            "expected_counts": {
+                "structural_candidates":
+                    b1["diagnostics"]["pair_selection"]["structural_candidates"],
+                "selected_samples":
+                    b1["diagnostics"]["pair_selection"]["selected_samples"],
+                "attempts": b1["diagnostics"]["attempts"],
+                "completions": b1["diagnostics"]["completed_pairs"],
+                "refusals": b1["diagnostics"]["refused"],
+                "postdispatch_failures": b1["diagnostics"]["postdispatch_failures"],
+            },
+            "c32_call_records_present": len(all_cooperative_calls),
+            "c32_call_records_expected":
+                coverage["expected_cooperative_call_records"],
+            "c32_call_records_measured": len(cooperative_calls),
+            "canonical_call_records_present": len(all_canonical_calls),
+            "canonical_call_records_expected":
+                coverage["expected_canonical_call_records"],
+            "measured_population": {
+                "structural_candidates": coverage["cooperative_structural_candidates"],
+                "selected_samples": coverage["selected_calls"],
+                "attempts": coverage["attempted_pairs"],
+                "completions": coverage["completed_pairs"],
+                "refusals": coverage["refused_pairs"],
+                "postdispatch_failures": coverage["postdispatch_failures"],
+            },
+        },
     }
-    prefill_by_arm = {}
-    for arm in ("A1", "B1"):
-        prefill_by_arm[arm] = {
-            p["request_id"]: p for p in arms[arm]["observer"]["prefills"]
-            if p["request_id"] in measured_ids
-        }
-    prefill_rows = []
-    for rid in sorted(set(prefill_by_arm["A1"]) | set(prefill_by_arm["B1"])):
-        left, right = prefill_by_arm["A1"].get(rid), prefill_by_arm["B1"].get(rid)
-        if left is None or right is None:
-            prefill_rows.append({"request_id": rid, "matched": False})
-            continue
-        lt, rt = left["prefill_wall_ns"], right["prefill_wall_ns"]
-        identity = request_identity.get(rid, {})
-        prefill_rows.append({"request_id": rid, "matched": True,
-                             "artifact_id": identity.get("artifact_id"),
-                             "repetition": identity.get("repetition"),
-                             "canonical_wall_ns": lt[1] - lt[0],
-                             "cooperative_wall_ns": rt[1] - rt[0]})
     prefill_ratio = (
         sum(x["cooperative_wall_ns"] for x in prefill_rows if x["matched"]) /
         sum(x["canonical_wall_ns"] for x in prefill_rows if x["matched"])
@@ -612,20 +957,19 @@ def analyze(campaign):
     matched_pair_wall = sum(
         _span(a_calls[key], "pair_wall", True)[1] -
         _span(a_calls[key], "pair_wall", True)[0]
-        for key in set(a_calls) & set(b_calls)
-        if a_calls[key]["selected_experts"][0] >= 0 and
-        not _record_mismatches(a_calls[key], b_calls[key])
+        for key in coverage["matching_pair_keys"]
     )
     matched_routed_rows = sum(
-        a_calls[key]["pair_rows"] for key in set(a_calls) & set(b_calls)
-        if a_calls[key]["selected_experts"][0] >= 0 and
-        not _record_mismatches(a_calls[key], b_calls[key])
-    )
+        a_calls[key]["pair_rows"] for key in coverage["matching_pair_keys"])
     all_measured_calls = [
         r for r in a1["observer"]["calls"] if r["request_id"] in measured_ids
     ]
-    routed_row_denominator = sum(r["routed_rows"] for r in all_measured_calls)
-    nonempty_group_denominator = sum(r["nonempty_groups"] for r in all_measured_calls)
+    routed_row_denominator = (
+        sum(r["routed_rows"] for r in all_measured_calls)
+        if coverage["diagnostic_reconciliation_holds"] else None)
+    nonempty_group_denominator = (
+        sum(r["nonempty_groups"] for r in all_measured_calls)
+        if coverage["diagnostic_reconciliation_holds"] else None)
     canonical_call_wall = sum(x["canonical_wall_ns"] for x in call_rows)
     canonical_prefill_wall = sum(
         x["canonical_wall_ns"] for x in prefill_rows if x["matched"])
@@ -635,11 +979,15 @@ def analyze(campaign):
     )
     selected_call_coverage = (
         len(call_rows) / selected_call_denominator
-    ) if selected_call_denominator else None
+        if selected_call_denominator and
+        len(prefill_by_arm["A1"]) == len(measured_ids) and
+        coverage["diagnostic_reconciliation_holds"] else None)
     selection_spans = {
-        arm: sum(_span(x, "selection")[1] - _span(x, "selection")[0]
-                 for x in arms[arm]["observer"]["calls"]
-                 if x["request_id"] in measured_ids)
+        arm: (
+            sum(_span(x, "selection")[1] - _span(x, "selection")[0]
+                for x in arms[arm]["observer"]["calls"]
+                if x["request_id"] in measured_ids)
+            if coverage["diagnostic_reconciliation_holds"] else None)
         for arm in ("A1", "B1")
     }
     pair_request_blocks = _request_blocks(pair_rows)
@@ -651,6 +999,15 @@ def analyze(campaign):
     pair_interval = _conditional_block_interval(pair_request_blocks)
     call_interval = _conditional_block_interval(call_request_blocks)
     prefill_interval = _conditional_block_interval(prefill_request_blocks)
+    economic = _economic_verdicts(
+        pair_reduction, call_reduction, call_interval,
+        prefill_reduction, prefill_interval,
+        pair_coverage, call_coverage, prefill_matching_coverage,
+        [native_sums["A1"] / native_sums["A0"] - 1.0,
+         native_sums["B1"] / native_sums["B0"] - 1.0],
+        _policy_contrast_sign(native_sums["B0"], native_sums["A0"]),
+        _policy_contrast_sign(native_sums["B1"], native_sums["A1"]),
+        coverage["diagnostic_reconciliation_holds"])
     result = {
         "schema": 1,
         "status": "bounded_screening_only",
@@ -696,6 +1053,7 @@ def analyze(campaign):
                                 "conditional_block_interval": call_interval},
         "whole_prefill_level": {"matched_request_blocks": prefill_rows,
                                 "count": sum(x["matched"] for x in prefill_rows),
+                                "matching_coverage": prefill_matching_coverage,
                                 "cooperative_to_canonical_wall_ratio": prefill_ratio,
                                 "reduction_fraction": prefill_reduction,
                                 "conditional_block_interval": prefill_interval,
@@ -733,36 +1091,30 @@ def analyze(campaign):
             "whole_prefill_reduction_minimum": 0.01,
             "pair_local_win": (
                 pair_reduction > 0 if pair_reduction is not None else None),
-            "selected_call_threshold_met_conditionally": (
-                call_interval["reduction_lower"] >= 0.05
-                if call_interval is not None else None),
-            "whole_prefill_threshold_met_conditionally": (
-                prefill_interval is not None and
-                prefill_interval["reduction_lower"] >= 0.01 and
-                not any(
-                    abs(native_sums[on] / native_sums[off] - 1.0) >= 0.01
-                    for off, on in (("A0", "A1"), ("B0", "B1"))
-                )
-                if prefill_interval is not None else None
-            ),
-            "matching_coverage_sufficient": (
-                pair_coverage is not None and call_coverage is not None and
-                pair_coverage >= 0.8 and call_coverage >= 0.8),
+            "selected_call_point_estimate_meets_hurdle":
+                economic["selected_call_point_estimate_meets_hurdle"],
+            "selected_call_threshold_met_conditionally":
+                economic["selected_call_conservative_hurdle_met"],
+            "whole_prefill_point_estimate_meets_hurdle":
+                economic["whole_prefill_point_estimate_meets_hurdle"],
+            "whole_prefill_threshold_met_conditionally":
+                economic["whole_prefill_conservative_hurdle_met"],
+            "matching_coverage_sufficient":
+                economic["matching_sufficiency"] == "sufficient",
+            "participation_coverage": coverage["participation_coverage"],
+            "prefill_matching_coverage": prefill_matching_coverage,
             "pair_coverage": pair_coverage,
             "call_coverage": call_coverage,
-            "eligible_pair_count": len(eligible_pairs),
-            "eligible_call_count": len(eligible_calls),
+            "matching_coverage": {
+                "pair": pair_coverage,
+                "selected_call": call_coverage,
+                "whole_prefill": prefill_matching_coverage,
+            },
+            "eligible_pair_count": coverage["completed_pairs"],
+            "eligible_call_count": coverage["selected_calls"],
             "matched_pair_count": len(pair_rows),
             "matched_call_count": len(call_rows),
-            "local_economic_verdict": (
-                "affirmative" if (prefill_interval is not None and
-                                  prefill_interval["reduction_lower"] >= 0.01 and
-                                  pair_coverage is not None and pair_coverage >= 0.8 and
-                                  call_coverage is not None and call_coverage >= 0.8 and
-                                  not any(abs(native_sums[on] / native_sums[off] - 1.0) >= 0.01
-                                          for off, on in (("A0", "A1"), ("B0", "B1"))))
-                else "inconclusive"
-            ),
+            "local_economic_verdict": economic["whole_prefill_economics"],
             "instrumentation_note": "B0 and B1 retain C31 diagnostics; policy comparison includes their cost, and B0 is not described as entirely instrumentation-free.",
             "thresholds_provisional": True
         },
@@ -781,19 +1133,14 @@ def analyze(campaign):
                 if native_sums["A1"] else None),
         },
         "verdicts": {
-            "pair_economic_verdict": ("affirmative" if pair_reduction is not None and pair_reduction > 0 and pair_coverage is not None and pair_coverage >= 0.8 else "inconclusive"),
-            "selected_call_economic_verdict": ("affirmative" if call_interval is not None and call_interval["reduction_lower"] >= 0.05 and call_coverage is not None and call_coverage >= 0.8 else "inconclusive"),
-            "whole_prefill_economic_verdict": ("affirmative" if prefill_interval is not None and prefill_interval["reduction_lower"] >= 0.01 and not any(abs(native_sums[on] / native_sums[off] - 1.0) >= 0.01 for off, on in (("A0", "A1"), ("B0", "B1"))) and pair_coverage is not None and pair_coverage >= 0.8 and call_coverage is not None and call_coverage >= 0.8 else "inconclusive"),
-            "observer_interference_verdict": ("acceptable" if not any(abs(native_sums[on] / native_sums[off] - 1.0) >= 0.01 for off, on in (("A0", "A1"), ("B0", "B1"))) else "material_interference"),
-            "observer_on_off_consistency_verdict": (
-                "consistent" if (
-                    _policy_contrast_sign(native_sums["B0"], native_sums["A0"]) is not None and
-                    _policy_contrast_sign(native_sums["B1"], native_sums["A1"]) is not None and
-                    _policy_contrast_sign(native_sums["B0"], native_sums["A0"]) ==
-                    _policy_contrast_sign(native_sums["B1"], native_sums["A1"])
-                ) else "contradictory_observer_on_off"),
-            "insufficient_matching_verdict": ("sufficient" if (pair_coverage is not None and call_coverage is not None and pair_coverage >= 0.8 and call_coverage >= 0.8) else "insufficient_matching"),
-            "overall_bounded_screening_outcome": ("passed_screening" if (pair_reduction is not None and pair_reduction > 0 and pair_coverage is not None and pair_coverage >= 0.8 and call_interval is not None and call_interval["reduction_lower"] >= 0.05 and call_coverage is not None and call_coverage >= 0.8 and prefill_interval is not None and prefill_interval["reduction_lower"] >= 0.01 and not any(abs(native_sums[on] / native_sums[off] - 1.0) >= 0.01 for off, on in (("A0", "A1"), ("B0", "B1"))) and pair_coverage is not None and pair_coverage >= 0.8 and call_coverage is not None and call_coverage >= 0.8) else "screening_inconclusive"),
+            "pair_economic_verdict": economic["pair_economics"],
+            "selected_call_economic_verdict": economic["selected_call_economics"],
+            "whole_prefill_economic_verdict": economic["whole_prefill_economics"],
+            "observer_interference_verdict": economic["observer_interference"],
+            "observer_on_off_consistency_verdict":
+                economic["observer_on_off_consistency"],
+            "insufficient_matching_verdict": economic["matching_sufficiency"],
+            "overall_bounded_screening_outcome": economic["overall_screening"],
         },
     }
     write_new(campaign / "analysis.json", result)

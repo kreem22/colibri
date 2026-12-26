@@ -1,6 +1,7 @@
 """Model-free qualification of the C32-01B executable runner."""
 import contextlib
 import io
+import itertools
 import json
 import os
 from pathlib import Path
@@ -120,6 +121,23 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(
             analysis["whole_prefill_level"]["conditional_block_interval"]["scope"],
             "conditional within the two observed launches; not a launch-level interval")
+        self.assertAlmostEqual(
+            analysis["selected_call_level"]["conditional_block_interval"]["reduction_lower"],
+            0.10)
+        self.assertAlmostEqual(
+            analysis["pair_level"]["conditional_block_interval"]["reduction_lower"],
+            0.20)
+        self.assertEqual(analysis["verdicts"]["selected_call_economic_verdict"],
+                         "affirmative")
+        self.assertEqual(analysis["verdicts"]["whole_prefill_economic_verdict"],
+                         "inconclusive")
+        self.assertEqual(analysis["verdicts"]["overall_bounded_screening_outcome"],
+                         "screening_inconclusive")
+        self.assertEqual(analysis["coverage"]["participation_coverage"], 1.0)
+        self.assertEqual(analysis["coverage"]["call_coverage"], 1.0)
+        self.assertEqual(analysis["coverage"]["pair_coverage"], 1.0)
+        self.assertEqual(analysis["coverage"]["prefill_matching_coverage"], 1.0)
+        self.assertTrue(analysis["coverage"]["diagnostic_reconciliation"]["independently_reconciled"])
         self.assertFalse(analysis["criteria"]["thresholds_provisional"] is False)
         self.assertIsNone(r.state(self.campaign)[0])
 
@@ -237,9 +255,324 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(verdicts["insufficient_matching_verdict"], "sufficient")
 
     def test_f03_b_single_observation_yields_no_interval(self):
-        # A single usable observation must not produce a confidence interval
         self.assertIsNone(r._conditional_block_interval([{"artifact_id": "a", "repetition": 1, "canonical_wall_ns": 1, "cooperative_wall_ns": 1}]))
         self.assertIsNone(r._conditional_block_interval([]))
+
+    def test_bootstrap_matches_independent_exhaustive_two_block_reference(self):
+        rows = [
+            {"artifact_id": "same-prompt", "repetition": 1,
+             "canonical_wall_ns": 100, "cooperative_wall_ns": 80},
+            {"artifact_id": "same-prompt", "repetition": 2,
+             "canonical_wall_ns": 100, "cooperative_wall_ns": 110},
+        ]
+        exhaustive = sorted(
+            1.0 - sum(row["cooperative_wall_ns"] for row in sample) /
+            sum(row["canonical_wall_ns"] for row in sample)
+            for sample in itertools.product(rows, repeat=2))
+        interval = r._conditional_block_interval(rows)
+        for actual, expected in zip(exhaustive, [-0.1, 0.05, 0.05, 0.2]):
+            self.assertAlmostEqual(actual, expected)
+        self.assertAlmostEqual(interval["reduction_lower"], min(exhaustive))
+        self.assertAlmostEqual(interval["reduction_upper"], max(exhaustive))
+        self.assertEqual(interval["distinct_blocks"], 2)
+        self.assertEqual(interval["artifact_strata"], 1)
+        self.assertNotEqual(interval["reduction_lower"], interval["reduction_upper"])
+
+    def test_bootstrap_negative_controls_and_multiple_artifacts(self):
+        self.assertIsNone(r._conditional_block_interval([]))
+        self.assertIsNone(r._conditional_block_interval([
+            {"artifact_id": "a", "repetition": 1,
+             "canonical_wall_ns": 100, "cooperative_wall_ns": 80},
+        ]))
+        with self.assertRaisesRegex(r.Refusal, "duplicate"):
+            r._conditional_block_interval([
+                {"artifact_id": "a", "repetition": 1,
+                 "canonical_wall_ns": 100, "cooperative_wall_ns": 80},
+                {"artifact_id": "a", "repetition": 1,
+                 "canonical_wall_ns": 100, "cooperative_wall_ns": 90},
+            ])
+        self.assertIsNone(r._conditional_block_interval([
+            {"artifact_id": "a", "repetition": 1,
+             "canonical_wall_ns": 100, "cooperative_wall_ns": 80},
+            {"artifact_id": "a", "repetition": 2,
+             "canonical_wall_ns": 100, "cooperative_wall_ns": 80},
+            {"artifact_id": "b", "repetition": 1,
+             "canonical_wall_ns": 100, "cooperative_wall_ns": 80},
+        ]))
+        for invalid in (float("nan"), float("inf"), -1):
+            with self.subTest(invalid=invalid), self.assertRaises(r.Refusal):
+                r._conditional_block_interval([
+                    {"artifact_id": "a", "repetition": 1,
+                     "canonical_wall_ns": 100, "cooperative_wall_ns": invalid},
+                    {"artifact_id": "a", "repetition": 2,
+                     "canonical_wall_ns": 100, "cooperative_wall_ns": 80},
+                ])
+        with self.assertRaisesRegex(r.Refusal, "denominator"):
+            r._conditional_block_interval([
+                {"artifact_id": "a", "repetition": 1,
+                 "canonical_wall_ns": 0, "cooperative_wall_ns": 80},
+                {"artifact_id": "a", "repetition": 2,
+                 "canonical_wall_ns": 100, "cooperative_wall_ns": 80},
+            ])
+        for cooperative in (80, 100, 120):
+            rows = [
+                {"artifact_id": artifact, "repetition": repetition,
+                 "canonical_wall_ns": 100, "cooperative_wall_ns": cooperative}
+                for artifact in ("a", "b") for repetition in (1, 2)
+            ]
+            interval = r._conditional_block_interval(rows)
+            expected = 1 - cooperative / 100
+            self.assertEqual(interval["artifact_strata"], 2)
+            self.assertAlmostEqual(interval["reduction_lower"], expected)
+            self.assertAlmostEqual(interval["reduction_upper"], expected)
+
+    def test_coverage_exact_thresholds_and_zero_population(self):
+        def records(count, matched):
+            canonical = [{
+                "request_id": 1, "call_id": call_id,
+                "candidate_count": 1, "selected_experts": [1, 2],
+                "layer": 2, "outcome": "canonical",
+            } for call_id in range(1, matched + 1)]
+            cooperative = [{
+                "request_id": 1, "call_id": call_id,
+                "candidate_count": 1, "selected_experts": [1, 2],
+                "layer": 2, "outcome": "completed",
+            } for call_id in range(1, count + 1)]
+            prefills = [{"request_id": 1, "grouped_calls": count}]
+            diag = {
+                "pair_selection": {"structural_candidates": count,
+                                   "selected_samples": count},
+                "attempts": count, "completed_pairs": count,
+                "refused": 0, "postdispatch_failures": 0,
+            }
+            return canonical, cooperative, prefills, diag
+
+        for matched, expected in ((0, 0.0), (79, 0.79), (80, 0.8),
+                                  (81, 0.81), (100, 1.0)):
+            with self.subTest(coverage=expected):
+                canonical, cooperative, prefills, diag = records(100, matched)
+                result = r._coverage_accounting(
+                    canonical, cooperative, prefills, prefills, diag, {1})
+                self.assertAlmostEqual(result["call_coverage"], expected)
+                self.assertAlmostEqual(result["pair_coverage"], expected)
+                self.assertAlmostEqual(result["participation_coverage"], 1.0)
+                self.assertEqual(len(result["mismatches"]), 100 - matched)
+                self.assertEqual(result["missing_canonical_records"], 100 - matched)
+
+        empty_diag = {
+            "pair_selection": {"structural_candidates": 0, "selected_samples": 0},
+            "attempts": 0, "completed_pairs": 0, "refused": 0,
+            "postdispatch_failures": 0,
+        }
+        empty = r._coverage_accounting([], [], [{"request_id": 1, "grouped_calls": 0}],
+                                       [{"request_id": 1, "grouped_calls": 0}],
+                                       empty_diag, {1})
+        self.assertIsNone(empty["participation_coverage"])
+        self.assertIsNone(empty["call_coverage"])
+        self.assertIsNone(empty["pair_coverage"])
+
+        no_selection = {
+            "pair_selection": {"structural_candidates": 10, "selected_samples": 0},
+            "attempts": 0, "completed_pairs": 0, "refused": 0,
+            "postdispatch_failures": 0,
+        }
+        no_candidates = [{
+            "request_id": 1, "call_id": 1, "candidate_count": 10,
+            "selected_experts": [-1, -1], "outcome": "no_candidate",
+        }]
+        no_eligible = r._coverage_accounting(
+            no_candidates, no_candidates,
+            [{"request_id": 1, "grouped_calls": 1}],
+            [{"request_id": 1, "grouped_calls": 1}], no_selection, {1})
+        self.assertEqual(no_eligible["participation_coverage"], 0.0)
+        self.assertIsNone(no_eligible["call_coverage"])
+        self.assertIsNone(no_eligible["pair_coverage"])
+    def test_coverage_asymmetry_duplicates_and_refusals(self):
+        canonical = [{
+            "request_id": 1, "call_id": call_id, "candidate_count": 1,
+            "selected_experts": [1, 2], "layer": 2, "outcome": "canonical",
+        } for call_id in range(1, 7)]
+        cooperative = [{
+            "request_id": 1, "call_id": call_id, "candidate_count": 1,
+            "selected_experts": [1, 2], "layer": 2, "outcome": "completed",
+        } for call_id in range(1, 5)]
+        diag = {
+            "pair_selection": {"structural_candidates": 4, "selected_samples": 4},
+            "attempts": 4, "completed_pairs": 4, "refused": 0,
+            "postdispatch_failures": 0,
+        }
+        asymmetric = r._coverage_accounting(
+            canonical, cooperative,
+            [{"request_id": 1, "grouped_calls": 6}],
+            [{"request_id": 1, "grouped_calls": 4}], diag, {1})
+        self.assertAlmostEqual(asymmetric["call_coverage"], 4 / 6)
+        self.assertEqual(asymmetric["pair_coverage"], 1.0)
+        self.assertEqual(asymmetric["missing_cooperative_records"], 2)
+        self.assertEqual(asymmetric["mismatches"][0]["fields"],
+                         ["missing_cooperative"])
+
+        with self.assertRaisesRegex(r.Refusal, "duplicate"):
+            r._coverage_accounting(
+                canonical, cooperative + [cooperative[0]],
+                [{"request_id": 1, "grouped_calls": 6}],
+                [{"request_id": 1, "grouped_calls": 4}], diag, {1})
+
+        missing_cooperative = r._coverage_accounting(
+            canonical[:4], cooperative[:3],
+            [{"request_id": 1, "grouped_calls": 4}],
+            [{"request_id": 1, "grouped_calls": 4}], diag, {1})
+        self.assertAlmostEqual(missing_cooperative["call_coverage"], 0.75)
+        self.assertFalse(missing_cooperative["diagnostic_reconciliation_holds"])
+        self.assertEqual(missing_cooperative["mismatches"][0]["fields"],
+                         ["missing_cooperative"])
+
+        refused_calls = [dict(record, outcome="refused") for record in cooperative]
+        refusal_diag = {
+            "pair_selection": {"structural_candidates": 4, "selected_samples": 4},
+            "attempts": 4, "completed_pairs": 0, "refused": 4,
+            "postdispatch_failures": 0,
+        }
+        refused = r._coverage_accounting(
+            canonical[:4], refused_calls,
+            [{"request_id": 1, "grouped_calls": 4}],
+            [{"request_id": 1, "grouped_calls": 4}], refusal_diag, {1})
+        self.assertEqual(refused["refused_pairs"], 4)
+        self.assertEqual(refused["completed_pairs"], 0)
+        self.assertEqual(refused["call_coverage"], 1.0)
+        self.assertIsNone(refused["pair_coverage"])
+
+    def test_economic_verdicts_use_conservative_hurdles_and_policy_consistency(self):
+        interval_pass = {"reduction_lower": 0.06}
+        interval_fail = {"reduction_lower": 0.04}
+        opposite = r._economic_verdicts(
+            0.2, 0.07, interval_pass, 0.02, {"reduction_lower": 0.015},
+            0.8, 0.8, 0.8, [0.008, -0.005], 1, -1)
+        self.assertEqual(opposite["pair_economics"], "affirmative")
+        self.assertEqual(opposite["selected_call_economics"], "affirmative")
+        self.assertEqual(opposite["whole_prefill_economics"], "affirmative")
+        self.assertEqual(opposite["observer_on_off_consistency"],
+                         "contradictory_observer_on_off")
+        self.assertEqual(opposite["overall_screening"], "screening_inconclusive")
+
+        material = r._economic_verdicts(
+            0.2, 0.07, interval_pass, 0.02, {"reduction_lower": 0.015},
+            1.0, 1.0, 1.0, [0.0, 0.01], 1, 1)
+        self.assertEqual(material["observer_interference"], "material_interference")
+        self.assertEqual(material["whole_prefill_economics"], "inconclusive")
+        self.assertEqual(material["overall_screening"], "screening_inconclusive")
+
+        point_only = r._economic_verdicts(
+            0.2, 0.07, interval_fail, 0.02, {"reduction_lower": 0.009},
+            1.0, 1.0, 1.0, [0.0, 0.0], 1, 1)
+        self.assertTrue(point_only["selected_call_point_estimate_meets_hurdle"])
+        self.assertFalse(point_only["selected_call_conservative_hurdle_met"])
+        self.assertEqual(point_only["selected_call_economics"], "inconclusive")
+        self.assertFalse(point_only["whole_prefill_conservative_hurdle_met"])
+        self.assertEqual(point_only["whole_prefill_economics"], "inconclusive")
+
+        at_frozen_hurdles = r._economic_verdicts(
+            0.01, 0.05, {"reduction_lower": 0.05},
+            0.01, {"reduction_lower": 0.01},
+            0.8, 0.8, 0.8, [0.0, 0.0], 0, 0)
+        self.assertEqual(at_frozen_hurdles["selected_call_economics"], "affirmative")
+        self.assertEqual(at_frozen_hurdles["whole_prefill_economics"], "affirmative")
+        self.assertEqual(at_frozen_hurdles["matching_sufficiency"], "sufficient")
+        self.assertEqual(at_frozen_hurdles["overall_screening"], "passed_screening")
+        below_matching_hurdle = r._economic_verdicts(
+            0.2, 0.07, interval_pass, 0.02, {"reduction_lower": 0.015},
+            0.79, 0.79, 1.0, [0.0, 0.0], 1, 1)
+        self.assertEqual(below_matching_hurdle["matching_sufficiency"],
+                         "insufficient_matching")
+
+    def _run_all_fixture_arms(self):
+        for arm in r.ORDER:
+            self.run_arm(arm)
+
+    def _set_native_total(self, arm, total):
+        path = self.campaign / arm / "outcome.json"
+        outcome = json.loads(path.read_text())
+        rows = [item for repetition in outcome["native_prefill"] for item in repetition]
+        for row in rows:
+            row["prefill_s"] = total / len(rows)
+        path.write_text(json.dumps(outcome))
+
+    def test_actual_analyzer_blocks_opposite_policy_contrasts(self):
+        self._run_all_fixture_arms()
+        for arm, total in (("A0", 100.0), ("A1", 100.8),
+                           ("B0", 100.2), ("B1", 99.7)):
+            self._set_native_total(arm, total)
+        path = self.campaign / "B1" / "outcome.json"
+        outcome = json.loads(path.read_text())
+        for prefill in outcome["observer"]["prefills"]:
+            start = prefill["prefill_wall_ns"][0]
+            prefill["prefill_wall_ns"] = [start, start + 9000]
+        path.write_text(json.dumps(outcome))
+        (self.campaign / "analysis.json").unlink()
+        (self.campaign / "analysis.sha256.json").unlink()
+
+        analysis = r.analyze(self.campaign)
+        self.assertAlmostEqual(
+            analysis["contrasts"]["b0_vs_a0_observer_off_policy_contrast"], 0.002)
+        self.assertLess(analysis["contrasts"]["b1_vs_a1_observer_on_policy_contrast"], 0)
+        self.assertAlmostEqual(
+            analysis["whole_prefill_level"]["conditional_block_interval"]["reduction_lower"],
+            0.10)
+        self.assertEqual(analysis["verdicts"]["observer_interference_verdict"],
+                         "acceptable")
+        self.assertEqual(analysis["verdicts"]["observer_on_off_consistency_verdict"],
+                         "contradictory_observer_on_off")
+        self.assertEqual(analysis["verdicts"]["whole_prefill_economic_verdict"],
+                         "affirmative")
+        self.assertEqual(analysis["verdicts"]["overall_bounded_screening_outcome"],
+                         "screening_inconclusive")
+
+    def test_actual_analyzer_material_interference_blocks_prefill_verdict(self):
+        self._run_all_fixture_arms()
+        for arm, total in (("A0", 100.0), ("A1", 100.0),
+                           ("B0", 100.0), ("B1", 102.0)):
+            self._set_native_total(arm, total)
+        path = self.campaign / "B1" / "outcome.json"
+        outcome = json.loads(path.read_text())
+        for prefill in outcome["observer"]["prefills"]:
+            start = prefill["prefill_wall_ns"][0]
+            prefill["prefill_wall_ns"] = [start, start + 9000]
+        path.write_text(json.dumps(outcome))
+        (self.campaign / "analysis.json").unlink()
+        (self.campaign / "analysis.sha256.json").unlink()
+
+        analysis = r.analyze(self.campaign)
+        self.assertAlmostEqual(
+            analysis["whole_prefill_level"]["conditional_block_interval"]["reduction_lower"],
+            0.10)
+        self.assertEqual(analysis["verdicts"]["observer_interference_verdict"],
+                         "material_interference")
+        self.assertEqual(analysis["verdicts"]["whole_prefill_economic_verdict"],
+                         "inconclusive")
+        self.assertEqual(analysis["verdicts"]["overall_bounded_screening_outcome"],
+                         "screening_inconclusive")
+
+    def test_actual_analyzer_point_hurdle_does_not_replace_conservative_interval(self):
+        self._run_all_fixture_arms()
+        path = self.campaign / "B1" / "outcome.json"
+        outcome = json.loads(path.read_text())
+        for record in outcome["observer"]["calls"]:
+            if record["selected_experts"][0] >= 0:
+                duration = 930 if record["request_id"] <= 6 else 960
+                start = record["timing_ns"]["grouped_call_wall"][0]
+                record["timing_ns"]["grouped_call_wall"] = [start, start + duration]
+        path.write_text(json.dumps(outcome))
+        (self.campaign / "analysis.json").unlink()
+        (self.campaign / "analysis.sha256.json").unlink()
+
+        analysis = r.analyze(self.campaign)
+        self.assertAlmostEqual(analysis["selected_call_level"]["reduction_fraction"], 0.055)
+        self.assertAlmostEqual(
+            analysis["selected_call_level"]["conditional_block_interval"]["reduction_lower"],
+            0.046)
+        self.assertTrue(analysis["criteria"]["selected_call_point_estimate_meets_hurdle"])
+        self.assertFalse(analysis["criteria"]["selected_call_threshold_met_conditionally"])
+        self.assertEqual(analysis["verdicts"]["selected_call_economic_verdict"],
+                         "inconclusive")
 
     def test_f04_watchdog_stops_owned_subprocess(self):
         import subprocess as sp
