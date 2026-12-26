@@ -36,6 +36,8 @@ int c31_qual_force_observer_incomplete;
 int c31_qual_reset_observer_switch;
 int c31_qual_canonical_order[256];
 int c31_qual_canonical_count;
+int c31_qual_adjacent_canonical_order[256];
+int c31_qual_adjacent_canonical_count;
 int c31_qual_pthread_create(pthread_t *t, const pthread_attr_t *a,
                             void *(*s)(void *), void *arg) {
     if (c31_qual_pthread_create_fail) return EAGAIN;
@@ -52,6 +54,12 @@ static Model M;
 static Slot slots[MAX_CAP];
 static Q36PrefillTiming timing;
 static int64_t gqe_total;
+static int no_busy_slots(void) {
+    for (int i = 0; i < M.cache[0].n; i++)
+        if (__atomic_load_n(&M.cache[0].slots[i].busy, __ATOMIC_ACQUIRE) != 0)
+            return 0;
+    return 1;
+}
 
 static void check(int ok, const char *name) {
     printf("{\"kind\":\"check\",\"name\":\"%s\",\"pass\":%s}\n", name, ok ? "true" : "false");
@@ -252,6 +260,7 @@ static void diag_reset(void) {
     c31_qual_pair_completed = 0;
     c31_qual_pair_order_count = 0;
     c31_qual_canonical_count = 0;
+    c31_qual_adjacent_canonical_count = 0;
     install_hooks(NULL, NULL);
     c31_qual_slot_alloc_fail = 0;
     c31_qual_scratch_alloc_fail = 0;
@@ -830,6 +839,139 @@ static void make_realistic_routing(int idx[12 * TOPK], float val[12 * TOPK]) {
         }
     }
 }
+static int make_count_routing(const int *experts, const int *widths, int groups,
+                              int idx[12 * TOPK], float val[12 * TOPK]) {
+    int rows[ROWS] = {0}, assigned[ROWS][groups];
+    memset(assigned, 0, sizeof assigned);
+    memset(idx, -1, sizeof(int) * ROWS * TOPK);
+    memset(val, 0, sizeof(float) * ROWS * TOPK);
+    int total = 0;
+    for (int g = 0; g < groups; g++) {
+        if (widths[g] < 0 || widths[g] > ROWS) return 0;
+        total += widths[g];
+        for (int j = 0; j < widths[g]; j++) {
+            int best = -1, best_load = TOPK + 1, start = (g * 5 + j * 3) % ROWS;
+            for (int step = 0; step < ROWS; step++) {
+                int r = (start + step) % ROWS;
+                if (assigned[r][g] || rows[r] >= TOPK) continue;
+                if (rows[r] < best_load) { best = r; best_load = rows[r]; }
+            }
+            if (best < 0) return 0;
+            assigned[best][g] = 1;
+            idx[best * TOPK + rows[best]] = experts[g];
+            val[best * TOPK + rows[best]] =
+                0.20f + (float)((best * 11 + g * 3) % 29) * 0.001f;
+            rows[best]++;
+        }
+    }
+    if (total != ROWS * TOPK) return 0;
+    for (int r = 0; r < ROWS; r++) if (rows[r] != TOPK) return 0;
+    return 1;
+}
+
+typedef struct {
+    int experts[14], widths[14], groups, position;
+} AdjacentScenario;
+static int adjacent_scenario(const char *name, AdjacentScenario *s) {
+    memset(s, 0, sizeof *s);
+    s->position = -1;
+    if (!strcmp(name, "prefix") || !strcmp(name, "gated") ||
+        !strcmp(name, "invalid-policy")) {
+        const int e[9] = {4, 11, 13, 14, 15, 25, 28, 30, 31};
+        const int w[9] = {11, 11, 11, 11, 11, 11, 10, 10, 10};
+        memcpy(s->experts, e, sizeof e); memcpy(s->widths, w, sizeof w);
+        s->groups = 9; s->position = 0;
+    } else if (!strcmp(name, "later") || !strncmp(name, "later-", 6)) {
+        const int e[9] = {4, 11, 13, 14, 15, 25, 28, 30, 31};
+        const int w[9] = {7, 12, 11, 11, 11, 11, 11, 11, 11};
+        memcpy(s->experts, e, sizeof e); memcpy(s->widths, w, sizeof w);
+        s->groups = 9; s->position = 1;
+    } else if (!strcmp(name, "asymmetric")) {
+        const int e[9] = {4, 11, 13, 14, 15, 25, 28, 30, 31};
+        const int w[9] = {10, 8, 11, 11, 11, 11, 11, 11, 12};
+        memcpy(s->experts, e, sizeof e); memcpy(s->widths, w, sizeof w);
+        s->groups = 9; s->position = 0;
+    } else if (!strcmp(name, "nonconsecutive")) {
+        for (int i = 0; i < 13; i++) s->experts[i] = i;
+        const int w[13] = {8, 7, 8, 7, 8, 7, 8, 7, 8, 7, 8, 7, 6};
+        memcpy(s->widths, w, sizeof w); s->groups = 13;
+    } else if (!strcmp(name, "none")) {
+        for (int i = 0; i < 14; i++) s->experts[i] = i;
+        for (int i = 0; i < 12; i++) s->widths[i] = 7;
+        s->widths[12] = s->widths[13] = 6;
+        s->groups = 14;
+    } else return 0;
+    return 1;
+}
+
+static int run_adjacent_arm(const char *scenario, const char *out_path) {
+    AdjacentScenario s;
+    if (!adjacent_scenario(scenario, &s)) return 2;
+    int idx[ROWS * TOPK]; float val[ROWS * TOPK];
+    if (!make_count_routing(s.experts, s.widths, s.groups, idx, val)) return 3;
+    int residents[MAX_CAP], nres = 0;
+    int keep_pair_resident = !strcmp(scenario, "gated") ||
+                             !strcmp(scenario, "invalid-policy");
+    for (int i = 0; i < s.groups; i++) {
+        if (s.position >= 0 && !keep_pair_resident &&
+            (i == s.position || i == s.position + 1)) continue;
+        if (nres < MAX_CAP) residents[nres++] = s.experts[i];
+    }
+    int cap = s.groups < MAX_CAP ? s.groups : MAX_CAP;
+    diag_reset();
+    setup_gguf(cap, residents, nres);
+    g_pilot = 0; M.hybrid_hot_n = 0;
+    if (!strcmp(scenario, "later-slot")) c31_qual_slot_alloc_fail = 1;
+    if (!strcmp(scenario, "later-scratch")) c31_qual_scratch_alloc_fail = 2;
+    if (!strcmp(scenario, "later-helper")) c31_qual_pthread_create_fail = 1;
+    if (!strcmp(scenario, "later-postfail"))
+        c31_qual_fail_body_eid = s.experts[s.position];
+    float *x = make_x();
+    float *out = calloc((size_t)ROWS * HIDDEN, sizeof(float));
+    if (!x || !out) return 4;
+    moe_gq_run(&M, 0, x, ROWS, out, idx, val);
+    int observed_widths[EXPERTS] = {0};
+    for (int i = 0; i < ROWS * TOPK; i++)
+        if (idx[i] >= 0) observed_widths[idx[i]]++;
+    FILE *f = fopen(out_path, "wb");
+    if (!f) return 5;
+    int wrote = fwrite(out, sizeof(float), (size_t)ROWS * HIDDEN, f) ==
+                (size_t)ROWS * HIDDEN;
+    fclose(f);
+    char report_path[1024];
+    snprintf(report_path, sizeof report_path, "%s.report", out_path);
+    f = fopen(report_path, "w");
+    if (!f) return 6;
+    fprintf(f, "{\"pair_completed\":%d,\"completed_pairs\":%llu,"
+               "\"completed_acquisition_pairs\":%llu,\"attempts\":%llu,"
+               "\"refused\":%llu,\"postdispatch_failures\":%llu,"
+               "\"prep_refusals\":%llu,\"prep_misses\":%llu,\"prep_loads\":%llu,"
+               "\"prep_owned_releases\":%llu,\"before\":%llu,\"after\":%llu,"
+               "\"candidates\":%llu,\"selected_samples\":%llu,\"position\":%d,"
+               "\"cache_ok\":%d,\"holds_ok\":%d,\"pair0\":%d,\"pair1\":%d,"
+               "\"width0\":%d,\"width1\":%d,\"canon_count\":%d,\"canon_order\":[",
+            c31_qual_pair_completed, c31_diag.completed_pairs,
+            c31_diag.completed_acquisition_pairs, c31_diag.attempts,
+            c31_diag.refused, c31_diag.postdispatch_failures,
+            c31_diag.prep_refusals, c31_diag.prep_misses, c31_diag.prep_loads,
+            c31_diag.prep_owned_releases, c31_diag.canonical_before_pair_groups,
+            c31_diag.canonical_after_pair_groups, c31_diag.structural_candidates,
+            c31_diag.selected_pair_samples,
+            c31_diag.selected_pair_samples ? c31_diag.selected_position_min : -1,
+            cache_index_consistent(1), no_busy_slots(),
+            c31_qual_pair_order_count > 0 ? c31_qual_pair_order[0] : -1,
+            c31_qual_pair_order_count > 1 ? c31_qual_pair_order[1] : -1,
+            s.position >= 0 ? observed_widths[s.experts[s.position]] : -1,
+            s.position >= 0 ? observed_widths[s.experts[s.position + 1]] : -1,
+            c31_qual_adjacent_canonical_count);
+    for (int i = 0; i < c31_qual_adjacent_canonical_count; i++)
+        fprintf(f, "%s%d", i ? "," : "", c31_qual_adjacent_canonical_order[i]);
+    fprintf(f, "]}\n");
+    fclose(f);
+    free(x); free(out);
+    teardown_gguf();
+    return wrote ? 0 : 7;
+}
 static int second_slot_rollback_snapshot_ok;
 static void capture_second_slot_rollback_snapshot(void) {
     LCache *lc = &M.cache[0];
@@ -1053,6 +1195,218 @@ static int spawn_arm(const char *self, const char *arm, const char *out_path,
     if (waitpid(pid, &status, 0) != pid) return -1;
     return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 }
+static int spawn_adjacent_arm(const char *self, const char *scenario,
+                              const char *out_path, const char *policy,
+                              int dry, int acquire, const char *stderr_path) {
+    pid_t pid = fork();
+    if (pid == 0) {
+        unsetenv("COLI_C31_DRY"); unsetenv("COLI_C31_ACQUIRE");
+        unsetenv("COLI_C31_PAIR_POLICY");
+        if (dry) setenv("COLI_C31_DRY", "1", 1);
+        if (acquire) setenv("COLI_C31_ACQUIRE", "1", 1);
+        if (policy) setenv("COLI_C31_PAIR_POLICY", policy, 1);
+        setenv("COLI_C31_DIAG", "1", 1);
+        setenv("Q36_GQ_ZC", "0", 1);
+        setenv("OMP_DYNAMIC", "FALSE", 1);
+        setenv("OMP_NUM_THREADS", "6", 1);
+        if (stderr_path && !freopen(stderr_path, "w", stderr)) _exit(126);
+        char *args[5] = {(char *)self, "--adjacent-arm",
+                         (char *)scenario, (char *)out_path, NULL};
+        execv(self, args);
+        _exit(127);
+    }
+    int status = 0;
+    if (waitpid(pid, &status, 0) != pid) return -1;
+    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+typedef struct {
+    int pair_completed, pair0, pair1, width0, width1, position, cache_ok, holds_ok;
+    int canonical_count, canonical_order[256];
+    unsigned long long completed_pairs, acquired_pairs, attempts, refused;
+    unsigned long long postdispatch_failures, prep_refusals, prep_misses, prep_loads;
+    unsigned long long prep_owned_releases, before, after, candidates, selected_samples;
+} AdjacentReport;
+static int parse_adjacent_report(const char *path, AdjacentReport *r) {
+    memset(r, 0, sizeof *r);
+    r->position = r->pair0 = r->pair1 = r->width0 = r->width1 = -1;
+    FILE *f = fopen(path, "r");
+    if (!f) return 0;
+    char buf[4096];
+    int ok = fgets(buf, sizeof buf, f) != NULL;
+    fclose(f);
+    if (!ok) return 0;
+    int n = sscanf(buf,
+        "{\"pair_completed\":%d,\"completed_pairs\":%llu,"
+        "\"completed_acquisition_pairs\":%llu,\"attempts\":%llu,"
+        "\"refused\":%llu,\"postdispatch_failures\":%llu,"
+        "\"prep_refusals\":%llu,\"prep_misses\":%llu,\"prep_loads\":%llu,"
+        "\"prep_owned_releases\":%llu,\"before\":%llu,\"after\":%llu,"
+        "\"candidates\":%llu,\"selected_samples\":%llu,\"position\":%d,"
+        "\"cache_ok\":%d,\"holds_ok\":%d,\"pair0\":%d,\"pair1\":%d,"
+        "\"width0\":%d,\"width1\":%d,\"canon_count\":%d",
+        &r->pair_completed, &r->completed_pairs, &r->acquired_pairs,
+        &r->attempts, &r->refused, &r->postdispatch_failures,
+        &r->prep_refusals, &r->prep_misses, &r->prep_loads,
+        &r->prep_owned_releases, &r->before, &r->after, &r->candidates,
+        &r->selected_samples, &r->position, &r->cache_ok, &r->holds_ok,
+        &r->pair0, &r->pair1, &r->width0, &r->width1,
+        &r->canonical_count);
+    if (n != 22) return 0;
+    char *p = strstr(buf, "\"canon_order\":[");
+    if (!p) return 0;
+    p = strchr(p, '[');
+    for (int i = 0; i < r->canonical_count; i++) {
+        char *end = NULL;
+        long value = strtol(p + 1, &end, 10);
+        if (end == p + 1 || value < 0 || value >= EXPERTS) return 0;
+        r->canonical_order[i] = (int)value;
+        p = end;
+        if (i + 1 < r->canonical_count && *p != ',') return 0;
+    }
+    return 1;
+}
+static int report_canonical_order_ok(const AdjacentScenario *s,
+                                     const AdjacentReport *r, int completed) {
+    int ci = 0;
+    if (completed && s->position < 0) {
+        if (r->canonical_count != s->groups - 2 ||
+            r->pair0 != s->experts[0] || r->pair1 != s->experts[1]) return 0;
+        for (int i = 2; i < s->groups; i++)
+            if (r->canonical_order[i - 2] != s->experts[i]) return 0;
+        return 1;
+    }
+    if (!completed) {
+        if (r->canonical_count != s->groups) return 0;
+        for (int i = 0; i < s->groups; i++)
+            if (r->canonical_order[i] != s->experts[i]) return 0;
+        return 1;
+    }
+    if (r->canonical_count != s->groups - 2 ||
+        r->pair0 != s->experts[s->position] ||
+        r->pair1 != s->experts[s->position + 1]) return 0;
+    for (int i = 0; i < s->groups; i++) {
+        if (i == s->position) { i++; continue; }
+        if (ci >= r->canonical_count ||
+            r->canonical_order[ci++] != s->experts[i]) return 0;
+    }
+    return ci == r->canonical_count;
+}
+static void qualify_adjacent_case(const char *self, const char *scenario,
+                                  const char *policy, int dry, int acquire,
+                                  int expected_position, int expected_candidates,
+                                  int expected_completion, int expected_acquisition,
+                                  int expected_refusal, int refusal_kind) {
+    AdjacentScenario s;
+    char tmp[512], ref_path[600], actual_path[600], ref_report[620], actual_report[620];
+    char failure_path[620];
+    const char *base = getenv("TMPDIR");
+    snprintf(tmp, sizeof tmp, "%s/c31-05a-%s-XXXXXX",
+             base && *base ? base : "/tmp", scenario);
+    if (!mkdtemp(tmp)) { check(0, "adjacent_temp_directory"); return; }
+    snprintf(ref_path, sizeof ref_path, "%s/reference.out", tmp);
+    snprintf(actual_path, sizeof actual_path, "%s/actual.out", tmp);
+    snprintf(ref_report, sizeof ref_report, "%s.report", ref_path);
+    snprintf(actual_report, sizeof actual_report, "%s.report", actual_path);
+    snprintf(failure_path, sizeof failure_path, "%s/failure.stderr", tmp);
+    int ref_exit = spawn_adjacent_arm(self, scenario, ref_path, NULL, 0, 0, NULL);
+    int actual_exit = spawn_adjacent_arm(self, scenario, actual_path, policy,
+                                         dry, acquire,
+                                         !strcmp(scenario, "later-postfail") ? failure_path : NULL);
+    AdjacentReport ref, actual;
+    int parsed = adjacent_scenario(scenario, &s) &&
+                 parse_adjacent_report(ref_report, &ref) &&
+                 parse_adjacent_report(actual_report, &actual);
+    if (!strcmp(scenario, "later-postfail")) {
+        FILE *f = fopen(failure_path, "r");
+        char line[4096]; int summary_ok = 0;
+        while (f && fgets(line, sizeof line, f)) {
+            unsigned long long attempts, completed, before, after, failed;
+            if (sscanf(line,
+                "{\"kind\":\"c31_summary\",\"attempts\":%llu,"
+                "\"completed_pairs\":%llu,\"cooperative_groups\":%*u,"
+                "\"canonical_before_pair_groups\":%llu,"
+                "\"canonical_after_pair_groups\":%llu,"
+                "\"completed_acquisition_pairs\":%*u,\"refused\":%*u,"
+                "\"postdispatch_failures\":%llu",
+                &attempts, &completed, &before, &after, &failed) == 5)
+                summary_ok = attempts == 1 && completed == 0 &&
+                             before == 1 && after == 0 && failed == 1;
+        }
+        if (f) fclose(f);
+        check(actual_exit == 1 && summary_ok,
+              "adjacent_postdispatch_failure_exits_without_replay");
+        unlink(ref_path); unlink(ref_report); unlink(actual_path);
+        unlink(actual_report); unlink(failure_path); rmdir(tmp);
+        return;
+    }
+    check(ref_exit == 0 && actual_exit == 0 && parsed,
+          "adjacent_independent_processes_exit_and_report");
+    if (!parsed) return;
+    float *reference = read_output(ref_path);
+    float *output = read_output(actual_path);
+    int equal = reference && output &&
+        memcmp(reference, output, (size_t)ROWS * HIDDEN * sizeof(float)) == 0;
+    check(equal, "adjacent_output_byte_identical_to_canonical");
+    check(actual.cache_ok && actual.holds_ok,
+          "adjacent_cache_index_and_ownership_conserved");
+    check(actual.candidates == (unsigned)expected_candidates &&
+          actual.position == expected_position &&
+          actual.selected_samples == (unsigned)(expected_position >= 0),
+          "adjacent_first_compatible_selection_and_candidate_count");
+    check(actual.pair_completed == expected_completion &&
+          actual.completed_pairs == (unsigned)expected_completion &&
+          actual.acquired_pairs == (unsigned)expected_acquisition,
+          "adjacent_actual_participation_and_completed_acquisition");
+    unsigned long long expected_attempts =
+        (unsigned long long)(dry &&
+            (expected_position >= 0 || !strcmp(scenario, "gated")));
+    check(actual.attempts == expected_attempts &&
+          actual.refused == (unsigned long long)expected_refusal &&
+          actual.prep_refusals == (unsigned long long)expected_refusal,
+          "adjacent_single_attempt_without_later_retry");
+    if (expected_position >= 0) {
+        check(actual.width0 == s.widths[expected_position] &&
+              actual.width1 == s.widths[expected_position + 1],
+              "adjacent_selected_asymmetric_widths_preserved");
+        check(actual.before == (unsigned)expected_position &&
+              actual.after == (unsigned)(expected_completion ?
+                  s.groups - expected_position - 2 : 0),
+              "adjacent_canonical_groups_bracket_selected_position");
+    }
+    if (expected_acquisition) {
+        check(actual.prep_misses == 2 && actual.prep_loads == 2 &&
+              actual.prep_owned_releases == 2,
+              "adjacent_absent_experts_acquired_and_released");
+    }
+    check(report_canonical_order_ok(&s, &actual, expected_completion),
+          "adjacent_exact_canonical_accumulation_order");
+    if (refusal_kind == C31_REF_SLOT_ALLOC)
+        check(actual.prep_misses == 1 && actual.prep_loads == 0,
+              "adjacent_late_slot_allocation_refusal");
+    else if (refusal_kind == C31_REF_SCRATCH_OOM)
+        check(actual.prep_loads == 2 && actual.prep_owned_releases == 2,
+              "adjacent_late_scratch_refusal");
+    else if (refusal_kind == C31_REF_HELPER_CREATE)
+        check(actual.prep_loads == 2 && actual.prep_owned_releases == 2,
+              "adjacent_late_helper_refusal");
+    free(reference); free(output);
+    unlink(ref_path); unlink(ref_report); unlink(actual_path);
+    unlink(actual_report); rmdir(tmp);
+}
+static void test_adjacent_policy_qualification(const char *self) {
+    qualify_adjacent_case(self, "prefix", "adjacent", 1, 1, 0, 8, 1, 1, 0, -1);
+    qualify_adjacent_case(self, "later", "adjacent", 1, 1, 1, 7, 1, 1, 0, -1);
+    qualify_adjacent_case(self, "asymmetric", "adjacent", 1, 1, 0, 8, 1, 1, 0, -1);
+    qualify_adjacent_case(self, "later-slot", "adjacent", 1, 1, 1, 7, 0, 0, 1, C31_REF_SLOT_ALLOC);
+    qualify_adjacent_case(self, "later-scratch", "adjacent", 1, 1, 1, 7, 0, 0, 1, C31_REF_SCRATCH_OOM);
+    qualify_adjacent_case(self, "later-helper", "adjacent", 1, 1, 1, 7, 0, 0, 1, C31_REF_HELPER_CREATE);
+    qualify_adjacent_case(self, "nonconsecutive", "adjacent", 1, 1, -1, 0, 0, 0, 0, -1);
+    qualify_adjacent_case(self, "none", "adjacent", 1, 1, -1, 0, 0, 0, 0, -1);
+    qualify_adjacent_case(self, "gated", "adjacent", 1, 0, -1, 0, 1, 0, 0, -1);
+    qualify_adjacent_case(self, "gated", "adjacent", 0, 1, -1, 0, 0, 0, 0, -1);
+    qualify_adjacent_case(self, "invalid-policy", "typo", 1, 1, -1, 0, 0, 0, 0, -1);
+    qualify_adjacent_case(self, "later-postfail", "adjacent", 1, 1, 1, 7, 0, 0, 0, -1);
+}
 static void test_f02_independent_arm_qualification(const char *self) {
     char tmp[512];
     const char *base = getenv("TMPDIR");
@@ -1143,6 +1497,8 @@ int main(int argc, char **argv) {
     if (write_synthetic_container(CONTAINER_PATH, EXPERTS, HIDDEN, INTER)) {
         fprintf(stderr, "failed to write synthetic container\n"); return 2;
     }
+    if (argc >= 4 && !strcmp(argv[1], "--adjacent-arm"))
+        return run_adjacent_arm(argv[2], argv[3]);
     if (argc >= 3 && !strcmp(argv[1], "--arm")) return run_arm(argv[2], argv[3]);
     if (argc >= 4 && !strcmp(argv[1], "--negative-missing")) return negative_missing_execution(argv[2], argv[3]);
     if (argc == 2 && !strcmp(argv[1], "--second-allocation-control")) {
@@ -1166,6 +1522,7 @@ int main(int argc, char **argv) {
     test_f07_runtime_envelope_refusal();
     test_f02_live_gate();
     test_f02_independent_arm_qualification(argv[0]);
+    test_adjacent_policy_qualification(argv[0]);
     test_second_allocation_controls();
     test_f02_negative_missing_execution(argv[0]);
     printf("{\"kind\":\"summary\",\"failures\":%d,\"skipped\":%d}\n", failures, skipped);

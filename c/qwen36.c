@@ -7997,6 +7997,8 @@ __attribute__((weak)) int c31_qual_slot_alloc_frees;
 __attribute__((weak)) int c31_qual_scratch_alloc_frees;
 __attribute__((weak)) int c31_qual_pair_order[256];
 __attribute__((weak)) int c31_qual_pair_order_count;
+__attribute__((weak)) int c31_qual_adjacent_canonical_order[256];
+__attribute__((weak)) int c31_qual_adjacent_canonical_count;
 static void (*c31_qual_after_reservation_cb)(void);
 static void (*c31_qual_before_dispatch_cb)(void);
 static void (*c31_qual_after_slot_alloc_rollback_cb)(void);
@@ -8009,9 +8011,10 @@ static void c31_qual_set_hooks(void (*after_res)(void), void (*before_disp)(void
 static int q36_prefill_active(void);   /* exact phase signal, defined with the prefill timer */
 
 
-/* ---------- C31-01A-R1: one transient prefix-pair experiment ---------------
- * COLI_C31_DRY unset/0 is canonical. Value 1 enables one first-prefix pair
- * attempt per grouped MoE call; every later group remains canonical. */
+/* ---------- C31-01A-R1: transient cooperative-pair experiment ---------------
+ * COLI_C31_DRY unset/0 is canonical. With no pair policy, the accepted
+ * first-prefix attempt remains the default. Adjacent selection is separately
+ * gated by COLI_C31_PAIR_POLICY=adjacent and both existing opt-ins. */
 /* Read on every evaluation: an in-process environment change must take effect
  * without requiring a fresh process, and the canonical default stays 0. */
 static int c31_dry_mode(void) {
@@ -8064,17 +8067,26 @@ static const char *const c31_refusal_names[C31_REF_COUNT] = {
 };
 typedef struct {
     unsigned long long attempts, completed_pairs, cooperative_groups;
-    unsigned long long canonical_after_pair_groups, refused, postdispatch_failures;
+    unsigned long long canonical_before_pair_groups, canonical_after_pair_groups;
+    unsigned long long completed_acquisition_pairs, refused, postdispatch_failures;
     unsigned long long refusal[C31_REF_COUNT];
     unsigned long long prefill_attempts, other_phase_attempts;
     unsigned long long group_samples, group_total;
     int group_min, group_max;
     unsigned long long width_samples, first_width_total, second_width_total;
     int first_width_min, first_width_max, second_width_min, second_width_max;
+    unsigned long long structural_candidates, selected_pair_samples;
+    unsigned long long selected_position_total, selected_preceding_total;
+    unsigned long long selected_following_total;
+    int selected_position_min, selected_position_max;
+    int selected_preceding_min, selected_preceding_max;
+    int selected_following_min, selected_following_max;
     /* Pre-dispatch preparation cost, recorded separately from completed
      * cooperative execution (including on refusals and post-prep failures). */
     unsigned long long prep_ehit_marks, prep_hits, prep_misses, prep_loads;
     unsigned long long prep_refusals, prep_rollbacks, prep_owned_releases;
+    unsigned long long prep_time_samples;
+    double prep_elapsed_ms;
 } C31Diagnostics;
 static C31Diagnostics c31_diag;
 static int c31_diag_report_registered;
@@ -8303,20 +8315,31 @@ static void c31_diag_report(void) {
     fprintf(stderr,
             "{\"kind\":\"c31_summary\",\"attempts\":%llu,"
             "\"completed_pairs\":%llu,\"cooperative_groups\":%llu,"
-            "\"canonical_after_pair_groups\":%llu,\"refused\":%llu,"
+            "\"canonical_before_pair_groups\":%llu,"
+            "\"canonical_after_pair_groups\":%llu,"
+            "\"completed_acquisition_pairs\":%llu,\"refused\":%llu,"
             "\"postdispatch_failures\":%llu,\"phase\":{\"prefill\":%llu,"
             "\"other\":%llu},\"nonempty_groups\":{\"samples\":%llu,"
             "\"total\":%llu,\"min\":%d,\"max\":%d},"
             "\"prefix_widths\":{\"samples\":%llu,\"first_min\":%d,"
             "\"first_max\":%d,\"first_total\":%llu,\"second_min\":%d,"
             "\"second_max\":%d,\"second_total\":%llu},"
+            "\"pair_selection\":{\"structural_candidates\":%llu,"
+            "\"selected_samples\":%llu,\"position_min\":%d,"
+            "\"position_max\":%d,\"position_total\":%llu,"
+            "\"preceding_groups_min\":%d,\"preceding_groups_max\":%d,"
+            "\"preceding_groups_total\":%llu,\"following_groups_min\":%d,"
+            "\"following_groups_max\":%d,\"following_groups_total\":%llu},"
             "\"requested_team_sizes\":[3,3],\"requested_aggregate\":6,"
             "\"preparation\":{\"ehit_marks\":%llu,\"hits\":%llu,\"misses\":%llu,"
             "\"loads\":%llu,\"refusals\":%llu,\"rollbacks\":%llu,"
-            "\"owned_releases\":%llu},\"refusal_reasons\":{",
+            "\"owned_releases\":%llu,\"elapsed_ms\":%.3f,"
+            "\"timed_attempts\":%llu},\"refusal_reasons\":{",
             c31_diag.attempts, c31_diag.completed_pairs,
             c31_diag.cooperative_groups,
-            c31_diag.canonical_after_pair_groups, c31_diag.refused,
+            c31_diag.canonical_before_pair_groups,
+            c31_diag.canonical_after_pair_groups,
+            c31_diag.completed_acquisition_pairs, c31_diag.refused,
             c31_diag.postdispatch_failures, c31_diag.prefill_attempts,
             c31_diag.other_phase_attempts, c31_diag.group_samples,
             c31_diag.group_total, c31_diag.group_samples ? c31_diag.group_min : 0,
@@ -8325,9 +8348,17 @@ static void c31_diag_report(void) {
             c31_diag.first_width_max, c31_diag.first_width_total,
             c31_diag.width_samples ? c31_diag.second_width_min : 0,
             c31_diag.second_width_max, c31_diag.second_width_total,
+            c31_diag.structural_candidates, c31_diag.selected_pair_samples,
+            c31_diag.selected_pair_samples ? c31_diag.selected_position_min : 0,
+            c31_diag.selected_position_max, c31_diag.selected_position_total,
+            c31_diag.selected_pair_samples ? c31_diag.selected_preceding_min : 0,
+            c31_diag.selected_preceding_max, c31_diag.selected_preceding_total,
+            c31_diag.selected_pair_samples ? c31_diag.selected_following_min : 0,
+            c31_diag.selected_following_max, c31_diag.selected_following_total,
             c31_diag.prep_ehit_marks, c31_diag.prep_hits, c31_diag.prep_misses,
             c31_diag.prep_loads, c31_diag.prep_refusals, c31_diag.prep_rollbacks,
-            c31_diag.prep_owned_releases);
+            c31_diag.prep_owned_releases, c31_diag.prep_elapsed_ms,
+            c31_diag.prep_time_samples);
     for (int i = 0; i < C31_REF_COUNT; i++)
         fprintf(stderr, "%s\"%s\":%llu", i ? "," : "",
                 c31_refusal_names[i], c31_diag.refusal[i]);
@@ -8563,26 +8594,31 @@ static int c31_cache_commit(Model *m, int layer, int e1, int e2, Slot *s1, Slot 
         c31_fatal_sync("expert access mark", EIO, 1);
     return 1;
 }
-/* Returns 0 with all provisional resources released, 1 when the prefix pair
- * completed, or -1 after a dispatched computation failed (no canonical replay). */
-static C31Result c31_pair_attempt(Model *m, int layer, int S, int D, int I, const float *x,
-                                  const int *cnt, const int *tok, const float *wt, float *out,
-                                  int *paired_e1, int *paired_e2) {
+static void c31_first_nonempty_pair(const int *cnt, int E, int *e1, int *e2) {
+    *e1 = *e2 = -1;
+    for (int e = 0; e < E; e++) {
+        if (cnt[e + 1] == cnt[e]) continue;
+        if (*e1 < 0) *e1 = e;
+        else { *e2 = e; break; }
+    }
+}
+/* Returns C31_REFUSED before dispatch, C31_COMPLETED on success, or
+ * C31_FAILED after dispatch (no canonical replay). */
+static C31Result c31_pair_attempt_at(Model *m, int layer, int S, int D, int I, const float *x,
+                                     const int *cnt, const int *tok, const float *wt, float *out,
+                                     int e1, int e2, int *paired_e1, int *paired_e2) {
     C31Refusal refusal = C31_REF_PHASE;
     Slot *s1 = NULL, *s2 = NULL;
     C31Scratch a = {0}, b = {0};
-    int e1 = -1, e2 = -1, n1 = 0, n2 = 0, groups = 0, found = 0;
+    int n1 = e1 >= 0 && e1 < m->c.n_experts ? cnt[e1 + 1] - cnt[e1] : 0;
+    int n2 = e2 >= 0 && e2 < m->c.n_experts ? cnt[e2 + 1] - cnt[e2] : 0;
+    int groups = 0;
     int held = 0, prev_threads = 1;
     size_t scratch_bytes = 0;
     const int prefill = S > 1 && q36_prefill_active();
     int diag = c31_diag_on();
     for (int e = 0; e < m->c.n_experts; e++) {
-        int n = cnt[e + 1] - cnt[e];
-        if (!n) continue;
-        groups++;
-        if (found == 0) { e1 = e; n1 = n; }
-        else if (found == 1) { e2 = e; n2 = n; }
-        found++;
+        if (cnt[e + 1] > cnt[e]) groups++;
     }
     if (diag) c31_diag_attempt(prefill, groups, n1, n2);
     do {
@@ -8610,7 +8646,10 @@ static C31Result c31_pair_attempt(Model *m, int layer, int S, int D, int I, cons
             refusal = C31_REF_QUANT; break;
         }
         if (gq_exact_mode()) { refusal = C31_REF_EXACT; break; }
-        if (found < 2) { refusal = C31_REF_GROUPS; break; }
+        if (e1 < 0 || e2 < 0 || e1 >= m->c.n_experts ||
+            e2 >= m->c.n_experts || e1 == e2 || n1 <= 0 || n2 <= 0) {
+            refusal = C31_REF_GROUPS; break;
+        }
         if (n1 < 8 || n1 > 16 || n2 < 8 || n2 > 16) { refusal = C31_REF_WIDTH; break; }
         if (D <= 0 || I <= 0 || D % 16 || I % 16 ||
             !gq_int_ok(gx->hg, D) || !gq_int_ok(gx->hu, D) ||
@@ -8749,9 +8788,20 @@ static C31Result c31_pair_attempt(Model *m, int layer, int S, int D, int I, cons
     return C31_REFUSED;
 }
 
+static C31Result c31_pair_attempt(Model *m, int layer, int S, int D, int I, const float *x,
+                                  const int *cnt, const int *tok, const float *wt, float *out,
+                                  int *paired_e1, int *paired_e2) {
+    int e1, e2;
+    c31_first_nonempty_pair(cnt, m->c.n_experts, &e1, &e2);
+    return c31_pair_attempt_at(m, layer, S, D, I, x, cnt, tok, wt, out,
+                               e1, e2, paired_e1, paired_e2);
+}
+
 /* ---------- C31-03C-R1: guarded experimental acquisition path ----------------
- * COLI_C31_DRY=1 AND COLI_C31_ACQUIRE=1 enables one first-prefix pair
- * acquisition per grouped MoE call; every later group remains canonical.
+ * COLI_C31_DRY=1 AND COLI_C31_ACQUIRE=1 enables one pair acquisition per
+ * grouped MoE call. The default is first-prefix; adjacent mode selects one
+ * structurally compatible consecutive nonempty pair and preserves all other
+ * groups in canonical execution order.
  * Both gates are evaluated on every call (no cached initial value). Absent
  * experts are acquired through the canonical cache path with independent
  * per-expert ownership tracking; no production default changes. */
@@ -8759,6 +8809,89 @@ static int c31_acquire_mode(void) {
     const char *d = getenv("COLI_C31_DRY");
     const char *a = getenv("COLI_C31_ACQUIRE");
     return d && d[0] == '1' && !d[1] && a && a[0] == '1' && !a[1];
+}
+
+typedef enum { C31_PAIR_PREFIX, C31_PAIR_ADJACENT, C31_PAIR_INVALID } C31PairPolicy;
+static C31PairPolicy c31_pair_policy(void) {
+    static int warned_invalid;
+    const char *e = getenv("COLI_C31_PAIR_POLICY");
+    if (!e) return C31_PAIR_PREFIX;
+    if (!strcmp(e, "adjacent")) return C31_PAIR_ADJACENT;
+    if (c31_diag_on() && !warned_invalid) {
+        fprintf(stderr, "[c31] COLI_C31_PAIR_POLICY invalid value '%s': canonical execution\n", e);
+        warned_invalid = 1;
+    }
+    return C31_PAIR_INVALID;
+}
+
+typedef struct {
+    int e1, e2, n1, n2, position, candidates, preceding, following;
+} C31PairSelection;
+static int c31_adjacent_shape_compatible(const GqExp *gx, int D, int I,
+                                         int n1, int n2) {
+    return gx && n1 >= 8 && n1 <= 16 && n2 >= 8 && n2 <= 16 &&
+           gx->hg == GQ_IQ2_XXS && gx->hu == GQ_IQ2_XXS &&
+           gx->hd == GQ_IQ3_XXS && D > 0 && I > 0 &&
+           D % 16 == 0 && I % 16 == 0 &&
+           gq_int_ok(gx->hg, D) && gq_int_ok(gx->hu, D) &&
+           gq_int_ok(gx->hd, I);
+}
+static C31PairSelection c31_select_adjacent_pair(Model *m, int layer, int D, int I,
+                                                  const int *cnt, int diag) {
+    C31PairSelection selected = {-1, -1, 0, 0, -1, 0, 0, 0};
+    int previous = -1, previous_n = 0, position = 0, groups = 0;
+    const GqExp *gx = m->gqx ? &m->gqx[layer] : NULL;
+    for (int e = 0; e < m->c.n_experts; e++) {
+        int n = cnt[e + 1] - cnt[e];
+        if (!n) continue;
+        if (previous >= 0 &&
+            c31_adjacent_shape_compatible(gx, D, I, previous_n, n)) {
+            selected.candidates++;
+            if (selected.e1 < 0) {
+                selected.e1 = previous;
+                selected.e2 = e;
+                selected.n1 = previous_n;
+                selected.n2 = n;
+                selected.position = position - 1;
+            }
+        }
+        previous = e;
+        previous_n = n;
+        position++;
+        groups++;
+    }
+    if (selected.e1 >= 0) {
+        selected.preceding = selected.position;
+        selected.following = groups - selected.position - 2;
+    }
+    if (diag) {
+        c31_diag.structural_candidates += (unsigned)selected.candidates;
+        if (selected.e1 >= 0) {
+            if (!c31_diag.selected_pair_samples ||
+                selected.position < c31_diag.selected_position_min)
+                c31_diag.selected_position_min = selected.position;
+            if (!c31_diag.selected_pair_samples ||
+                selected.position > c31_diag.selected_position_max)
+                c31_diag.selected_position_max = selected.position;
+            if (!c31_diag.selected_pair_samples ||
+                selected.preceding < c31_diag.selected_preceding_min)
+                c31_diag.selected_preceding_min = selected.preceding;
+            if (!c31_diag.selected_pair_samples ||
+                selected.preceding > c31_diag.selected_preceding_max)
+                c31_diag.selected_preceding_max = selected.preceding;
+            if (!c31_diag.selected_pair_samples ||
+                selected.following < c31_diag.selected_following_min)
+                c31_diag.selected_following_min = selected.following;
+            if (!c31_diag.selected_pair_samples ||
+                selected.following > c31_diag.selected_following_max)
+                c31_diag.selected_following_max = selected.following;
+            c31_diag.selected_position_total += (unsigned)selected.position;
+            c31_diag.selected_preceding_total += (unsigned)selected.preceding;
+            c31_diag.selected_following_total += (unsigned)selected.following;
+            c31_diag.selected_pair_samples++;
+        }
+    }
+    return selected;
 }
 
 /* Recoverable experimental variant of slot_ensure_allocated. The canonical
@@ -8964,25 +9097,23 @@ static int c31_pair_ready_locked(Model *m, int layer, int e1, int e2,
  * canonical mechanism, dispatch through the cooperative helper, accumulate,
  * release. Returns C31_REFUSED on pre-dispatch refusal, C31_COMPLETED on
  * success, C31_FAILED on post-dispatch failure. */
-static C31Result c31_acquire_pair_attempt(Model *m, int layer, int S, int D, int I, const float *x,
-                                          const int *cnt, const int *tok, const float *wt, float *out,
-                                          int *paired_e1, int *paired_e2) {
+static C31Result c31_acquire_pair_attempt_at(Model *m, int layer, int S, int D, int I, const float *x,
+                                             const int *cnt, const int *tok, const float *wt, float *out,
+                                             int e1, int e2, int *paired_e1, int *paired_e2) {
     C31Refusal refusal = C31_REF_PHASE;
     C31Scratch a = {0}, b = {0};
-    int e1 = -1, e2 = -1, n1 = 0, n2 = 0, groups = 0, found = 0;
+    int n1 = e1 >= 0 && e1 < m->c.n_experts ? cnt[e1 + 1] - cnt[e1] : 0;
+    int n2 = e2 >= 0 && e2 < m->c.n_experts ? cnt[e2 + 1] - cnt[e2] : 0;
+    int groups = 0, prep_timed = 0;
     int prev_threads = 1;
     size_t scratch_bytes = 0;
     C31Ownership o;
     memset(&o, 0, sizeof o);
     const int prefill = S > 1 && q36_prefill_active();
     int diag = c31_diag_on();
+    double prep_started = diag ? now_s() : 0.0;
     for (int e = 0; e < m->c.n_experts; e++) {
-        int n = cnt[e + 1] - cnt[e];
-        if (!n) continue;
-        groups++;
-        if (found == 0) { e1 = e; n1 = n; }
-        else if (found == 1) { e2 = e; n2 = n; }
-        found++;
+        if (cnt[e + 1] > cnt[e]) groups++;
     }
     if (diag) c31_diag_attempt(prefill, groups, n1, n2);
     do {
@@ -9008,7 +9139,10 @@ static C31Result c31_acquire_pair_attempt(Model *m, int layer, int S, int D, int
             refusal = C31_REF_QUANT; break;
         }
         if (gq_exact_mode()) { refusal = C31_REF_EXACT; break; }
-        if (found < 2) { refusal = C31_REF_GROUPS; break; }
+        if (e1 < 0 || e2 < 0 || e1 >= m->c.n_experts ||
+            e2 >= m->c.n_experts || e1 == e2 || n1 <= 0 || n2 <= 0) {
+            refusal = C31_REF_GROUPS; break;
+        }
         if (n1 < 8 || n1 > 16 || n2 < 8 || n2 > 16) { refusal = C31_REF_WIDTH; break; }
         if (D <= 0 || I <= 0 || D % 16 || I % 16 ||
             !gq_int_ok(gx->hg, D) || !gq_int_ok(gx->hu, D) ||
@@ -9156,6 +9290,11 @@ static C31Result c31_acquire_pair_attempt(Model *m, int layer, int S, int D, int
             !c31_scratch_alloc(&b, n2, D, I)) {
             refusal = C31_REF_SCRATCH_OOM; break;
         }
+        if (diag) {
+            c31_diag.prep_elapsed_ms += (now_s() - prep_started) * 1000.0;
+            c31_diag.prep_time_samples++;
+            prep_timed = 1;
+        }
         /* Initialize cached kernel selectors on the caller before dispatch. */
         (void)gq_dec1();
         (void)gq_fuse();
@@ -9209,6 +9348,8 @@ static C31Result c31_acquire_pair_attempt(Model *m, int layer, int S, int D, int
         if (diag) {
             c31_diag.completed_pairs++;
             c31_diag.cooperative_groups += 2;
+            if (o.absent[0] || o.absent[1])
+                c31_diag.completed_acquisition_pairs++;
         }
 #ifdef COLI_C31_QUAL_TEST
         extern int c31_qual_pair_completed;
@@ -9218,8 +9359,24 @@ static C31Result c31_acquire_pair_attempt(Model *m, int layer, int S, int D, int
     } while (0);
     c31_scratch_free(&a); c31_scratch_free(&b);
     c31_owned_release_all(&o, diag);
-    if (diag) { c31_diag_refused(refusal); c31_diag.prep_refusals++; }
+    if (diag) {
+        if (!prep_timed) {
+            c31_diag.prep_elapsed_ms += (now_s() - prep_started) * 1000.0;
+            c31_diag.prep_time_samples++;
+        }
+        c31_diag_refused(refusal);
+        c31_diag.prep_refusals++;
+    }
     return C31_REFUSED;
+}
+
+static C31Result c31_acquire_pair_attempt(Model *m, int layer, int S, int D, int I, const float *x,
+                                          const int *cnt, const int *tok, const float *wt, float *out,
+                                          int *paired_e1, int *paired_e2) {
+    int e1, e2;
+    c31_first_nonempty_pair(cnt, m->c.n_experts, &e1, &e2);
+    return c31_acquire_pair_attempt_at(m, layer, S, D, I, x, cnt, tok, wt, out,
+                                       e1, e2, paired_e1, paired_e2);
 }
 
 static void moe_gq_run(Model *m, int layer, const float *x, int S, float *out, const int *idx, const float *val) {
@@ -9256,16 +9413,28 @@ static void moe_gq_run(Model *m, int layer, const float *x, int S, float *out, c
     float *AS = falloc((int64_t)nmax);
     if (!AQ || !HQ) { fprintf(stderr, "OOM expert int8 scratch\n"); exit(1); }
     gq_act act; memset(&act, 0, sizeof act);
-    /* One first-prefix pair only; its later groups resume in canonical order. */
+    /* Prefix remains the default. Adjacent selection is acquisition-only and
+     * occurs before execution; acquisition itself waits until the selected
+     * pair's canonical position. */
     int c31_e1 = -1, c31_e2 = -1;
     C31Result c31_result = C31_REFUSED;
-    if (c31_dry_mode()) {
-        if (c31_acquire_mode())
+    int c31_adjacent = 0, c31_attempted = 0;
+    C31PairSelection c31_selection = {-1, -1, 0, 0, -1, 0, 0, 0};
+    int c31_dry = c31_dry_mode();
+    C31PairPolicy c31_policy = c31_dry ? c31_pair_policy() : C31_PAIR_PREFIX;
+    int c31_acquire = c31_acquire_mode();
+    if (c31_dry && c31_policy != C31_PAIR_INVALID &&
+        c31_policy == C31_PAIR_ADJACENT && c31_acquire) {
+        c31_adjacent = 1;
+        c31_selection = c31_select_adjacent_pair(m, layer, D, I, cnt, c31_diag_on());
+    } else if (c31_dry && c31_policy != C31_PAIR_INVALID) {
+        if (c31_acquire)
             c31_result = c31_acquire_pair_attempt(m, layer, S, D, I, x, cnt, tok, wt, out,
                                                   &c31_e1, &c31_e2);
         else
             c31_result = c31_pair_attempt(m, layer, S, D, I, x, cnt, tok, wt, out,
                                           &c31_e1, &c31_e2);
+        c31_attempted = 1;
     }
     if (c31_result == C31_FAILED) {
         fprintf(stderr, "[c31] dispatched pair failed; refusing incomplete grouped output\n");
@@ -9273,6 +9442,17 @@ static void moe_gq_run(Model *m, int layer, const float *x, int S, float *out, c
     }
     int c31_completed = c31_result == C31_COMPLETED;
     for (int e = 0; e < E; e++) {
+        if (c31_adjacent && !c31_attempted && e == c31_selection.e1) {
+            c31_result = c31_acquire_pair_attempt_at(
+                m, layer, S, D, I, x, cnt, tok, wt, out,
+                c31_selection.e1, c31_selection.e2, &c31_e1, &c31_e2);
+            c31_attempted = 1;
+            if (c31_result == C31_FAILED) {
+                fprintf(stderr, "[c31] dispatched pair failed; refusing incomplete grouped output\n");
+                exit(1);
+            }
+            c31_completed = c31_result == C31_COMPLETED;
+        }
         if (c31_completed && (e == c31_e1 || e == c31_e2)) continue;
         int n = cnt[e + 1] - cnt[e]; if (!n) continue;
         const int *tl = tok + cnt[e]; const float *wl = wt + cnt[e];
@@ -9480,6 +9660,15 @@ static void moe_gq_run(Model *m, int layer, const float *x, int S, float *out, c
         }
         if (mp) g_mp_mm += tm_now() - _d0;
         slot_release(sl);
+#ifdef COLI_C31_QUAL_TEST
+        extern int c31_qual_adjacent_canonical_order[];
+        extern int c31_qual_adjacent_canonical_count;
+        if (c31_qual_adjacent_canonical_count < 256)
+            c31_qual_adjacent_canonical_order[c31_qual_adjacent_canonical_count++] = e;
+#endif
+        if (c31_adjacent && !c31_attempted && c31_selection.e1 >= 0 &&
+            c31_diag_on())
+            c31_diag.canonical_before_pair_groups++;
         if (c31_completed && c31_diag_on())
             c31_diag.canonical_after_pair_groups++;
 #ifdef COLI_C31_QUAL_TEST

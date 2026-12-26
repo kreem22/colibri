@@ -118,3 +118,19 @@ for line in (
 
 print(json.dumps({"kind": "c31_opportunity_fixture_test", "pass": True,
                   "snapshots": len(snapshots)}, sort_keys=True))
+
+reconcile_script = "c/tests/reconcile_c31_pair_opportunities.py"
+original_log = "evidence/C31-02B/LAUNCH/gateway.log"
+proc = subprocess.run([sys.executable, reconcile_script, original_log], check=True,
+                      stdout=subprocess.PIPE, text=True)
+reconciliation = json.loads(proc.stdout)
+assert reconciliation["coverage"] == {
+    "snapshots": 240, "dropped": 0, "truncated": 0, "incomplete": 0
+}
+assert reconciliation["counts"] == {
+    "first_prefix_compatible_snapshots": 3,
+    "first_prefix_compatible_instances": 3,
+    "snapshots_with_any_compatible_adjacent_pair": 206,
+    "additional_later_pair_snapshots": 203,
+    "compatible_adjacent_pair_instances": 1223,
+}
