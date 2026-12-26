@@ -1576,6 +1576,9 @@ static long   g_oa_created = 0;        /* unix timestamp for OpenAI "created" */
 static char   g_oa_id[64];             /* OpenAI-style id, e.g. chatcmpl-... */
 static const char *g_model = "qwen3.6-35b-a3b-colibri";
 static double now_s(void);   /* forward decl; defined later near model code */
+typedef struct C32EconRecord C32EconRecord;
+static void c32_econ_cache_result(C32EconRecord *r, int side, int resident,
+                                  int hit, int miss, int loaded, int slot);
 
 /* Output sink for server mode: when g_sock_out >= 0, SSE/JSON bytes are routed
  * to the live socket via g_sock_send instead of stdout. Lets qwen36_serve.c
@@ -6467,7 +6470,8 @@ static int ehit_mark(Model *m, int layer, int eid){
 }
 /* hold=1 marks the slot busy before the lock drops, so nothing can evict it
  * between this lookup and the caller's slot_release. */
-static void expert_fetch(Model *m, int layer, int eid, Slot **out, int hold) {
+static void expert_fetch_observed(Model *m, int layer, int eid, Slot **out, int hold,
+                                  C32EconRecord *econ, int econ_side) {
     ehit_mark(m, layer, eid);   /* tocca solo m->ehit[layer][eid] */
     LCache *lc = &m->cache[layer];
     const int qidx = layer * m->c.n_experts + eid;
@@ -6475,6 +6479,7 @@ retry:
     pthread_mutex_lock(&g_pilot_mx);
     Slot *hit = slot_indexed(m, layer, eid);
     if (hit) {
+        if (econ) c32_econ_cache_result(econ, econ_side, 1, 1, 0, 0, (int)(hit - lc->slots));
         m->hits++; hit->used = ++m->clock; *out = hit;
         if (hold) slot_hold(hit);
         pthread_mutex_unlock(&g_pilot_mx); return;
@@ -6484,6 +6489,7 @@ retry:
         sleep_ms(1);
         goto retry;
     }
+    if (econ) c32_econ_cache_result(econ, econ_side, 0, 0, 1, 0, -1);
     m->miss++;
     Cfg *c = &m->c; Slot *s;
     if (lc->n < lc->cap) { s = &lc->slots[lc->n++]; slot_ensure_allocated(m, layer, s); }
@@ -6529,12 +6535,21 @@ retry:
     m->t_disk += t_read;        /* sotto lock: qui arrivano anche i thread del PILOT */
     cache_publish(m, layer, s, eid); s->pinned = m->is_pinned[layer * c->n_experts + eid]; s->used = ++m->clock;
     if (hold) slot_hold(s);
-    *out = s; pthread_mutex_unlock(&g_pilot_mx);
+    *out = s;
+    if (econ) c32_econ_cache_result(econ, econ_side, 0, 0, 1, 1, (int)(s - lc->slots));
+    pthread_mutex_unlock(&g_pilot_mx);
+}
+static void expert_fetch(Model *m, int layer, int eid, Slot **out, int hold) {
+    expert_fetch_observed(m, layer, eid, out, hold, NULL, -1);
 }
 static void expert_get(Model *m, int layer, int eid, Slot **out) { expert_fetch(m, layer, eid, out, 0); }
 /* expert_get for a caller that computes from the slot after the lock drops:
  * it stays resident until slot_release. */
 static Slot *expert_hold(Model *m, int layer, int eid) { Slot *s; expert_fetch(m, layer, eid, &s, 1); return s; }
+static Slot *expert_hold_observed(Model *m, int layer, int eid,
+                                  C32EconRecord *econ, int side) {
+    Slot *s; expert_fetch_observed(m, layer, eid, &s, 1, econ, side); return s;
+}
 
 /* Promote a pinned mmap-backed expert to an owned RAM copy without holding the
  * global cache mutex during the weight copy. The caller's slot remains indexed;
@@ -8094,6 +8109,241 @@ typedef struct {
 } C31Diagnostics;
 static C31Diagnostics c31_diag;
 static int c31_diag_report_registered;
+
+/* C32 observes bounded per-prefill grouped-call records only when explicitly
+ * enabled. The buffer contains no prompt data and never allocates in the
+ * execution path. */
+#define C32_ECON_CALL_CAPACITY 512
+typedef struct {
+    uint64_t start_ns, end_ns;
+} C32EconSpan;
+struct C32EconRecord {
+    uint64_t request_id, call_id;
+    int layer, forward_width, d_dim, i_dim;
+    int routed_rows, nonempty_groups, candidate_count;
+    int selected_e1, selected_e2, width_e1, width_e2, pair_rows;
+    int selected_position, preceding_groups, following_groups;
+    int selection_observer_only;
+    int cache_pre_resident[2], cache_hit[2], cache_miss[2], cache_load[2];
+    int cache_observed[2], cache_pre_slot[2], cache_slot[2];
+    int outcome; /* 0=no candidate, 1=canonical, 2=completed, 3=refused, 4=failed */
+    int incomplete;
+    C32EconSpan selection, pair_wall, admission, acquisition, scratch_alloc;
+    C32EconSpan worker_config, helper_worker_config, helper_create, caller_body, helper_body, join;
+    C32EconSpan worker_restore;
+    C32EconSpan ordered_accumulation, scratch_release, ownership_release;
+    C32EconSpan canonical_continuation, grouped_call_wall;
+    C32EconSpan canonical_owner_release[2];
+};
+static C32EconRecord c32_econ_calls[C32_ECON_CALL_CAPACITY];
+static unsigned c32_econ_call_count, c32_econ_call_dropped, c32_econ_call_total;
+static uint64_t c32_econ_request_id, c32_econ_next_request_id;
+static uint64_t c32_econ_prefill_start_ns, c32_econ_prefill_end_ns;
+static uint64_t c32_econ_prefill_routed_rows;
+static int c32_econ_prefill_incomplete;
+static int c32_econ_prefill_reported, c32_econ_report_registered;
+static int c32_econ_enabled_cached = -1;
+static void c32_econ_report_at_exit(void);
+static void c32_econ_cache_result(C32EconRecord *r, int side, int resident,
+                                  int hit, int miss, int loaded, int slot) {
+    if (!r || side < 0 || side > 1) return;
+    if (!r->cache_observed[side]) {
+        r->cache_pre_resident[side] = resident;
+        r->cache_pre_slot[side] = resident ? slot : -1;
+        r->cache_observed[side] = 1;
+    }
+    r->cache_hit[side] |= hit;
+    r->cache_miss[side] |= miss;
+    r->cache_load[side] |= loaded;
+    if (slot >= 0) r->cache_slot[side] = slot;
+}
+static int c32_econ_enabled(void) {
+#ifdef COLI_C32_ECON_QUAL_TEST
+    extern int c32_qual_reset_observer_switch;
+    if (c32_qual_reset_observer_switch) {
+        c32_econ_enabled_cached = -1;
+        c32_qual_reset_observer_switch = 0;
+    }
+#endif
+    if (c32_econ_enabled_cached < 0) {
+        const char *e = getenv("COLI_C32_ECON_OBS");
+        c32_econ_enabled_cached = e && e[0] == '1' && !e[1];
+    }
+    return c32_econ_enabled_cached;
+}
+static uint64_t c32_econ_now_ns(void) {
+    struct timespec t;
+    if (clock_gettime(CLOCK_MONOTONIC, &t)) return 0;
+    return (uint64_t)t.tv_sec * 1000000000ULL + (uint64_t)t.tv_nsec;
+}
+static void c32_econ_start(C32EconSpan *s) {
+    if (s) s->start_ns = c32_econ_now_ns();
+}
+static void c32_econ_end(C32EconSpan *s) {
+    if (s) s->end_ns = c32_econ_now_ns();
+}
+static void c32_econ_request_begin(void) {
+    if (!c32_econ_enabled()) return;
+    c32_econ_call_count = c32_econ_call_dropped = c32_econ_call_total = 0;
+    c32_econ_prefill_start_ns = c32_econ_prefill_end_ns = 0;
+    c32_econ_prefill_routed_rows = 0;
+    c32_econ_prefill_incomplete = 0;
+    c32_econ_prefill_reported = 0;
+    if (!c32_econ_report_registered) {
+        if (atexit(c32_econ_report_at_exit) == 0) c32_econ_report_registered = 1;
+        else c32_econ_prefill_incomplete = 1;
+    }
+    c32_econ_request_id = ++c32_econ_next_request_id;
+}
+static C32EconRecord *c32_econ_call_begin(int layer, int S, int D, int I) {
+    if (!c32_econ_enabled() || !c32_econ_prefill_start_ns) return NULL;
+    c32_econ_call_total++;
+    if (c32_econ_call_count >= C32_ECON_CALL_CAPACITY) {
+        c32_econ_call_dropped++;
+        c32_econ_prefill_incomplete = 1;
+        return NULL;
+    }
+    C32EconRecord *r = &c32_econ_calls[c32_econ_call_count++];
+    memset(r, 0, sizeof *r);
+    r->request_id = c32_econ_request_id;
+    r->call_id = c32_econ_call_total;
+    r->layer = layer; r->forward_width = S; r->d_dim = D; r->i_dim = I;
+    r->selected_e1 = r->selected_e2 = -1;
+    r->selected_position = r->preceding_groups = r->following_groups = -1;
+    r->cache_pre_slot[0] = r->cache_pre_slot[1] = -1;
+    r->cache_slot[0] = r->cache_slot[1] = -1;
+    r->outcome = 0;
+    c32_econ_start(&r->grouped_call_wall);
+    return r;
+}
+static void c32_econ_emit_prefill(void) {
+    for (unsigned i = 0; i < c32_econ_call_count; i++) {
+        C32EconRecord *r = &c32_econ_calls[i];
+        const C32EconSpan *spans[] = {
+            &r->selection, &r->pair_wall, &r->admission, &r->acquisition,
+            &r->scratch_alloc, &r->worker_config, &r->helper_worker_config,
+            &r->helper_create, &r->caller_body, &r->helper_body, &r->join,
+            &r->worker_restore,
+            &r->ordered_accumulation, &r->scratch_release, &r->ownership_release,
+            &r->canonical_continuation, &r->grouped_call_wall,
+            &r->canonical_owner_release[0], &r->canonical_owner_release[1]
+        };
+        for (size_t j = 0; j < sizeof spans / sizeof spans[0]; j++)
+            if ((spans[j]->start_ns || spans[j]->end_ns) &&
+                (!spans[j]->start_ns || spans[j]->end_ns < spans[j]->start_ns))
+                r->incomplete = 1;
+        if (!r->grouped_call_wall.start_ns ||
+            r->grouped_call_wall.end_ns <= r->grouped_call_wall.start_ns ||
+            !r->selection.start_ns || r->selection.end_ns < r->selection.start_ns ||
+            (r->selected_e1 >= 0 &&
+             (!r->pair_wall.start_ns || r->pair_wall.end_ns <= r->pair_wall.start_ns)))
+            r->incomplete = 1;
+        if (r->outcome == 2 &&
+            (!r->admission.start_ns || !r->acquisition.start_ns ||
+             !r->scratch_alloc.start_ns || !r->worker_config.start_ns ||
+             !r->helper_worker_config.start_ns || !r->helper_create.start_ns ||
+             !r->caller_body.start_ns || !r->helper_body.start_ns ||
+             !r->join.start_ns || !r->worker_restore.start_ns ||
+             !r->ordered_accumulation.start_ns ||
+             !r->scratch_release.start_ns || !r->ownership_release.start_ns))
+            r->incomplete = 1;
+        if ((r->outcome == 1 || r->outcome == 3) &&
+            (!r->canonical_owner_release[0].start_ns ||
+             !r->canonical_owner_release[1].start_ns))
+            r->incomplete = 1;
+        if (r->selected_e1 >= 0 && r->following_groups > 0 &&
+            (!r->canonical_continuation.start_ns ||
+             r->canonical_continuation.end_ns < r->canonical_continuation.start_ns))
+            r->incomplete = 1;
+        if (r->incomplete) c32_econ_prefill_incomplete = 1;
+        fprintf(stderr,
+                "{\"kind\":\"c32_econ_call\",\"request_id\":%llu,\"call_id\":%llu,"
+                "\"parent_request_id\":%llu,\"pair_parent_call_id\":%llu,"
+                "\"layer\":%d,\"forward_width\":%d,"
+                "\"d_dim\":%d,\"i_dim\":%d,\"routed_rows\":%d,\"nonempty_groups\":%d,"
+                "\"candidate_count\":%d,\"selected_experts\":[%d,%d],"
+                "\"selected_widths\":[%d,%d],\"pair_rows\":%d,\"selected_position\":%d,"
+                "\"preceding_groups\":%d,\"following_groups\":%d,"
+                "\"selection_observer_only\":%s,\"cache_observed\":[%s,%s],"
+                "\"cache_pre_resident\":[%s,%s],\"cache_pre_slot\":[%d,%d],"
+                "\"cache_hit\":[%s,%s],\"cache_miss\":[%s,%s],\"cache_load\":[%s,%s],"
+                "\"cache_slot\":[%d,%d],\"outcome\":\"%s\",\"incomplete\":%s,"
+                "\"timing_ns\":{\"selection\":[%llu,%llu],\"pair_wall\":[%llu,%llu],"
+                "\"admission\":[%llu,%llu],\"acquisition\":[%llu,%llu],"
+                "\"scratch_allocation\":[%llu,%llu],\"worker_configuration\":[%llu,%llu],"
+                "\"helper_worker_configuration\":[%llu,%llu],"
+                "\"helper_creation\":[%llu,%llu],\"caller_body\":[%llu,%llu],"
+                "\"helper_body\":[%llu,%llu],\"completion_join\":[%llu,%llu],"
+                "\"worker_restore\":[%llu,%llu],"
+                "\"ordered_accumulation\":[%llu,%llu],\"scratch_release\":[%llu,%llu],"
+                "\"ownership_release\":[%llu,%llu],\"canonical_continuation\":[%llu,%llu],"
+                "\"grouped_call_wall\":[%llu,%llu],"
+                "\"canonical_owner_release\":[[%llu,%llu],[%llu,%llu]]}}\n",
+                (unsigned long long)r->request_id, (unsigned long long)r->call_id,
+                (unsigned long long)r->request_id, (unsigned long long)r->call_id,
+                r->layer, r->forward_width, r->d_dim, r->i_dim,
+                r->routed_rows, r->nonempty_groups, r->candidate_count,
+                r->selected_e1, r->selected_e2, r->width_e1, r->width_e2,
+                r->pair_rows, r->selected_position, r->preceding_groups,
+                r->following_groups, r->selection_observer_only ? "true" : "false",
+                r->cache_observed[0] ? "true" : "false",
+                r->cache_observed[1] ? "true" : "false",
+                r->cache_pre_resident[0] ? "true" : "false",
+                r->cache_pre_resident[1] ? "true" : "false",
+                r->cache_pre_slot[0], r->cache_pre_slot[1],
+                r->cache_hit[0] ? "true" : "false", r->cache_hit[1] ? "true" : "false",
+                r->cache_miss[0] ? "true" : "false", r->cache_miss[1] ? "true" : "false",
+                r->cache_load[0] ? "true" : "false", r->cache_load[1] ? "true" : "false",
+                r->cache_slot[0], r->cache_slot[1],
+                r->outcome == 1 ? "canonical" : r->outcome == 2 ? "completed" :
+                r->outcome == 3 ? "refused" : r->outcome == 4 ? "postdispatch_failure" : "no_candidate",
+                r->incomplete ? "true" : "false",
+                (unsigned long long)r->selection.start_ns, (unsigned long long)r->selection.end_ns,
+                (unsigned long long)r->pair_wall.start_ns, (unsigned long long)r->pair_wall.end_ns,
+                (unsigned long long)r->admission.start_ns, (unsigned long long)r->admission.end_ns,
+                (unsigned long long)r->acquisition.start_ns, (unsigned long long)r->acquisition.end_ns,
+                (unsigned long long)r->scratch_alloc.start_ns, (unsigned long long)r->scratch_alloc.end_ns,
+                (unsigned long long)r->worker_config.start_ns, (unsigned long long)r->worker_config.end_ns,
+                (unsigned long long)r->helper_worker_config.start_ns,
+                (unsigned long long)r->helper_worker_config.end_ns,
+                (unsigned long long)r->helper_create.start_ns, (unsigned long long)r->helper_create.end_ns,
+                (unsigned long long)r->caller_body.start_ns, (unsigned long long)r->caller_body.end_ns,
+                (unsigned long long)r->helper_body.start_ns, (unsigned long long)r->helper_body.end_ns,
+                (unsigned long long)r->join.start_ns, (unsigned long long)r->join.end_ns,
+                (unsigned long long)r->worker_restore.start_ns,
+                (unsigned long long)r->worker_restore.end_ns,
+                (unsigned long long)r->ordered_accumulation.start_ns, (unsigned long long)r->ordered_accumulation.end_ns,
+                (unsigned long long)r->scratch_release.start_ns, (unsigned long long)r->scratch_release.end_ns,
+                (unsigned long long)r->ownership_release.start_ns, (unsigned long long)r->ownership_release.end_ns,
+                (unsigned long long)r->canonical_continuation.start_ns, (unsigned long long)r->canonical_continuation.end_ns,
+                (unsigned long long)r->grouped_call_wall.start_ns, (unsigned long long)r->grouped_call_wall.end_ns,
+                (unsigned long long)r->canonical_owner_release[0].start_ns,
+                (unsigned long long)r->canonical_owner_release[0].end_ns,
+                (unsigned long long)r->canonical_owner_release[1].start_ns,
+                (unsigned long long)r->canonical_owner_release[1].end_ns);
+    }
+    fprintf(stderr,
+            "{\"kind\":\"c32_econ_prefill\",\"request_id\":%llu,"
+            "\"prefill_wall_ns\":[%llu,%llu],\"grouped_calls\":%u,"
+            "\"recorded_calls\":%u,\"dropped_calls\":%u,\"routed_rows\":%llu,"
+            "\"complete\":%s}\n",
+            (unsigned long long)c32_econ_request_id,
+            (unsigned long long)c32_econ_prefill_start_ns,
+            (unsigned long long)c32_econ_prefill_end_ns,
+            c32_econ_call_total, c32_econ_call_count, c32_econ_call_dropped,
+            (unsigned long long)c32_econ_prefill_routed_rows,
+            (!c32_econ_prefill_incomplete && !c32_econ_call_dropped &&
+             c32_econ_prefill_end_ns > c32_econ_prefill_start_ns) ? "true" : "false");
+    fflush(stderr);
+    c32_econ_prefill_reported = 1;
+}
+static void c32_econ_report_at_exit(void) {
+    if (!c32_econ_enabled() || c32_econ_prefill_reported ||
+        !c32_econ_prefill_start_ns) return;
+    c32_econ_prefill_incomplete = 1;
+    c32_econ_prefill_end_ns = c32_econ_now_ns();
+    c32_econ_emit_prefill();
+}
 /* C31 opportunity observation: disabled by default.  Each snapshot is a
  * bounded read-only cache-state observation, never a hold or residency
  * guarantee.  It is not consulted by c31_pair_attempt or any scheduler. */
@@ -8537,12 +8787,24 @@ typedef struct {
     const float *x; int n; const int *tl;
     C31Scratch *scratch; int D, I;
     int ok;
+    C32EconRecord *econ;
 } C31Helper;
 static void *c31_helper_once(void *p) {
     C31Helper *h = (C31Helper*)p;
     C31_OMP_SET_NUM_THREADS(3);
     h->ok = c31_expert_body(h->m, h->layer, h->gx, h->sl, h->x,
                             h->n, h->tl, h->scratch, h->D, h->I);
+    return NULL;
+}
+static void *c31_helper_once_observed(void *p) {
+    C31Helper *h = (C31Helper*)p;
+    c32_econ_start(&h->econ->helper_worker_config);
+    C31_OMP_SET_NUM_THREADS(3);
+    c32_econ_end(&h->econ->helper_worker_config);
+    c32_econ_start(&h->econ->helper_body);
+    h->ok = c31_expert_body(h->m, h->layer, h->gx, h->sl, h->x,
+                            h->n, h->tl, h->scratch, h->D, h->I);
+    c32_econ_end(&h->econ->helper_body);
     return NULL;
 }
 static void c31_diag_refused(C31Refusal reason);
@@ -8737,7 +8999,7 @@ static C31Result c31_pair_attempt_at(Model *m, int layer, int S, int D, int I, c
         (void)gq_fuse();
         const int *tl1 = tok + cnt[e1]; const float *wl1 = wt + cnt[e1];
         const int *tl2 = tok + cnt[e2]; const float *wl2 = wt + cnt[e2];
-        C31Helper h = {m, layer, gx, s2, x, n2, tl2, &b, D, I, 0};
+        C31Helper h = {m, layer, gx, s2, x, n2, tl2, &b, D, I, 0, NULL};
         pthread_t th;
         C31_OMP_SET_NUM_THREADS(3);
 #ifdef COLI_C31_QUAL_TEST
@@ -9116,7 +9378,8 @@ static int c31_pair_ready_locked(Model *m, int layer, int e1, int e2,
  * success, C31_FAILED on post-dispatch failure. */
 static C31Result c31_acquire_pair_attempt_at(Model *m, int layer, int S, int D, int I, const float *x,
                                              const int *cnt, const int *tok, const float *wt, float *out,
-                                             int e1, int e2, int *paired_e1, int *paired_e2) {
+                                             int e1, int e2, int *paired_e1, int *paired_e2,
+                                             C32EconRecord *econ) {
     C31Refusal refusal = C31_REF_PHASE;
     C31Scratch a = {0}, b = {0};
     int n1 = e1 >= 0 && e1 < m->c.n_experts ? cnt[e1 + 1] - cnt[e1] : 0;
@@ -9187,13 +9450,23 @@ static C31Result c31_acquire_pair_attempt_at(Model *m, int layer, int S, int D, 
             refusal = C31_REF_SCRATCH_BOUND; break;
         }
         /* Admission + reservation under a single lock hold (ownership contract). */
+        if (econ) c32_econ_start(&econ->admission);
         int rc = pthread_mutex_lock(&g_pilot_mx);
         if (rc) c31_fatal_sync("cache mutex lock", rc, 0);
         LCache *lc = &m->cache[layer];
         const int E = m->c.n_experts;
+        if (econ) {
+            const int pair_ids[2] = {e1, e2};
+            for (int k = 0; k < 2; k++) {
+                Slot *resident = slot_indexed(m, layer, pair_ids[k]);
+                c32_econ_cache_result(econ, k, resident != NULL, 0, 0, 0,
+                                      resident ? (int)(resident - lc->slots) : -1);
+            }
+        }
         if (!c31_admission_locked(m, layer, e1, e2)) {
             refusal = c31_admission_refusal_locked(m, layer, e1, e2);
             c31_cache_unlock(0);
+            if (econ) c32_econ_end(&econ->admission);
             break;
         }
         int reservation_failed = 0;
@@ -9203,11 +9476,13 @@ static C31Result c31_acquire_pair_attempt_at(Model *m, int layer, int S, int D, 
             o.s[k] = s;
             if (s) {
                 /* canonical resident access: one hit and one recency update */
+                if (econ) c32_econ_cache_result(econ, k, 1, 1, 0, 0, (int)(s - lc->slots));
                 m->hits++;
                 s->used = ++m->clock;
                 slot_hold(s); o.held[k] = 1;
                 if (diag) c31_diag.prep_hits++;
             } else {
+                if (econ) c32_econ_cache_result(econ, k, 0, 0, 1, 0, -1);
                 o.absent[k] = 1;
                 m->miss++;
                 if (diag) c31_diag.prep_misses++;
@@ -9236,6 +9511,7 @@ static C31Result c31_acquire_pair_attempt_at(Model *m, int layer, int S, int D, 
                             c31_qual_after_slot_alloc_rollback_cb();
 #endif
                         c31_cache_unlock(0);
+                        if (econ) c32_econ_end(&econ->admission);
                         refusal = C31_REF_SLOT_ALLOC;
                         reservation_failed = 1;
                         break;
@@ -9248,6 +9524,7 @@ static C31Result c31_acquire_pair_attempt_at(Model *m, int layer, int S, int D, 
                         for (int j = 0; j < k; j++) c31_owned_rollback(m, layer, &o, j, diag);
                         c31_owned_release_all(&o, diag);
                         c31_cache_unlock(0);
+                        if (econ) c32_econ_end(&econ->admission);
                         refusal = C31_REF_NOT_RESIDENT;
                         reservation_failed = 1;
                         break;
@@ -9267,6 +9544,10 @@ static C31Result c31_acquire_pair_attempt_at(Model *m, int layer, int S, int D, 
         }
         if (reservation_failed) break;   /* reservation rolled back under lock */
         c31_cache_unlock(0);
+        if (econ) {
+            c32_econ_end(&econ->admission);
+            c32_econ_start(&econ->acquisition);
+        }
 #ifdef COLI_C31_QUAL_TEST
         if (c31_qual_after_reservation_cb) c31_qual_after_reservation_cb();
 #endif
@@ -9290,6 +9571,8 @@ static C31Result c31_acquire_pair_attempt_at(Model *m, int layer, int S, int D, 
             o.s[k]->pinned = m->is_pinned[layer * E + eid];
             o.s[k]->used = ++m->clock;
             slot_hold(o.s[k]); o.held[k] = 1; o.published[k] = 1;
+            if (econ) c32_econ_cache_result(econ, k, 0, 0, 1, 1,
+                                             (int)(o.s[k] - lc->slots));
             if (diag) c31_diag.prep_loads++;
             c31_cache_unlock(0);
         }
@@ -9302,9 +9585,13 @@ static C31Result c31_acquire_pair_attempt_at(Model *m, int layer, int S, int D, 
         if (rc) c31_fatal_sync("cache mutex lock", rc, 0);
         int ready = c31_pair_ready_locked(m, layer, e1, e2, &o, gx);
         c31_cache_unlock(0);
+        if (econ) c32_econ_end(&econ->acquisition);
         if (!ready) { refusal = C31_REF_REPRESENTATION; break; }
-        if (!c31_scratch_alloc(&a, n1, D, I) ||
-            !c31_scratch_alloc(&b, n2, D, I)) {
+        if (econ) c32_econ_start(&econ->scratch_alloc);
+        int scratch_ok = c31_scratch_alloc(&a, n1, D, I) &&
+                         c31_scratch_alloc(&b, n2, D, I);
+        if (econ) c32_econ_end(&econ->scratch_alloc);
+        if (!scratch_ok) {
             refusal = C31_REF_SCRATCH_OOM; break;
         }
         if (diag) {
@@ -9317,30 +9604,49 @@ static C31Result c31_acquire_pair_attempt_at(Model *m, int layer, int S, int D, 
         (void)gq_fuse();
         const int *tl1 = tok + cnt[e1]; const float *wl1 = wt + cnt[e1];
         const int *tl2 = tok + cnt[e2]; const float *wl2 = wt + cnt[e2];
-        C31Helper h = {m, layer, gx, o.s[1], x, n2, tl2, &b, D, I, 0};
+        C31Helper h = {m, layer, gx, o.s[1], x, n2, tl2, &b, D, I, 0, econ};
         pthread_t th;
+        if (econ) c32_econ_start(&econ->worker_config);
         C31_OMP_SET_NUM_THREADS(3);
+        if (econ) c32_econ_end(&econ->worker_config);
+        if (econ) c32_econ_start(&econ->helper_create);
 #ifdef COLI_C31_QUAL_TEST
         extern int c31_qual_pthread_create_fail;
         if (c31_qual_pthread_create_fail) rc = 1;
         else
 #endif
-        rc = C31_PTHREAD_CREATE(&th, NULL, c31_helper_once, &h);
+        rc = C31_PTHREAD_CREATE(&th, NULL,
+                                econ ? c31_helper_once_observed : c31_helper_once, &h);
+        if (econ) c32_econ_end(&econ->helper_create);
         if (rc) {
+            if (econ) c32_econ_start(&econ->worker_restore);
             C31_OMP_SET_NUM_THREADS(prev_threads);
+            if (econ) c32_econ_end(&econ->worker_restore);
             refusal = C31_REF_HELPER_CREATE; break;
         }
+        if (econ) c32_econ_start(&econ->caller_body);
         int ok1 = c31_expert_body(m, layer, gx, o.s[0], x, n1, tl1, &a, D, I);
+        if (econ) c32_econ_end(&econ->caller_body);
+        if (econ) c32_econ_start(&econ->join);
         rc = C31_PTHREAD_JOIN(th, NULL);
+        if (econ) c32_econ_end(&econ->join);
         if (rc) c31_fatal_sync("pthread_join", rc, 1);
+        if (econ) c32_econ_start(&econ->worker_restore);
         C31_OMP_SET_NUM_THREADS(prev_threads);
+        if (econ) c32_econ_end(&econ->worker_restore);
         if (!ok1 || !h.ok) {
+            if (econ) econ->outcome = 4;
+            if (econ) c32_econ_start(&econ->scratch_release);
             c31_scratch_free(&a); c31_scratch_free(&b);
+            if (econ) c32_econ_end(&econ->scratch_release);
+            if (econ) c32_econ_start(&econ->ownership_release);
             c31_owned_release_all(&o, diag);
+            if (econ) c32_econ_end(&econ->ownership_release);
             if (diag) c31_diag.postdispatch_failures++;
             return C31_FAILED;
         }
         /* Accumulate only after join verified both completed bodies. */
+        if (econ) c32_econ_start(&econ->ordered_accumulation);
         for (int pass = 0; pass < 2; pass++) {
             int n = pass ? n2 : n1;
             const int *tl = pass ? tl2 : tl1;
@@ -9351,8 +9657,13 @@ static C31Result c31_acquire_pair_attempt_at(Model *m, int layer, int S, int D, 
                 for (int d = 0; d < D; d++) os[d] += w * ys[d];
             }
         }
+        if (econ) c32_econ_end(&econ->ordered_accumulation);
+        if (econ) c32_econ_start(&econ->scratch_release);
         c31_scratch_free(&a); c31_scratch_free(&b);
+        if (econ) c32_econ_end(&econ->scratch_release);
+        if (econ) c32_econ_start(&econ->ownership_release);
         c31_owned_release_all(&o, diag);
+        if (econ) c32_econ_end(&econ->ownership_release);
 #ifdef COLI_C31_QUAL_TEST
         extern int c31_qual_pair_order[256];
         extern int c31_qual_pair_order_count;
@@ -9362,6 +9673,7 @@ static C31Result c31_acquire_pair_attempt_at(Model *m, int layer, int S, int D, 
         }
 #endif
         *paired_e1 = e1; *paired_e2 = e2;
+        if (econ) econ->outcome = 2;
         if (diag) {
             c31_diag.completed_pairs++;
             c31_diag.cooperative_groups += 2;
@@ -9374,8 +9686,15 @@ static C31Result c31_acquire_pair_attempt_at(Model *m, int layer, int S, int D, 
 #endif
         return C31_COMPLETED;
     } while (0);
+    if (econ) c32_econ_start(&econ->scratch_release);
     c31_scratch_free(&a); c31_scratch_free(&b);
+    if (econ) c32_econ_end(&econ->scratch_release);
+    if (econ) c32_econ_start(&econ->ownership_release);
     c31_owned_release_all(&o, diag);
+    if (econ) {
+        c32_econ_end(&econ->ownership_release);
+        econ->outcome = 3;
+    }
     if (diag) {
         if (!prep_timed) {
             c31_diag.prep_elapsed_ms += (now_s() - prep_started) * 1000.0;
@@ -9393,7 +9712,7 @@ static C31Result c31_acquire_pair_attempt(Model *m, int layer, int S, int D, int
     int e1, e2;
     c31_first_nonempty_pair(cnt, m->c.n_experts, &e1, &e2);
     return c31_acquire_pair_attempt_at(m, layer, S, D, I, x, cnt, tok, wt, out,
-                                       e1, e2, paired_e1, paired_e2);
+                                       e1, e2, paired_e1, paired_e2, NULL);
 }
 
 static void moe_gq_run(Model *m, int layer, const float *x, int S, float *out, const int *idx, const float *val) {
@@ -9415,12 +9734,19 @@ static void moe_gq_run(Model *m, int layer, const float *x, int S, float *out, c
     int _whole_reg = (S == 1) ? XDEC_MOE_MATMUL : (_pref ? XPRE_MOE_WHOLE : XVERIFY_MOE_WHOLE);
     int _inner_reg = (S == 1) ? XDEC_MOE_MATMUL : (_pref ? XPRE_MOE : XVERIFY_MOE);
     int _hold_reg  = (S == 1) ? XDEC_MOE_HOLD  : (_pref ? XPRE_MOE_HOLD : XVERIFY_MOE_HOLD);
+    C32EconRecord *econ = _pref ? c32_econ_call_begin(layer, S, D, I) : NULL;
     double _xp_whole = q36_exec_begin();
     int _prev_hook = q36_exec_moe_enter(_inner_reg);
     int *cnt = calloc((size_t)E + 1, sizeof(int)), *tok = malloc(sizeof(int) * (size_t)S * K);
     float *wt = falloc((int64_t)S * K);
     for (int r = 0; r < S * K; r++) if (idx[r] >= 0) cnt[idx[r] + 1]++;
     for (int e = 0; e < E; e++) cnt[e + 1] += cnt[e];            /* start offsets */
+    if (_pref && c32_econ_enabled()) c32_econ_prefill_routed_rows += (uint64_t)cnt[E];
+    if (econ) {
+        econ->routed_rows = cnt[E];
+        for (int e = 0; e < E; e++)
+            if (cnt[e + 1] > cnt[e]) econ->nonempty_groups++;
+    }
     int *fill = malloc(sizeof(int) * (size_t)E); memcpy(fill, cnt, sizeof(int) * (size_t)E);
     for (int r = 0; r < S * K; r++) if (idx[r] >= 0) { int p = fill[idx[r]]++; tok[p] = r / K; wt[p] = val[r]; }
     c31_opportunity_observe(m, layer, S, D, I, cnt);
@@ -9450,7 +9776,11 @@ static void moe_gq_run(Model *m, int layer, const float *x, int S, float *out, c
             else c31_diag.adjacent_unsupported++;
         }
         if (_pref)
+        {
+            if (econ) c32_econ_start(&econ->selection);
             c31_selection = c31_select_adjacent_pair(m, layer, D, I, cnt, diag);
+            if (econ) c32_econ_end(&econ->selection);
+        }
     } else if (c31_dry && c31_policy != C31_PAIR_INVALID) {
         if (c31_acquire)
             c31_result = c31_acquire_pair_attempt(m, layer, S, D, I, x, cnt, tok, wt, out,
@@ -9460,22 +9790,54 @@ static void moe_gq_run(Model *m, int layer, const float *x, int S, float *out, c
                                           &c31_e1, &c31_e2);
         c31_attempted = 1;
     }
+    if (econ && !c31_adjacent) {
+        econ->selection_observer_only = 1;
+        c32_econ_start(&econ->selection);
+        c31_selection = c31_select_adjacent_pair(m, layer, D, I, cnt, 0);
+        c32_econ_end(&econ->selection);
+    }
+    if (econ) {
+        econ->candidate_count = c31_selection.candidates;
+        if (c31_selection.e1 >= 0) {
+            econ->selected_e1 = c31_selection.e1;
+            econ->selected_e2 = c31_selection.e2;
+            econ->width_e1 = c31_selection.n1;
+            econ->width_e2 = c31_selection.n2;
+            econ->pair_rows = c31_selection.n1 + c31_selection.n2;
+            econ->selected_position = c31_selection.position;
+            econ->preceding_groups = c31_selection.preceding;
+            econ->following_groups = c31_selection.following;
+            if (!c31_adjacent) econ->outcome = 1;
+        }
+    }
     if (c31_result == C31_FAILED) {
+        if (econ) {
+            econ->outcome = 4;
+            c32_econ_end(&econ->pair_wall);
+        }
         fprintf(stderr, "[c31] dispatched pair failed; refusing incomplete grouped output\n");
         exit(1);
     }
     int c31_completed = c31_result == C31_COMPLETED;
     for (int e = 0; e < E; e++) {
         if (c31_adjacent && !c31_attempted && e == c31_selection.e1) {
+            if (econ) c32_econ_start(&econ->pair_wall);
             c31_result = c31_acquire_pair_attempt_at(
                 m, layer, S, D, I, x, cnt, tok, wt, out,
-                c31_selection.e1, c31_selection.e2, &c31_e1, &c31_e2);
+                c31_selection.e1, c31_selection.e2, &c31_e1, &c31_e2, econ);
             c31_attempted = 1;
             if (c31_result == C31_FAILED) {
+                if (econ) {
+                    econ->outcome = 4;
+                    c32_econ_end(&econ->pair_wall);
+                }
                 fprintf(stderr, "[c31] dispatched pair failed; refusing incomplete grouped output\n");
                 exit(1);
             }
             c31_completed = c31_result == C31_COMPLETED;
+            if (econ && c31_completed) c32_econ_end(&econ->pair_wall);
+            if (econ && c31_completed && econ->following_groups > 0)
+                c32_econ_start(&econ->canonical_continuation);
             if (c31_completed && c31_diag_on()) {
                 if (c31_selection.position == 0) c31_diag.completed_prefix++;
                 else c31_diag.completed_later++;
@@ -9484,6 +9846,13 @@ static void moe_gq_run(Model *m, int layer, const float *x, int S, float *out, c
         if (c31_completed && (e == c31_e1 || e == c31_e2)) continue;
         int n = cnt[e + 1] - cnt[e]; if (!n) continue;
         const int *tl = tok + cnt[e]; const float *wl = wt + cnt[e];
+        int econ_side = -1;
+        if (econ && !c31_adjacent && e == c31_selection.e1) {
+            c32_econ_start(&econ->pair_wall);
+            econ->outcome = 1;
+        }
+        if (econ && e == c31_selection.e1) econ_side = 0;
+        else if (econ && e == c31_selection.e2) econ_side = 1;
 #ifdef C30E_FIRST_DIVERGENCE
         int capture_row = -1, capture_iq2 = 0, capture_metal = 0;
 #ifdef COLI_METAL
@@ -9495,7 +9864,8 @@ static void moe_gq_run(Model *m, int layer, const float *x, int S, float *out, c
 #endif
         double _h0 = mp ? tm_now() : 0;
         double _xh0 = g_exec.on ? tm_now() : 0.0;
-        Slot *sl = expert_hold(m, layer, e);
+        Slot *sl = econ_side >= 0 ? expert_hold_observed(m, layer, e, econ, econ_side)
+                                  : expert_hold(m, layer, e);
         if (g_exec.on) q36_exec_add(_hold_reg, tm_now() - _xh0, 1);
         if (mp) {
             g_mp_hold += tm_now() - _h0;
@@ -9687,7 +10057,14 @@ static void moe_gq_run(Model *m, int layer, const float *x, int S, float *out, c
             for (int d = 0; d < D; d++) os[d] += w * ys[d];
         }
         if (mp) g_mp_mm += tm_now() - _d0;
+        if (econ_side >= 0) c32_econ_start(&econ->canonical_owner_release[econ_side]);
         slot_release(sl);
+        if (econ_side >= 0) c32_econ_end(&econ->canonical_owner_release[econ_side]);
+        if (econ && e == c31_selection.e2) {
+            c32_econ_end(&econ->pair_wall);
+            if (econ->following_groups > 0)
+                c32_econ_start(&econ->canonical_continuation);
+        }
 #ifdef COLI_C31_QUAL_TEST
         extern int c31_qual_adjacent_canonical_order[];
         extern int c31_qual_adjacent_canonical_count;
@@ -9708,6 +10085,8 @@ static void moe_gq_run(Model *m, int layer, const float *x, int S, float *out, c
         }
 #endif
     }
+    if (econ && econ->canonical_continuation.start_ns)
+        c32_econ_end(&econ->canonical_continuation);
 #ifdef C30E_FIRST_DIVERGENCE
     if (c30e_capture.file)
         c30e_capture_write(out + (int64_t)c30e_capture.row * D, sizeof(float), D);
@@ -9716,6 +10095,14 @@ static void moe_gq_run(Model *m, int layer, const float *x, int S, float *out, c
     q36_exec_end(_whole_reg, _xp_whole, 1);
     gq_act_free(&act);
     free(cnt); free(tok); free(wt); free(fill); free(X); free(G); free(U); free(Y); free(AQ); free(HQ); free(AS);
+    if (econ) {
+        c32_econ_end(&econ->grouped_call_wall);
+        if (!econ->grouped_call_wall.start_ns ||
+            econ->grouped_call_wall.end_ns <= econ->grouped_call_wall.start_ns ||
+            (econ->selected_e1 >= 0 &&
+             (!econ->pair_wall.start_ns || econ->pair_wall.end_ns <= econ->pair_wall.start_ns)))
+            econ->incomplete = 1;
+    }
 }
 
 /* moe_ex: logits_in (the router's raw rows, S x E) when the caller already has them,
@@ -15043,6 +15430,7 @@ static int q36_pcache_ok(void) {
  * its ERROR written. serve_one and serve_mux start every request here. */
 static int q36_serve_start(Model *m, ServeReq *q, int **ids_out, int *np_out, float **lo_out,
                            Q36ReqClock *clk){
+    c32_econ_request_begin();
     int *ids=NULL, np=0;
     /* C30b is request-scoped. Multiplexed requests are excluded: their
      * workers would combine independent conversations into one trace. */
@@ -15219,6 +15607,7 @@ static int q36_serve_start(Model *m, ServeReq *q, int **ids_out, int *np_out, fl
         pc_logit = NULL;
     }
     double prefill_started = now_s();
+    if (c32_econ_enabled()) c32_econ_prefill_start_ns = c32_econ_now_ns();
     double prefill_tm_start[6];
     double dn_pre_sub_start[4];
     Q36PrefillTiming prefill_timing = {0};
@@ -15246,6 +15635,12 @@ static int q36_serve_start(Model *m, ServeReq *q, int **ids_out, int *np_out, fl
     }
     g_q36_prefill_timing = NULL;
     double prefill_s = now_s() - prefill_started;
+    if (c32_econ_enabled() && c32_econ_prefill_start_ns) {
+        c32_econ_prefill_end_ns = c32_econ_now_ns();
+        if (c32_econ_prefill_end_ns <= c32_econ_prefill_start_ns)
+            c32_econ_prefill_incomplete = 1;
+        c32_econ_emit_prefill();
+    }
     clk->prefill_deltanet_s = (g_tm_pre[0] - prefill_tm_start[0]) / 1000.0;
     clk->prefill_attention_s = (g_tm_pre[1] - prefill_tm_start[1]) / 1000.0;
     clk->prefill_moe_s = (g_tm_pre[2] - prefill_tm_start[2]) / 1000.0;
