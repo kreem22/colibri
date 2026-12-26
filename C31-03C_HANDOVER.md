@@ -6,6 +6,8 @@
 **Authorized baseline:** `e2b7c87da4345b8657670f9c550c362fa4e95ed3`
 **Implementation commit:** `0e68e743` (repo)
 **Test commit:** `f37ee7d4` (repo)
+**Evidence commit:** `c8c5a4db` (repo)
+**Actual remote HEAD:** `c8c5a4dba7f5b97274644895aa2bdbbed5a3aced` (fork/exp/c31-01-cooperative-prefill)
 **Engineering agent:** CoffeeTime Brewer collaborative agent (Chit).
 **Actual engineering model ID:** `thinkingmachines/inkling-2-mini` (effective configured model).
 **Engineering provider:** Not exposed by the runtime; routed via the CoffeeTime Brewer harness.
