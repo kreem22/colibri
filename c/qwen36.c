@@ -7989,10 +7989,17 @@ static int moe_gq_decode(Model *m, int layer, const float *x, float *out, const 
  * overrides. */
 __attribute__((weak)) int c31_qual_slot_alloc_fail;
 __attribute__((weak)) int c31_qual_scratch_alloc_fail;
+__attribute__((weak)) int c31_qual_slot_alloc_attempts;
+__attribute__((weak)) int c31_qual_slot_alloc_successes;
+__attribute__((weak)) int c31_qual_scratch_alloc_attempts;
+__attribute__((weak)) int c31_qual_scratch_alloc_successes;
+__attribute__((weak)) int c31_qual_slot_alloc_frees;
+__attribute__((weak)) int c31_qual_scratch_alloc_frees;
 __attribute__((weak)) int c31_qual_pair_order[256];
 __attribute__((weak)) int c31_qual_pair_order_count;
 static void (*c31_qual_after_reservation_cb)(void);
 static void (*c31_qual_before_dispatch_cb)(void);
+static void (*c31_qual_after_slot_alloc_rollback_cb)(void);
 static void c31_qual_set_hooks(void (*after_res)(void), void (*before_disp)(void)) {
     c31_qual_after_reservation_cb = after_res;
     c31_qual_before_dispatch_cb = before_disp;
@@ -8043,6 +8050,7 @@ typedef enum {
     C31_REF_HELPER_CREATE,
     C31_REF_SLOT_ALLOC,
     C31_REF_LOADING,
+    C31_REF_RUNTIME_ENVELOPE,
     C31_REF_COUNT
 } C31Refusal;
 static const char *const c31_refusal_names[C31_REF_COUNT] = {
@@ -8052,7 +8060,7 @@ static const char *const c31_refusal_names[C31_REF_COUNT] = {
     "nested_openmp", "worker_budget", "cache_lock", "not_resident",
     "load_queued", "slot_busy", "weight_representation",
     "scratch_bound", "scratch_oom", "helper_create",
-    "slot_alloc", "load_in_flight"
+    "slot_alloc", "load_in_flight", "unsupported_runtime_envelope"
 };
 typedef struct {
     unsigned long long attempts, completed_pairs, cooperative_groups;
@@ -8121,6 +8129,10 @@ static C31Refusal c31_observed_first_fail(Model *m, int layer, int S, int D, int
 #endif
     if (q36_exp_i8_on()) return C31_REF_I8;
     if (qt_ready()) return C31_REF_TIER;
+    /* PILOT/hybrid loaders and interleaved rows are outside this envelope. */
+    if (!g_gguf || !m->gqx || g_pilot != 0 || m->hybrid_hot_n != 0 ||
+        (g_gguf && gguf_expert_ilv(&m->gqx[layer])))
+        return C31_REF_RUNTIME_ENVELOPE;
     const GqExp *gx = &m->gqx[layer];
     if (gx->hg != GQ_IQ2_XXS || gx->hu != GQ_IQ2_XXS || gx->hd != GQ_IQ3_XXS)
         return C31_REF_QUANT;
@@ -8378,6 +8390,12 @@ static int c31_act_alloc(gq_act *a, int64_t count) {
     return 1;
 }
 static void c31_scratch_free(C31Scratch *s) {
+#ifdef COLI_C31_QUAL_TEST
+    extern int c31_qual_scratch_alloc_frees;
+    if (s->X || s->G || s->U || s->Y || s->gu_act.q || s->gu_act.d ||
+        s->gu_act.s || s->gu_act.l4 || s->down_act.q || s->down_act.d ||
+        s->down_act.s || s->down_act.l4) c31_qual_scratch_alloc_frees++;
+#endif
     gq_act_free(&s->gu_act);
     gq_act_free(&s->down_act);
     free(s->X); free(s->G); free(s->U); free(s->Y);
@@ -8404,10 +8422,11 @@ static int c31_scratch_bytes(int n1, int n2, int D, int I, size_t *out) {
 static int c31_scratch_alloc(C31Scratch *s, int n, int D, int I) {
 #ifdef COLI_C31_QUAL_TEST
     extern int c31_qual_scratch_alloc_fail;
-    if (c31_qual_scratch_alloc_fail > 0) {
-        c31_qual_scratch_alloc_fail--;
-        return 0;
-    }
+    extern int c31_qual_scratch_alloc_attempts;
+    extern int c31_qual_scratch_alloc_successes;
+    c31_qual_scratch_alloc_attempts++;
+    if (c31_qual_scratch_alloc_fail > 0 &&
+        --c31_qual_scratch_alloc_fail == 0) return 0;
 #endif
     size_t xd, gi;
     int64_t nd = (int64_t)n * D, ni = (int64_t)n * I;
@@ -8423,6 +8442,9 @@ static int c31_scratch_alloc(C31Scratch *s, int n, int D, int I) {
         c31_scratch_free(s);
         return 0;
     }
+#ifdef COLI_C31_QUAL_TEST
+    c31_qual_scratch_alloc_successes++;
+#endif
     return 1;
 }
 /* One expert body, using preallocated integer-kernel activations. */
@@ -8576,7 +8598,14 @@ static C31Result c31_pair_attempt(Model *m, int layer, int S, int D, int I, cons
 #endif
         if (q36_exp_i8_on()) { refusal = C31_REF_I8; break; }
         if (qt_ready()) { refusal = C31_REF_TIER; break; }
+        if (!m->gqx) {
+            refusal = C31_REF_RUNTIME_ENVELOPE; break;
+        }
         const GqExp *gx = &m->gqx[layer];
+        if (g_pilot != 0 || m->hybrid_hot_n != 0 ||
+            (g_gguf && gguf_expert_ilv(gx))) {
+            refusal = C31_REF_RUNTIME_ENVELOPE; break;
+        }
         if (gx->hg != GQ_IQ2_XXS || gx->hu != GQ_IQ2_XXS || gx->hd != GQ_IQ3_XXS) {
             refusal = C31_REF_QUANT; break;
         }
@@ -8736,18 +8765,18 @@ static int c31_acquire_mode(void) {
  * slot_ensure_allocated keeps its fatal OOM behavior for every other caller.
  * Only called under g_pilot_mx for a slot this operation just reserved. */
 static int c31_slot_ensure_allocated(Model *m, int layer, Slot *s) {
-#ifdef COLI_C31_QUAL_TEST
-    extern int c31_qual_slot_alloc_fail;
-    if (c31_qual_slot_alloc_fail > 0) {
-        c31_qual_slot_alloc_fail--;
-        return 0;
-    }
-#endif
     if (s->g || s->pw || s->gqe) return 1;
     Cfg *c = &m->c;
     if (g_gguf) {
         gguf_zc_init();
         if (g_zc > 0 && m->gqx && !gguf_expert_ilv(&m->gqx[layer])) return 1;
+#ifdef COLI_C31_QUAL_TEST
+        extern int c31_qual_slot_alloc_fail;
+        extern int c31_qual_slot_alloc_attempts;
+        c31_qual_slot_alloc_attempts++;
+        if (c31_qual_slot_alloc_fail > 0 &&
+            --c31_qual_slot_alloc_fail == 0) return 0;
+#endif
         if (q36_iq2_metal_enabled())
             s->gqe = q36_iq2_gq_alloc((size_t)m->gqe_max, &s->gqe_metal_len);
         else
@@ -8757,6 +8786,13 @@ static int c31_slot_ensure_allocated(Model *m, int layer, Slot *s) {
         s->g4 = s->u4 = s->d4 = NULL; s->pw = NULL;
         return 1;
     }
+#ifdef COLI_C31_QUAL_TEST
+    extern int c31_qual_slot_alloc_fail;
+    extern int c31_qual_slot_alloc_attempts;
+    c31_qual_slot_alloc_attempts++;
+    if (c31_qual_slot_alloc_fail > 0 &&
+        --c31_qual_slot_alloc_fail == 0) return 0;
+#endif
     int64_t ng = (int64_t)c->inter * q36_eh(c);
     int64_t nd = (int64_t)q36_eh(c) * c->inter;
     if (xf_mode(m)) {
@@ -8796,6 +8832,12 @@ static int c31_slot_ensure_allocated(Model *m, int layer, Slot *s) {
 }
 /* Give back every allocation of an uncommitted reserved slot. */
 static void c31_slot_clear(Slot *s) {
+#ifdef COLI_C31_QUAL_TEST
+    extern int c31_qual_slot_alloc_frees;
+    if (s->g || s->pw || s->gqe || s->gs || s->us || s->ds ||
+        s->g4 || s->u4 || s->d4 || s->t8 || s->t8s ||
+        s->zcg || s->zcu || s->zcd) c31_qual_slot_alloc_frees++;
+#endif
     free(s->g); free(s->pw); slot_gqe_free(s); q36_slot_i8_free(s);
     free(s->gs); free(s->g4); free(s->u4); free(s->d4);
     free(s->t8); free(s->t8s);
@@ -8956,7 +8998,12 @@ static C31Result c31_acquire_pair_attempt(Model *m, int layer, int S, int D, int
 #endif
         if (q36_exp_i8_on()) { refusal = C31_REF_I8; break; }
         if (qt_ready()) { refusal = C31_REF_TIER; break; }
+        if (!g_gguf || !m->gqx) { refusal = C31_REF_RUNTIME_ENVELOPE; break; }
         const GqExp *gx = &m->gqx[layer];
+        if (g_pilot != 0 || m->hybrid_hot_n != 0 ||
+            (g_gguf && gguf_expert_ilv(gx))) {
+            refusal = C31_REF_RUNTIME_ENVELOPE; break;
+        }
         if (gx->hg != GQ_IQ2_XXS || gx->hu != GQ_IQ2_XXS || gx->hd != GQ_IQ3_XXS) {
             refusal = C31_REF_QUANT; break;
         }
@@ -9019,10 +9066,25 @@ static C31Result c31_acquire_pair_attempt(Model *m, int layer, int S, int D, int
                     s->eid = -1;
                     o.s[k] = s;
                     o.reserved[k] = 1; o.free_res[k] = 1;
-                    if (!c31_slot_ensure_allocated(m, layer, s)) {
+                    int alloc_attempts_before = 0;
+#ifdef COLI_C31_QUAL_TEST
+                    extern int c31_qual_slot_alloc_attempts;
+                    extern int c31_qual_slot_alloc_successes;
+                    alloc_attempts_before = c31_qual_slot_alloc_attempts;
+#endif
+                    int alloc_ok = c31_slot_ensure_allocated(m, layer, s);
+#ifdef COLI_C31_QUAL_TEST
+                    if (alloc_ok && c31_qual_slot_alloc_attempts > alloc_attempts_before)
+                        c31_qual_slot_alloc_successes++;
+#endif
+                    if (!alloc_ok) {
                         c31_owned_rollback(m, layer, &o, k, diag);
                         for (int j = 0; j < k; j++) c31_owned_rollback(m, layer, &o, j, diag);
                         c31_owned_release_all(&o, diag);
+#ifdef COLI_C31_QUAL_TEST
+                        if (c31_qual_after_slot_alloc_rollback_cb)
+                            c31_qual_after_slot_alloc_rollback_cb();
+#endif
                         c31_cache_unlock(0);
                         refusal = C31_REF_SLOT_ALLOC;
                         reservation_failed = 1;

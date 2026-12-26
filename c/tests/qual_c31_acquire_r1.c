@@ -229,6 +229,12 @@ static int slot_bytes_match(const Slot *s, int eid) {
  * ========================================================================= */
 int c31_qual_slot_alloc_fail;
 int c31_qual_scratch_alloc_fail;
+int c31_qual_slot_alloc_attempts;
+int c31_qual_slot_alloc_successes;
+int c31_qual_scratch_alloc_attempts;
+int c31_qual_scratch_alloc_successes;
+int c31_qual_slot_alloc_frees;
+int c31_qual_scratch_alloc_frees;
 int c31_qual_pair_order[256];
 int c31_qual_pair_order_count;
 static void install_hooks(void (*after_res)(void), void (*before_disp)(void)) {
@@ -249,6 +255,13 @@ static void diag_reset(void) {
     install_hooks(NULL, NULL);
     c31_qual_slot_alloc_fail = 0;
     c31_qual_scratch_alloc_fail = 0;
+    c31_qual_slot_alloc_attempts = 0;
+    c31_qual_slot_alloc_successes = 0;
+    c31_qual_scratch_alloc_attempts = 0;
+    c31_qual_scratch_alloc_successes = 0;
+    c31_qual_slot_alloc_frees = 0;
+    c31_qual_scratch_alloc_frees = 0;
+    c31_qual_after_slot_alloc_rollback_cb = NULL;
     c31_qual_pthread_create_fail = 0;
     c31_qual_fail_body_eid = -1;
 }
@@ -269,6 +282,12 @@ static int cache_index_consistent(int expect_all_busy_zero) {
         if (idx < 0 && count != 0) return 0;     /* index loss */
     }
     return 1;
+}
+static int slot_storage_empty(const Slot *s) {
+    return !s->g && !s->u && !s->d && !s->pw && !s->gqe &&
+           !s->gs && !s->us && !s->ds && !s->g4 && !s->u4 && !s->d4 &&
+           !s->t8 && !s->t8s && !s->zcg && !s->zcu && !s->zcd &&
+           s->busy == 0;
 }
 static void make_pair_routing(int idx[24], float val[24], int *cnt, int *tok, float *wt) {
     memset(idx, -1, sizeof(int) * 24);
@@ -365,32 +384,46 @@ static void test_f01_ownership_matrix(void) {
               c31_diag.prep_misses == !residency_cases[c].a_res + !residency_cases[c].b_res &&
               c31_diag.prep_loads == c31_diag.prep_misses, name);
         teardown_gguf();
-        /* Failure 3: reservation rollback (slot allocation fault on second absent expert) */
+        /* Failure 3: fail the second real slot allocation, not the first. */
         if (residency_cases[c].a_res + residency_cases[c].b_res == 0) {
-            snprintf(name, sizeof name, "f01_r%d_reservation_rollback_free_slots", c);
-            diag_reset(); setup_gguf(residency_cases[c].cap, nres ? res_ids : NULL, nres);
-            c31_qual_slot_alloc_fail = 2;   /* A succeeds, B fails */
-            res = c31_acquire_pair_attempt(&M, 0, 12, HIDDEN, INTER, x, cnt, tok, wt, out, &e1, &e2);
-            c31_qual_slot_alloc_fail = 0;
-            check(res == C31_REFUSED && c31_diag.refusal[C31_REF_SLOT_ALLOC] == 1 &&
-                  M.cache[0].n == 0 && !detect_leaked_holds(3, 7) &&
-                  cache_index_consistent(1) && c31_diag.prep_rollbacks == 1 &&
-                  c31_diag.prep_owned_releases == 0, name);
-            teardown_gguf();
+            if (g_zc == 0) {
+                snprintf(name, sizeof name, "f01_r%d_second_slot_allocation_rollback", c);
+                diag_reset(); setup_gguf(residency_cases[c].cap, nres ? res_ids : NULL, nres);
+                c31_qual_slot_alloc_fail = 2;
+                res = c31_acquire_pair_attempt(&M, 0, 12, HIDDEN, INTER, x, cnt, tok, wt, out, &e1, &e2);
+                c31_qual_slot_alloc_fail = 0;
+                check(res == C31_REFUSED && c31_diag.refusal[C31_REF_SLOT_ALLOC] == 1 &&
+                      M.cache[0].n == 0 && !detect_leaked_holds(3, 7) &&
+                      cache_index_consistent(1) &&
+                      c31_qual_slot_alloc_attempts == 2 &&
+                      c31_qual_slot_alloc_successes == 1 &&
+                      c31_diag.prep_rollbacks == 2 &&
+                      slot_storage_empty(&slots[0]) && slot_storage_empty(&slots[1]) &&
+                      c31_diag.prep_owned_releases == 0, name);
+                teardown_gguf();
+            } else {
+                skip("f01_second_slot_allocation_rollback",
+                     "zero-copy mmap path performs no per-slot weight allocation");
+            }
         } else if (nres == 1) {
-            snprintf(name, sizeof name, "f01_r%d_reservation_rollback_after_hold", c);
-            diag_reset(); setup_gguf(residency_cases[c].cap, nres ? res_ids : NULL, nres);
-            c31_qual_slot_alloc_fail = 1;   /* absent expert's slot alloc fails */
-            res = c31_acquire_pair_attempt(&M, 0, 12, HIDDEN, INTER, x, cnt, tok, wt, out, &e1, &e2);
-            c31_qual_slot_alloc_fail = 0;
-            /* With A resident, A is held before B's allocation fails.
-             * With A absent, A's own allocation fails before any hold. */
-            int expected_releases = residency_cases[c].a_res ? 1 : 0;
-            check(res == C31_REFUSED && c31_diag.refusal[C31_REF_SLOT_ALLOC] == 1 &&
-                  !detect_leaked_holds(3, 7) && cache_index_consistent(1) &&
-                  c31_diag.prep_owned_releases == expected_releases &&
-                  c31_diag.prep_rollbacks == 1, name);
-            teardown_gguf();
+            if (g_zc == 0) {
+                snprintf(name, sizeof name, "f01_r%d_reservation_rollback_after_hold", c);
+                diag_reset(); setup_gguf(residency_cases[c].cap, nres ? res_ids : NULL, nres);
+                c31_qual_slot_alloc_fail = 1;
+                res = c31_acquire_pair_attempt(&M, 0, 12, HIDDEN, INTER, x, cnt, tok, wt, out, &e1, &e2);
+                c31_qual_slot_alloc_fail = 0;
+                int expected_releases = residency_cases[c].a_res ? 1 : 0;
+                check(res == C31_REFUSED && c31_diag.refusal[C31_REF_SLOT_ALLOC] == 1 &&
+                      !detect_leaked_holds(3, 7) && cache_index_consistent(1) &&
+                      c31_qual_slot_alloc_attempts == 1 &&
+                      c31_qual_slot_alloc_successes == 0 &&
+                      c31_diag.prep_owned_releases == expected_releases &&
+                      c31_diag.prep_rollbacks == 1, name);
+                teardown_gguf();
+            } else {
+                skip("f01_slot_allocation_rollback_after_hold",
+                     "zero-copy mmap path performs no per-slot weight allocation");
+            }
         } else {
             skip("f01_r0_reservation_rollback",
                  "both experts resident: no slot reservation to roll back");
@@ -436,15 +469,23 @@ static void test_f01_rollback_sentinels(void) {
     teardown_gguf();
     /* Absent victim (-1): free-slot reservation rolled back deterministically. */
     const int ids1[1] = {9};
-    diag_reset(); setup_gguf(4, ids1, 1);
-    c31_qual_slot_alloc_fail = 2;
-    res = c31_acquire_pair_attempt(&M, 0, 12, HIDDEN, INTER, x, cnt, tok, wt, out, &e1, &e2);
-    c31_qual_slot_alloc_fail = 0;
-    check(res == C31_REFUSED && M.cache[0].n == 1 &&
-          slots[1].eid == -1 && slots[1].gqe == NULL && slots[1].busy == 0 &&
-          cache_index_consistent(1) && c31_diag.prep_rollbacks == 1,
-          "f01_rollback_absent_victim_minus_one");
-    teardown_gguf();
+    if (g_zc == 0) {
+        diag_reset(); setup_gguf(4, ids1, 1);
+        c31_qual_slot_alloc_fail = 2;
+        res = c31_acquire_pair_attempt(&M, 0, 12, HIDDEN, INTER, x, cnt, tok, wt, out, &e1, &e2);
+        c31_qual_slot_alloc_fail = 0;
+        check(res == C31_REFUSED && M.cache[0].n == 1 &&
+              slots[1].eid == -1 && slot_storage_empty(&slots[1]) &&
+              slots[2].eid == -1 && slot_storage_empty(&slots[2]) &&
+              c31_qual_slot_alloc_attempts == 2 &&
+              c31_qual_slot_alloc_successes == 1 &&
+              cache_index_consistent(1) && c31_diag.prep_rollbacks == 2,
+              "f01_second_allocation_rollback_absent_victim_minus_one");
+        teardown_gguf();
+    } else {
+        skip("f01_second_allocation_rollback_absent_victim_minus_one",
+             "zero-copy mmap path performs no per-slot weight allocation");
+    }
     free(x); free(out);
 }
 /* Negative control: the leak detector must reject the baseline symptom. */
@@ -687,6 +728,8 @@ static void test_f06_allocation_and_rollback(void) {
         c31_qual_slot_alloc_fail = 0;
         check(res == C31_REFUSED && c31_diag.refusal[C31_REF_SLOT_ALLOC] == 1 &&
               M.cache[0].n == 1 && cache_index_consistent(1) &&
+              c31_qual_slot_alloc_attempts == 1 &&
+              c31_qual_slot_alloc_successes == 0 &&
               c31_diag.prep_rollbacks == 1, "f06_recoverable_slot_allocation_refusal");
         teardown_gguf();
     } else {
@@ -701,6 +744,74 @@ static void test_f06_allocation_and_rollback(void) {
           cache_index_consistent(1) && c31_diag.prep_owned_releases == 2,
           "f06_recoverable_scratch_allocation_refusal");
     teardown_gguf();
+    diag_reset(); setup_gguf(4, NULL, 0);
+    c31_qual_scratch_alloc_fail = 2;
+    res = c31_acquire_pair_attempt(&M, 0, 12, HIDDEN, INTER, x, cnt, tok, wt, out, &e1, &e2);
+    c31_qual_scratch_alloc_fail = 0;
+    check(res == C31_REFUSED && c31_diag.refusal[C31_REF_SCRATCH_OOM] == 1 &&
+          c31_qual_scratch_alloc_attempts == 2 &&
+          c31_qual_scratch_alloc_successes == 1 &&
+          cache_index_consistent(1) && c31_diag.prep_owned_releases == 2 &&
+          c31_diag.completed_pairs == 0 && !detect_leaked_holds(3, 7),
+          "f06_second_scratch_allocation_refusal");
+    teardown_gguf();
+    free(x); free(out);
+}
+static void test_f07_runtime_envelope_refusal(void) {
+    const int ids[2] = {3, 7};
+    int idx[24]; float val[24], wt[24]; int cnt[EXPERTS + 1], tok[24];
+    make_pair_routing(idx, val, cnt, tok, wt);
+    float *x = make_x();
+    float *out = calloc((size_t)12 * HIDDEN, sizeof(float));
+    int e1 = -1, e2 = -1;
+    int saved_pilot = g_pilot;
+
+    diag_reset(); setup_gguf(4, ids, 2);
+    int saved_gguf = g_gguf;
+    g_gguf = 0;
+    C31Result res = c31_acquire_pair_attempt(&M, 0, 12, HIDDEN, INTER, x,
+                                               cnt, tok, wt, out, &e1, &e2);
+    g_gguf = saved_gguf;
+    check(res == C31_REFUSED &&
+          c31_diag.refusal[C31_REF_RUNTIME_ENVELOPE] == 1 &&
+          c31_diag.prep_misses == 0 && cache_index_consistent(1),
+          "f07_non_gguf_runtime_envelope_refused");
+    teardown_gguf();
+
+    diag_reset(); setup_gguf(4, ids, 2);
+    g_pilot = 1;
+    res = c31_acquire_pair_attempt(&M, 0, 12, HIDDEN, INTER, x,
+                                   cnt, tok, wt, out, &e1, &e2);
+    check(res == C31_REFUSED &&
+          c31_diag.refusal[C31_REF_RUNTIME_ENVELOPE] == 1 &&
+          c31_diag.prep_misses == 0 && cache_index_consistent(1),
+          "f07_pilot_producer_runtime_envelope_refused");
+    g_pilot = 0;
+    teardown_gguf();
+
+    diag_reset(); setup_gguf(4, ids, 2);
+    M.hybrid_hot_n = 1;
+    res = c31_acquire_pair_attempt(&M, 0, 12, HIDDEN, INTER, x,
+                                   cnt, tok, wt, out, &e1, &e2);
+    check(res == C31_REFUSED &&
+          c31_diag.refusal[C31_REF_RUNTIME_ENVELOPE] == 1 &&
+          c31_diag.prep_misses == 0 && cache_index_consistent(1),
+          "f07_hybrid_promotion_runtime_envelope_refused");
+    M.hybrid_hot_n = 0;
+    teardown_gguf();
+
+    diag_reset(); setup_gguf(4, ids, 2);
+    int saved_hg = M.gqx[0].hg;
+    M.gqx[0].hg = GQ_IQ3_XXS;
+    res = c31_acquire_pair_attempt(&M, 0, 12, HIDDEN, INTER, x,
+                                   cnt, tok, wt, out, &e1, &e2);
+    M.gqx[0].hg = saved_hg;
+    check(res == C31_REFUSED &&
+          c31_diag.refusal[C31_REF_RUNTIME_ENVELOPE] == 1 &&
+          c31_diag.prep_misses == 0 && cache_index_consistent(1),
+          "f07_interleaved_held_rows_runtime_envelope_refused");
+    teardown_gguf();
+    g_pilot = saved_pilot;
     free(x); free(out);
 }
 
@@ -718,6 +829,113 @@ static void make_realistic_routing(int idx[12 * TOPK], float val[12 * TOPK]) {
             val[r * TOPK + k] = 0.20f + 0.01f * r + 0.003f * k;
         }
     }
+}
+static int second_slot_rollback_snapshot_ok;
+static void capture_second_slot_rollback_snapshot(void) {
+    LCache *lc = &M.cache[0];
+    int ok = lc->n == 7 && lc->cap == 9;
+    for (int i = 0; i < lc->n; i++) {
+        int found = 0;
+        if (slots[i].busy != 0 || slots[i].eid < 0) ok = 0;
+        for (int k = 0; k < 7; k++) if (slots[i].eid == OTHER_GROUPS[k]) found = 1;
+        if (!found) ok = 0;
+    }
+    for (int i = lc->n; i < lc->cap; i++)
+        if (slots[i].eid != -1 || !slot_storage_empty(&slots[i])) ok = 0;
+    for (int k = 0; k < 7; k++) {
+        int i = lc->slot_by_expert[OTHER_GROUPS[k]];
+        if (i < 0 || i >= lc->n || slots[i].eid != OTHER_GROUPS[k]) ok = 0;
+    }
+    second_slot_rollback_snapshot_ok = ok;
+}
+static void test_second_slot_allocation_continuation(void) {
+    int idx[12 * TOPK]; float val[12 * TOPK];
+    make_realistic_routing(idx, val);
+    float *x = make_x();
+    float *reference = calloc((size_t)12 * HIDDEN, sizeof(float));
+    float *actual = calloc((size_t)12 * HIDDEN, sizeof(float));
+    setenv("COLI_C31_DRY", "0", 1);
+    setenv("COLI_C31_ACQUIRE", "0", 1);
+    diag_reset(); setup_gguf(9, ALL_GROUPS, 9);
+    if (g_zc != 0) {
+        skip("second_slot_allocation_rollback_and_continuation",
+             "zero-copy mmap path performs no per-slot weight allocation");
+        teardown_gguf();
+        free(x); free(reference); free(actual);
+        return;
+    }
+    g_pilot = 0;
+    moe_gq_run(&M, 0, x, 12, reference, idx, val);
+    teardown_gguf();
+
+    diag_reset(); setup_gguf(9, OTHER_GROUPS, 7);
+    g_pilot = 0;
+    M.hybrid_hot_n = 0;
+    setenv("COLI_C31_DRY", "1", 1);
+    setenv("COLI_C31_ACQUIRE", "1", 1);
+    second_slot_rollback_snapshot_ok = 0;
+    c31_qual_slot_alloc_frees = 0;
+    c31_qual_after_slot_alloc_rollback_cb = capture_second_slot_rollback_snapshot;
+    c31_qual_slot_alloc_fail = 2;
+    moe_gq_run(&M, 0, x, 12, actual, idx, val);
+    c31_qual_slot_alloc_fail = 0;
+    c31_qual_after_slot_alloc_rollback_cb = NULL;
+    check(second_slot_rollback_snapshot_ok &&
+          c31_qual_slot_alloc_attempts == 2 &&
+          c31_qual_slot_alloc_successes == 1 &&
+          c31_qual_slot_alloc_frees == 1 &&
+          c31_diag.refusal[C31_REF_SLOT_ALLOC] == 1 &&
+          c31_diag.prep_rollbacks == 2 &&
+          c31_diag.prep_owned_releases == 0 &&
+          c31_diag.completed_pairs == 0 &&
+          cache_index_consistent(1) && !detect_leaked_holds(4, 11) &&
+          memcmp(reference, actual, (size_t)12 * HIDDEN * sizeof(float)) == 0,
+          "second_slot_allocation_rollback_and_canonical_continuation");
+    teardown_gguf();
+    setenv("COLI_C31_DRY", "0", 1);
+    setenv("COLI_C31_ACQUIRE", "0", 1);
+    free(x); free(reference); free(actual);
+}
+static void test_second_scratch_allocation_continuation(void) {
+    int idx[12 * TOPK]; float val[12 * TOPK];
+    make_realistic_routing(idx, val);
+    float *x = make_x();
+    float *reference = calloc((size_t)12 * HIDDEN, sizeof(float));
+    float *actual = calloc((size_t)12 * HIDDEN, sizeof(float));
+    setenv("COLI_C31_DRY", "0", 1);
+    setenv("COLI_C31_ACQUIRE", "0", 1);
+    diag_reset(); setup_gguf(9, ALL_GROUPS, 9);
+    g_pilot = 0;
+    moe_gq_run(&M, 0, x, 12, reference, idx, val);
+    teardown_gguf();
+
+    diag_reset(); setup_gguf(9, OTHER_GROUPS, 7);
+    g_pilot = 0;
+    M.hybrid_hot_n = 0;
+    setenv("COLI_C31_DRY", "1", 1);
+    setenv("COLI_C31_ACQUIRE", "1", 1);
+    c31_qual_scratch_alloc_frees = 0;
+    c31_qual_scratch_alloc_fail = 2;
+    moe_gq_run(&M, 0, x, 12, actual, idx, val);
+    c31_qual_scratch_alloc_fail = 0;
+    check(c31_qual_scratch_alloc_attempts == 2 &&
+          c31_qual_scratch_alloc_successes == 1 &&
+    c31_qual_scratch_alloc_frees == 1 &&
+          c31_diag.refusal[C31_REF_SCRATCH_OOM] == 1 &&
+          c31_diag.prep_loads == 2 &&
+          c31_diag.prep_owned_releases == 2 &&
+          c31_diag.completed_pairs == 0 &&
+          cache_index_consistent(1) && !detect_leaked_holds(4, 11) &&
+          memcmp(reference, actual, (size_t)12 * HIDDEN * sizeof(float)) == 0,
+          "second_scratch_allocation_refusal_and_canonical_continuation");
+    teardown_gguf();
+    setenv("COLI_C31_DRY", "0", 1);
+    setenv("COLI_C31_ACQUIRE", "0", 1);
+    free(x); free(reference); free(actual);
+}
+static void test_second_allocation_controls(void) {
+    test_second_slot_allocation_continuation();
+    test_second_scratch_allocation_continuation();
 }
 static int positive_participation_gate(int completed_pairs, int byte_identical) {
     return completed_pairs > 0 && byte_identical;
@@ -927,6 +1145,12 @@ int main(int argc, char **argv) {
     }
     if (argc >= 3 && !strcmp(argv[1], "--arm")) return run_arm(argv[2], argv[3]);
     if (argc >= 4 && !strcmp(argv[1], "--negative-missing")) return negative_missing_execution(argv[2], argv[3]);
+    if (argc == 2 && !strcmp(argv[1], "--second-allocation-control")) {
+        test_second_allocation_controls();
+        printf("{\"kind\":\"summary\",\"failures\":%d,\"skipped\":%d}\n", failures, skipped);
+        unlink(CONTAINER_PATH);
+        return failures ? 1 : 0;
+    }
     const char *zc_env = getenv("Q36_GQ_ZC");
     printf("{\"kind\":\"c31_acquire_r1_qualification\",\"baseline\":\"17ed7f1b\",\"zc_env\":\"%s\"}\n",
            zc_env ? zc_env : "default");
@@ -939,8 +1163,10 @@ int main(int argc, char **argv) {
     test_f04_busy_and_representation();
     test_f05_accounting();
     test_f06_allocation_and_rollback();
+    test_f07_runtime_envelope_refusal();
     test_f02_live_gate();
     test_f02_independent_arm_qualification(argv[0]);
+    test_second_allocation_controls();
     test_f02_negative_missing_execution(argv[0]);
     printf("{\"kind\":\"summary\",\"failures\":%d,\"skipped\":%d}\n", failures, skipped);
     return failures ? 1 : 0;
