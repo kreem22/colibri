@@ -224,6 +224,47 @@ static void test_cooperative_observation_and_refusal(void) {
     unsetenv("COLI_C31_PAIR_POLICY");
 }
 
+static void test_residency_combinations(void) {
+    /* All four joint pre-pair residency combinations, cooperative path. */
+    const int combos[4][2] = {{4, 11}, {4, -1}, {-1, 11}, {-1, -1}};
+    const char *names[4] = {"both_resident", "a_resident_b_absent",
+                           "a_absent_b_resident", "both_absent"};
+    setenv("COLI_C31_DRY", "1", 1);
+    setenv("COLI_C31_ACQUIRE", "1", 1);
+    setenv("COLI_C31_PAIR_POLICY", "adjacent", 1);
+    for (int c = 0; c < 4; c++) {
+        int resident[2] = {combos[c][0], combos[c][1]};
+        int n_res = 0;
+        for (int k = 0; k < 2; k++) if (resident[k] >= 0) resident[n_res++] = resident[k];
+        /* resident[] now holds the actual resident ids (0..2) */
+        setup_gguf(8, resident, n_res);
+        float *x = calloc((size_t)F03_ROWS * HIDDEN, sizeof(float));
+        float *out = calloc((size_t)F03_ROWS * HIDDEN, sizeof(float));
+        c32_observer_begin();
+        int idx[F03_ROWS * TOPK]; float val[F03_ROWS * TOPK];
+        c32_build_route(idx, val);
+        moe_gq_run(&M, 0, x, F03_ROWS, out, idx, val);
+        check(c32_econ_call_count == 1, names[c]);
+        if (c32_econ_call_count == 1) {
+            C32EconRecord *r = &c32_econ_calls[0];
+            int want_a = combos[c][0] >= 0;
+            int want_b = combos[c][1] >= 0;
+            check(r->cache_joint_observed == 1, names[c]);
+            check(r->cache_pre_resident[0] == want_a, names[c]);
+            check(r->cache_pre_resident[1] == want_b, names[c]);
+            check(r->cache_pre_pair_resident == (want_a && want_b ? 1 : 0), names[c]);
+            check(r->cache_observed[0] && r->cache_observed[1], names[c]);
+        }
+        c32_observer_finish();
+        teardown_gguf();
+        free(x); free(out);
+    }
+    unsetenv("COLI_C31_DRY"); unsetenv("COLI_C31_ACQUIRE");
+    unsetenv("COLI_C31_PAIR_POLICY");
+    c32_econ_call_count = 0; c32_econ_call_total = 0; c32_econ_call_dropped = 0;
+    c32_econ_prefill_reported = 0;
+}
+
 static void test_no_candidate_unsupported_phase_and_capacity(void) {
     const int only[1] = {4};
     setup_gguf(4, only, 1);
@@ -276,6 +317,7 @@ int main(void) {
         return 2;
     }
     test_postdispatch_failure_record();
+    test_residency_combinations();
     test_disabled_and_canonical_observation();
     test_cooperative_observation_and_refusal();
     test_no_candidate_unsupported_phase_and_capacity();

@@ -34,11 +34,33 @@ def fixture_native(entries):
 
 
 class RunnerTests(unittest.TestCase):
+    def valid_identity(self):
+        return {"stable": {
+            "baseline": r.BASELINE,
+            "source_blob": "fixture-source",
+            "engine_sha256": r.EXPECTED_ENGINE_SHA256,
+            "client_sha256": r.sha(r.CLIENT),
+            "workload_sha256": r.sha(r.WORKLOAD),
+            "gguf_sha256": "fixture-gguf",
+            "gguf_metadata_sha256": "fixture-gguf-meta",
+            "canonical_manifest_sha256": r.sha(r.CANONICAL_MANIFEST),
+            "canonical_output_identity": "fixture-canonical",
+            "model_files": {},
+            "prompt_cache_files": {},
+            "configuration": {},
+            "request_identities": [],
+            "repetitions": r.REPETITIONS,
+            "launch_order": list(r.ORDER),
+            "reference_runner_sha256": r.sha(r.REFERENCE),
+            "gateway_entry_sha256": r.sha(r.REFERENCE.with_name("gateway_entry.py")),
+            "c32_runner_sha256": r.sha(Path(r.__file__)),
+        }}
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.campaign = Path(self.temp.name) / "campaign"
-        self.identity = {"stable": {"fixture": "pinned"}}
+        self.identity = self.valid_identity()
         r.init(self.campaign, self.identity)
 
     def spec(self, arm, mismatch=False, fail=False):
@@ -61,7 +83,7 @@ class RunnerTests(unittest.TestCase):
             "ready": lambda _proc, attempt: "READY" in
             (attempt / "gateway.log").read_text(),
             "restored": lambda: True,
-            "preflight": lambda: {"stable": {"fixture": "pinned"}, "arm": arm},
+            "preflight": lambda: {"stable": dict(self.identity["stable"]), "arm": arm},
             "postflight": lambda _identity: True,
             "cooldown": 0, "window": 60, "max_launch_seconds": 10,
             "shutdown": 2, "ready_timeout": 5,
@@ -234,6 +256,26 @@ class RunnerTests(unittest.TestCase):
             watchdog.stop()
             proc.terminate()
             proc.wait(timeout=5)
+
+    def test_f04_gateway_resource_violation_during_readiness(self):
+        # Gateway pid exceeds the injected limit during readiness: the watchdog
+        # must stop the campaign, not the test.
+        spec = self.spec("A0")
+        spec["watchdog_limit_bytes"] = 1
+        spec["injectable_measurements"] = {}
+        result = r.execute(self.campaign, "A0", spec, "fixture")
+        self.assertFalse(result["ok"])
+        self.assertIn("exceeds limit", result.get("watchdog_stop_reason", "") or result.get("error", ""))
+
+    def test_f04_host_pressure_violation_stops_campaign(self):
+        spec = self.spec("A0")
+        spec["host_pressure_limit"] = 0.0  # any observation exceeds this
+        result = r.execute(self.campaign, "A0", spec, "fixture")
+        self.assertFalse(result["ok"])
+
+    def test_f04_clean_execution_has_no_watchdog_stop(self):
+        result = self.run_arm("A0")
+        self.assertIsNone(result.get("watchdog_stop_reason"))
 
     def test_f04_resource_monitoring_recorded(self):
         self.run_arm("A0")

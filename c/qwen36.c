@@ -8126,6 +8126,7 @@ struct C32EconRecord {
     int selection_observer_only;
     int cache_pre_resident[2], cache_hit[2], cache_miss[2], cache_load[2];
     int cache_observed[2], cache_pre_slot[2], cache_slot[2];
+    int cache_joint_observed, cache_pre_pair_resident;
     int outcome; /* 0=no candidate, 1=canonical, 2=completed, 3=refused, 4=failed */
     int incomplete;
     C32EconSpan selection, pair_wall, admission, acquisition, scratch_alloc;
@@ -8265,7 +8266,7 @@ static void c32_econ_emit_prefill(void) {
                 "\"selected_widths\":[%d,%d],\"pair_rows\":%d,\"selected_position\":%d,"
                 "\"preceding_groups\":%d,\"following_groups\":%d,"
                 "\"selection_observer_only\":%s,\"cache_observed\":[%s,%s],"
-                "\"cache_pre_resident\":[%s,%s],\"cache_pre_slot\":[%d,%d],\"cache_pre_pair_resident\":%s,"
+                "\"cache_pre_resident\":[%s,%s],\"cache_pre_slot\":[%d,%d],\"cache_joint_observed\":%s,\"cache_pre_pair_resident\":%s,"
                 "\"cache_hit\":[%s,%s],\"cache_miss\":[%s,%s],\"cache_load\":[%s,%s],"
                 "\"cache_slot\":[%d,%d],\"outcome\":\"%s\",\"incomplete\":%s,"
                 "\"timing_ns\":{\"selection\":[%llu,%llu],\"pair_wall\":[%llu,%llu],"
@@ -8291,6 +8292,7 @@ static void c32_econ_emit_prefill(void) {
                 r->cache_pre_resident[0] ? "true" : "false",
                 r->cache_pre_resident[1] ? "true" : "false",
                 r->cache_pre_slot[0], r->cache_pre_slot[1],
+                r->cache_joint_observed ? "true" : "false",
                 r->cache_pre_pair_resident ? "true" : "false",
                 r->cache_hit[0] ? "true" : "false", r->cache_hit[1] ? "true" : "false",
                 r->cache_miss[0] ? "true" : "false", r->cache_miss[1] ? "true" : "false",
@@ -9463,6 +9465,11 @@ static C31Result c31_acquire_pair_attempt_at(Model *m, int layer, int S, int D, 
                 c32_econ_cache_result(econ, k, resident != NULL, 0, 0, 0,
                                       resident ? (int)(resident - lc->slots) : -1);
             }
+            /* Joint pre-pair observation: both experts read under the same lock
+             * hold, before either acquisition changes cache state. */
+            econ->cache_joint_observed = 1;
+            econ->cache_pre_pair_resident =
+                (econ->cache_pre_resident[0] && econ->cache_pre_resident[1]) ? 1 : 0;
         }
         if (!c31_admission_locked(m, layer, e1, e2)) {
             refusal = c31_admission_refusal_locked(m, layer, e1, e2);
@@ -9820,6 +9827,23 @@ static void moe_gq_run(Model *m, int layer, const float *x, int S, float *out, c
         exit(1);
     }
     int c31_completed = c31_result == C31_COMPLETED;
+    if (econ && !c31_adjacent && c31_selection.e1 >= 0) {
+        /* Canonical joint pre-pair observation: both selected experts read under
+         * the same lock hold, before either expert acquisition changes cache
+         * state. Observational only: no acquisition, no recency, no holds. */
+        pthread_mutex_lock(&g_pilot_mx);
+        LCache *lc = &m->cache[layer];
+        const int pair_ids[2] = {c31_selection.e1, c31_selection.e2};
+        for (int k = 0; k < 2; k++) {
+            Slot *resident = slot_indexed(m, layer, pair_ids[k]);
+            c32_econ_cache_result(econ, k, resident != NULL, 0, 0, 0,
+                                  resident ? (int)(resident - lc->slots) : -1);
+        }
+        pthread_mutex_unlock(&g_pilot_mx);
+        econ->cache_joint_observed = 1;
+        econ->cache_pre_pair_resident =
+            (econ->cache_pre_resident[0] && econ->cache_pre_resident[1]) ? 1 : 0;
+    }
     for (int e = 0; e < E; e++) {
         if (c31_adjacent && !c31_attempted && e == c31_selection.e1) {
             if (econ) c32_econ_start(&econ->pair_wall);

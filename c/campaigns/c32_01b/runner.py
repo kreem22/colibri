@@ -35,9 +35,10 @@ MODEL = prior.MODEL
 CANONICAL_MANIFEST = prior.CANONICAL_MANIFEST
 PYTHON = prior.PYTHON
 BASELINE = "c1c73153bf64c25b860a05b8180b33e9394ba46e"
-# Independently established identity contract (R2 handover, not derived from the
-# executable being checked): the qualified experimental inference binary.
-EXPECTED_ENGINE_SHA256 = "d1e8720528a5d1958d63af758ef4915bb039d710216f397aa5c2849b6a849e61"
+# Independently established identity contract (R4 handover, not derived from the
+# executable being checked): the qualified experimental inference binary built
+# from the corrected source revision.
+EXPECTED_ENGINE_SHA256 = "f536c4d340dc2839ec412ef2cb7c629adc5ae2eae742596f0c8ad66b67aba1c2"
 PROTECTED = {
     "feature-C30E-CCTV": "0c6f18b4a2b3286a69a0f51d4952a1166cecf7b5",
     "review/C30E-F01-ownership": "9b8a4ad8a7c8f289f21fece444238a43fee6e1d3",
@@ -100,9 +101,37 @@ def locked(campaign):
         yield
 
 
+REQUIRED_STABLE_BINDINGS = (
+    "baseline", "source_blob", "engine_sha256", "client_sha256", "workload_sha256",
+    "gguf_sha256", "gguf_metadata_sha256", "canonical_manifest_sha256",
+    "canonical_output_identity", "model_files", "prompt_cache_files",
+    "configuration", "request_identities", "repetitions", "launch_order",
+    "reference_runner_sha256", "gateway_entry_sha256", "c32_runner_sha256",
+)
+
+
 def init(campaign, identity):
     require(isinstance(identity, dict) and "stable" in identity, "invalid campaign identity structure")
-    require(isinstance(identity["stable"], dict) and len(identity["stable"]) > 0, "missing stable campaign bindings")
+    stable = identity["stable"]
+    require(isinstance(stable, dict) and len(stable) > 0, "missing stable campaign bindings")
+    for key in REQUIRED_STABLE_BINDINGS:
+        require(key in stable and stable[key] is not None,
+                "missing stable campaign binding: " + key)
+    require(stable["baseline"] == BASELINE, "baseline binding mismatch")
+    require(stable["engine_sha256"] == EXPECTED_ENGINE_SHA256,
+            "engine binding mismatch at initialization")
+    require(stable["repetitions"] == REPETITIONS, "repetition binding mismatch")
+    require(stable["launch_order"] == list(ORDER), "launch order binding mismatch")
+    require(stable["c32_runner_sha256"] == sha(Path(__file__)),
+            "runner identity mismatch at initialization")
+    require(stable["reference_runner_sha256"] == sha(REFERENCE),
+            "reference runner identity mismatch at initialization")
+    require(stable["gateway_entry_sha256"] == sha(REFERENCE.with_name("gateway_entry.py")),
+            "gateway entry identity mismatch at initialization")
+    require(stable["client_sha256"] == sha(CLIENT), "client identity mismatch at initialization")
+    require(stable["workload_sha256"] == sha(WORKLOAD), "workload identity mismatch at initialization")
+    require(stable["canonical_manifest_sha256"] == sha(CANONICAL_MANIFEST),
+            "canonical manifest identity mismatch at initialization")
     campaign.mkdir(mode=0o700)
     (campaign / "lock").touch(exist_ok=False)
     (campaign / "ledger.jsonl").touch(exist_ok=False)
@@ -371,16 +400,22 @@ def _launch_contrast(canonical_arm, cooperative_arm, arms):
 
 
 def _conditional_block_interval(rows):
+    # F03-B: unique block identities from the actual matched workload artifact
+    # and repetition identities; validate uniqueness before resampling.
     if not rows:
+        return None
+    block_ids = [(row["artifact_id"], row["repetition"]) for row in rows]
+    require(all(row.get("artifact_id") is not None and row.get("repetition") is not None
+                for row in rows), "block identity missing artifact or repetition")
+    require(all(row.get("canonical_wall_ns", 0) > 0 and row.get("cooperative_wall_ns", 0) >= 0
+                for row in rows), "invalid or nonpositive timing denominator")
+    if len(block_ids) != len(set(block_ids)):
         return None
     by_identity = {}
     for row in rows:
-        by_identity.setdefault(row["artifact_id"], []).append(row)
-    # F03-B: a single usable observation must not yield a confidence interval.
-    # Require at least two distinct matched request blocks before resampling.
+        by_identity.setdefault((row["artifact_id"], row["repetition"]), []).append(row)
+    # A single usable observation must not yield a confidence interval.
     if len(rows) < 2:
-        return None
-    if any(not blocks for blocks in by_identity.values()):
         return None
     total_blocks = sum(len(blocks) for blocks in by_identity.values())
     if total_blocks < 2:
@@ -404,6 +439,7 @@ def _conditional_block_interval(rows):
         "confidence": 0.95, "resamples": len(reductions), "seed": 3201,
         "reduction_lower": reductions[int(0.025 * (len(reductions) - 1))],
         "reduction_upper": reductions[int(0.975 * (len(reductions) - 1))],
+        "distinct_blocks": len(by_identity),
     }
 
 
@@ -423,6 +459,15 @@ def _request_blocks(rows):
         block["canonical_wall_ns"] += row["canonical_wall_ns"]
         block["cooperative_wall_ns"] += row["cooperative_wall_ns"]
     return [grouped[key] for key in sorted(grouped)]
+
+
+def _policy_contrast_sign(cooperative_total, canonical_total):
+    if not canonical_total or not cooperative_total:
+        return None
+    delta = cooperative_total / canonical_total - 1.0
+    if delta == 0:
+        return 0
+    return 1 if delta > 0 else -1
 
 
 def analyze(campaign):
@@ -492,8 +537,43 @@ def analyze(campaign):
     eligible_calls = [r for r in b1["observer"]["calls"]
                       if r["request_id"] in measured_ids and r["selected_experts"][0] >= 0]
     eligible_pairs = [r for r in eligible_calls if r["outcome"] == "completed"]
+    refused_pairs = [r for r in eligible_calls if r["outcome"] == "refused"]
+    canonical_structural = [r for r in a1["observer"]["calls"]
+                            if r["request_id"] in measured_ids and r["selected_experts"][0] >= 0]
+    cooperative_structural = eligible_calls
+    # F03-A: reject duplicate observation identities before any coverage math.
+    call_keys = [(r["request_id"], r["call_id"]) for r in b1["observer"]["calls"]]
+    require(len(call_keys) == len(set(call_keys)), "duplicate cooperative observation identities")
+    call_keys_a = [(r["request_id"], r["call_id"]) for r in a1["observer"]["calls"]]
+    require(len(call_keys_a) == len(set(call_keys_a)), "duplicate canonical observation identities")
     pair_coverage = (len(pair_rows) / len(eligible_pairs)) if eligible_pairs else None
     call_coverage = (len(call_rows) / len(eligible_calls)) if eligible_calls else None
+    unmatched_observations = [
+        {"request_id": m["request_id"], "call_id": m["call_id"],
+         "reason": ";".join(m["fields"])}
+        for m in mismatches
+    ]
+    coverage_report = {
+        "canonical_structural_candidate_population": len(canonical_structural),
+        "cooperative_structural_candidate_population": len(cooperative_structural),
+        "selected_calls": len(eligible_calls),
+        "attempted_pairs": len(eligible_calls),
+        "completed_pairs": len(eligible_pairs),
+        "refused_pairs": len(refused_pairs),
+        "matched_selected_calls": len(call_rows),
+        "matched_completed_pairs": len(pair_rows),
+        "unmatched_observations": unmatched_observations,
+        "unmatched_count": len(unmatched_observations),
+        "pair_coverage_definition": "matched_completed_pairs / cooperative_completed_pair_population",
+        "call_coverage_definition": "matched_selected_calls / cooperative_selected_call_population",
+        "pair_coverage": pair_coverage,
+        "call_coverage": call_coverage,
+        "conservation_identity": "completed_pairs + refused_pairs + other_selected_calls == selected_calls",
+        "conservation_holds": (
+            len(eligible_pairs) + len(refused_pairs) +
+            sum(1 for r in eligible_calls if r["outcome"] not in ("completed", "refused"))
+            == len(eligible_calls)),
+    }
     prefill_by_arm = {}
     for arm in ("A1", "B1"):
         prefill_by_arm[arm] = {
@@ -622,6 +702,7 @@ def analyze(campaign):
                                 "native_launch_pair_contrasts": {
                                     arm: values["native_prefill"]
                                     for arm, values in launch_pair_contrasts.items()}},
+        "coverage": coverage_report,
         "mismatches": mismatches,
         "matching_note": "Mismatches remain explicit and are excluded from matched-cost ratios.",
         "cost_coverage": {
@@ -685,12 +766,32 @@ def analyze(campaign):
             "instrumentation_note": "B0 and B1 retain C31 diagnostics; policy comparison includes their cost, and B0 is not described as entirely instrumentation-free.",
             "thresholds_provisional": True
         },
+        "contrasts": {
+            "a1_vs_a0_canonical_observer_shift": (
+                native_sums["A1"] / native_sums["A0"] - 1.0
+                if native_sums["A0"] else None),
+            "b1_vs_b0_cooperative_observer_shift": (
+                native_sums["B1"] / native_sums["B0"] - 1.0
+                if native_sums["B0"] else None),
+            "b0_vs_a0_observer_off_policy_contrast": (
+                native_sums["B0"] / native_sums["A0"] - 1.0
+                if native_sums["A0"] else None),
+            "b1_vs_a1_observer_on_policy_contrast": (
+                native_sums["B1"] / native_sums["A1"] - 1.0
+                if native_sums["A1"] else None),
+        },
         "verdicts": {
             "pair_economic_verdict": ("affirmative" if pair_reduction is not None and pair_reduction > 0 and pair_coverage is not None and pair_coverage >= 0.8 else "inconclusive"),
             "selected_call_economic_verdict": ("affirmative" if call_interval is not None and call_interval["reduction_lower"] >= 0.05 and call_coverage is not None and call_coverage >= 0.8 else "inconclusive"),
             "whole_prefill_economic_verdict": ("affirmative" if prefill_interval is not None and prefill_interval["reduction_lower"] >= 0.01 and not any(abs(native_sums[on] / native_sums[off] - 1.0) >= 0.01 for off, on in (("A0", "A1"), ("B0", "B1"))) and pair_coverage is not None and pair_coverage >= 0.8 and call_coverage is not None and call_coverage >= 0.8 else "inconclusive"),
             "observer_interference_verdict": ("acceptable" if not any(abs(native_sums[on] / native_sums[off] - 1.0) >= 0.01 for off, on in (("A0", "A1"), ("B0", "B1"))) else "material_interference"),
-            "observer_on_off_consistency_verdict": ("consistent" if not any(abs(native_sums[on] / native_sums[off] - 1.0) >= 0.01 for off, on in (("A0", "A1"), ("B0", "B1"))) else "contradictory_observer_on_off"),
+            "observer_on_off_consistency_verdict": (
+                "consistent" if (
+                    _policy_contrast_sign(native_sums["B0"], native_sums["A0"]) is not None and
+                    _policy_contrast_sign(native_sums["B1"], native_sums["A1"]) is not None and
+                    _policy_contrast_sign(native_sums["B0"], native_sums["A0"]) ==
+                    _policy_contrast_sign(native_sums["B1"], native_sums["A1"])
+                ) else "contradictory_observer_on_off"),
             "insufficient_matching_verdict": ("sufficient" if (pair_coverage is not None and call_coverage is not None and pair_coverage >= 0.8 and call_coverage >= 0.8) else "insufficient_matching"),
             "overall_bounded_screening_outcome": ("passed_screening" if (pair_reduction is not None and pair_reduction > 0 and pair_coverage is not None and pair_coverage >= 0.8 and call_interval is not None and call_interval["reduction_lower"] >= 0.05 and call_coverage is not None and call_coverage >= 0.8 and prefill_interval is not None and prefill_interval["reduction_lower"] >= 0.01 and not any(abs(native_sums[on] / native_sums[off] - 1.0) >= 0.01 for off, on in (("A0", "A1"), ("B0", "B1"))) and pair_coverage is not None and pair_coverage >= 0.8 and call_coverage is not None and call_coverage >= 0.8) else "screening_inconclusive"),
         },
@@ -713,6 +814,17 @@ def _snapshot_cache():
     return {str(p.relative_to(cache)): sha(p) for p in cache.rglob("*") if p.is_file()}
 
 
+def _read_engine_pid(lifecycle_path):
+    try:
+        for line in lifecycle_path.read_text().splitlines():
+            event = json.loads(line)
+            if event.get("event") == "started" and event.get("pid"):
+                return event["pid"]
+    except Exception:
+        return None
+    return None
+
+
 def _collect_resources():
     usage = resource.getrusage(resource.RUSAGE_SELF)
     rss = usage.ru_maxrss if sys.platform == "darwin" else usage.ru_maxrss * 1024
@@ -733,23 +845,86 @@ def _process_rss_bytes(pid):
         return None
 
 
+def _host_memory_pressure():
+    """Bounded host-memory observation; shared-memory accounting limitations disclosed."""
+    try:
+        total = int(subprocess.check_output(["sysctl", "-n", "hw.memsize"], text=True).strip())
+    except Exception:
+        total = None
+    used = None
+    try:
+        out = subprocess.check_output(["vm_stat"], text=True)
+        pages = {}
+        for line in out.splitlines():
+            if ":" in line:
+                key, _, rest = line.partition(":")
+                num = "".join(ch for ch in rest if ch.isdigit())
+                if num:
+                    pages[key.strip()] = int(num)
+        page_size = 4096
+        try:
+            page_size = int(subprocess.check_output(["sysctl", "-n", "hw.pagesize"], text=True).strip())
+        except Exception:
+            pass
+        active = pages.get("Pages active", 0) + pages.get("Pages wired down", 0)
+        used = active * page_size
+    except Exception:
+        used = None
+    swap_used = None
+    try:
+        out = subprocess.check_output(["sysctl", "-n", "vm.swapusage"], text=True)
+        for token in out.split():
+            if token.endswith("M") or token.endswith("G"):
+                try:
+                    swap_used = int(token[:-1]) * (1024 * 1024 if token.endswith("M") else 1024 * 1024 * 1024)
+                except ValueError:
+                    pass
+    except Exception:
+        swap_used = None
+    return {"total_bytes": total, "used_bytes": used, "swap_used_bytes": swap_used,
+            "shared_memory_accounting": "approximate; shared pages attributed to active/wired pages, not per-process"}
+
+
 class _ResourceWatchdog:
     """Live supervision of owned subprocesses during execute()."""
 
-    def __init__(self, limit_bytes, poll=0.2):
+    def __init__(self, limit_bytes, poll=0.2, host_pressure_limit=None,
+                 aggregate_limit=None, injectable_measurements=None):
         self.limit = limit_bytes
         self.poll = poll
+        self.host_pressure_limit = host_pressure_limit
+        self.aggregate_limit = aggregate_limit
+        self.injectable_measurements = injectable_measurements or {}
         self.stop_event = threading.Event()
         self.stop_reason = None
         self.pids = []
         self.thread = threading.Thread(target=self._run, daemon=True)
 
+    def _rss(self, pid):
+        if pid in self.injectable_measurements:
+            return self.injectable_measurements[pid]
+        return _process_rss_bytes(pid)
+
     def _run(self):
         while not self.stop_event.is_set():
+            total = 0
             for pid in list(self.pids):
-                rss = _process_rss_bytes(pid)
+                rss = self._rss(pid)
                 if rss is not None and rss >= self.limit:
                     self.stop_reason = "owned process %s RSS %d exceeds limit %d" % (pid, rss, self.limit)
+                    self.stop_event.set()
+                    return
+                if rss is not None:
+                    total += rss
+            if self.aggregate_limit is not None and total >= self.aggregate_limit:
+                self.stop_reason = "aggregate owned-process RSS %d exceeds limit %d" % (total, self.aggregate_limit)
+                self.stop_event.set()
+                return
+            if self.host_pressure_limit is not None:
+                pressure = _host_memory_pressure()
+                if pressure["total_bytes"] and pressure["used_bytes"] and                    pressure["used_bytes"] / pressure["total_bytes"] >= self.host_pressure_limit:
+                    self.stop_reason = "host memory pressure %.2f exceeds limit %.2f" % (
+                        pressure["used_bytes"] / pressure["total_bytes"], self.host_pressure_limit)
                     self.stop_event.set()
                     return
             time.sleep(self.poll)
@@ -1012,7 +1187,11 @@ def execute(campaign, arm, spec, mode="real"):
                           "identity_sha": sha(attempt / "identity.json")})
         env = dict(spec["env"], C31_BENCH_LIFECYCLE=str(attempt / "engine_lifecycle.jsonl"))
         gateway = None
-        watchdog = _ResourceWatchdog(16 * 1024 * 1024 * 1024)
+        watchdog = _ResourceWatchdog(
+            spec.get("watchdog_limit_bytes", 8 * 1024 * 1024 * 1024),
+            host_pressure_limit=spec.get("host_pressure_limit", 0.90),
+            aggregate_limit=spec.get("aggregate_limit_bytes", 12 * 1024 * 1024 * 1024),
+            injectable_measurements=spec.get("injectable_measurements"))
         outcome = {"arm": arm, "ok": False, "observer": None}
         try:
             with (attempt / "gateway.log").open("xb") as out:
@@ -1046,6 +1225,10 @@ def execute(campaign, arm, spec, mode="real"):
                     all_entries.extend(entries)
                     client_processes.append(client_process)
                     require(gateway.poll() is None, "gateway exited during client run")
+                engine_pid = _read_engine_pid(attempt / "engine_lifecycle.jsonl")
+                if engine_pid and engine_pid not in watchdog.pids:
+                    watchdog.pids.append(engine_pid)
+                outcome["engine_pid_supervised"] = engine_pid
                 outcome["client_processes"] = client_processes
                 outcome["client_exit"] = 0 if all(p["exit"] == 0 for p in client_processes) else 1
                 outcome["gateway_exit"] = _stop_owned(gateway, spec["shutdown"])
