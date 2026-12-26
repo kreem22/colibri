@@ -1,0 +1,42 @@
+{
+  "assignment": "C31-04B",
+  "title": "Real-Model Cooperative Acquisition Qualification",
+  "authorized_baseline": "36ef64159aac945fe69d10368404eff59e199616",
+  "qualified_implementation": "777ca8c2c04fc6d01d967ac71f26883795f0b4f0",
+  "executable_sha256": "00a2e07cb862bc4f4622dcff624e544e21cd20c9c6107411f0740caaefc1436e",
+  "engine_path": "/Users/creemac/colibri/Colibri-Research-Archive/C31-04A/build/qwen36-experimental",
+  "runner_path": "evidence/C31-04A/runner.py",
+  "runner_sha256": "8016ae88e7a7b75c7209820c90e7dc399b5b732e04e31b0331311432322893a4",
+  "reference_runner_sha256": "ba830782b742c3467c1924cdfbcc416f886ed89ce2e20663e1de194eb0b3b895",
+  "client_sha256": "6a972b60ea7de9e2055e9866673201b1de34d3f9c1577b803fb20eebdd5154c0",
+  "workload_sha256": "b63140312e1f1e611400550bf3dfc1b932c0660d9e47a628dd1fac30905e156f",
+  "gguf_sha256": "627e2b05f83088448e27861ec392d56efc2b178783cae5adfa4ad2d988441203",
+  "gguf_metadata_sha256": "f15935ce8232f13ee96dcd6026edb58322d1f28955ce986ba9a5876c36b327e0",
+  "canonical_manifest_sha256": "92d75c893251a2d79712b38f0439f52c10fd3ef0c55a637a192305b72bc41b83",
+  "gateway_entry_sha256": "26c573c53187ff3e7120db4e885a93fa16d4ce677f7113453f01c37bd1628187",
+  "head": "36ef64159aac945fe69d10368404eff59e199616",
+  "branch": "exp/c31-01-cooperative-prefill",
+  "worktree": "/Users/creemac/colibri/worktrees/c31-01a",
+  "protected_refs": {
+    "feature-C30E-CCTV": "0c6f18b4a2b3286a69a0f51d4952a1166cecf7b5",
+    "review/C30E-F01-ownership": "9b8a4ad8a7c8f289f21fece444238a43fee6e1d3",
+    "exp/pre-c31-05-phase-workers": "2b468176c9ac0368370fbbc700b426a593185887"
+  },
+  "runtime_envelope": {
+    "single_engine_holder": true,
+    "kv_slots": 1,
+    "serial_requests": true,
+    "native_gguf_row_representation": true,
+    "zero_copy_mapping": true,
+    "pilot_resolved_to_zero": true,
+    "no_hybrid_expert_copies": true,
+    "no_interleaved_expert_rows": true,
+    "cpu_only_execution": true
+  },
+  "experiment_switch_matrix": {
+    "A": { "COLI_C31_DRY": "0", "COLI_C31_ACQUIRE": "0" },
+    "B": { "COLI_C31_DRY": "1", "COLI_C31_ACQUIRE": "1" }
+  },
+  "launch_budget": 2,
+  "launches_consumed": 2
+}

@@ -1,0 +1,57 @@
+{
+  "arm": "A",
+  "classification": "canonical",
+  "client_exit": 0,
+  "client_pid": 82594,
+  "completed_pairs": null,
+  "completed_work": null,
+  "diagnostics": null,
+  "engine_exit": 0,
+  "engine_pid": 82567,
+  "gateway_exit": 0,
+  "gateway_pid": 82549,
+  "native_prefill_timing": {
+    "requests": [
+      {
+        "artifact_id": "req-01-pattern",
+        "engine_ttft_s": 11.343373457988491,
+        "prefill_s": 11.34006,
+        "prompt_tokens": 560,
+        "reused_prompt_tokens": 0
+      },
+      {
+        "artifact_id": "req-02-pattern",
+        "engine_ttft_s": 11.727912583010038,
+        "prefill_s": 11.724473,
+        "prompt_tokens": 560,
+        "reused_prompt_tokens": 0
+      },
+      {
+        "artifact_id": "req-03-pattern",
+        "engine_ttft_s": 12.2319159169856,
+        "prefill_s": 12.228306,
+        "prompt_tokens": 560,
+        "reused_prompt_tokens": 0
+      },
+      {
+        "artifact_id": "req-04-natural",
+        "engine_ttft_s": 3.126468708011089,
+        "prefill_s": 3.123993,
+        "prompt_tokens": 73,
+        "reused_prompt_tokens": 0
+      },
+      {
+        "artifact_id": "req-05-natural",
+        "engine_ttft_s": 2.2436598330095876,
+        "prefill_s": 2.241125,
+        "prompt_tokens": 73,
+        "reused_prompt_tokens": 0
+      }
+    ],
+    "scope": "descriptive only; one A/B pair is not performance qualification"
+  },
+  "ok": true,
+  "performance_qualification": false,
+  "preparation_cost": null,
+  "restored": true
+}

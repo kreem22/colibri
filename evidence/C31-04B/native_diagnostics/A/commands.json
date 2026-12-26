@@ -1,0 +1,31 @@
+{
+  "client": [
+    "/opt/homebrew/bin/python3",
+    "/Users/creemac/colibri/Colibri-Research-Archive/PRE-C31-06/benchmark_client.py",
+    "--base-url",
+    "http://127.0.0.1:8001",
+    "--model",
+    "qwen3.6-colibri",
+    "--order",
+    "pattern,natural",
+    "--out-dir",
+    "/Users/creemac/colibri/Colibri-Research-Archive/C31-04A/live/A/raw"
+  ],
+  "experiment_switches": {
+    "COLI_C31_ACQUIRE": "0",
+    "COLI_C31_DRY": "0"
+  },
+  "gateway": [
+    "/opt/homebrew/bin/python3",
+    "/Users/creemac/colibri/worktrees/c31-01a/evidence/C31-04A/gateway_entry.py",
+    "serve",
+    "--model",
+    "/Users/creemac/.lmstudio/models/unsloth/Qwen3.6-35B-A3B-MTP-GGUF/Qwen3.6-35B-A3B-UD-IQ2_XXS.colibri",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "8001",
+    "--ctx",
+    "80000"
+  ]
+}

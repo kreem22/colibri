@@ -1,0 +1,37 @@
+{
+  "preflight": "passed",
+  "live_campaign_initialized": false,
+  "launches_consumed": 0,
+  "future_launch_budget": 2,
+  "identity": {
+    "head": "36ef64159aac945fe69d10368404eff59e199616",
+    "engine_revision": "777ca8c2c04fc6d01d967ac71f26883795f0b4f0",
+    "engine_sha256": "00a2e07cb862bc4f4622dcff624e544e21cd20c9c6107411f0740caaefc1436e",
+    "client_sha256": "6a972b60ea7de9e2055e9866673201b1de34d3f9c1577b803fb20eebdd5154c0",
+    "workload_sha256": "b63140312e1f1e611400550bf3dfc1b932c0660d9e47a628dd1fac30905e156f",
+    "gguf_sha256": "627e2b05f83088448e27861ec392d56efc2b178783cae5adfa4ad2d988441203",
+    "gguf_metadata_sha256": "f15935ce8232f13ee96dcd6026edb58322d1f28955ce986ba9a5876c36b327e0",
+    "canonical_manifest_sha256": "92d75c893251a2d79712b38f0439f52c10fd3ef0c55a637a192305b72bc41b83",
+    "configuration": {
+      "COLI_C31_DIAG": "1",
+      "COLI_ENGINE": "/Users/creemac/colibri/Colibri-Research-Archive/C31-04A/build/qwen36-experimental",
+      "OMP_NUM_THREADS": "6",
+      "Q36_MTP": "0",
+      "COLI_LOOKUP": "1",
+      "COLI_LOOKUP_DRAFTS": "5",
+      "COLI_SPEC_GATE": "1",
+      "COLI_PROMPT_CACHE": "0",
+      "COLI_KV_SLOTS": "1",
+      "COLI_TIMERS": "0",
+      "PYTHONPATH": "/Users/creemac/colibri/worktrees/c31-01a"
+    },
+    "experiment_switch_matrix": {
+      "A": { "COLI_C31_DRY": "0", "COLI_C31_ACQUIRE": "0" },
+      "B": { "COLI_C31_DRY": "1", "COLI_C31_ACQUIRE": "1" }
+    },
+    "future_launch_budget": 2,
+    "reference_runner_sha256": "ba830782b742c3467c1924cdfbcc416f886ed89ce2e20663e1de194eb0b3b895",
+    "runner_sha256": "8016ae88e7a7b75c7209820c90e7dc399b5b732e04e31b0331311432322893a4",
+    "gateway_entry_sha256": "26c573c53187ff3e7120db4e885a93fa16d4ce677f7113453f01c37bd1628187"
+  }
+}

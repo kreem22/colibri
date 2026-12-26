@@ -1,0 +1,17 @@
+{
+  "/usr/bin/uptime": {
+    "exit": 0,
+    "stderr": "",
+    "stdout": "15:50  up 1 day, 21:34, 6 users, load averages: 3.93 3.39 2.96\n"
+  },
+  "/usr/bin/vm_stat": {
+    "exit": 0,
+    "stderr": "",
+    "stdout": "Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:                                    20980.\nPages active:                                 245363.\nPages inactive:                               515385.\nPages speculative:                              2746.\nPages throttled:                                   0.\nPages wired down:                             102726.\nPages purgeable:                                 989.\n\"Translation faults\":                      648965896.\nPages copy-on-write:                        52736036.\nPages zero filled:                         277853119.\nPages reactivated:                          64448980.\nPages purged:                                6144958.\nFile-backed pages:                            731407.\nAnonymous pages:                               32087.\nPages stored in compressor:                   287131.\nPages occupied by compressor:                 122671.\nDecompressions:                             50329387.\nCompressions:                               57407641.\nPageins:                                    41988287.\nPageouts:                                      48107.\nSwapins:                                       10240.\nSwapouts:                                      28228.\n"
+  },
+  "/usr/sbin/sysctl": {
+    "exit": 0,
+    "stderr": "",
+    "stdout": "vm.swapusage: total = 1024.00M  used = 264.88M  free = 759.12M  (encrypted)\n"
+  }
+}
