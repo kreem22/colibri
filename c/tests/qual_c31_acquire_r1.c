@@ -1,0 +1,947 @@
+#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <errno.h>
+#include <math.h>
+#include <omp.h>
+#include <pthread.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#define QWEN36_NO_MAIN
+#define COLI_C31_QUAL_TEST
+#include "../qwen36.c"
+
+#include <CommonCrypto/CommonDigest.h>
+
+#define EXPERTS 32
+#define TOPK 8
+#define ROWS 12
+#define HIDDEN 256
+#define INTER 256
+#define MAX_CAP 10
+#define CONTAINER_PATH "/tmp/c31-03b-synthetic.gguf"
+
+/* ---- COLI_C31_QUAL_TEST hook symbols (same contract as qual_c31.c) ---- */
+int c31_qual_pthread_create_fail;
+int c31_qual_join_failure_after_real_join;
+int c31_qual_fail_body_eid = -1;
+int c31_qual_force_act_failure_eid = -1;
+int c31_qual_fail_size_once;
+int c31_qual_pair_completed;
+int c31_qual_force_observer_incomplete;
+int c31_qual_reset_observer_switch;
+int c31_qual_canonical_order[256];
+int c31_qual_canonical_count;
+int c31_qual_pthread_create(pthread_t *t, const pthread_attr_t *a,
+                            void *(*s)(void *), void *arg) {
+    if (c31_qual_pthread_create_fail) return EAGAIN;
+    return pthread_create(t, a, s, arg);
+}
+int c31_qual_pthread_join(pthread_t t, void **r) {
+    int rc = pthread_join(t, r);
+    if (!rc && c31_qual_join_failure_after_real_join) return EIO;
+    return rc;
+}
+
+static int failures;
+static Model M;
+static Slot slots[MAX_CAP];
+static Q36PrefillTiming timing;
+static int64_t gqe_total;
+
+static void check(int ok, const char *name) {
+    printf("{\"kind\":\"check\",\"name\":\"%s\",\"pass\":%s}\n", name, ok ? "true" : "false");
+    fflush(stdout);
+    if (!ok) failures++;
+}
+static uint32_t rng_next(uint32_t *s) {
+    *s ^= *s << 13; *s ^= *s >> 17; *s ^= *s << 5;
+    return *s;
+}
+static void fill_codes(uint8_t *p, size_t n, uint32_t *seed) {
+    for (size_t i = 0; i < n; i++) p[i] = (uint8_t)rng_next(seed);
+}
+static void sane_scales(uint8_t *w, int rows, int64_t row_bytes, int block_bytes) {
+    for (int r = 0; r < rows; r++)
+        for (int64_t b = 0; b < row_bytes; b += block_bytes) {
+            w[(size_t)r * row_bytes + b] = 0;
+            w[(size_t)r * row_bytes + b + 1] = 0x20;
+        }
+}
+/* Deterministic per-expert slab bytes (gate|up|down), identical to the
+ * qual_c31 fixture convention. */
+static void fill_expert_slab(int eid, uint8_t *buf, int64_t eb_g, int64_t eb_u, int64_t eb_d,
+                             int64_t rb_g, int64_t rb_d) {
+    uint32_t seed = (uint32_t)(0x9e3779b9u ^ (unsigned)eid * 7919u);
+    fill_codes(buf, (size_t)eb_g, &seed);
+    sane_scales(buf, INTER, rb_g, GQ_TYPES[GQ_IQ2_XXS].bytes);
+    fill_codes(buf + eb_g, (size_t)eb_u, &seed);
+    sane_scales(buf + eb_g, INTER, rb_g, GQ_TYPES[GQ_IQ2_XXS].bytes);
+    fill_codes(buf + eb_g + eb_u, (size_t)eb_d, &seed);
+    sane_scales(buf + eb_g + eb_u, HIDDEN, rb_d, GQ_TYPES[GQ_IQ3_XXS].bytes);
+}
+
+/* ---------------- synthetic GGUF container writer ---------------- */
+static void ggu32(FILE *f, uint32_t v) { fwrite(&v, 4, 1, f); }
+static void ggu64(FILE *f, uint64_t v) { fwrite(&v, 8, 1, f); }
+static void ggstr(FILE *f, const char *s) { uint64_t n = strlen(s); ggu64(f, n); fwrite(s, 1, n, f); }
+static void gg_kv_string(FILE *f, const char *key, const char *val) {
+    ggstr(f, key); ggu32(f, GGUF_T_STRING); ggstr(f, val);
+}
+static void gg_kv_u32_array(FILE *f, const char *key, const uint32_t *vals, uint64_t n) {
+    ggstr(f, key); ggu32(f, GGUF_T_ARRAY); ggu32(f, GGUF_T_U32); ggu64(f, n);
+    for (uint64_t i = 0; i < n; i++) ggu32(f, vals[i]);
+}
+static void gg_kv_u64_array(FILE *f, const char *key, const uint64_t *vals, uint64_t n) {
+    ggstr(f, key); ggu32(f, GGUF_T_ARRAY); ggu32(f, GGUF_T_U64); ggu64(f, n);
+    for (uint64_t i = 0; i < n; i++) ggu64(f, vals[i]);
+}
+/* Write a bounded expert-packed-v1 container: one layer, `n_experts`
+ * experts, gate/up IQ2_XXS (HIDDEN cols), down IQ3_XXS (INTER cols).
+ * Returns 0 on success, -1 on error. */
+static int write_synthetic_container(const char *path, int n_experts, int hidden, int inter) {
+    FILE *f = fopen(path, "wb");
+    if (!f) return -1;
+    int64_t rb_g = gq_row_bytes(GQ_IQ2_XXS, hidden);   /* bytes per gate/up row */
+    int64_t rb_d = gq_row_bytes(GQ_IQ3_XXS, inter);    /* bytes per down row */
+    if (rb_g < 0 || rb_d < 0) { fclose(f); return -1; }
+    int64_t eb_g = (int64_t)inter * rb_g;
+    int64_t eb_u = (int64_t)inter * rb_g;
+    int64_t eb_d = (int64_t)hidden * rb_d;
+    int64_t stride = eb_g + eb_u + eb_d;
+    /* header */
+    fwrite("GGUF", 1, 4, f);
+    ggu32(f, 3);                    /* version */
+    ggu64(f, 1);                    /* n_tensors */
+    ggu64(f, 4);                    /* n_kv */
+    gg_kv_string(f, "colibri.layout", "expert-packed-v1");
+    uint32_t types[3] = { GQ_IQ2_XXS, GQ_IQ2_XXS, GQ_IQ3_XXS };
+    gg_kv_u32_array(f, "colibri.expert_types", types, 3);
+    uint64_t bytes[3] = { (uint64_t)eb_g, (uint64_t)eb_u, (uint64_t)eb_d };
+    gg_kv_u64_array(f, "colibri.expert_bytes", bytes, 3);
+    uint64_t strides[1] = { (uint64_t)stride };
+    gg_kv_u64_array(f, "colibri.expert_stride", strides, 1);
+    /* tensor entry */
+    ggstr(f, "blk.0.ffn_exps_colibri");
+    ggu32(f, 2);                    /* n_dims */
+    ggu64(f, (uint64_t)stride);     /* ne[0] = stride */
+    ggu64(f, (uint64_t)n_experts);  /* ne[1] = n_experts */
+    ggu32(f, GQ_I8);                /* type (only used for nbytes math) */
+    ggu64(f, 0);                    /* relative offset */
+    /* pad to 32-byte alignment */
+    long pos = ftell(f);
+    long pad = (32 - (pos % 32)) % 32;
+    for (long i = 0; i < pad; i++) fputc(0, f);
+    /* data: per-expert slabs */
+    uint8_t *slab = malloc((size_t)stride);
+    if (!slab) { fclose(f); return -1; }
+    for (int e = 0; e < n_experts; e++) {
+        fill_expert_slab(e, slab, eb_g, eb_u, eb_d, rb_g, rb_d);
+        fwrite(slab, 1, (size_t)stride, f);
+    }
+    free(slab);
+    fclose(f);
+    return 0;
+}
+
+/* ---------------- file-backed model setup ---------------- */
+static int setup_gguf(int cap, const int *resident_eids, int n_res) {
+    memset(&M, 0, sizeof M);
+    memset(slots, 0, sizeof slots);
+    M.c.n_layers = 1; M.c.n_experts = EXPERTS; M.c.topk = TOPK;
+    M.c.inter = INTER; M.c.hidden = HIDDEN; M.c.ehid = HIDDEN;
+    M.c.post_eps = 1e-6f;
+    M.is_queued = calloc((size_t)EXPERTS, 1);
+    M.is_pinned = calloc((size_t)EXPERTS, 1);
+    M.cache = calloc(1, sizeof *M.cache);
+    M.cache[0].slots = slots;
+    M.cache[0].cap = cap;
+    M.cache[0].n = 0;
+    M.cache[0].slot_by_expert = malloc((size_t)EXPERTS * sizeof(int));
+    for (int i = 0; i < EXPERTS; i++) M.cache[0].slot_by_expert[i] = -1;
+    M.L = calloc(1, sizeof *M.L);
+    M.clock = 1000;
+    g_q36_prefill_timing = &timing;
+    memset(&timing, 0, sizeof timing);
+    if (gguf_open(&g_gg, CONTAINER_PATH)) { fprintf(stderr, "gguf_open: %s\n", g_gg.err); return -1; }
+    g_gguf = 1;
+    gguf_map_experts(&M);
+    gqe_total = M.gqx[0].hb_g + M.gqx[0].hb_u + M.gqx[0].hb_d;
+    /* Publish resident experts through the REAL load path. */
+    for (int i = 0; i < n_res; i++) {
+        int e = resident_eids[i];
+        Slot *s = &slots[i];
+        slot_ensure_allocated(&M, 0, s);
+        load_expert_merged(&M, 0, e, s);
+        pthread_mutex_lock(&g_pilot_mx);
+        cache_publish(&M, 0, s, e);
+        s->used = ++M.clock;
+        M.cache[0].n = i + 1;
+        pthread_mutex_unlock(&g_pilot_mx);
+    }
+    return 0;
+}
+static void teardown_gguf(void) {
+    for (int i = 0; i < MAX_CAP; i++) {
+        if (slots[i].gqe) { free(slots[i].gqe); slots[i].gqe = NULL; }
+        slots[i].zcg = slots[i].zcu = slots[i].zcd = NULL;
+        slots[i].eid = -1; slots[i].busy = 0; slots[i].used = 0; slots[i].pinned = 0;
+    }
+    if (M.gqx) { free(M.gqx); M.gqx = NULL; }
+    free(M.L); M.L = NULL;
+    free(M.cache[0].slot_by_expert);
+    free(M.cache); M.cache = NULL;
+    free(M.is_queued); M.is_queued = NULL;
+    free(M.is_pinned); M.is_pinned = NULL;
+    if (g_gguf) { gguf_close(&g_gg); g_gguf = 0; }
+    g_q36_prefill_timing = NULL;
+}
+/* Expected slab bytes for an expert, regenerated by the same generator. */
+static void expected_slab(int eid, uint8_t *buf) {
+    int64_t rb_g = gq_row_bytes(GQ_IQ2_XXS, HIDDEN);
+    int64_t rb_d = gq_row_bytes(GQ_IQ3_XXS, INTER);
+    int64_t eb_g = (int64_t)INTER * rb_g, eb_u = (int64_t)INTER * rb_g, eb_d = (int64_t)HIDDEN * rb_d;
+    fill_expert_slab(eid, buf, eb_g, eb_u, eb_d, rb_g, rb_d);
+}
+static int slot_bytes_match(const Slot *s, int eid) {
+    uint8_t *exp = malloc((size_t)gqe_total);
+    expected_slab(eid, exp);
+    int ok = 0;
+    if (s->gqe) {
+        ok = memcmp(s->gqe, exp, (size_t)gqe_total) == 0;
+    } else if (s->zcg && s->zcu && s->zcd) {
+        int64_t eb_g = M.gqx[0].hb_g, eb_u = M.gqx[0].hb_u, eb_d = M.gqx[0].hb_d;
+        ok = memcmp(s->zcg, exp, (size_t)eb_g) == 0 &&
+             memcmp(s->zcu, exp + eb_g, (size_t)eb_u) == 0 &&
+             memcmp(s->zcd, exp + eb_g + eb_u, (size_t)eb_d) == 0;
+    }
+    free(exp);
+    return ok;
+}
+/* ================= C31-03C-R1: Acquisition Integrity and Qualification ======
+ * Independent controls for F01-F07 against the integrated acquisition path.
+ * All scenarios use the production translation unit (../qwen36.c) and the
+ * real cache implementation. No model launches, no Metal dispatches.
+ * ========================================================================= */
+int c31_qual_slot_alloc_fail;
+int c31_qual_scratch_alloc_fail;
+int c31_qual_pair_order[256];
+int c31_qual_pair_order_count;
+static void install_hooks(void (*after_res)(void), void (*before_disp)(void)) {
+    c31_qual_set_hooks(after_res, before_disp);
+}
+
+static int skipped;
+static void skip(const char *name, const char *why) {
+    printf("{\"kind\":\"skip\",\"name\":\"%s\",\"why\":\"%s\"}\n", name, why);
+    fflush(stdout);
+    skipped++;
+}
+static void diag_reset(void) {
+    memset(&c31_diag, 0, sizeof c31_diag);
+    c31_qual_pair_completed = 0;
+    c31_qual_pair_order_count = 0;
+    c31_qual_canonical_count = 0;
+    install_hooks(NULL, NULL);
+    c31_qual_slot_alloc_fail = 0;
+    c31_qual_scratch_alloc_fail = 0;
+    c31_qual_pthread_create_fail = 0;
+    c31_qual_fail_body_eid = -1;
+}
+static int cache_index_consistent(int expect_all_busy_zero) {
+    LCache *lc = &M.cache[0];
+    if (lc->n < 0 || lc->n > lc->cap) return 0;
+    for (int i = 0; i < lc->n; i++) {
+        Slot *s = &lc->slots[i];
+        if (expect_all_busy_zero && s->busy != 0) return 0;
+        if (s->eid < 0 || s->eid >= EXPERTS) return 0;
+        if (lc->slot_by_expert[s->eid] != i) return 0;
+    }
+    for (int e = 0; e < EXPERTS; e++) {
+        int idx = lc->slot_by_expert[e], count = 0;
+        for (int i = 0; i < lc->n; i++) if (lc->slots[i].eid == e) count++;
+        if (count > 1) return 0;                 /* duplicate publication */
+        if (idx >= 0 && (idx >= lc->n || lc->slots[idx].eid != e)) return 0;
+        if (idx < 0 && count != 0) return 0;     /* index loss */
+    }
+    return 1;
+}
+static void make_pair_routing(int idx[24], float val[24], int *cnt, int *tok, float *wt) {
+    memset(idx, -1, sizeof(int) * 24);
+    for (int r = 0; r < 12; r++) {
+        idx[r * 2 + 0] = 3; val[r * 2 + 0] = 0.3f + 0.01f * r;
+        idx[r * 2 + 1] = 7; val[r * 2 + 1] = 0.5f + 0.01f * r;
+    }
+    memset(cnt, 0, sizeof(int) * (EXPERTS + 1));
+    for (int r = 0; r < 24; r++) if (idx[r] >= 0) cnt[idx[r] + 1]++;
+    for (int e = 0; e < EXPERTS; e++) cnt[e + 1] += cnt[e];
+    int *fill = malloc(sizeof(int) * EXPERTS);
+    memcpy(fill, cnt, sizeof(int) * EXPERTS);
+    for (int r = 0; r < 24; r++) if (idx[r] >= 0) {
+        int p = fill[idx[r]]++; tok[p] = r / 2; wt[p] = val[r];
+    }
+    free(fill);
+}
+static float *make_x(void) {
+    float *x = malloc((size_t)12 * HIDDEN * sizeof(float));
+    uint32_t seed = 424242;
+    for (int i = 0; i < 12 * HIDDEN; i++)
+        x[i] = (float)(rng_next(&seed) % 2001) * 0.0005f - 0.5f;
+    return x;
+}
+
+/* ---------------- F01: per-expert ownership and hold leak ---------------- */
+typedef struct {
+    int a_res, b_res;
+    int cap;
+} Residency;
+static const Residency residency_cases[4] = {
+    {1, 1, 4},   /* both resident */
+    {1, 0, 4},   /* A resident, B absent */
+    {0, 1, 4},   /* A absent, B resident */
+    {0, 0, 4}    /* both absent */
+};
+/* Detector for F01's exact symptom: held slots after a refusal/failure.
+ * Returns 1 when a leak is present. */
+static int detect_leaked_holds(int e1, int e2) {
+    int a = -1, b = -1;
+    pthread_mutex_lock(&g_pilot_mx);
+    Slot *s1 = slot_indexed(&M, 0, e1), *s2 = slot_indexed(&M, 0, e2);
+    if (s1) a = (int)__atomic_load_n(&s1->busy, __ATOMIC_ACQUIRE);
+    if (s2) b = (int)__atomic_load_n(&s2->busy, __ATOMIC_ACQUIRE);
+    int any = 0;
+    for (int i = 0; i < M.cache[0].n; i++)
+        if (__atomic_load_n(&M.cache[0].slots[i].busy, __ATOMIC_ACQUIRE) != 0) any = 1;
+    pthread_mutex_unlock(&g_pilot_mx);
+    (void)a; (void)b;
+    return any;
+}
+static void test_f01_ownership_matrix(void) {
+    int idx[24]; float val[24], wt[24]; int cnt[EXPERTS + 1], tok[24];
+    make_pair_routing(idx, val, cnt, tok, wt);
+    float *x = make_x();
+    float *out = calloc((size_t)12 * HIDDEN, sizeof(float));
+    const int n1 = cnt[4] - cnt[3], n2 = cnt[8] - cnt[7];
+    for (int c = 0; c < 4; c++) {
+        char name[96];
+        int res_ids[2], nres = 0;
+        if (residency_cases[c].a_res) res_ids[nres++] = 3;
+        if (residency_cases[c].b_res) res_ids[nres++] = 7;
+        /* Failure 0: baseline success */
+        snprintf(name, sizeof name, "f01_r%d_success_clean_holds", c);
+        diag_reset(); setup_gguf(residency_cases[c].cap, nres ? res_ids : NULL, nres);
+        memset(out, 0, (size_t)12 * HIDDEN * sizeof(float));
+        int e1 = -1, e2 = -1;
+        C31Result res = c31_acquire_pair_attempt(&M, 0, 12, HIDDEN, INTER, x, cnt, tok, wt, out, &e1, &e2);
+        check(res == C31_COMPLETED && e1 == 3 && e2 == 7 &&
+              !detect_leaked_holds(3, 7) && cache_index_consistent(1) &&
+              c31_diag.prep_owned_releases == 2, name);
+        teardown_gguf();
+        /* Failure 1: deterministic bounded scratch allocation failure */
+        snprintf(name, sizeof name, "f01_r%d_scratch_alloc_fail_releases", c);
+        diag_reset(); setup_gguf(residency_cases[c].cap, nres ? res_ids : NULL, nres);
+        c31_qual_scratch_alloc_fail = 1;
+        res = c31_acquire_pair_attempt(&M, 0, 12, HIDDEN, INTER, x, cnt, tok, wt, out, &e1, &e2);
+        c31_qual_scratch_alloc_fail = 0;
+        check(res == C31_REFUSED && c31_diag.refusal[C31_REF_SCRATCH_OOM] == 1 &&
+              !detect_leaked_holds(3, 7) && cache_index_consistent(1) &&
+              c31_diag.prep_owned_releases == 2 && c31_diag.prep_refusals == 1 &&
+              c31_diag.completed_pairs == 0, name);
+        teardown_gguf();
+        /* Failure 2: helper creation failure (the exact baseline F01 defect) */
+        snprintf(name, sizeof name, "f01_r%d_helper_create_fail_releases", c);
+        diag_reset(); setup_gguf(residency_cases[c].cap, nres ? res_ids : NULL, nres);
+        c31_qual_pthread_create_fail = 1;
+        res = c31_acquire_pair_attempt(&M, 0, 12, HIDDEN, INTER, x, cnt, tok, wt, out, &e1, &e2);
+        c31_qual_pthread_create_fail = 0;
+        check(res == C31_REFUSED && c31_diag.refusal[C31_REF_HELPER_CREATE] == 1 &&
+              !detect_leaked_holds(3, 7) && cache_index_consistent(1) &&
+              c31_diag.prep_owned_releases == 2 &&
+              c31_diag.prep_hits == residency_cases[c].a_res + residency_cases[c].b_res &&
+              c31_diag.prep_misses == !residency_cases[c].a_res + !residency_cases[c].b_res &&
+              c31_diag.prep_loads == c31_diag.prep_misses, name);
+        teardown_gguf();
+        /* Failure 3: reservation rollback (slot allocation fault on second absent expert) */
+        if (residency_cases[c].a_res + residency_cases[c].b_res == 0) {
+            snprintf(name, sizeof name, "f01_r%d_reservation_rollback_free_slots", c);
+            diag_reset(); setup_gguf(residency_cases[c].cap, nres ? res_ids : NULL, nres);
+            c31_qual_slot_alloc_fail = 2;   /* A succeeds, B fails */
+            res = c31_acquire_pair_attempt(&M, 0, 12, HIDDEN, INTER, x, cnt, tok, wt, out, &e1, &e2);
+            c31_qual_slot_alloc_fail = 0;
+            check(res == C31_REFUSED && c31_diag.refusal[C31_REF_SLOT_ALLOC] == 1 &&
+                  M.cache[0].n == 0 && !detect_leaked_holds(3, 7) &&
+                  cache_index_consistent(1) && c31_diag.prep_rollbacks == 1 &&
+                  c31_diag.prep_owned_releases == 0, name);
+            teardown_gguf();
+        } else if (nres == 1) {
+            snprintf(name, sizeof name, "f01_r%d_reservation_rollback_after_hold", c);
+            diag_reset(); setup_gguf(residency_cases[c].cap, nres ? res_ids : NULL, nres);
+            c31_qual_slot_alloc_fail = 1;   /* absent expert's slot alloc fails */
+            res = c31_acquire_pair_attempt(&M, 0, 12, HIDDEN, INTER, x, cnt, tok, wt, out, &e1, &e2);
+            c31_qual_slot_alloc_fail = 0;
+            /* With A resident, A is held before B's allocation fails.
+             * With A absent, A's own allocation fails before any hold. */
+            int expected_releases = residency_cases[c].a_res ? 1 : 0;
+            check(res == C31_REFUSED && c31_diag.refusal[C31_REF_SLOT_ALLOC] == 1 &&
+                  !detect_leaked_holds(3, 7) && cache_index_consistent(1) &&
+                  c31_diag.prep_owned_releases == expected_releases &&
+                  c31_diag.prep_rollbacks == 1, name);
+            teardown_gguf();
+        } else {
+            skip("f01_r0_reservation_rollback",
+                 "both experts resident: no slot reservation to roll back");
+        }
+    }
+    free(x); free(out);
+}
+/* Rollback sentinel controls: victim expert ID zero and absent victim (-1). */
+static void test_f01_rollback_sentinels(void) {
+    int idx[24]; float val[24], wt[24]; int cnt[EXPERTS + 1], tok[24];
+    make_pair_routing(idx, val, cnt, tok, wt);
+    float *x = make_x();
+    float *out = calloc((size_t)12 * HIDDEN, sizeof(float));
+    int e1 = -1, e2 = -1;
+    /* Victim eid 0: cap=2, resident {0,9} with 9 pinned; both pair experts
+     * absent so A evicts the only victim (eid 0), then B finds no victim ->
+     * A's rollback must restore eid 0 (sentinel 0 must not be confused with
+     * "no victim"). */
+    const int ids0[2] = {0, 9};
+    diag_reset(); setup_gguf(2, ids0, 2);
+    M.is_pinned[9] = 1; slots[1].pinned = 1;
+    C31Result res = c31_acquire_pair_attempt(&M, 0, 12, HIDDEN, INTER, x, cnt, tok, wt, out, &e1, &e2);
+    check(res == C31_REFUSED && c31_diag.refusal[C31_REF_NOT_RESIDENT] == 1 &&
+          M.cache[0].slot_by_expert[0] == 0 && slots[0].eid == 0 &&
+          M.cache[0].slot_by_expert[9] == 1 && cache_index_consistent(1) &&
+          c31_diag.prep_rollbacks == 0, "f01_rollback_victim_eid_zero_admission");
+    teardown_gguf();
+    /* Direct rollback unit control with victim eid 0 (tests the explicit
+     * victim flag rather than an eid >= 0 / eid != 0 sentinel). */
+    diag_reset(); setup_gguf(2, ids0, 2);
+    int saved_used0 = slots[0].used;
+    pthread_mutex_lock(&g_pilot_mx);
+    cache_hide(&M, 0, &slots[0]);
+    C31Ownership ro; memset(&ro, 0, sizeof ro);
+    ro.s[0] = &slots[0]; ro.reserved[0] = 1; ro.victim[0] = 1;
+    ro.victim_eid[0] = 0; ro.victim_pinned[0] = 0; ro.victim_used[0] = saved_used0;
+    c31_owned_rollback(&M, 0, &ro, 0, 1);
+    pthread_mutex_unlock(&g_pilot_mx);
+    check(M.cache[0].slot_by_expert[0] == 0 && slots[0].eid == 0 &&
+          slots[0].used == saved_used0 && M.cache[0].n == 2 &&
+          cache_index_consistent(1) && c31_diag.prep_rollbacks == 1,
+          "f01_rollback_victim_eid_zero_direct");
+    teardown_gguf();
+    /* Absent victim (-1): free-slot reservation rolled back deterministically. */
+    const int ids1[1] = {9};
+    diag_reset(); setup_gguf(4, ids1, 1);
+    c31_qual_slot_alloc_fail = 2;
+    res = c31_acquire_pair_attempt(&M, 0, 12, HIDDEN, INTER, x, cnt, tok, wt, out, &e1, &e2);
+    c31_qual_slot_alloc_fail = 0;
+    check(res == C31_REFUSED && M.cache[0].n == 1 &&
+          slots[1].eid == -1 && slots[1].gqe == NULL && slots[1].busy == 0 &&
+          cache_index_consistent(1) && c31_diag.prep_rollbacks == 1,
+          "f01_rollback_absent_victim_minus_one");
+    teardown_gguf();
+    free(x); free(out);
+}
+/* Negative control: the leak detector must reject the baseline symptom. */
+static void test_f01_negative_leak_detector(void) {
+    const int ids[2] = {3, 7};
+    diag_reset(); setup_gguf(4, ids, 2);
+    int detected_before = detect_leaked_holds(3, 7);
+    slot_hold(&slots[0]); slot_hold(&slots[1]);   /* inject baseline F01 leak */
+    int detected_after = detect_leaked_holds(3, 7);
+    check(detected_before == 0 && detected_after == 1,
+          "f01_negative_control_detects_leaked_holds");
+    slot_release(&slots[1]); slot_release(&slots[0]);
+    teardown_gguf();
+}
+
+/* ---------------- F02/F03: queue and in-flight load ownership ------------- */
+typedef struct { int layer, eid; long delay_us; } pilot_arg;
+static void *delayed_pilot_realload(void *p) {
+    pilot_arg *a = (pilot_arg *)p;
+    if (a->delay_us > 0) usleep(a->delay_us);
+    pilot_realload(&M, a->layer, a->eid);
+    return NULL;
+}
+static void test_f03_queued_pair_refusal(void) {
+    const int ids[1] = {9};
+    diag_reset(); setup_gguf(4, ids, 1);
+    int idx[24]; float val[24], wt[24]; int cnt[EXPERTS + 1], tok[24];
+    make_pair_routing(idx, val, cnt, tok, wt);
+    float *x = make_x(); float *out = calloc((size_t)12 * HIDDEN, sizeof(float));
+    int e1 = -1, e2 = -1;
+    /* Deterministic PILOT queue entry for pair expert A=3, through actual
+     * pilot_q / pilot_realload implementation. */
+    pthread_mutex_lock(&g_pilot_mx);
+    M.is_queued[0 * EXPERTS + 3] = 1;
+    pilot_q[pilot_w & 4095].l = 0; pilot_q[pilot_w & 4095].e = 3;
+    __atomic_store_n(&pilot_w, pilot_w + 1, __ATOMIC_RELEASE);
+    pthread_mutex_unlock(&g_pilot_mx);
+    pilot_arg pa = {0, 3, 60000};
+    pthread_t th; pthread_create(&th, NULL, delayed_pilot_realload, &pa);
+    C31Result res = c31_acquire_pair_attempt(&M, 0, 12, HIDDEN, INTER, x, cnt, tok, wt, out, &e1, &e2);
+    pthread_join(th, NULL);
+    check(res == C31_REFUSED && c31_diag.refusal[C31_REF_QUEUED] == 1 &&
+          !detect_leaked_holds(3, 7) && cache_index_consistent(1) &&
+          M.is_queued[3] == 0 && M.cache[0].slot_by_expert[3] >= 0,
+          "f03_queued_pair_expert_refused_no_duplicate");
+    teardown_gguf(); free(x); free(out);
+}
+typedef struct { int ready; int release; int slot_i; int eid; int published; } inflight_arg;
+static void *inflight_loader(void *p) {
+    inflight_arg *a = (inflight_arg *)p;
+    pthread_mutex_lock(&g_pilot_mx);
+    LCache *lc = &M.cache[0];
+    a->slot_i = lc->n++;
+    Slot *s = &lc->slots[a->slot_i];
+    memset(s, 0, sizeof *s); s->eid = -1;
+    slot_ensure_allocated(&M, 0, s);
+    cache_hide(&M, 0, s);
+    s->used = ++M.clock;
+    __atomic_store_n(&a->ready, 1, __ATOMIC_RELEASE);
+    pthread_mutex_unlock(&g_pilot_mx);
+    while (!__atomic_load_n(&a->release, __ATOMIC_ACQUIRE)) usleep(1000);
+    load_expert_merged(&M, 0, a->eid, &lc->slots[a->slot_i]);
+    pthread_mutex_lock(&g_pilot_mx);
+    cache_publish(&M, 0, &lc->slots[a->slot_i], a->eid);
+    a->published = 1;
+    pthread_mutex_unlock(&g_pilot_mx);
+    return NULL;
+}
+static void test_f03_loading_slot_refusal(void) {
+    const int ids[1] = {9};
+    diag_reset(); setup_gguf(4, ids, 1);
+    int idx[24]; float val[24], wt[24]; int cnt[EXPERTS + 1], tok[24];
+    make_pair_routing(idx, val, cnt, tok, wt);
+    float *x = make_x(); float *out = calloc((size_t)12 * HIDDEN, sizeof(float));
+    inflight_arg ia = {0, 0, -1, 19, 0};
+    pthread_t th; pthread_create(&th, NULL, inflight_loader, &ia);
+    while (!__atomic_load_n(&ia.ready, __ATOMIC_ACQUIRE)) usleep(1000);
+    int e1 = -1, e2 = -1;
+    C31Result res = c31_acquire_pair_attempt(&M, 0, 12, HIDDEN, INTER, x, cnt, tok, wt, out, &e1, &e2);
+    __atomic_store_n(&ia.release, 1, __ATOMIC_RELEASE);
+    pthread_join(th, NULL);
+    check(res == C31_REFUSED && c31_diag.refusal[C31_REF_LOADING] == 1 &&
+          ia.published == 1 && !detect_leaked_holds(3, 7) &&
+          cache_index_consistent(1) && M.cache[0].slot_by_expert[19] == ia.slot_i,
+          "f03_in_flight_loading_slot_refused_no_duplicate");
+    teardown_gguf(); free(x); free(out);
+}
+static int g_pilot_during_own_load_ran;
+static void pilot_during_own_load_hook(void) {
+    /* Runs after C31 reserved both absent experts (eid<0), before C31's
+     * loads. PILOT must not evict or duplicate the reserved slots. */
+    g_pilot_during_own_load_ran++;
+    M.is_queued[19] = 1;
+    pilot_realload(&M, 0, 19);
+    M.is_queued[19] = 0;
+}
+static void test_f03_pilot_during_experimental_reservation(void) {
+    diag_reset(); setup_gguf(4, NULL, 0);
+    int idx[24]; float val[24], wt[24]; int cnt[EXPERTS + 1], tok[24];
+    make_pair_routing(idx, val, cnt, tok, wt);
+    float *x = make_x(); float *out = calloc((size_t)12 * HIDDEN, sizeof(float));
+    int e1 = -1, e2 = -1;
+    g_pilot_during_own_load_ran = 0;
+    install_hooks(pilot_during_own_load_hook, NULL);
+    C31Result res = c31_acquire_pair_attempt(&M, 0, 12, HIDDEN, INTER, x, cnt, tok, wt, out, &e1, &e2);
+    install_hooks(NULL, NULL);
+    check(res == C31_COMPLETED && g_pilot_during_own_load_ran == 1 &&
+          M.cache[0].n == 3 && M.cache[0].slot_by_expert[3] >= 0 &&
+          M.cache[0].slot_by_expert[7] >= 0 && M.cache[0].slot_by_expert[19] >= 0 &&
+          slot_bytes_match(&slots[M.cache[0].slot_by_expert[3]], 3) &&
+          slot_bytes_match(&slots[M.cache[0].slot_by_expert[7]], 7) &&
+          slot_bytes_match(&slots[M.cache[0].slot_by_expert[19]], 19) &&
+          !detect_leaked_holds(3, 7) && cache_index_consistent(1),
+          "f03_pilot_during_experimental_load_no_loss");
+    teardown_gguf(); free(x); free(out);
+}
+
+/* ---------------- F04: busy slots and representation --------------------- */
+static void *g_saved_b_gqe;
+static void tamper_b_weight_pointer(void) {
+    Slot *sb = slot_indexed(&M, 0, 7);
+    if (sb) { g_saved_b_gqe = sb->gqe; sb->gqe = NULL; }
+}
+static void test_f04_busy_and_representation(void) {
+    int idx[24]; float val[24], wt[24]; int cnt[EXPERTS + 1], tok[24];
+    make_pair_routing(idx, val, cnt, tok, wt);
+    float *x = make_x(); float *out = calloc((size_t)12 * HIDDEN, sizeof(float));
+    int e1 = -1, e2 = -1;
+    /* busy A */
+    const int ids[2] = {3, 7};
+    diag_reset(); setup_gguf(4, ids, 2);
+    Slot *ha = expert_hold(&M, 0, 3);
+    C31Result res = c31_acquire_pair_attempt(&M, 0, 12, HIDDEN, INTER, x, cnt, tok, wt, out, &e1, &e2);
+    slot_release(ha);
+    check(res == C31_REFUSED && c31_diag.refusal[C31_REF_BUSY] == 1 &&
+          cache_index_consistent(1), "f04_busy_a_refused");
+    teardown_gguf();
+    /* busy B */
+    diag_reset(); setup_gguf(4, ids, 2);
+    Slot *hb = expert_hold(&M, 0, 7);
+    res = c31_acquire_pair_attempt(&M, 0, 12, HIDDEN, INTER, x, cnt, tok, wt, out, &e1, &e2);
+    slot_release(hb);
+    check(res == C31_REFUSED && c31_diag.refusal[C31_REF_BUSY] == 1 &&
+          cache_index_consistent(1), "f04_busy_b_refused");
+    teardown_gguf();
+    /* representation gate (hybrid/weight pointer invariants preserved) */
+    diag_reset(); setup_gguf(4, ids, 2);
+    int64_t saved = M.gqx[0].hb_g;
+    M.gqx[0].hb_g += 1;
+    res = c31_acquire_pair_attempt(&M, 0, 12, HIDDEN, INTER, x, cnt, tok, wt, out, &e1, &e2);
+    M.gqx[0].hb_g = saved;
+    check(res == C31_REFUSED && c31_diag.refusal[C31_REF_REPRESENTATION] == 1 &&
+          c31_diag.prep_loads == 0 && cache_index_consistent(1),
+          "f04_representation_gate_before_preparation");
+    teardown_gguf();
+    /* post-acquisition, pre-dispatch representation check */
+    if (g_zc == 0) {
+        diag_reset(); setup_gguf(4, NULL, 0);
+        install_hooks(NULL, tamper_b_weight_pointer);
+        res = c31_acquire_pair_attempt(&M, 0, 12, HIDDEN, INTER, x, cnt, tok, wt, out, &e1, &e2);
+        install_hooks(NULL, NULL);
+        check(res == C31_REFUSED && c31_diag.refusal[C31_REF_REPRESENTATION] == 1 &&
+              c31_diag.prep_loads == 2 && !detect_leaked_holds(3, 7) &&
+              cache_index_consistent(1) && c31_diag.prep_owned_releases == 2,
+              "f04_post_acquire_pre_dispatch_representation_refused");
+        teardown_gguf();
+    } else {
+        skip("f04_post_acquire_pre_dispatch_representation_refused",
+             "zero-copy mmap path has no per-slot gqe pointer to tamper");
+    }
+    free(x); free(out);
+}
+
+/* ---------------- F05: canonical accounting reconciliation --------------- */
+static void test_f05_accounting(void) {
+    int idx[24]; float val[24], wt[24]; int cnt[EXPERTS + 1], tok[24];
+    make_pair_routing(idx, val, cnt, tok, wt);
+    float *x = make_x(); float *out = calloc((size_t)12 * HIDDEN, sizeof(float));
+    const int ids[1] = {3};   /* A resident, B absent */
+    /* Acquisition path */
+    diag_reset(); setup_gguf(4, ids, 1);
+    if (M.ehit) memset(M.ehit[0], 0, EXPERTS);
+    unsigned long long hits0 = M.hits, miss0 = M.miss;
+    double disk0 = M.t_disk; int clock0 = M.clock;
+    int e1 = -1, e2 = -1;
+    C31Result res = c31_acquire_pair_attempt(&M, 0, 12, HIDDEN, INTER, x, cnt, tok, wt, out, &e1, &e2);
+    int acq_ok = res == C31_COMPLETED && M.hits == hits0 + 1 && M.miss == miss0 + 1 &&
+                 M.t_disk > disk0 && M.ehit && M.ehit[0][3] == 1 && M.ehit[0][7] == 1 &&
+                 slots[0].used > clock0 && slots[1].used > clock0 &&
+                 c31_diag.prep_hits == 1 && c31_diag.prep_misses == 1 &&
+                 c31_diag.prep_loads == 1 && c31_diag.prep_ehit_marks == 2 &&
+                 c31_diag.prep_owned_releases == 2 && c31_diag.completed_pairs == 1 &&
+                 cache_index_consistent(1) &&
+                 slot_bytes_match(&slots[0], 3) && slot_bytes_match(&slots[1], 7);
+    check(acq_ok, "f05_acquisition_accounting_contract");
+    teardown_gguf();
+    /* Canonical reference under the identical initial cache state */
+    diag_reset(); setup_gguf(4, ids, 1);
+    if (M.ehit) memset(M.ehit[0], 0, EXPERTS);
+    hits0 = M.hits; miss0 = M.miss; disk0 = M.t_disk; clock0 = M.clock;
+    Slot *ca = expert_hold(&M, 0, 3); slot_release(ca);
+    Slot *cb = expert_hold(&M, 0, 7); slot_release(cb);
+    check(M.hits == hits0 + 1 && M.miss == miss0 + 1 && M.t_disk > disk0 &&
+          M.ehit && M.ehit[0][3] == 1 && M.ehit[0][7] == 1 &&
+          slots[0].used > clock0 && slots[1].used > clock0 &&
+          cache_index_consistent(1), "f05_canonical_accounting_reference");
+    teardown_gguf();
+    /* Refusal followed by canonical execution: preparation cost is recorded
+     * separately and never misrepresented as zero. */
+    diag_reset(); setup_gguf(4, ids, 1);
+    hits0 = M.hits; miss0 = M.miss; disk0 = M.t_disk;
+    c31_qual_pthread_create_fail = 1;
+    res = c31_acquire_pair_attempt(&M, 0, 12, HIDDEN, INTER, x, cnt, tok, wt, out, &e1, &e2);
+    c31_qual_pthread_create_fail = 0;
+    int prep_recorded = res == C31_REFUSED && c31_diag.prep_hits == 1 &&
+                        c31_diag.prep_misses == 1 && c31_diag.prep_loads == 1 &&
+                        c31_diag.prep_ehit_marks == 2 && c31_diag.prep_refusals == 1 &&
+                        c31_diag.completed_pairs == 0 && M.t_disk > disk0;
+    ca = expert_hold(&M, 0, 3); slot_release(ca);
+    cb = expert_hold(&M, 0, 7); slot_release(cb);
+    /* Prep hit on A + prep miss/load on B were already recorded; canonical
+     * continuation then hits both A and B (B now resident) -> +3 hits, +1 miss. */
+    check(prep_recorded && M.hits == hits0 + 3 && M.miss == miss0 + 1 &&
+          cache_index_consistent(1), "f05_refusal_preparation_cost_recorded");
+    teardown_gguf();
+    free(x); free(out);
+}
+
+/* ---------------- F06: bounded allocation fault injection ---------------- */
+static void test_f06_allocation_and_rollback(void) {
+    int idx[24]; float val[24], wt[24]; int cnt[EXPERTS + 1], tok[24];
+    make_pair_routing(idx, val, cnt, tok, wt);
+    float *x = make_x(); float *out = calloc((size_t)12 * HIDDEN, sizeof(float));
+    int e1 = -1, e2 = -1;
+    if (g_zc == 0) {
+        const int ids[1] = {9};
+        diag_reset(); setup_gguf(4, ids, 1);
+        c31_qual_slot_alloc_fail = 1;   /* bounded deterministic fault */
+        C31Result res = c31_acquire_pair_attempt(&M, 0, 12, HIDDEN, INTER, x, cnt, tok, wt, out, &e1, &e2);
+        c31_qual_slot_alloc_fail = 0;
+        check(res == C31_REFUSED && c31_diag.refusal[C31_REF_SLOT_ALLOC] == 1 &&
+              M.cache[0].n == 1 && cache_index_consistent(1) &&
+              c31_diag.prep_rollbacks == 1, "f06_recoverable_slot_allocation_refusal");
+        teardown_gguf();
+    } else {
+        skip("f06_recoverable_slot_allocation_refusal",
+             "zero-copy mmap path performs no per-slot weight allocation");
+    }
+    diag_reset(); setup_gguf(4, NULL, 0);
+    c31_qual_scratch_alloc_fail = 1;
+    C31Result res = c31_acquire_pair_attempt(&M, 0, 12, HIDDEN, INTER, x, cnt, tok, wt, out, &e1, &e2);
+    c31_qual_scratch_alloc_fail = 0;
+    check(res == C31_REFUSED && c31_diag.refusal[C31_REF_SCRATCH_OOM] == 1 &&
+          cache_index_consistent(1) && c31_diag.prep_owned_releases == 2,
+          "f06_recoverable_scratch_allocation_refusal");
+    teardown_gguf();
+    free(x); free(out);
+}
+
+/* ---------------- F02: gate evaluation and independent-process arms ------ */
+static const int ALL_GROUPS[9] = {4, 11, 13, 14, 15, 25, 28, 30, 31};
+static const int OTHER_GROUPS[7] = {13, 14, 15, 25, 28, 30, 31};
+static void make_realistic_routing(int idx[12 * TOPK], float val[12 * TOPK]) {
+    memset(idx, -1, sizeof(int) * 12 * TOPK);
+    for (int r = 0; r < 12; r++) {
+        idx[r * TOPK + 0] = 4;  val[r * TOPK + 0] = 0.30f + 0.01f * r;
+        idx[r * TOPK + 1] = 11; val[r * TOPK + 1] = 0.50f + 0.01f * r;
+        for (int k = 2; k < TOPK; k++) {
+            int g = (r * 3 + k - 2) % 7;
+            idx[r * TOPK + k] = OTHER_GROUPS[g];
+            val[r * TOPK + k] = 0.20f + 0.01f * r + 0.003f * k;
+        }
+    }
+}
+static int positive_participation_gate(int completed_pairs, int byte_identical) {
+    return completed_pairs > 0 && byte_identical;
+}
+static void test_f02_live_gate(void) {
+    unsetenv("COLI_C31_DRY"); unsetenv("COLI_C31_ACQUIRE");
+    int d0 = c31_dry_mode(), a0 = c31_acquire_mode();
+    setenv("COLI_C31_DRY", "1", 1); setenv("COLI_C31_ACQUIRE", "1", 1);
+    int d1 = c31_dry_mode(), a1 = c31_acquire_mode();
+    unsetenv("COLI_C31_ACQUIRE");
+    int d2 = c31_dry_mode(), a2 = c31_acquire_mode();
+    unsetenv("COLI_C31_DRY");
+    check(d0 == 0 && a0 == 0 && d1 == 1 && a1 == 1 && d2 == 1 && a2 == 0 &&
+          c31_dry_mode() == 0, "f02_live_gate_no_caching");
+}
+/* Run one arm in an independent process; environment is established by the
+ * parent before exec, before the first runtime evaluation of qwen36.c. */
+static int run_arm(const char *arm, const char *out_path) {
+    int all_resident = strcmp(arm, "A") == 0 || strcmp(arm, "B") == 0;
+    int cap = 9;
+    diag_reset();
+    setup_gguf(cap, all_resident ? ALL_GROUPS : OTHER_GROUPS, all_resident ? 9 : 7);
+    int idx[12 * TOPK]; float val[12 * TOPK];
+    make_realistic_routing(idx, val);
+    float *x = make_x();
+    float *out = calloc((size_t)12 * HIDDEN, sizeof(float));
+    moe_gq_run(&M, 0, x, 12, out, idx, val);
+    FILE *f = fopen(out_path, "wb");
+    if (!f) return 2;
+    fwrite(out, sizeof(float), (size_t)12 * HIDDEN, f);
+    fclose(f);
+    int order_ok = 1, n_groups = 0;
+    int expected[9];
+    if (!strcmp(arm, "B") || !strcmp(arm, "C")) {
+        expected[0] = 4; expected[1] = 11;
+        memcpy(expected + 2, OTHER_GROUPS, sizeof(int) * 7);
+        n_groups = 9;
+        int trace[16], n = 0;
+        if (c31_qual_pair_order_count != 2 ||
+            c31_qual_pair_order[0] != 4 || c31_qual_pair_order[1] != 11) order_ok = 0;
+        trace[n++] = c31_qual_pair_order[0]; trace[n++] = c31_qual_pair_order[1];
+        for (int i = 0; i < c31_qual_canonical_count && n < 16; i++)
+            trace[n++] = c31_qual_canonical_order[i];
+        if (n != 9) order_ok = 0;
+        for (int i = 0; i < n && order_ok; i++) if (trace[i] != expected[i]) order_ok = 0;
+    }
+    /* Report to a sidecar file for parent verification */
+    char rpt[1024]; snprintf(rpt, sizeof rpt, "%s.report", out_path);
+    FILE *rf = fopen(rpt, "w");
+    if (rf) {
+        fprintf(rf, "{\"arm\":\"%s\",\"dry\":%d,\"acquire\":%d,"
+                    "\"pair_completed\":%d,\"completed_pairs\":%llu,"
+                    "\"prep_hits\":%llu,\"prep_misses\":%llu,\"prep_loads\":%llu,"
+                    "\"prep_ehit_marks\":%llu,\"prep_owned_releases\":%llu,"
+                    "\"canonical_after_pair_groups\":%llu,"
+                    "\"hits\":%llu,\"miss\":%llu,\"t_disk_nonzero\":%d,"
+                    "\"cache_ok\":%d,\"order_ok\":%d}\n",
+                arm, c31_dry_mode(), c31_acquire_mode(), c31_qual_pair_completed,
+                c31_diag.completed_pairs, c31_diag.prep_hits, c31_diag.prep_misses,
+                c31_diag.prep_loads, c31_diag.prep_ehit_marks,
+                c31_diag.prep_owned_releases, c31_diag.canonical_after_pair_groups,
+                M.hits, M.miss, M.t_disk > 0.0, cache_index_consistent(1), order_ok);
+        fclose(rf);
+    }
+    (void)n_groups;
+    free(x); free(out);
+    teardown_gguf();
+    return 0;
+}
+typedef struct { int dry, acquire, pair_completed, cache_ok, order_ok;
+                unsigned long long completed_pairs, prep_hits, prep_misses, prep_loads,
+                                  prep_ehit_marks, prep_owned_releases,
+                                  canonical_after_pair_groups, hits, miss;
+                int t_disk_nonzero; } ArmReport;
+static void parse_report(const char *path, ArmReport *r) {
+    memset(r, 0, sizeof *r);
+    FILE *f = fopen(path, "r");
+    if (!f) return;
+    char buf[1024];
+    if (fgets(buf, sizeof buf, f)) {
+        sscanf(buf, "{\"arm\":%*[^,],\"dry\":%d,\"acquire\":%d,\"pair_completed\":%d,"
+                    "\"completed_pairs\":%llu,\"prep_hits\":%llu,\"prep_misses\":%llu,"
+                    "\"prep_loads\":%llu,\"prep_ehit_marks\":%llu,"
+                    "\"prep_owned_releases\":%llu,\"canonical_after_pair_groups\":%llu,"
+                    "\"hits\":%llu,\"miss\":%llu,\"t_disk_nonzero\":%d,"
+                    "\"cache_ok\":%d,\"order_ok\":%d}",
+               &r->dry, &r->acquire, &r->pair_completed, &r->completed_pairs,
+               &r->prep_hits, &r->prep_misses, &r->prep_loads,
+               &r->prep_ehit_marks, &r->prep_owned_releases,
+               &r->canonical_after_pair_groups, &r->hits, &r->miss,
+               &r->t_disk_nonzero, &r->cache_ok, &r->order_ok);
+    }
+    fclose(f);
+}
+static float *read_output(const char *path) {
+    float *buf = calloc((size_t)12 * HIDDEN, sizeof(float));
+    FILE *f = fopen(path, "rb");
+    if (f) { if (fread(buf, sizeof(float), (size_t)12 * HIDDEN, f) != (size_t)12 * HIDDEN) {} fclose(f); }
+    return buf;
+}
+/* Spawn one arm in an independent process with env set before exec. */
+static int spawn_arm(const char *self, const char *arm, const char *out_path,
+                     int dry, int acquire) {
+    pid_t pid = fork();
+    if (pid == 0) {
+        unsetenv("COLI_C31_DRY"); unsetenv("COLI_C31_ACQUIRE");
+        if (dry) setenv("COLI_C31_DRY", "1", 1);
+        if (acquire) setenv("COLI_C31_ACQUIRE", "1", 1);
+        setenv("COLI_C31_DIAG", "1", 1);
+        char *args[5] = { (char *)self, "--arm", (char *)arm, (char *)out_path, NULL };
+        execv(self, args);
+        _exit(127);
+    }
+    int status = 0;
+    if (waitpid(pid, &status, 0) != pid) return -1;
+    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+static void test_f02_independent_arm_qualification(const char *self) {
+    char tmp[512];
+    const char *base = getenv("TMPDIR");
+    snprintf(tmp, sizeof tmp, "%s/c31-03c-r1-arms-XXXXXX", base && *base ? base : "/tmp");
+    if (!mkdtemp(tmp)) { check(0, "f02_arm_tmpdir"); return; }
+    const char *arms[4] = {"A", "A2", "B", "C"};
+    int dry[4] = {0, 0, 1, 1}, acq[4] = {0, 0, 0, 1};
+    int ex[4];
+    char paths[4][600], rpts[4][600];
+    for (int i = 0; i < 4; i++) {
+        snprintf(paths[i], sizeof paths[i], "%s/%s.out", tmp, arms[i]);
+        snprintf(rpts[i], sizeof rpts[i], "%s/%s.out.report", tmp, arms[i]);
+        ex[i] = spawn_arm(self, arms[i], paths[i], dry[i], acq[i]);
+    }
+    ArmReport r[4];
+    for (int i = 0; i < 4; i++) parse_report(rpts[i], &r[i]);
+    float *o[4];
+    for (int i = 0; i < 4; i++) o[i] = read_output(paths[i]);
+    int all_exit0 = ex[0] == 0 && ex[1] == 0 && ex[2] == 0 && ex[3] == 0;
+    check(all_exit0, "f02_four_independent_processes_exit_zero");
+    check(r[0].dry == 0 && r[0].acquire == 0 && r[0].pair_completed == 0,
+          "f02_arm_A_canonical_no_cooperative_execution");
+    check(r[1].dry == 0 && r[1].acquire == 0 && r[1].pair_completed == 0,
+          "f02_arm_A2_canonical_matched_cache_state");
+    check(r[2].dry == 1 && r[2].acquire == 0 &&
+          positive_participation_gate(r[2].pair_completed,
+              memcmp(o[2], o[0], (size_t)12 * HIDDEN * sizeof(float)) == 0) &&
+          r[2].completed_pairs == 1 && r[2].order_ok == 1 && r[2].cache_ok == 1,
+          "f02_arm_B_resident_only_positive_participation_byte_identical");
+    check(r[3].dry == 1 && r[3].acquire == 1 &&
+          positive_participation_gate(r[3].pair_completed,
+              memcmp(o[3], o[1], (size_t)12 * HIDDEN * sizeof(float)) == 0) &&
+          r[3].completed_pairs == 1 && r[3].order_ok == 1 && r[3].cache_ok == 1,
+          "f02_arm_C_acquisition_enabled_positive_participation_byte_identical");
+    check(memcmp(o[0], o[1], (size_t)12 * HIDDEN * sizeof(float)) == 0 &&
+          memcmp(o[0], o[2], (size_t)12 * HIDDEN * sizeof(float)) == 0 &&
+          memcmp(o[0], o[3], (size_t)12 * HIDDEN * sizeof(float)) == 0,
+          "f02_all_arms_byte_identical");
+    check(r[3].prep_misses == 2 && r[3].prep_loads == 2 &&
+          r[3].prep_hits == 0 && r[3].prep_ehit_marks == 2 &&
+          r[3].prep_owned_releases == 2 && r[3].canonical_after_pair_groups == 7 &&
+          r[3].t_disk_nonzero == 1 && r[3].hits == 7,
+          "f02_arm_C_acquisition_accounting_and_continuation");
+    /* Negative control: zero completed pairs must fail even when outputs match */
+    check(positive_participation_gate(0, 1) == 0,
+          "f02_positive_participation_gate_rejects_zero_pairs");
+    for (int i = 0; i < 4; i++) {
+        free(o[i]);
+        unlink(paths[i]); unlink(rpts[i]);
+    }
+    rmdir(tmp);
+}
+/* Negative-control child: canonical output under matched cache state with
+ * zero cooperative execution must be rejected by the participation gate. */
+static int negative_missing_execution(const char *self, const char *out_path) {
+    char bad[600]; snprintf(bad, sizeof bad, "%s.bad", out_path);
+    int ex = spawn_arm(self, "C", bad, 0, 0);   /* env disables experimental path */
+    if (ex != 0) return 2;
+    char rpt[600]; snprintf(rpt, sizeof rpt, "%s.bad.report", bad);
+    ArmReport r; parse_report(rpt, &r);
+    float *o = read_output(out_path), *b = read_output(bad);
+    int identical = memcmp(o, b, (size_t)12 * HIDDEN * sizeof(float)) == 0;
+    free(o); free(b); unlink(bad); unlink(rpt);
+    /* Expected: gate rejects (exit 3), proving missing execution is detected. */
+    if (identical && r.pair_completed == 0 && positive_participation_gate(r.pair_completed, identical) == 0)
+        return 3;
+    return 0;
+}
+static void test_f02_negative_missing_execution(const char *self) {
+    char tmp[512];
+    const char *base = getenv("TMPDIR");
+    snprintf(tmp, sizeof tmp, "%s/c31-03c-r1-neg-XXXXXX", base && *base ? base : "/tmp");
+    if (!mkdtemp(tmp)) { check(0, "f02_negative_tmpdir"); return; }
+    char ref[600]; snprintf(ref, sizeof ref, "%s/ref.out", tmp);
+    int ex = spawn_arm(self, "C", ref, 1, 1);
+    int neg = negative_missing_execution(self, ref);
+    check(ex == 0 && neg == 3, "f02_negative_control_detects_missing_execution");
+    unlink(ref);
+    char rpt[600]; snprintf(rpt, sizeof rpt, "%s.ref.out.report", tmp);
+    unlink(rpt);
+    rmdir(tmp);
+}
+/* ---------------- main ------------------------ */
+int main(int argc, char **argv) {
+    omp_set_dynamic(0);
+    omp_set_num_threads(6);
+    setenv("COLI_C31_DIAG", "1", 1);   /* enable per-preparation diagnostics */
+    if (write_synthetic_container(CONTAINER_PATH, EXPERTS, HIDDEN, INTER)) {
+        fprintf(stderr, "failed to write synthetic container\n"); return 2;
+    }
+    if (argc >= 3 && !strcmp(argv[1], "--arm")) return run_arm(argv[2], argv[3]);
+    if (argc >= 4 && !strcmp(argv[1], "--negative-missing")) return negative_missing_execution(argv[2], argv[3]);
+    const char *zc_env = getenv("Q36_GQ_ZC");
+    printf("{\"kind\":\"c31_acquire_r1_qualification\",\"baseline\":\"17ed7f1b\",\"zc_env\":\"%s\"}\n",
+           zc_env ? zc_env : "default");
+    test_f01_ownership_matrix();
+    test_f01_rollback_sentinels();
+    test_f01_negative_leak_detector();
+    test_f03_queued_pair_refusal();
+    test_f03_loading_slot_refusal();
+    test_f03_pilot_during_experimental_reservation();
+    test_f04_busy_and_representation();
+    test_f05_accounting();
+    test_f06_allocation_and_rollback();
+    test_f02_live_gate();
+    test_f02_independent_arm_qualification(argv[0]);
+    test_f02_negative_missing_execution(argv[0]);
+    printf("{\"kind\":\"summary\",\"failures\":%d,\"skipped\":%d}\n", failures, skipped);
+    return failures ? 1 : 0;
+}

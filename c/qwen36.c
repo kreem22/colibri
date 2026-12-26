@@ -7983,25 +7983,38 @@ static int moe_gq_decode(Model *m, int layer, const float *x, float *out, const 
     return 0;
 }
 
+#ifdef COLI_C31_QUAL_TEST
+/* Weak defaults so preserved qualification suites that do not exercise
+ * allocation-fault injection hooks link unchanged; R1 tests define strong
+ * overrides. */
+__attribute__((weak)) int c31_qual_slot_alloc_fail;
+__attribute__((weak)) int c31_qual_scratch_alloc_fail;
+__attribute__((weak)) int c31_qual_pair_order[256];
+__attribute__((weak)) int c31_qual_pair_order_count;
+static void (*c31_qual_after_reservation_cb)(void);
+static void (*c31_qual_before_dispatch_cb)(void);
+static void c31_qual_set_hooks(void (*after_res)(void), void (*before_disp)(void)) {
+    c31_qual_after_reservation_cb = after_res;
+    c31_qual_before_dispatch_cb = before_disp;
+}
+#endif
+
 static int q36_prefill_active(void);   /* exact phase signal, defined with the prefill timer */
 
 
 /* ---------- C31-01A-R1: one transient prefix-pair experiment ---------------
  * COLI_C31_DRY unset/0 is canonical. Value 1 enables one first-prefix pair
  * attempt per grouped MoE call; every later group remains canonical. */
+/* Read on every evaluation: an in-process environment change must take effect
+ * without requiring a fresh process, and the canonical default stays 0. */
 static int c31_dry_mode(void) {
-    static int v = -1;
-    if (v < 0) {
-        const char *e = getenv("COLI_C31_DRY");
-        if (!e || !*e || (e[0] == '0' && !e[1])) v = 0;
-        else if (e[0] == '1' && !e[1]) v = 1;
-        else {   /* invalid value: conservative refusal */
-            v = 0;
-            if (getenv("COLI_C31_DIAG") && getenv("COLI_C31_DIAG")[0] == '1')
-                fprintf(stderr, "[c31] COLI_C31_DRY invalid value '%s': canonical execution\n", e);
-        }
-    }
-    return v;
+    const char *e = getenv("COLI_C31_DRY");
+    if (!e || !*e || (e[0] == '0' && !e[1])) return 0;
+    if (e[0] == '1' && !e[1]) return 1;
+    /* invalid value: conservative refusal */
+    if (getenv("COLI_C31_DIAG") && getenv("COLI_C31_DIAG")[0] == '1')
+        fprintf(stderr, "[c31] COLI_C31_DRY invalid value '%s': canonical execution\n", e);
+    return 0;
 }
 
 typedef enum {
@@ -8028,6 +8041,8 @@ typedef enum {
     C31_REF_SCRATCH_BOUND,
     C31_REF_SCRATCH_OOM,
     C31_REF_HELPER_CREATE,
+    C31_REF_SLOT_ALLOC,
+    C31_REF_LOADING,
     C31_REF_COUNT
 } C31Refusal;
 static const char *const c31_refusal_names[C31_REF_COUNT] = {
@@ -8036,7 +8051,8 @@ static const char *const c31_refusal_names[C31_REF_COUNT] = {
     "exact_mode", "kernel_contract", "groups", "prefix_width",
     "nested_openmp", "worker_budget", "cache_lock", "not_resident",
     "load_queued", "slot_busy", "weight_representation",
-    "scratch_bound", "scratch_oom", "helper_create"
+    "scratch_bound", "scratch_oom", "helper_create",
+    "slot_alloc", "load_in_flight"
 };
 typedef struct {
     unsigned long long attempts, completed_pairs, cooperative_groups;
@@ -8047,6 +8063,10 @@ typedef struct {
     int group_min, group_max;
     unsigned long long width_samples, first_width_total, second_width_total;
     int first_width_min, first_width_max, second_width_min, second_width_max;
+    /* Pre-dispatch preparation cost, recorded separately from completed
+     * cooperative execution (including on refusals and post-prep failures). */
+    unsigned long long prep_ehit_marks, prep_hits, prep_misses, prep_loads;
+    unsigned long long prep_refusals, prep_rollbacks, prep_owned_releases;
 } C31Diagnostics;
 static C31Diagnostics c31_diag;
 static int c31_diag_report_registered;
@@ -8279,7 +8299,9 @@ static void c31_diag_report(void) {
             "\"first_max\":%d,\"first_total\":%llu,\"second_min\":%d,"
             "\"second_max\":%d,\"second_total\":%llu},"
             "\"requested_team_sizes\":[3,3],\"requested_aggregate\":6,"
-            "\"refusal_reasons\":{",
+            "\"preparation\":{\"ehit_marks\":%llu,\"hits\":%llu,\"misses\":%llu,"
+            "\"loads\":%llu,\"refusals\":%llu,\"rollbacks\":%llu,"
+            "\"owned_releases\":%llu},\"refusal_reasons\":{",
             c31_diag.attempts, c31_diag.completed_pairs,
             c31_diag.cooperative_groups,
             c31_diag.canonical_after_pair_groups, c31_diag.refused,
@@ -8290,7 +8312,10 @@ static void c31_diag_report(void) {
             c31_diag.width_samples ? c31_diag.first_width_min : 0,
             c31_diag.first_width_max, c31_diag.first_width_total,
             c31_diag.width_samples ? c31_diag.second_width_min : 0,
-            c31_diag.second_width_max, c31_diag.second_width_total);
+            c31_diag.second_width_max, c31_diag.second_width_total,
+            c31_diag.prep_ehit_marks, c31_diag.prep_hits, c31_diag.prep_misses,
+            c31_diag.prep_loads, c31_diag.prep_refusals, c31_diag.prep_rollbacks,
+            c31_diag.prep_owned_releases);
     for (int i = 0; i < C31_REF_COUNT; i++)
         fprintf(stderr, "%s\"%s\":%llu", i ? "," : "",
                 c31_refusal_names[i], c31_diag.refusal[i]);
@@ -8377,6 +8402,13 @@ static int c31_scratch_bytes(int n1, int n2, int D, int I, size_t *out) {
     return 1;
 }
 static int c31_scratch_alloc(C31Scratch *s, int n, int D, int I) {
+#ifdef COLI_C31_QUAL_TEST
+    extern int c31_qual_scratch_alloc_fail;
+    if (c31_qual_scratch_alloc_fail > 0) {
+        c31_qual_scratch_alloc_fail--;
+        return 0;
+    }
+#endif
     size_t xd, gi;
     int64_t nd = (int64_t)n * D, ni = (int64_t)n * I;
     if (!c31_size_mul((size_t)nd, sizeof(float), &xd) ||
@@ -8663,6 +8695,14 @@ static C31Result c31_pair_attempt(Model *m, int layer, int S, int D, int I, cons
         c31_scratch_free(&a); c31_scratch_free(&b);
         slot_release(s1); slot_release(s2);
         held = 0;
+#ifdef COLI_C31_QUAL_TEST
+        extern int c31_qual_pair_order[256];
+        extern int c31_qual_pair_order_count;
+        if (c31_qual_pair_order_count + 2 <= 256) {
+            c31_qual_pair_order[c31_qual_pair_order_count++] = e1;
+            c31_qual_pair_order[c31_qual_pair_order_count++] = e2;
+        }
+#endif
         *paired_e1 = e1; *paired_e2 = e2;
         if (diag) {
             c31_diag.completed_pairs++;
@@ -8680,32 +8720,149 @@ static C31Result c31_pair_attempt(Model *m, int layer, int S, int D, int I, cons
     return C31_REFUSED;
 }
 
-/* ---------- C31-03C: guarded experimental acquisition path ----------------
+/* ---------- C31-03C-R1: guarded experimental acquisition path ----------------
  * COLI_C31_DRY=1 AND COLI_C31_ACQUIRE=1 enables one first-prefix pair
  * acquisition per grouped MoE call; every later group remains canonical.
- * The acquisition path acquires experts that are absent from the cache
- * (resident-only C31 path remains unchanged). No production default changes. */
+ * Both gates are evaluated on every call (no cached initial value). Absent
+ * experts are acquired through the canonical cache path with independent
+ * per-expert ownership tracking; no production default changes. */
 static int c31_acquire_mode(void) {
-    static int v = -1;
-    if (v < 0) {
-        const char *d = getenv("COLI_C31_DRY");
-        const char *a = getenv("COLI_C31_ACQUIRE");
-        if (d && d[0] == '1' && !d[1] && a && a[0] == '1' && !a[1]) v = 1;
-        else v = 0;
+    const char *d = getenv("COLI_C31_DRY");
+    const char *a = getenv("COLI_C31_ACQUIRE");
+    return d && d[0] == '1' && !d[1] && a && a[0] == '1' && !a[1];
+}
+
+/* Recoverable experimental variant of slot_ensure_allocated. The canonical
+ * slot_ensure_allocated keeps its fatal OOM behavior for every other caller.
+ * Only called under g_pilot_mx for a slot this operation just reserved. */
+static int c31_slot_ensure_allocated(Model *m, int layer, Slot *s) {
+#ifdef COLI_C31_QUAL_TEST
+    extern int c31_qual_slot_alloc_fail;
+    if (c31_qual_slot_alloc_fail > 0) {
+        c31_qual_slot_alloc_fail--;
+        return 0;
     }
-    return v;
+#endif
+    if (s->g || s->pw || s->gqe) return 1;
+    Cfg *c = &m->c;
+    if (g_gguf) {
+        gguf_zc_init();
+        if (g_zc > 0 && m->gqx && !gguf_expert_ilv(&m->gqx[layer])) return 1;
+        if (q36_iq2_metal_enabled())
+            s->gqe = q36_iq2_gq_alloc((size_t)m->gqe_max, &s->gqe_metal_len);
+        else
+            s->gqe = malloc((size_t)m->gqe_max);
+        if (!s->gqe) return 0;
+        s->pinned = 0; s->is_int4 = 0; s->g = s->u = s->d = NULL;
+        s->g4 = s->u4 = s->d4 = NULL; s->pw = NULL;
+        return 1;
+    }
+    int64_t ng = (int64_t)c->inter * q36_eh(c);
+    int64_t nd = (int64_t)q36_eh(c) * c->inter;
+    if (xf_mode(m)) {
+        g_pw_gp = ng / 2;
+        if (xf_r16(m)) {
+            size_t n = (size_t)(ng + ng + nd) / 2 +
+                       (size_t)(2 * scale_count_gu(c) + scale_count_d(c)) * sizeof(float);
+            s->pw = malloc(n);
+            if (!s->pw) return 0;
+            s->gs = s->us = s->ds = NULL;
+            s->pinned = 0; s->is_int4 = 1;
+            s->g = s->u = s->d = NULL; s->g4 = s->u4 = s->d4 = NULL;
+            return 1;
+        }
+        s->pw = malloc((size_t)(ng + ng + nd) / 2);
+        if (!s->pw) return 0;
+        size_t nsc = (size_t)(2 * scale_count_gu(c) + scale_count_d(c));
+        float *s_block = malloc(nsc * sizeof(float));
+        if (!s_block) { free(s->pw); s->pw = NULL; return 0; }
+        s->gs = s_block; s->us = s_block + scale_count_gu(c);
+        s->ds = s_block + 2 * scale_count_gu(c);
+        s->pinned = 0; s->is_int4 = 1;
+        s->g = s->u = s->d = NULL; s->g4 = s->u4 = s->d4 = NULL;
+        return 1;
+    }
+    int8_t *w_block = malloc((size_t)(ng + ng + nd));
+    if (!w_block) return 0;
+    size_t nsc = (size_t)(2 * scale_count_gu(c) + scale_count_d(c));
+    float *s_block = malloc(nsc * sizeof(float));
+    if (!s_block) { free(w_block); return 0; }
+    s->g = w_block; s->u = w_block + ng; s->d = w_block + ng + ng;
+    s->gs = s_block; s->us = s_block + scale_count_gu(c);
+    s->ds = s_block + 2 * scale_count_gu(c);
+    s->pinned = 0; s->is_int4 = 0;
+    s->g4 = s->u4 = s->d4 = NULL; s->pw = NULL;
+    return 1;
+}
+/* Give back every allocation of an uncommitted reserved slot. */
+static void c31_slot_clear(Slot *s) {
+    free(s->g); free(s->pw); slot_gqe_free(s); q36_slot_i8_free(s);
+    free(s->gs); free(s->g4); free(s->u4); free(s->d4);
+    free(s->t8); free(s->t8s);
+    memset(s, 0, sizeof *s);
+    s->eid = -1;
+}
+
+/* Independent per-expert ownership of holds and reservations. Each flag is
+ * set and cleared only for the expert this operation owns. */
+typedef struct {
+    Slot *s[2];
+    int held[2], absent[2], reserved[2], published[2];
+    int free_res[2], victim[2];
+    int victim_eid[2], victim_pinned[2], victim_used[2];
+} C31Ownership;
+static void c31_owned_release(C31Ownership *o, int k, int diag) {
+    if (o->held[k] && o->s[k]) {
+        slot_release(o->s[k]);
+        o->held[k] = 0;
+        if (diag) c31_diag.prep_owned_releases++;
+    }
+}
+static void c31_owned_release_all(C31Ownership *o, int diag) {
+    for (int k = 0; k < 2; k++) c31_owned_release(o, k, diag);
+}
+/* Roll back an unpublished loading reservation; caller holds g_pilot_mx.
+ * Explicit flags avoid sentinel ambiguity for victim eid 0 or absent -1. */
+static void c31_owned_rollback(Model *m, int layer, C31Ownership *o, int k, int diag) {
+    LCache *lc = &m->cache[layer];
+    if (!o->reserved[k] || o->published[k]) return;
+    c31_owned_release(o, k, diag);
+    if (o->free_res[k]) {
+        if (o->s[k] && o->s[k] == &lc->slots[lc->n - 1] && lc->n > 0) {
+            lc->n--;
+            c31_slot_clear(o->s[k]);
+        }
+    } else if (o->victim[k] && o->s[k]) {
+        cache_publish(m, layer, o->s[k], o->victim_eid[k]);
+        o->s[k]->pinned = (uint8_t)o->victim_pinned[k];
+        o->s[k]->used = o->victim_used[k];
+    }
+    if (diag) c31_diag.prep_rollbacks++;
+    o->reserved[k] = 0; o->free_res[k] = 0; o->victim[k] = 0;
+    o->s[k] = NULL;
 }
 
 /* Simultaneous securability predicate, evaluated under g_pilot_mx.
- * Refuses unless both A and B can be secured simultaneously: A's acquisition
- * must not evict B's resident slot, and B must be securable after A is held.
- * Race scope: the single-holder invariant (only this thread holds; PILOT
- * never holds; no tier) — the configuration the contract is established for. */
+ * Refuses unless both A and B can be secured simultaneously without racing
+ * PILOT or another load: already queued pair experts and any in-flight
+ * loading slot are refused outright (slot reservation alone does not grant
+ * exclusive identity ownership); busy slots and missing weight pointers are
+ * refused; A's acquisition must not evict B's resident slot, and B must be
+ * securable after A is held. Race scope: single-holder invariant. */
 static int c31_admission_locked(Model *m, int layer, int e1, int e2) {
     LCache *lc = &m->cache[layer];
     int E = m->c.n_experts;
+    if (e1 < 0 || e2 < 0 || e1 >= E || e2 >= E || e1 == e2) return 0;
+    if (m->is_queued[layer * E + e1] || m->is_queued[layer * E + e2]) return 0;
+    for (int i = 0; i < lc->n; i++)
+        if (lc->slots[i].eid < 0) return 0;   /* in-flight load by another actor */
     Slot *s1 = slot_indexed(m, layer, e1);
     Slot *s2 = slot_indexed(m, layer, e2);
+    if (s1 && s1 == s2) return 0;
+    if ((s1 && slot_busy(s1)) || (s2 && slot_busy(s2))) return 0;
+    const GqExp *gx = &m->gqx[layer];
+    for (int k = 0; k < 3; k++)
+        if ((s1 && !gq_slot_W(s1, gx, k)) || (s2 && !gq_slot_W(s2, gx, k))) return 0;
     int have1 = s1 != NULL, have2 = s2 != NULL;
     int free_slots = lc->cap - lc->n;
     /* victims excluding A's slot (A will be busy once held) */
@@ -8716,41 +8873,49 @@ static int c31_admission_locked(Model *m, int layer, int e1, int e2) {
         if (s1 && s == s1) continue;
         victims_excl_A++;
     }
-    int queued_B = m->is_queued[layer * E + e2];
-    /* B busy? */
-    if (s2 && slot_busy(s2)) return 0;
-    /* A absent: A's acquisition consumes a free slot or a victim */
+    /* A absent: canonical victim selection (slot_victim). Refuse if it picks
+     * B's resident slot, which would leave B unsecurable after A is held. */
     int victim_for_A = -1;
-    if (!have1) {
-        if (free_slots > 0) {
-            victim_for_A = -1;  /* free slot, no eviction */
-        } else {
-            victim_for_A = slot_victim(lc, layer, 0);
-            if (victim_for_A < 0) victim_for_A = slot_victim(lc, layer, 1);
-            if (victim_for_A < 0) return 0;  /* A unsecurable */
-        }
+    if (!have1 && free_slots <= 0) {
+        victim_for_A = slot_victim(lc, layer, 0);
+        if (victim_for_A < 0) victim_for_A = slot_victim(lc, layer, 1);
+        if (victim_for_A < 0) return 0;
     }
-    /* A's acquisition must not evict B's resident slot */
     if (!have1 && have2 && victim_for_A >= 0 && &lc->slots[victim_for_A] == s2) return 0;
-    /* B must be securable after A is held */
-    if (have2) return 1;  /* B resident and survived */
+    if (have2) return 1;   /* B resident and survived */
     int free_after, victims_after;
     if (!have1) {
-        if (free_slots > 0) {
-            free_after = free_slots - 1;
-            victims_after = victims_excl_A;  /* A used free slot, didn't evict */
-        } else {
-            free_after = 0;
-            victims_after = victims_excl_A - 1;  /* A used a victim */
-        }
+        if (free_slots > 0) { free_after = free_slots - 1; victims_after = victims_excl_A; }
+        else { free_after = 0; victims_after = victims_excl_A - 1; }
     } else {
         free_after = free_slots;
-        victims_after = victims_excl_A;  /* A resident, will be held (busy) */
+        victims_after = victims_excl_A;
     }
-    if (free_after > 0 || victims_after > 0) return 1;
-    /* queued B with capacity to drain */
-    if (queued_B && (free_after > 0 || victims_after > 0)) return 1;
-    return 0;
+    return free_after > 0 || victims_after > 0;
+}
+/* Classify the conservative refusal under the same lock hold. */
+static C31Refusal c31_admission_refusal_locked(Model *m, int layer, int e1, int e2) {
+    LCache *lc = &m->cache[layer];
+    int E = m->c.n_experts;
+    if (m->is_queued[layer * E + e1] || m->is_queued[layer * E + e2]) return C31_REF_QUEUED;
+    for (int i = 0; i < lc->n; i++) if (lc->slots[i].eid < 0) return C31_REF_LOADING;
+    Slot *s1 = slot_indexed(m, layer, e1), *s2 = slot_indexed(m, layer, e2);
+    if ((s1 && slot_busy(s1)) || (s2 && slot_busy(s2))) return C31_REF_BUSY;
+    return C31_REF_NOT_RESIDENT;
+}
+/* Verify actual representation and ownership after both experts are acquired
+ * and before cooperative dispatch; caller holds g_pilot_mx. No accounting. */
+static int c31_pair_ready_locked(Model *m, int layer, int e1, int e2,
+                                 const C31Ownership *o, const GqExp *gx) {
+    if (!o->s[0] || !o->s[1] || o->s[0] == o->s[1]) return 0;
+    for (int k = 0; k < 2; k++) {
+        int eid = k ? e2 : e1;
+        Slot *s = o->s[k];
+        if (s->eid != eid || slot_indexed(m, layer, eid) != s) return 0;
+        if (!slot_busy(s) || !o->held[k]) return 0;
+        for (int p = 0; p < 3; p++) if (!gq_slot_W(s, gx, p)) return 0;
+    }
+    return 1;
 }
 
 /* Guarded acquisition path: acquire A and B (resident or absent) through the
@@ -8761,13 +8926,12 @@ static C31Result c31_acquire_pair_attempt(Model *m, int layer, int S, int D, int
                                           const int *cnt, const int *tok, const float *wt, float *out,
                                           int *paired_e1, int *paired_e2) {
     C31Refusal refusal = C31_REF_PHASE;
-    Slot *s1 = NULL, *s2 = NULL;
     C31Scratch a = {0}, b = {0};
     int e1 = -1, e2 = -1, n1 = 0, n2 = 0, groups = 0, found = 0;
-    int held = 0, prev_threads = 1;
+    int prev_threads = 1;
     size_t scratch_bytes = 0;
-    int a_absent = 0, b_absent = 0;
-    int a_victim_eid = -1, a_victim_pinned = 0, a_victim_used = 0;
+    C31Ownership o;
+    memset(&o, 0, sizeof o);
     const int prefill = S > 1 && q36_prefill_active();
     int diag = c31_diag_on();
     for (int e = 0; e < m->c.n_experts; e++) {
@@ -8828,102 +8992,105 @@ static C31Result c31_acquire_pair_attempt(Model *m, int layer, int S, int D, int
         int rc = pthread_mutex_lock(&g_pilot_mx);
         if (rc) c31_fatal_sync("cache mutex lock", rc, 0);
         LCache *lc = &m->cache[layer];
+        const int E = m->c.n_experts;
         if (!c31_admission_locked(m, layer, e1, e2)) {
+            refusal = c31_admission_refusal_locked(m, layer, e1, e2);
             c31_cache_unlock(0);
-            refusal = C31_REF_NOT_RESIDENT; break;
+            break;
         }
-        /* Reserve/hold A and B. Resident experts are held; absent experts
-         * are reserved (slot marked loading) so PILOT cannot evict them. */
-        s1 = slot_indexed(m, layer, e1);
-        s2 = slot_indexed(m, layer, e2);
-        if (s1) {
-            slot_hold(s1); held = 1;
-        } else {
-            a_absent = 1;
-            if (lc->n < lc->cap) {
-                s1 = &lc->slots[lc->n++];
-                slot_ensure_allocated(m, layer, s1);
-                s1->eid = -1;
+        int reservation_failed = 0;
+        for (int k = 0; k < 2; k++) {
+            int eid = k ? e2 : e1;
+            Slot *s = slot_indexed(m, layer, eid);
+            o.s[k] = s;
+            if (s) {
+                /* canonical resident access: one hit and one recency update */
+                m->hits++;
+                s->used = ++m->clock;
+                slot_hold(s); o.held[k] = 1;
+                if (diag) c31_diag.prep_hits++;
             } else {
-                int lru = slot_victim(lc, layer, 0);
-                if (lru < 0) lru = slot_victim(lc, layer, 1);
-                if (lru < 0) {
-                    c31_cache_unlock(0);
-                    if (held) { slot_release(s1); held = 0; }
-                    refusal = C31_REF_NOT_RESIDENT; break;
-                }
-                s1 = &lc->slots[lru];
-                a_victim_eid = s1->eid;
-                a_victim_pinned = s1->pinned;
-                a_victim_used = s1->used;
-                cache_hide(m, layer, s1);
-            }
-        }
-        if (s2) {
-            slot_hold(s2);
-        } else {
-            b_absent = 1;
-            if (lc->n < lc->cap) {
-                s2 = &lc->slots[lc->n++];
-                slot_ensure_allocated(m, layer, s2);
-                s2->eid = -1;
-            } else {
-                int lru = slot_victim(lc, layer, 0);
-                if (lru < 0) lru = slot_victim(lc, layer, 1);
-                if (lru < 0) {
-                    /* second-acquisition failure: clean up A's reservation */
-                    if (a_absent) {
-                        if (s1 == &lc->slots[lc->n - 1] && lc->n > 0 && s1->eid < 0 && !a_victim_eid) {
-                            /* A took a free slot: undo */
-                            lc->n--;
-                            if (s1->gqe) { free(s1->gqe); s1->gqe = NULL; }
-                            s1->zcg = s1->zcu = s1->zcd = NULL;
-                            s1->eid = -1;
-                        } else if (a_victim_eid >= 0) {
-                            /* A took a victim slot: restore it */
-                            cache_publish(m, layer, s1, a_victim_eid);
-                            s1->pinned = a_victim_pinned;
-                            s1->used = a_victim_used;
-                        }
-                    } else if (held) {
-                        slot_release(s1); held = 0;
+                o.absent[k] = 1;
+                m->miss++;
+                if (diag) c31_diag.prep_misses++;
+                if (lc->n < lc->cap) {
+                    s = &lc->slots[lc->n++];
+                    memset(s, 0, sizeof *s);
+                    s->eid = -1;
+                    o.s[k] = s;
+                    o.reserved[k] = 1; o.free_res[k] = 1;
+                    if (!c31_slot_ensure_allocated(m, layer, s)) {
+                        c31_owned_rollback(m, layer, &o, k, diag);
+                        for (int j = 0; j < k; j++) c31_owned_rollback(m, layer, &o, j, diag);
+                        c31_owned_release_all(&o, diag);
+                        c31_cache_unlock(0);
+                        refusal = C31_REF_SLOT_ALLOC;
+                        reservation_failed = 1;
+                        break;
                     }
-                    c31_cache_unlock(0);
-                    refusal = C31_REF_NOT_RESIDENT; break;
+                    s->used = ++m->clock;
+                } else {
+                    int lru = slot_victim(lc, layer, 0);
+                    if (lru < 0) lru = slot_victim(lc, layer, 1);
+                    if (lru < 0) {
+                        for (int j = 0; j < k; j++) c31_owned_rollback(m, layer, &o, j, diag);
+                        c31_owned_release_all(&o, diag);
+                        c31_cache_unlock(0);
+                        refusal = C31_REF_NOT_RESIDENT;
+                        reservation_failed = 1;
+                        break;
+                    }
+                    s = &lc->slots[lru];
+                    o.s[k] = s;
+                    o.reserved[k] = 1; o.victim[k] = 1;
+                    o.victim_eid[k] = s->eid;
+                    o.victim_pinned[k] = s->pinned;
+                    o.victim_used[k] = s->used;
+                    s->pinned = 0;
+                    if (vkt_ram_first(layer, s->eid)) vkt_ram_gave();
+                    cache_hide(m, layer, s);
+                    s->used = ++m->clock;
                 }
-                s2 = &lc->slots[lru];
-                cache_hide(m, layer, s2);
             }
         }
+        if (reservation_failed) break;   /* reservation rolled back under lock */
         c31_cache_unlock(0);
-        /* Load absent experts outside the lock. */
-        if (a_absent) {
-            m->miss++;
-            load_expert_merged(m, layer, e1, s1);
-        } else {
-            m->hits++;
+#ifdef COLI_C31_QUAL_TEST
+        if (c31_qual_after_reservation_cb) c31_qual_after_reservation_cb();
+#endif
+        /* Canonical expert access marking (outside g_pilot_mx) for both pair
+         * experts, before any load or dispatch. */
+        if (!ehit_mark(m, layer, e1) || !ehit_mark(m, layer, e2))
+            c31_fatal_sync("expert access mark", EIO, 0);
+        if (diag) c31_diag.prep_ehit_marks += 2;
+        /* Load absent experts outside the lock, publish and hold under the lock
+         * exactly as canonical expert_fetch (t_disk under lock). */
+        for (int k = 0; k < 2; k++) {
+            if (!o.absent[k]) continue;
+            int eid = k ? e2 : e1;
+            double t_read0 = now_s();
+            load_expert_merged(m, layer, eid, o.s[k]);
+            double t_read = now_s() - t_read0;
+            rc = pthread_mutex_lock(&g_pilot_mx);
+            if (rc) c31_fatal_sync("cache mutex lock", rc, 0);
+            m->t_disk += t_read;
+            cache_publish(m, layer, o.s[k], eid);
+            o.s[k]->pinned = m->is_pinned[layer * E + eid];
+            o.s[k]->used = ++m->clock;
+            slot_hold(o.s[k]); o.held[k] = 1; o.published[k] = 1;
+            if (diag) c31_diag.prep_loads++;
+            c31_cache_unlock(0);
         }
-        if (b_absent) {
-            m->miss++;
-            load_expert_merged(m, layer, e2, s2);
-        } else {
-            m->hits++;
-        }
-        /* Publish and hold absent experts. */
-        pthread_mutex_lock(&g_pilot_mx);
-        if (a_absent) {
-            cache_publish(m, layer, s1, e1);
-            s1->pinned = m->is_pinned[layer * m->c.n_experts + e1];
-            s1->used = ++m->clock;
-            slot_hold(s1);
-        }
-        if (b_absent) {
-            cache_publish(m, layer, s2, e2);
-            s2->pinned = m->is_pinned[layer * m->c.n_experts + e2];
-            s2->used = ++m->clock;
-            slot_hold(s2);
-        }
-        pthread_mutex_unlock(&g_pilot_mx);
+#ifdef COLI_C31_QUAL_TEST
+        if (c31_qual_before_dispatch_cb) c31_qual_before_dispatch_cb();
+#endif
+        /* Verify actual representation after acquiring both experts and before
+         * cooperative dispatch. */
+        rc = pthread_mutex_lock(&g_pilot_mx);
+        if (rc) c31_fatal_sync("cache mutex lock", rc, 0);
+        int ready = c31_pair_ready_locked(m, layer, e1, e2, &o, gx);
+        c31_cache_unlock(0);
+        if (!ready) { refusal = C31_REF_REPRESENTATION; break; }
         if (!c31_scratch_alloc(&a, n1, D, I) ||
             !c31_scratch_alloc(&b, n2, D, I)) {
             refusal = C31_REF_SCRATCH_OOM; break;
@@ -8933,7 +9100,7 @@ static C31Result c31_acquire_pair_attempt(Model *m, int layer, int S, int D, int
         (void)gq_fuse();
         const int *tl1 = tok + cnt[e1]; const float *wl1 = wt + cnt[e1];
         const int *tl2 = tok + cnt[e2]; const float *wl2 = wt + cnt[e2];
-        C31Helper h = {m, layer, gx, s2, x, n2, tl2, &b, D, I, 0};
+        C31Helper h = {m, layer, gx, o.s[1], x, n2, tl2, &b, D, I, 0};
         pthread_t th;
         C31_OMP_SET_NUM_THREADS(3);
 #ifdef COLI_C31_QUAL_TEST
@@ -8946,17 +9113,13 @@ static C31Result c31_acquire_pair_attempt(Model *m, int layer, int S, int D, int
             C31_OMP_SET_NUM_THREADS(prev_threads);
             refusal = C31_REF_HELPER_CREATE; break;
         }
-        int ok1 = c31_expert_body(m, layer, gx, s1, x, n1, tl1, &a, D, I);
+        int ok1 = c31_expert_body(m, layer, gx, o.s[0], x, n1, tl1, &a, D, I);
         rc = C31_PTHREAD_JOIN(th, NULL);
         if (rc) c31_fatal_sync("pthread_join", rc, 1);
         C31_OMP_SET_NUM_THREADS(prev_threads);
         if (!ok1 || !h.ok) {
             c31_scratch_free(&a); c31_scratch_free(&b);
-            if (a_absent) slot_release(s1);
-            if (b_absent) slot_release(s2);
-            if (!a_absent) slot_release(s1);
-            if (!b_absent) slot_release(s2);
-            held = 0;
+            c31_owned_release_all(&o, diag);
             if (diag) c31_diag.postdispatch_failures++;
             return C31_FAILED;
         }
@@ -8972,11 +9135,15 @@ static C31Result c31_acquire_pair_attempt(Model *m, int layer, int S, int D, int
             }
         }
         c31_scratch_free(&a); c31_scratch_free(&b);
-        if (a_absent) slot_release(s1);
-        if (b_absent) slot_release(s2);
-        if (!a_absent) slot_release(s1);
-        if (!b_absent) slot_release(s2);
-        held = 0;
+        c31_owned_release_all(&o, diag);
+#ifdef COLI_C31_QUAL_TEST
+        extern int c31_qual_pair_order[256];
+        extern int c31_qual_pair_order_count;
+        if (c31_qual_pair_order_count + 2 <= 256) {
+            c31_qual_pair_order[c31_qual_pair_order_count++] = e1;
+            c31_qual_pair_order[c31_qual_pair_order_count++] = e2;
+        }
+#endif
         *paired_e1 = e1; *paired_e2 = e2;
         if (diag) {
             c31_diag.completed_pairs++;
@@ -8989,13 +9156,8 @@ static C31Result c31_acquire_pair_attempt(Model *m, int layer, int S, int D, int
         return C31_COMPLETED;
     } while (0);
     c31_scratch_free(&a); c31_scratch_free(&b);
-    if (held) {
-        if (a_absent) slot_release(s1);
-        if (b_absent) slot_release(s2);
-        if (!a_absent) slot_release(s1);
-        if (!b_absent) slot_release(s2);
-    }
-    if (diag) c31_diag_refused(refusal);
+    c31_owned_release_all(&o, diag);
+    if (diag) { c31_diag_refused(refusal); c31_diag.prep_refusals++; }
     return C31_REFUSED;
 }
 
