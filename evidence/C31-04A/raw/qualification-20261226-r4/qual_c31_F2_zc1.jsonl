@@ -1,0 +1,6 @@
+{"kind":"check","name":"distinct_expert_ids_per_token","pass":true}
+{"kind":"check","name":"decode_reference_available","pass":true}
+{"kind":"check","name":"decode_refusal_keeps_canonical_output","pass":true}
+{"kind":"check","name":"phase_or_instrumentation_refusal","pass":true}
+{"kind":"check","name":"decode_phase_refused","pass":true}
+{"kind":"summary","scenario":"F2","fail":0,"status":"passed"}

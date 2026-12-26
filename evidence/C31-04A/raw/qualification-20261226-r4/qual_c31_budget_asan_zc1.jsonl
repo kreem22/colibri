@@ -1,0 +1,7 @@
+{"kind":"check","name":"distinct_expert_ids_per_token","pass":true}
+{"kind":"check","name":"insufficient_worker_budget_refused","pass":true}
+{"kind":"check","name":"pre_dispatch_control_did_not_access_cache_or_compute","pass":true}
+{"kind":"check","name":"all_input_bytes_preserved","pass":true}
+{"kind":"check","name":"all_routing_bytes_preserved","pass":true}
+{"kind":"check","name":"all_weight_bytes_preserved","pass":true}
+{"kind":"summary","scenario":"budget","fail":0,"status":"passed"}

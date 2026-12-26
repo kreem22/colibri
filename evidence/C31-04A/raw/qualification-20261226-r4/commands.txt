@@ -1,0 +1,287 @@
++ clang -O1 -g -fno-omit-frame-pointer -Xclang -fopenmp -I/opt/homebrew/opt/libomp/include -DC31_QUAL_BASELINE tests/qual_c31.c -o build/c31-04a/qual-c31-baseline -lm -L/opt/homebrew/opt/libomp/lib -lomp -framework Accelerate -ldl
+BUILD 0 qual-c31-baseline
++ clang -O1 -g -fno-omit-frame-pointer -Xclang -fopenmp -I/opt/homebrew/opt/libomp/include tests/qual_c31.c -o build/c31-04a/qual-c31 -lm -L/opt/homebrew/opt/libomp/lib -lomp -framework Accelerate -ldl
+BUILD 0 qual-c31
++ clang -O1 -g -fno-omit-frame-pointer -Xclang -fopenmp -I/opt/homebrew/opt/libomp/include -fsanitize=address,undefined -fno-sanitize-recover=all tests/qual_c31.c -o build/c31-04a/qual-c31-asan -lm -L/opt/homebrew/opt/libomp/lib -lomp -framework Accelerate -ldl -fsanitize=address,undefined -fno-sanitize-recover=all
+BUILD 0 qual-c31-asan
++ clang -O1 -g -fno-omit-frame-pointer -Xclang -fopenmp -I/opt/homebrew/opt/libomp/include tests/qual_c31_acquire.c -o build/c31-04a/qual-c31-acquire -lm -L/opt/homebrew/opt/libomp/lib -lomp -framework Accelerate -ldl
+BUILD 0 qual-c31-acquire
++ clang -O1 -g -fno-omit-frame-pointer -Xclang -fopenmp -I/opt/homebrew/opt/libomp/include -fsanitize=address,undefined -fno-sanitize-recover=all tests/qual_c31_acquire.c -o build/c31-04a/qual-c31-acquire-asan -lm -L/opt/homebrew/opt/libomp/lib -lomp -framework Accelerate -ldl -fsanitize=address,undefined -fno-sanitize-recover=all
+BUILD 0 qual-c31-acquire-asan
++ clang -O1 -g -fno-omit-frame-pointer -Xclang -fopenmp -I/opt/homebrew/opt/libomp/include tests/qual_c31_acquire_b.c -o build/c31-04a/qual-c31-acquire-b -lm -L/opt/homebrew/opt/libomp/lib -lomp -framework Accelerate -ldl
+BUILD 0 qual-c31-acquire-b
++ clang -O1 -g -fno-omit-frame-pointer -Xclang -fopenmp -I/opt/homebrew/opt/libomp/include -fsanitize=address,undefined -fno-sanitize-recover=all tests/qual_c31_acquire_b.c -o build/c31-04a/qual-c31-acquire-b-asan -lm -L/opt/homebrew/opt/libomp/lib -lomp -framework Accelerate -ldl -fsanitize=address,undefined -fno-sanitize-recover=all
+BUILD 0 qual-c31-acquire-b-asan
++ clang -O1 -g -fno-omit-frame-pointer -Xclang -fopenmp -I/opt/homebrew/opt/libomp/include tests/qual_c31_acquire_c.c -o build/c31-04a/qual-c31-acquire-c -lm -L/opt/homebrew/opt/libomp/lib -lomp -framework Accelerate -ldl
+BUILD 0 qual-c31-acquire-c
++ clang -O1 -g -fno-omit-frame-pointer -Xclang -fopenmp -I/opt/homebrew/opt/libomp/include -fsanitize=address,undefined -fno-sanitize-recover=all tests/qual_c31_acquire_c.c -o build/c31-04a/qual-c31-acquire-c-asan -lm -L/opt/homebrew/opt/libomp/lib -lomp -framework Accelerate -ldl -fsanitize=address,undefined -fno-sanitize-recover=all
+BUILD 0 qual-c31-acquire-c-asan
++ clang -O1 -g -fno-omit-frame-pointer -Xclang -fopenmp -I/opt/homebrew/opt/libomp/include tests/qual_c31_acquire_r1.c -o build/c31-04a/qual-c31-acquire-r1 -lm -L/opt/homebrew/opt/libomp/lib -lomp -framework Accelerate -ldl
+BUILD 0 qual-c31-acquire-r1
++ clang -O1 -g -fno-omit-frame-pointer -Xclang -fopenmp -I/opt/homebrew/opt/libomp/include -fsanitize=address,undefined -fno-sanitize-recover=all tests/qual_c31_acquire_r1.c -o build/c31-04a/qual-c31-acquire-r1-asan -lm -L/opt/homebrew/opt/libomp/lib -lomp -framework Accelerate -ldl -fsanitize=address,undefined -fno-sanitize-recover=all
+BUILD 0 qual-c31-acquire-r1-asan
++ ./build/c31-04a/qual-c31-baseline ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 baseline-reference_generation
++ ./build/c31-04a/qual-c31-baseline ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference decode
+EXIT 0 baseline-decode_reference
++ ./build/c31-04a/qual-c31-baseline ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference exact
+EXIT 0 baseline-exact_reference
++ env Q36_GQ_ZC=0 ./build/c31-04a/qual-c31 A ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_A_zc0
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 ./build/c31-04a/qual-c31-asan A ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_A_asan_zc0
++ env Q36_GQ_ZC=1 ./build/c31-04a/qual-c31 A ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_A_zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 ./build/c31-04a/qual-c31-asan A ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_A_asan_zc1
++ env Q36_GQ_ZC=0 ./build/c31-04a/qual-c31 A0 ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_A0_zc0
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 ./build/c31-04a/qual-c31-asan A0 ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_A0_asan_zc0
++ env Q36_GQ_ZC=1 ./build/c31-04a/qual-c31 A0 ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_A0_zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 ./build/c31-04a/qual-c31-asan A0 ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_A0_asan_zc1
++ env Q36_GQ_ZC=0 ./build/c31-04a/qual-c31 B ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_B_zc0
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 ./build/c31-04a/qual-c31-asan B ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_B_asan_zc0
++ env Q36_GQ_ZC=1 ./build/c31-04a/qual-c31 B ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_B_zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 ./build/c31-04a/qual-c31-asan B ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_B_asan_zc1
++ env Q36_GQ_ZC=0 ./build/c31-04a/qual-c31 C ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_C_zc0
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 ./build/c31-04a/qual-c31-asan C ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_C_asan_zc0
++ env Q36_GQ_ZC=1 ./build/c31-04a/qual-c31 C ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_C_zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 ./build/c31-04a/qual-c31-asan C ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_C_asan_zc1
++ env Q36_GQ_ZC=0 ./build/c31-04a/qual-c31 D ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_D_zc0
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 ./build/c31-04a/qual-c31-asan D ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_D_asan_zc0
++ env Q36_GQ_ZC=1 ./build/c31-04a/qual-c31 D ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_D_zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 ./build/c31-04a/qual-c31-asan D ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_D_asan_zc1
++ env Q36_GQ_ZC=0 ./build/c31-04a/qual-c31 E ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_E_zc0
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 ./build/c31-04a/qual-c31-asan E ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_E_asan_zc0
++ env Q36_GQ_ZC=1 ./build/c31-04a/qual-c31 E ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_E_zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 ./build/c31-04a/qual-c31-asan E ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_E_asan_zc1
++ env Q36_GQ_ZC=0 ./build/c31-04a/qual-c31 F ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_F_zc0
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 ./build/c31-04a/qual-c31-asan F ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_F_asan_zc0
++ env Q36_GQ_ZC=1 ./build/c31-04a/qual-c31 F ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_F_zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 ./build/c31-04a/qual-c31-asan F ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_F_asan_zc1
++ env Q36_GQ_ZC=0 ./build/c31-04a/qual-c31 F2 ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_F2_zc0
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 ./build/c31-04a/qual-c31-asan F2 ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_F2_asan_zc0
++ env Q36_GQ_ZC=1 ./build/c31-04a/qual-c31 F2 ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_F2_zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 ./build/c31-04a/qual-c31-asan F2 ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_F2_asan_zc1
++ env Q36_GQ_ZC=0 ./build/c31-04a/qual-c31 N ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_N_zc0
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 ./build/c31-04a/qual-c31-asan N ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_N_asan_zc0
++ env Q36_GQ_ZC=1 ./build/c31-04a/qual-c31 N ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_N_zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 ./build/c31-04a/qual-c31-asan N ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_N_asan_zc1
++ env Q36_GQ_ZC=0 ./build/c31-04a/qual-c31 SW ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_SW_zc0
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 ./build/c31-04a/qual-c31-asan SW ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_SW_asan_zc0
++ env Q36_GQ_ZC=1 ./build/c31-04a/qual-c31 SW ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_SW_zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 ./build/c31-04a/qual-c31-asan SW ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_SW_asan_zc1
++ env Q36_GQ_ZC=0 ./build/c31-04a/qual-c31 G ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_G_zc0
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 ./build/c31-04a/qual-c31-asan G ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_G_asan_zc0
++ env Q36_GQ_ZC=1 ./build/c31-04a/qual-c31 G ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_G_zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 ./build/c31-04a/qual-c31-asan G ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_G_asan_zc1
++ env Q36_GQ_ZC=0 ./build/c31-04a/qual-c31 H ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_H_zc0
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 ./build/c31-04a/qual-c31-asan H ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_H_asan_zc0
++ env Q36_GQ_ZC=1 ./build/c31-04a/qual-c31 H ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_H_zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 ./build/c31-04a/qual-c31-asan H ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_H_asan_zc1
++ env Q36_GQ_ZC=0 ./build/c31-04a/qual-c31 helper-create ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_helper-create_zc0
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 ./build/c31-04a/qual-c31-asan helper-create ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_helper-create_asan_zc0
++ env Q36_GQ_ZC=1 ./build/c31-04a/qual-c31 helper-create ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_helper-create_zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 ./build/c31-04a/qual-c31-asan helper-create ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_helper-create_asan_zc1
++ env Q36_GQ_ZC=0 ./build/c31-04a/qual-c31 no-diag ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_no-diag_zc0
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 ./build/c31-04a/qual-c31-asan no-diag ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_no-diag_asan_zc0
++ env Q36_GQ_ZC=1 ./build/c31-04a/qual-c31 no-diag ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_no-diag_zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 ./build/c31-04a/qual-c31-asan no-diag ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_no-diag_asan_zc1
++ env Q36_GQ_ZC=0 ./build/c31-04a/qual-c31 exact ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_exact_zc0
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 ./build/c31-04a/qual-c31-asan exact ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_exact_asan_zc0
++ env Q36_GQ_ZC=1 ./build/c31-04a/qual-c31 exact ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_exact_zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 ./build/c31-04a/qual-c31-asan exact ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_exact_asan_zc1
++ env Q36_GQ_ZC=0 ./build/c31-04a/qual-c31 representation ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_representation_zc0
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 ./build/c31-04a/qual-c31-asan representation ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_representation_asan_zc0
++ env Q36_GQ_ZC=1 ./build/c31-04a/qual-c31 representation ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_representation_zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 ./build/c31-04a/qual-c31-asan representation ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_representation_asan_zc1
++ env Q36_GQ_ZC=0 ./build/c31-04a/qual-c31 nested ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_nested_zc0
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 ./build/c31-04a/qual-c31-asan nested ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_nested_asan_zc0
++ env Q36_GQ_ZC=1 ./build/c31-04a/qual-c31 nested ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_nested_zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 ./build/c31-04a/qual-c31-asan nested ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_nested_asan_zc1
++ env Q36_GQ_ZC=0 ./build/c31-04a/qual-c31 budget ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_budget_zc0
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 ./build/c31-04a/qual-c31-asan budget ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_budget_asan_zc0
++ env Q36_GQ_ZC=1 ./build/c31-04a/qual-c31 budget ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_budget_zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 ./build/c31-04a/qual-c31-asan budget ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_budget_asan_zc1
++ env Q36_GQ_ZC=0 ./build/c31-04a/qual-c31 busy ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_busy_zc0
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 ./build/c31-04a/qual-c31-asan busy ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_busy_asan_zc0
++ env Q36_GQ_ZC=1 ./build/c31-04a/qual-c31 busy ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_busy_zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 ./build/c31-04a/qual-c31-asan busy ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_busy_asan_zc1
++ env Q36_GQ_ZC=0 ./build/c31-04a/qual-c31 queued ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_queued_zc0
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 ./build/c31-04a/qual-c31-asan queued ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_queued_asan_zc0
++ env Q36_GQ_ZC=1 ./build/c31-04a/qual-c31 queued ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_queued_zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 ./build/c31-04a/qual-c31-asan queued ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_queued_asan_zc1
++ env Q36_GQ_ZC=0 ./build/c31-04a/qual-c31 observer ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_observer_zc0
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 ./build/c31-04a/qual-c31-asan observer ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_observer_asan_zc0
++ env Q36_GQ_ZC=1 ./build/c31-04a/qual-c31 observer ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_observer_zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 ./build/c31-04a/qual-c31-asan observer ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_observer_asan_zc1
++ env Q36_GQ_ZC=0 ./build/c31-04a/qual-c31 scratch-bound ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_scratch-bound_zc0
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 ./build/c31-04a/qual-c31-asan scratch-bound ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_scratch-bound_asan_zc0
++ env Q36_GQ_ZC=1 ./build/c31-04a/qual-c31 scratch-bound ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_scratch-bound_zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 ./build/c31-04a/qual-c31-asan scratch-bound ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_scratch-bound_asan_zc1
++ env Q36_GQ_ZC=0 ./build/c31-04a/qual-c31 postfail ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_postfail_zc0
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 ./build/c31-04a/qual-c31-asan postfail ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_postfail_asan_zc0
++ env Q36_GQ_ZC=1 ./build/c31-04a/qual-c31 postfail ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_postfail_zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 ./build/c31-04a/qual-c31-asan postfail ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_postfail_asan_zc1
++ env Q36_GQ_ZC=0 ./build/c31-04a/qual-c31 act-fail ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_act-fail_zc0
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 ./build/c31-04a/qual-c31-asan act-fail ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_act-fail_asan_zc0
++ env Q36_GQ_ZC=1 ./build/c31-04a/qual-c31 act-fail ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_act-fail_zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 ./build/c31-04a/qual-c31-asan act-fail ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_act-fail_asan_zc1
++ env Q36_GQ_ZC=0 ./build/c31-04a/qual-c31 join-fail ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXPECTED_FAILURE 1 qual_c31_join-fail_zc0 marker=pthread_join failed
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 ./build/c31-04a/qual-c31-asan join-fail ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXPECTED_FAILURE 1 qual_c31_join-fail_asan_zc0 marker=pthread_join failed
++ env Q36_GQ_ZC=1 ./build/c31-04a/qual-c31 join-fail ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXPECTED_FAILURE 1 qual_c31_join-fail_zc1 marker=pthread_join failed
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 ./build/c31-04a/qual-c31-asan join-fail ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXPECTED_FAILURE 1 qual_c31_join-fail_asan_zc1 marker=pthread_join failed
++ env Q36_GQ_ZC=0 ./build/c31-04a/qual-c31 fatal-body ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXPECTED_FAILURE 1 qual_c31_fatal-body_zc0 marker=dispatched pair failed
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 ./build/c31-04a/qual-c31-asan fatal-body ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXPECTED_FAILURE 1 qual_c31_fatal-body_asan_zc0 marker=dispatched pair failed
++ env Q36_GQ_ZC=1 ./build/c31-04a/qual-c31 fatal-body ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXPECTED_FAILURE 1 qual_c31_fatal-body_zc1 marker=dispatched pair failed
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 ./build/c31-04a/qual-c31-asan fatal-body ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXPECTED_FAILURE 1 qual_c31_fatal-body_asan_zc1 marker=dispatched pair failed
++ env Q36_GQ_ZC=0 ./build/c31-04a/qual-c31 wbudget ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_wbudget_zc0
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 ./build/c31-04a/qual-c31-asan wbudget ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_wbudget_asan_zc0
++ env Q36_GQ_ZC=1 ./build/c31-04a/qual-c31 wbudget ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_wbudget_zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 ./build/c31-04a/qual-c31-asan wbudget ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_wbudget_asan_zc1
++ env OMP_THREAD_LIMIT=5 OMP_NUM_THREADS=6 Q36_GQ_ZC=0 ./build/c31-04a/qual-c31 wbudget-limit ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_wbudget-limit_zc0
++ env OMP_THREAD_LIMIT=5 OMP_NUM_THREADS=6 ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 ./build/c31-04a/qual-c31-asan wbudget-limit ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_wbudget-limit_asan_zc0
++ env OMP_THREAD_LIMIT=5 OMP_NUM_THREADS=6 Q36_GQ_ZC=1 ./build/c31-04a/qual-c31 wbudget-limit ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_wbudget-limit_zc1
++ env OMP_THREAD_LIMIT=5 OMP_NUM_THREADS=6 ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 ./build/c31-04a/qual-c31-asan wbudget-limit ../evidence/C31-04A/raw/qualification-20261226-r4/c31-reference
+EXIT 0 qual_c31_wbudget-limit_asan_zc1
++ env Q36_GQ_ZC=0 ./build/c31-04a/qual-c31-acquire
+EXIT 0 qual-c31-acquire_zc0
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 ./build/c31-04a/qual-c31-acquire-asan
+EXIT 0 qual-c31-acquire_asan_zc0
++ env Q36_GQ_ZC=1 ./build/c31-04a/qual-c31-acquire
+EXIT 0 qual-c31-acquire_zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 ./build/c31-04a/qual-c31-acquire-asan
+EXIT 0 qual-c31-acquire_asan_zc1
++ env Q36_GQ_ZC=0 ./build/c31-04a/qual-c31-acquire-b
+EXIT 0 qual-c31-acquire-b_zc0
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 ./build/c31-04a/qual-c31-acquire-b-asan
+EXIT 0 qual-c31-acquire-b_asan_zc0
++ env Q36_GQ_ZC=1 ./build/c31-04a/qual-c31-acquire-b
+EXIT 0 qual-c31-acquire-b_zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 ./build/c31-04a/qual-c31-acquire-b-asan
+EXIT 0 qual-c31-acquire-b_asan_zc1
++ env Q36_GQ_ZC=0 ./build/c31-04a/qual-c31-acquire-c
+EXIT 0 qual-c31-acquire-c_zc0
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 ./build/c31-04a/qual-c31-acquire-c-asan
+EXIT 0 qual-c31-acquire-c_asan_zc0
++ env Q36_GQ_ZC=1 ./build/c31-04a/qual-c31-acquire-c
+EXIT 0 qual-c31-acquire-c_zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 ./build/c31-04a/qual-c31-acquire-c-asan
+EXIT 0 qual-c31-acquire-c_asan_zc1
++ env Q36_GQ_ZC=0 ./build/c31-04a/qual-c31-acquire-r1
+EXIT 0 qual-c31-acquire-r1_zc0
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 ./build/c31-04a/qual-c31-acquire-r1-asan
+EXIT 0 qual-c31-acquire-r1_asan_zc0
++ env Q36_GQ_ZC=1 ./build/c31-04a/qual-c31-acquire-r1
+EXIT 0 qual-c31-acquire-r1_zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 ./build/c31-04a/qual-c31-acquire-r1-asan
+EXIT 0 qual-c31-acquire-r1_asan_zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 ./build/c31-04a/qual-c31-acquire-r1-asan --second-allocation-control
+EXIT 0 r1_second_allocation_asan_cleanup_accounting
+SHA256SUMS 0

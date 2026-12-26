@@ -1,0 +1,4 @@
+{"kind":"check","name":"distinct_expert_ids_per_token","pass":true}
+{"kind":"check","name":"cache_residency_refusal","pass":true}
+{"kind":"check","name":"provisional_refusal_did_not_change_cache","pass":true}
+{"kind":"summary","scenario":"G","fail":0,"status":"passed"}

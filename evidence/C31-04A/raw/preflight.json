@@ -1,0 +1,118 @@
+{
+  "preflight": "passed",
+  "live_campaign_initialized": false,
+  "launches_consumed": 0,
+  "future_launch_budget": 2,
+  "identity": {
+    "head": "777ca8c2c04fc6d01d967ac71f26883795f0b4f0",
+    "engine_revision": "777ca8c2c04fc6d01d967ac71f26883795f0b4f0",
+    "engine_sha256": "00a2e07cb862bc4f4622dcff624e544e21cd20c9c6107411f0740caaefc1436e",
+    "client_sha256": "6a972b60ea7de9e2055e9866673201b1de34d3f9c1577b803fb20eebdd5154c0",
+    "workload_sha256": "b63140312e1f1e611400550bf3dfc1b932c0660d9e47a628dd1fac30905e156f",
+    "gguf_sha256": "627e2b05f83088448e27861ec392d56efc2b178783cae5adfa4ad2d988441203",
+    "gguf_metadata_sha256": "f15935ce8232f13ee96dcd6026edb58322d1f28955ce986ba9a5876c36b327e0",
+    "canonical_manifest_sha256": "92d75c893251a2d79712b38f0439f52c10fd3ef0c55a637a192305b72bc41b83",
+    "canonical_output_identity": [
+      {
+        "artifact_id": "req-01-pattern",
+        "prompt_sha256": "71ebabf32f60dac8327825ce805ab2fb6df483114be2654147972f08a641e152",
+        "content_sha256": "bd5d50786786578baad3b692aab58bc62994ec8e2445c6efc4fe6300230aa644",
+        "usage": {
+          "completion_tokens": 192,
+          "prompt_tokens": 560,
+          "total_tokens": 752
+        },
+        "finish_reason": "length"
+      },
+      {
+        "artifact_id": "req-02-pattern",
+        "prompt_sha256": "c64116a6aea30c1e798de7ee9dccc7b227676cd457ec1062771899bfd0bdd24c",
+        "content_sha256": "bd5d50786786578baad3b692aab58bc62994ec8e2445c6efc4fe6300230aa644",
+        "usage": {
+          "completion_tokens": 192,
+          "prompt_tokens": 560,
+          "total_tokens": 752
+        },
+        "finish_reason": "length"
+      },
+      {
+        "artifact_id": "req-03-pattern",
+        "prompt_sha256": "1cb2fe8b583e764310fe5e26b0eeab718585da954eba0bcb44dda290f272d449",
+        "content_sha256": "bd5d50786786578baad3b692aab58bc62994ec8e2445c6efc4fe6300230aa644",
+        "usage": {
+          "completion_tokens": 192,
+          "prompt_tokens": 560,
+          "total_tokens": 752
+        },
+        "finish_reason": "length"
+      },
+      {
+        "artifact_id": "req-04-natural",
+        "prompt_sha256": "0e0399d86e7a8bfcad94b667719736c7a1a40168c2515fb25f68e614676976c7",
+        "content_sha256": "9650d0d6783c3c4f42bceb29e1a36ed6a037b0c64fb8dd96a18e67b0d900349b",
+        "usage": {
+          "completion_tokens": 96,
+          "prompt_tokens": 73,
+          "total_tokens": 169
+        },
+        "finish_reason": "length"
+      },
+      {
+        "artifact_id": "req-05-natural",
+        "prompt_sha256": "31fdfe27cba3eac7cf3182b43a55b7bf282a6d88106feb5d5c301d70c7648432",
+        "content_sha256": "84f8a1ed7166d95cb50c9b82334cd864fd7c875e1e5015a6caf7658240ccad13",
+        "usage": {
+          "completion_tokens": 96,
+          "prompt_tokens": 73,
+          "total_tokens": 169
+        },
+        "finish_reason": "length"
+      }
+    ],
+    "model_files": {
+      "tokenizer_config.json": "83296eb234364ec856e41d56d7db433613744bb8e273d7aa0dc6e46320b36f7b",
+      ".coli_analysis.json": "332aed390df84af5729aa0261d604b3b3b2b2ccd57573d89141c5ccee87b1d98",
+      "config.json": "264950fd24740fe57bf451737bf31bf423210a9d8d9949718b2289ecc3016096",
+      "tokenizer.json": "aef33b834eb88f4b341793dea22e04777dad152cc02a144ffb238d15e4d14e10",
+      "generation_config.json": "6e897dde5bfdeeeb17a99b54ea625774d91a031d6e27b6e61a87a28988e1b5cc",
+      "gguf.json": "f15935ce8232f13ee96dcd6026edb58322d1f28955ce986ba9a5876c36b327e0"
+    },
+    "cache_files": {
+      "pfx_f715544bba2081dc88ad5cf57708ed84.bin": "dbd23ba2e2b564ac6e2f52a2e98023b3d9abda89fc2186b9d17bb125576026fb",
+      "pfx_9ecbc2aa7191b0704745d9391640e0f8.bin": "981c82d9077e3875609f22772f666091930f27330aa0cb33eeafb29fee08e7f4",
+      "pfx_efcd1c5fbea574c234f68f7bbbc6a10a.bin": "47e8b699d59f5c840144bd6d368139b4aa8eff2a057b53c88e2d13d4e769b65e",
+      "pfx_db5d84a22f43bab25762fbb7987a671a.bin": "0c8ff7ac613b55a6f9a80e55172fc468d7ccb9f9c818127bf630b1ecf28bde18",
+      "pfx_4e7c6e856e33289c9e00e5eb7a7956e4.bin": "b51d5c800c51c7c5bfb4c218bb62a0240df57ea36967fc4da71bcef4b3c33c7f",
+      "pfx_51bfaa20c73c9703bf2d3e51be232d7b.bin": "472f16cf4496fa3dd5e8bef6c06a931889ed2c2aaa1a5bf7b1229201a1d3b8c7",
+      "pfx_a076c2e0daf46e6431aa59e576eaebfc.bin": "d4f4b27a4bbcbbfc748bcd678ded8031d13f0212d37e31ff7cbfabba0b658973",
+      "pfx_b27a8c87449fb693cff5eda731ef438b.bin": "ad79962a55e1382ba57a2db4632c4c26b1d57ab57bdac84685c336613bd93fd0"
+    },
+    "configuration": {
+      "COLI_C31_DIAG": "1",
+      "COLI_ENGINE": "/Users/creemac/colibri/Colibri-Research-Archive/C31-04A/build/qwen36-experimental",
+      "OMP_NUM_THREADS": "6",
+      "Q36_MTP": "0",
+      "COLI_LOOKUP": "1",
+      "COLI_LOOKUP_DRAFTS": "5",
+      "COLI_SPEC_GATE": "1",
+      "COLI_PROMPT_CACHE": "0",
+      "COLI_KV_SLOTS": "1",
+      "COLI_TIMERS": "0",
+      "PYTHONPATH": "/Users/creemac/colibri/worktrees/c31-01a"
+    },
+    "experiment_switch_matrix": {
+      "A": {
+        "COLI_C31_DRY": "0",
+        "COLI_C31_ACQUIRE": "0"
+      },
+      "B": {
+        "COLI_C31_DRY": "1",
+        "COLI_C31_ACQUIRE": "1"
+      }
+    },
+    "future_launch_budget": 2,
+    "reference_runner_sha256": "ba830782b742c3467c1924cdfbcc416f886ed89ce2e20663e1de194eb0b3b895",
+    "runner_sha256": "8016ae88e7a7b75c7209820c90e7dc399b5b732e04e31b0331311432322893a4",
+    "gateway_entry_sha256": "26c573c53187ff3e7120db4e885a93fa16d4ce677f7113453f01c37bd1628187"
+  }
+}

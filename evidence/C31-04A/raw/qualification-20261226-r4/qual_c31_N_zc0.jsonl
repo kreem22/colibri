@@ -1,0 +1,8 @@
+{"kind":"check","name":"distinct_expert_ids_per_token","pass":true}
+{"kind":"check","name":"refusal_keeps_canonical_output","pass":true}
+{"kind":"check","name":"phase_or_instrumentation_refusal","pass":true}
+{"kind":"check","name":"instrumentation_refused","pass":true}
+{"kind":"check","name":"all_input_bytes_preserved","pass":true}
+{"kind":"check","name":"all_routing_bytes_preserved","pass":true}
+{"kind":"check","name":"all_weight_bytes_preserved","pass":true}
+{"kind":"summary","scenario":"N","fail":0,"status":"passed"}

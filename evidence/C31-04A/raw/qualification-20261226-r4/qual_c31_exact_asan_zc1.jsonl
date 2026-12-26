@@ -1,0 +1,5 @@
+{"kind":"check","name":"distinct_expert_ids_per_token","pass":true}
+{"kind":"check","name":"exact_reference_available","pass":true}
+{"kind":"check","name":"exact_mode_refused_before_dispatch","pass":true}
+{"kind":"check","name":"exact_mode_canonical_output","pass":true}
+{"kind":"summary","scenario":"exact","fail":0,"status":"passed"}

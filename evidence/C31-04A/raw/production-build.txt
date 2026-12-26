@@ -1,0 +1,28 @@
+COMMAND: cd c && clang -O3 -Xclang -fopenmp -I/opt/homebrew/opt/libomp/include -Wall -Wextra -Wno-unused-parameter -Wno-misleading-indentation -Wno-unused-function qwen36.c -o "$HOME/colibri/Colibri-Research-Archive/C31-04A/build/qwen36-experimental" -lm -L/opt/homebrew/opt/libomp/lib -lomp -framework Accelerate
+qwen36.c:6766:13: warning: 'cblas_sgemm' is deprecated: first deprecated in macOS 13.3 - An updated CBLAS interface supporting ILP64 is available.  Please compile with -DACCELERATE_NEW_LAPACK to access the new headers and -DACCELERATE_LAPACK_ILP64 for ILP64 support. [-Wdeprecated-declarations]
+ 6766 |             cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans, rb, ncol, hd,
+      |             ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks/vecLib.framework/Headers/cblas.h:610:6: note: 'cblas_sgemm' has been explicitly marked deprecated here
+  610 | void cblas_sgemm(const enum CBLAS_ORDER __Order,
+      |      ^
+qwen36.c:6800:13: warning: 'cblas_sgemm' is deprecated: first deprecated in macOS 13.3 - An updated CBLAS interface supporting ILP64 is available.  Please compile with -DACCELERATE_NEW_LAPACK to access the new headers and -DACCELERATE_LAPACK_ILP64 for ILP64 support. [-Wdeprecated-declarations]
+ 6800 |             cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans, rb, kvd, ncol,
+      |             ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks/vecLib.framework/Headers/cblas.h:610:6: note: 'cblas_sgemm' has been explicitly marked deprecated here
+  610 | void cblas_sgemm(const enum CBLAS_ORDER __Order,
+      |      ^
+qwen36.c:459:12: warning: unused variable 'g_iq2_zc_state' [-Wunused-variable]
+  459 | static int g_iq2_zc_state = -1;
+      |            ^~~~~~~~~~~~~~
+qwen36.c:460:12: warning: unused variable 'g_iq2_zc_intervals' [-Wunused-variable]
+  460 | static int g_iq2_zc_intervals, g_iq2_zc_failed;
+      |            ^~~~~~~~~~~~~~~~~~
+qwen36.c:460:32: warning: unused variable 'g_iq2_zc_failed' [-Wunused-variable]
+  460 | static int g_iq2_zc_intervals, g_iq2_zc_failed;
+      |                                ^~~~~~~~~~~~~~~
+qwen36.c:461:15: warning: unused variable 'g_iq2_zc_bytes' [-Wunused-variable]
+  461 | static size_t g_iq2_zc_bytes;
+      |               ^~~~~~~~~~~~~~
+6 warnings generated.
+EXIT: 0
+00a2e07cb862bc4f4622dcff624e544e21cd20c9c6107411f0740caaefc1436e  /Users/creemac/colibri/Colibri-Research-Archive/C31-04A/build/qwen36-experimental

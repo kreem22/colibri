@@ -1,0 +1,10 @@
+{"kind":"check","name":"distinct_expert_ids_per_token","pass":true}
+{"kind":"check","name":"gq_act_set_failure_is_postdispatch_failure","pass":true}
+{"kind":"check","name":"gq_act_set_partial_allocations_released","pass":true}
+{"kind":"check","name":"gq_act_allocation_tracker_complete","pass":true}
+{"kind":"check","name":"gq_act_set_slot_holds_released","pass":true}
+{"kind":"check","name":"gq_act_set_failure_does_not_accumulate_or_replay","pass":true}
+{"kind":"check","name":"all_input_bytes_preserved","pass":true}
+{"kind":"check","name":"all_routing_bytes_preserved","pass":true}
+{"kind":"check","name":"all_weight_bytes_preserved","pass":true}
+{"kind":"summary","scenario":"act-fail","fail":0,"status":"passed"}

@@ -1,0 +1,8 @@
+{"kind":"check","name":"distinct_expert_ids_per_token","pass":true}
+{"kind":"check","name":"helper_creation_refusal_fallback_output","pass":true}
+{"kind":"check","name":"helper_creation_refusal_releases_provisional_state","pass":true}
+{"kind":"check","name":"helper_creation_refusal_accounting","pass":true}
+{"kind":"check","name":"all_input_bytes_preserved","pass":true}
+{"kind":"check","name":"all_routing_bytes_preserved","pass":true}
+{"kind":"check","name":"all_weight_bytes_preserved","pass":true}
+{"kind":"summary","scenario":"helper-create","fail":0,"status":"passed"}
