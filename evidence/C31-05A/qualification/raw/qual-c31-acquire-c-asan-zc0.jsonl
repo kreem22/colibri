@@ -1,0 +1,15 @@
+{"kind":"c31_acquire_c_qualification","baseline":"e2b7c87d"}
+{"kind":"check","name":"f01_cap1_refuse","pass":true}
+{"kind":"check","name":"f01_cap2_B_lru_refuse","pass":true}
+{"kind":"check","name":"f01_cap2_B_recent_admit","pass":true}
+{"kind":"check","name":"f02_acquire_completed","pass":true}
+{"kind":"check","name":"f02_acquire_e1_e2","pass":true}
+{"kind":"check","name":"f03_accounting_one_miss_each","pass":true}
+{"kind":"check","name":"f02_output_finite","pass":true}
+{"kind":"check","name":"f02_pair_published","pass":true}
+{"kind":"check","name":"f02_pair_released","pass":true}
+{"kind":"check","name":"f05_moe_gq_run_byte_identical","pass":true}
+{"kind":"check","name":"f04_postdispatch_failure_returns_failed","pass":true}
+{"kind":"check","name":"f04_postdispatch_failure_no_partial_accumulation","pass":true}
+{"kind":"check","name":"f04_postdispatch_failure_released","pass":true}
+{"kind":"summary","failures":0}

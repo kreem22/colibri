@@ -1,0 +1,26 @@
+PASS python3 c/tests/test_c31_opportunity.py
+PASS clang normal qual_c31_acquire
+PASS clang ASan/UBSan qual_c31_acquire
+PASS clang normal qual_c31_acquire_b
+PASS clang ASan/UBSan qual_c31_acquire_b
+PASS clang normal qual_c31_acquire_c
+PASS clang ASan/UBSan qual_c31_acquire_c
+PASS clang normal qual_c31_acquire_r1
+PASS clang ASan/UBSan qual_c31_acquire_r1
+PASS normal qual_c31_acquire Q36_GQ_ZC=0
+PASS fail-fast ASan/UBSan qual_c31_acquire Q36_GQ_ZC=0
+PASS normal qual_c31_acquire Q36_GQ_ZC=1
+PASS fail-fast ASan/UBSan qual_c31_acquire Q36_GQ_ZC=1
+PASS normal qual_c31_acquire_b Q36_GQ_ZC=0
+PASS fail-fast ASan/UBSan qual_c31_acquire_b Q36_GQ_ZC=0
+PASS normal qual_c31_acquire_b Q36_GQ_ZC=1
+PASS fail-fast ASan/UBSan qual_c31_acquire_b Q36_GQ_ZC=1
+PASS normal qual_c31_acquire_c Q36_GQ_ZC=0
+PASS fail-fast ASan/UBSan qual_c31_acquire_c Q36_GQ_ZC=0
+PASS normal qual_c31_acquire_c Q36_GQ_ZC=1
+PASS fail-fast ASan/UBSan qual_c31_acquire_c Q36_GQ_ZC=1
+PASS normal qual_c31_acquire_r1 Q36_GQ_ZC=0
+PASS fail-fast ASan/UBSan qual_c31_acquire_r1 Q36_GQ_ZC=0
+PASS normal qual_c31_acquire_r1 Q36_GQ_ZC=1
+PASS fail-fast ASan/UBSan qual_c31_acquire_r1 Q36_GQ_ZC=1
+PASS executable SHA256 inventory

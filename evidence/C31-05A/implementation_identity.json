@@ -1,0 +1,21 @@
+{
+  "assignment": "C31-05A",
+  "repository": "kreem22/colibri",
+  "branch": "exp/c31-01-cooperative-prefill",
+  "authorized_baseline": "eca59439635210c42d53e716e35d756515b4b96a",
+  "implementation_commit": "62dfc385e9d6690ca3936b955478874c4a9e38c4",
+  "engineering_agent": "GitHub Copilot coding agent in a local project session",
+  "actual_engineering_model_id": "Unavailable; Auto routing does not expose the selected model ID in this session",
+  "provider": "GitHub Copilot Auto routing; underlying model provider unavailable",
+  "runtime_harness": "GitHub Copilot App local CLI project session on macOS",
+  "reasoning_mode": "Auto; underlying reasoning mode unavailable",
+  "session": "c41bae9e-1388-4e59-9288-0b2cce8ad0fc",
+  "protected_revisions": {
+    "feature-C30E-CCTV": "0c6f18b4a2b3286a69a0f51d4952a1166cecf7b5",
+    "review/C30E-F01-ownership": "9b8a4ad8a7c8f289f21fece444238a43fee6e1d3",
+    "exp/pre-c31-05-phase-workers": "2b468176c9ac0368370fbbc700b426a593185887"
+  },
+  "model_launches_consumed": 0,
+  "metal_dispatches_consumed": 0,
+  "performance_qualification": false
+}
