@@ -8076,6 +8076,10 @@ typedef struct {
     unsigned long long width_samples, first_width_total, second_width_total;
     int first_width_min, first_width_max, second_width_min, second_width_max;
     unsigned long long structural_candidates, selected_pair_samples;
+    unsigned long long adjacent_calls, adjacent_prefill, adjacent_unsupported;
+    unsigned long long adjacent_no_candidate, adjacent_with_candidate;
+    unsigned long long selected_prefix, selected_later;
+    unsigned long long completed_prefix, completed_later;
     unsigned long long selected_position_total, selected_preceding_total;
     unsigned long long selected_following_total;
     int selected_position_min, selected_position_max;
@@ -8334,7 +8338,12 @@ static void c31_diag_report(void) {
             "\"preparation\":{\"ehit_marks\":%llu,\"hits\":%llu,\"misses\":%llu,"
             "\"loads\":%llu,\"refusals\":%llu,\"rollbacks\":%llu,"
             "\"owned_releases\":%llu,\"elapsed_ms\":%.3f,"
-            "\"timed_attempts\":%llu},\"refusal_reasons\":{",
+            "\"timed_attempts\":%llu},"
+            "\"adjacent_coverage\":{\"grouped_calls\":%llu,\"prefill_calls\":%llu,"
+            "\"unsupported_calls\":%llu,\"without_candidates\":%llu,"
+            "\"with_candidates\":%llu,\"selected_prefix\":%llu,"
+            "\"selected_later\":%llu,\"completed_prefix\":%llu,"
+            "\"completed_later\":%llu},\"refusal_reasons\":{",
             c31_diag.attempts, c31_diag.completed_pairs,
             c31_diag.cooperative_groups,
             c31_diag.canonical_before_pair_groups,
@@ -8358,7 +8367,12 @@ static void c31_diag_report(void) {
             c31_diag.prep_ehit_marks, c31_diag.prep_hits, c31_diag.prep_misses,
             c31_diag.prep_loads, c31_diag.prep_refusals, c31_diag.prep_rollbacks,
             c31_diag.prep_owned_releases, c31_diag.prep_elapsed_ms,
-            c31_diag.prep_time_samples);
+            c31_diag.prep_time_samples,
+            c31_diag.adjacent_calls, c31_diag.adjacent_prefill,
+            c31_diag.adjacent_unsupported, c31_diag.adjacent_no_candidate,
+            c31_diag.adjacent_with_candidate, c31_diag.selected_prefix,
+            c31_diag.selected_later, c31_diag.completed_prefix,
+            c31_diag.completed_later);
     for (int i = 0; i < C31_REF_COUNT; i++)
         fprintf(stderr, "%s\"%s\":%llu", i ? "," : "",
                 c31_refusal_names[i], c31_diag.refusal[i]);
@@ -8867,6 +8881,9 @@ static C31PairSelection c31_select_adjacent_pair(Model *m, int layer, int D, int
     if (diag) {
         c31_diag.structural_candidates += (unsigned)selected.candidates;
         if (selected.e1 >= 0) {
+            c31_diag.adjacent_with_candidate++;
+            if (selected.position == 0) c31_diag.selected_prefix++;
+            else c31_diag.selected_later++;
             if (!c31_diag.selected_pair_samples ||
                 selected.position < c31_diag.selected_position_min)
                 c31_diag.selected_position_min = selected.position;
@@ -8889,7 +8906,7 @@ static C31PairSelection c31_select_adjacent_pair(Model *m, int layer, int D, int
             c31_diag.selected_preceding_total += (unsigned)selected.preceding;
             c31_diag.selected_following_total += (unsigned)selected.following;
             c31_diag.selected_pair_samples++;
-        }
+        } else c31_diag.adjacent_no_candidate++;
     }
     return selected;
 }
@@ -9426,7 +9443,14 @@ static void moe_gq_run(Model *m, int layer, const float *x, int S, float *out, c
     if (c31_dry && c31_policy != C31_PAIR_INVALID &&
         c31_policy == C31_PAIR_ADJACENT && c31_acquire) {
         c31_adjacent = 1;
-        c31_selection = c31_select_adjacent_pair(m, layer, D, I, cnt, c31_diag_on());
+        int diag = c31_diag_on();
+        if (diag) {
+            c31_diag.adjacent_calls++;
+            if (_pref) c31_diag.adjacent_prefill++;
+            else c31_diag.adjacent_unsupported++;
+        }
+        if (_pref)
+            c31_selection = c31_select_adjacent_pair(m, layer, D, I, cnt, diag);
     } else if (c31_dry && c31_policy != C31_PAIR_INVALID) {
         if (c31_acquire)
             c31_result = c31_acquire_pair_attempt(m, layer, S, D, I, x, cnt, tok, wt, out,
@@ -9452,6 +9476,10 @@ static void moe_gq_run(Model *m, int layer, const float *x, int S, float *out, c
                 exit(1);
             }
             c31_completed = c31_result == C31_COMPLETED;
+            if (c31_completed && c31_diag_on()) {
+                if (c31_selection.position == 0) c31_diag.completed_prefix++;
+                else c31_diag.completed_later++;
+            }
         }
         if (c31_completed && (e == c31_e1 || e == c31_e2)) continue;
         int n = cnt[e + 1] - cnt[e]; if (!n) continue;

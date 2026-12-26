@@ -875,7 +875,7 @@ typedef struct {
 static int adjacent_scenario(const char *name, AdjacentScenario *s) {
     memset(s, 0, sizeof *s);
     s->position = -1;
-    if (!strcmp(name, "prefix") || !strcmp(name, "gated") ||
+    if (!strcmp(name, "prefix") || !strcmp(name, "unsupported") || !strcmp(name, "gated") ||
         !strcmp(name, "invalid-policy")) {
         const int e[9] = {4, 11, 13, 14, 15, 25, 28, 30, 31};
         const int w[9] = {11, 11, 11, 11, 11, 11, 10, 10, 10};
@@ -929,7 +929,21 @@ static int run_adjacent_arm(const char *scenario, const char *out_path) {
     float *x = make_x();
     float *out = calloc((size_t)ROWS * HIDDEN, sizeof(float));
     if (!x || !out) return 4;
+    if (!strcmp(scenario, "unsupported")) g_q36_prefill_timing = NULL;
     moe_gq_run(&M, 0, x, ROWS, out, idx, val);
+    if (c31_dry_mode() && c31_acquire_mode() && c31_pair_policy() == C31_PAIR_ADJACENT) {
+        int unsupported = !strcmp(scenario, "unsupported");
+        if (c31_diag.adjacent_calls != 1 ||
+            c31_diag.adjacent_prefill != (unsigned)!unsupported ||
+            c31_diag.adjacent_unsupported != (unsigned)unsupported ||
+            c31_diag.adjacent_prefill != c31_diag.adjacent_no_candidate + c31_diag.adjacent_with_candidate ||
+            c31_diag.adjacent_with_candidate != c31_diag.selected_prefix + c31_diag.selected_later ||
+            c31_diag.selected_pair_samples != c31_diag.adjacent_with_candidate ||
+            c31_diag.attempts != c31_diag.adjacent_with_candidate ||
+            c31_diag.completed_pairs != c31_diag.completed_prefix + c31_diag.completed_later ||
+            (unsupported && (c31_diag.structural_candidates || c31_diag.prep_time_samples)))
+            return 8;
+    }
     int observed_widths[EXPERTS] = {0};
     for (int i = 0; i < ROWS * TOPK; i++)
         if (idx[i] >= 0) observed_widths[idx[i]]++;
@@ -1346,6 +1360,8 @@ static void qualify_adjacent_case(const char *self, const char *scenario,
     float *output = read_output(actual_path);
     int equal = reference && output &&
         memcmp(reference, output, (size_t)ROWS * HIDDEN * sizeof(float)) == 0;
+    if (equal) for (int i = 0; i < ROWS * HIDDEN; i++)
+        if (!isfinite(reference[i]) || !isfinite(output[i])) { equal = 0; break; }
     check(equal, "adjacent_output_byte_identical_to_canonical");
     check(actual.cache_ok && actual.holds_ok,
           "adjacent_cache_index_and_ownership_conserved");
@@ -1402,6 +1418,7 @@ static void test_adjacent_policy_qualification(const char *self) {
     qualify_adjacent_case(self, "later-helper", "adjacent", 1, 1, 1, 7, 0, 0, 1, C31_REF_HELPER_CREATE);
     qualify_adjacent_case(self, "nonconsecutive", "adjacent", 1, 1, -1, 0, 0, 0, 0, -1);
     qualify_adjacent_case(self, "none", "adjacent", 1, 1, -1, 0, 0, 0, 0, -1);
+    qualify_adjacent_case(self, "unsupported", "adjacent", 1, 1, -1, 0, 0, 0, 0, -1);
     qualify_adjacent_case(self, "gated", "adjacent", 1, 0, -1, 0, 1, 0, 0, -1);
     qualify_adjacent_case(self, "gated", "adjacent", 0, 1, -1, 0, 0, 0, 0, -1);
     qualify_adjacent_case(self, "invalid-policy", "typo", 1, 1, -1, 0, 0, 0, 0, -1);
