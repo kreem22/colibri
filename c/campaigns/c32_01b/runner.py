@@ -610,7 +610,12 @@ def _coverage_accounting(canonical_calls, cooperative_calls, canonical_prefills,
         == measured_refused and
         sum(record.get("outcome") not in ("completed", "refused")
             for record in measured_selected) == measured_failures)
-    call_population = max(measured_attempts, canonical_selected + len(missing_canonical))
+    # F01: Combined distinct selected-population (union) as denominator.
+    # Missing records remain explicit and must not cause coverage inflation.
+    canonical_selected_keys = {key for key, record in canonical.items() if selected(record)}
+    cooperative_selected_keys = {key for key, record in cooperative.items() if selected(record)}
+    combined_selected_population = len(canonical_selected_keys | cooperative_selected_keys)
+    call_population = combined_selected_population
     pair_population = measured_completed
     call_coverage = (
         len(matching_calls) / call_population
@@ -618,6 +623,9 @@ def _coverage_accounting(canonical_calls, cooperative_calls, canonical_prefills,
     pair_coverage = (
         len(matching_pairs) / pair_population
         if pair_population and len(matching_pairs) <= pair_population else None)
+    combined_coverage = (
+        len(matching_calls) / combined_selected_population
+        if combined_selected_population and len(matching_calls) <= combined_selected_population else None)
     participation_coverage = (
         measured_selected_count / measured_candidates if measured_candidates else None)
     return {
@@ -643,9 +651,11 @@ def _coverage_accounting(canonical_calls, cooperative_calls, canonical_prefills,
         "matched_completed_pairs": len(matching_pairs),
         "call_matching_population": call_population,
         "pair_matching_population": pair_population,
+        "combined_selected_population": combined_selected_population,
         "participation_coverage": participation_coverage,
         "call_coverage": call_coverage,
         "pair_coverage": pair_coverage,
+        "combined_coverage": combined_coverage,
         "missing_canonical_records": len(missing_canonical),
         "missing_cooperative_records": len(missing_cooperative),
         "unexpected_canonical_records": len(unexpected_canonical),
@@ -693,12 +703,15 @@ def _economic_verdicts(pair_reduction, call_reduction, call_interval,
                        prefill_reduction, prefill_interval, pair_coverage,
                        call_coverage, prefill_coverage, observer_shifts,
                        observer_off_policy, observer_on_policy,
-                       diagnostics_consistent=True):
+                       diagnostics_consistent=True, combined_coverage=None):
     selected_call_hurdle = 0.05
     prefill_hurdle = 0.01
+    matching_values = [pair_coverage, call_coverage, prefill_coverage]
+    if combined_coverage is not None:
+        matching_values.append(combined_coverage)
     matching_sufficient = all(
         value is not None and value >= 0.8
-        for value in (pair_coverage, call_coverage, prefill_coverage)) and \
+        for value in matching_values) and \
         diagnostics_consistent
     interference = any(
         value is None or abs(value) >= prefill_hurdle
@@ -710,11 +723,13 @@ def _economic_verdicts(pair_reduction, call_reduction, call_interval,
         off_sign == on_sign else "contradictory_observer_on_off")
     pair_verdict = (
         "affirmative" if pair_reduction is not None and pair_reduction > 0 and
-        pair_coverage is not None and pair_coverage >= 0.8 else "inconclusive")
+        pair_coverage is not None and pair_coverage >= 0.8 and
+        diagnostics_consistent else "inconclusive")
     call_verdict = (
         "affirmative" if call_interval is not None and
         call_interval["reduction_lower"] >= selected_call_hurdle and
-        call_coverage is not None and call_coverage >= 0.8 else "inconclusive")
+        call_coverage is not None and call_coverage >= 0.8 and
+        diagnostics_consistent else "inconclusive")
     prefill_verdict = (
         "affirmative" if prefill_interval is not None and
         prefill_interval["reduction_lower"] >= prefill_hurdle and
@@ -896,6 +911,7 @@ def analyze(campaign):
         "matched_completed_pairs": coverage["matched_completed_pairs"],
         "call_matching_population": coverage["call_matching_population"],
         "pair_matching_population": coverage["pair_matching_population"],
+        "combined_selected_population": coverage["combined_selected_population"],
         "unmatched_observations": unmatched_observations,
         "unmatched_count": len(unmatched_observations),
         "missing_canonical_call_records": coverage["missing_canonical_records"],
@@ -904,6 +920,7 @@ def analyze(campaign):
         "prefill_matching_coverage": prefill_matching_coverage,
         "pair_coverage": pair_coverage,
         "call_coverage": call_coverage,
+        "combined_coverage": coverage["combined_coverage"],
         "diagnostic_reconciliation": {
             "independently_reconciled": coverage["diagnostic_reconciliation_holds"],
             "source": "C32 request/call records compared with C31 diagnostic counters",
@@ -1007,7 +1024,8 @@ def analyze(campaign):
          native_sums["B1"] / native_sums["B0"] - 1.0],
         _policy_contrast_sign(native_sums["B0"], native_sums["A0"]),
         _policy_contrast_sign(native_sums["B1"], native_sums["A1"]),
-        coverage["diagnostic_reconciliation_holds"])
+        coverage["diagnostic_reconciliation_holds"],
+        combined_coverage=coverage["combined_coverage"])
     result = {
         "schema": 1,
         "status": "bounded_screening_only",
@@ -1073,9 +1091,10 @@ def analyze(campaign):
                 if routed_row_denominator else None
             ),
             "matched_pair_group_count_fraction": (
-                2 * len(call_rows) / nonempty_group_denominator
+                len(pair_rows) / nonempty_group_denominator
                 if nonempty_group_denominator else None
             ),
+            "matched_refusals": len(call_rows) - len(pair_rows),
             "matched_canonical_pair_wall_ns": matched_pair_wall,
             "matched_canonical_call_wall_ns": canonical_call_wall,
             "canonical_pair_elapsed_time_fraction_of_selected_calls": (

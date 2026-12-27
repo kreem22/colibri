@@ -619,6 +619,69 @@ class RunnerTests(unittest.TestCase):
         outcome = json.loads((self.campaign / "A0/outcome.json").read_text())
         self.assertIn("resources", outcome)
 
+    def test_f01_combined_coverage_reported_separately(self):
+        for arm in r.ORDER:
+            self.run_arm(arm)
+        analysis = json.loads((self.campaign / "analysis.json").read_text())
+        # F01: combined coverage reported separately from per-arm coverage
+        self.assertIn("combined_coverage", analysis["coverage"])
+        self.assertIn("combined_selected_population", analysis["coverage"])
+        # Combined coverage is a ratio, not an inflated count
+        if analysis["coverage"]["combined_coverage"] is not None:
+            self.assertLessEqual(analysis["coverage"]["combined_coverage"], 1.0)
+
+    def test_f02_no_affirmative_verdict_when_diagnostics_inconsistent(self):
+        # F02: pair_verdict and call_verdict must not be affirmative when
+        # diagnostics_consistent=False, even if coverage and reduction pass.
+        interval_pass = {"reduction_lower": 0.06}
+        result = r._economic_verdicts(
+            0.2, 0.07, interval_pass, 0.02, {"reduction_lower": 0.015},
+            0.8, 0.8, 0.8, [0.008, -0.005], 1, -1,
+            diagnostics_consistent=False)
+        self.assertEqual(result["pair_economics"], "inconclusive")
+        self.assertEqual(result["selected_call_economics"], "inconclusive")
+        # Descriptive point estimates and intervals preserved
+        self.assertTrue(result["selected_call_point_estimate_meets_hurdle"])
+
+    def test_f02_diagnostics_consistent_allows_affirmative(self):
+        # F02: when diagnostics_consistent=True, affirmative verdicts are allowed
+        interval_pass = {"reduction_lower": 0.06}
+        result = r._economic_verdicts(
+            0.2, 0.07, interval_pass, 0.02, {"reduction_lower": 0.015},
+            0.8, 0.8, 0.8, [0.008, -0.005], 1, -1,
+            diagnostics_consistent=True)
+        self.assertEqual(result["pair_economics"], "affirmative")
+        self.assertEqual(result["selected_call_economics"], "affirmative")
+
+    def test_f03_matched_pair_group_count_uses_completed_pairs(self):
+        # F03: matched_pair_group_count_fraction uses matched completed-pair
+        # population as denominator, not 2 * len(call_rows)
+        for arm in r.ORDER:
+            self.run_arm(arm)
+        analysis = json.loads((self.campaign / "analysis.json").read_text())
+        cost = analysis["cost_coverage"]
+        self.assertIn("matched_pair_group_count_fraction", cost)
+        self.assertIn("matched_refusals", cost)
+        # Matched refusals tracked separately; refusals do not inflate
+        # completed cooperative-group coverage
+        self.assertGreaterEqual(cost["matched_refusals"], 0)
+        if cost["matched_pair_group_count_fraction"] is not None:
+            self.assertLessEqual(cost["matched_pair_group_count_fraction"], 1.0)
+
+    def test_f03_selected_call_distinguished_from_completed_pair(self):
+        # F03: selected-call coverage distinguished from completed
+        # cooperative-pair coverage
+        for arm in r.ORDER:
+            self.run_arm(arm)
+        analysis = json.loads((self.campaign / "analysis.json").read_text())
+        coverage = analysis["coverage"]
+        self.assertIn("call_coverage", coverage)
+        self.assertIn("pair_coverage", coverage)
+        self.assertIn("combined_coverage", coverage)
+        # Selected calls and completed pairs are distinct populations
+        self.assertIn("matched_selected_calls", coverage)
+        self.assertIn("matched_completed_pairs", coverage)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
