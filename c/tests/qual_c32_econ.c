@@ -637,6 +637,88 @@ static void test_r4_later_position_postdispatch_no_replay(void) {
           "r4_postfail_record_incomplete");
 }
 
+/* R5B-R5 F01: deterministic temporal cache-transition reproduction.
+ *
+ * Routing from f03_build_routing() selects structural adjacent pair (4, 11)
+ * at position 0 (widths 12/12, no preceding group).  Initial cap=2 residents
+ * {11@slot0, 13@slot1}: 11 (expert B) is initially resident AND the oldest LRU
+ * victim; 4 (expert A) is initially absent.
+ *
+ * At the immutable joint pre-pair observation boundary:
+ *   cache_pre_resident = [false, true], cache_pre_slot = [-1, 0].
+ * Canonical acquisition of e=4 evicts resident e=11 (LRU slot0), then
+ * acquisition of e=11 records an actual miss and load.  The acquisition-time
+ * state of side 1 therefore legitimately differs from its joint pre-pair
+ * snapshot; the observable record is:
+ *   cache_hit = [false, false], cache_miss = [true, true],
+ *   cache_load = [true, true], cache_access_observed = [true, true].
+ */
+static void test_r5_temporal_eviction_transition(void) {
+    const int initial[2] = {F03_E2, 13};
+    const int all_ids[9] = {4, 11, 13, 14, 15, 25, 28, 30, 31};
+    int idx[F03_ROWS * TOPK]; float val[F03_ROWS * TOPK];
+    c32_build_route(idx, val);
+    float *x = calloc((size_t)F03_ROWS * HIDDEN, sizeof(float));
+    float *reference = calloc((size_t)F03_ROWS * HIDDEN, sizeof(float));
+    float *canonical = calloc((size_t)F03_ROWS * HIDDEN, sizeof(float));
+
+    unsetenv("COLI_C31_DRY"); unsetenv("COLI_C31_ACQUIRE");
+    unsetenv("COLI_C31_PAIR_POLICY");
+    setup_gguf(9, all_ids, 9);
+    moe_gq_run(&M, 0, x, F03_ROWS, reference, idx, val);
+    check(c32_finite_output(reference, (size_t)F03_ROWS * HIDDEN),
+          "r5_temporal_reference_finite");
+    teardown_gguf();
+
+    setup_gguf(2, initial, 2);
+    check(M.cache[0].n == 2 &&
+          M.cache[0].slots[0].eid == F03_E2 &&
+          M.cache[0].slots[1].eid == 13 &&
+          M.cache[0].slot_by_expert[F03_E2] == 0 &&
+          M.cache[0].slot_by_expert[F03_E1] == -1 &&
+          M.cache[0].slots[0].used < M.cache[0].slots[1].used,
+          "r5_temporal_initial_cache_and_lru_victim");
+    c32_observer_begin();
+    moe_gq_run(&M, 0, x, F03_ROWS, canonical, idx, val);
+    check(memcmp(canonical, reference,
+                 (size_t)F03_ROWS * HIDDEN * sizeof(float)) == 0,
+          "r5_temporal_canonical_output_byte_identical");
+    check(c32_finite_output(canonical, (size_t)F03_ROWS * HIDDEN),
+          "r5_temporal_canonical_output_finite");
+    check(c32_econ_call_count == 1, "r5_temporal_call_recorded");
+    if (c32_econ_call_count == 1) {
+        C32EconRecord *r = &c32_econ_calls[0];
+        check(r->selected_e1 == F03_E1 && r->selected_e2 == F03_E2 &&
+              r->selected_position == 0 && r->preceding_groups == 0 &&
+              r->candidate_count == 1 && r->pair_rows == 24,
+              "r5_temporal_selected_pair_identities");
+        check(r->outcome == 1 && !r->incomplete && r->selection_observer_only,
+              "r5_temporal_canonical_observer_only");
+        /* Immutable joint pre-pair snapshot. */
+        check(r->cache_joint_observed == 1 && r->cache_observed[0] &&
+              r->cache_observed[1] && r->cache_pre_pair_resident == 0 &&
+              !r->cache_pre_resident[0] && r->cache_pre_resident[1] &&
+              r->cache_pre_slot[0] == -1 && r->cache_pre_slot[1] == 0,
+              "r5_temporal_joint_snapshot_a_absent_b_resident_at_slot0");
+        /* Independent acquisition-time observations and transitions. */
+        check(r->cache_access_observed[0] && r->cache_access_observed[1] &&
+              !r->cache_hit[0] && !r->cache_hit[1] &&
+              r->cache_miss[0] && r->cache_miss[1] &&
+              r->cache_load[0] && r->cache_load[1] &&
+              r->cache_slot[0] >= 0 && r->cache_slot[1] >= 0 &&
+              r->cache_slot[0] != r->cache_slot[1],
+              "r5_temporal_acquisition_evicts_resident_b_then_miss_load_b");
+        check(c32_span_valid(&r->canonical_continuation) &&
+              r->canonical_continuation.start_ns >= r->pair_wall.end_ns,
+              "r5_temporal_canonical_continuation_after_pair");
+    }
+    for (int i = 0; i < M.cache[0].n; i++)
+        check(!slot_busy(&slots[i]), "r5_temporal_ownership_conserved");
+    c32_observer_finish();
+    teardown_gguf();
+    free(x); free(reference); free(canonical);
+}
+
 int main(void) {
     printf("{\"kind\":\"c32_econ_qualification\",\"capacity\":%d}\n",
            C32_ECON_CALL_CAPACITY);
@@ -654,6 +736,7 @@ int main(void) {
     test_cache_access_observation_validity();
     test_later_position_eviction_discrimination();
     test_r4_later_position_postdispatch_no_replay();
+    test_r5_temporal_eviction_transition();
     printf("{\"kind\":\"summary\",\"failures\":%d}\n", failures);
     return failures ? 1 : 0;
 }

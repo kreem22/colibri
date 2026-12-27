@@ -358,13 +358,26 @@ def observer_records(log, enabled, arm):
                             not any(access) and
                             not any(hit + miss + load),
                             "acquisition cannot masquerade as unavailable joint observation")
+                # R5B-R5 F01: joint pre-pair residency (pre, slots) is an
+                # immutable snapshot taken before the pair executes, while
+                # cache_hit/miss/load describe the independent acquisition-time
+                # state of each side.  Acquisition of side 0 can evict a side 1
+                # expert that was resident at the joint boundary, so
+                # pre[1]=true with miss[1]/load[1]=true is a legitimate temporal
+                # transition when the other side was absent and loaded first.
                 for k in (0, 1):
+                    other = 1 - k
                     require(access[k] == bool(hit[k] or miss[k] or load[k]),
                             "access observation inconsistent with transitions")
+                    require(not (hit[k] and miss[k]),
+                            "contradictory acquisition hit and miss")
+                    require(not load[k] or miss[k],
+                            "cache load without acquisition miss")
                     require(not hit[k] or pre[k],
-                            "cache hit contradicts joint pre-pair residency")
-                    require(not (miss[k] or load[k]) or not pre[k],
-                            "cache miss/load contradicts joint pre-pair residency")
+                            "acquisition hit lacks joint residency or prior load")
+                    if pre[k] and (miss[k] or load[k]):
+                        require((not pre[other]) and miss[other] and load[other],
+                                "resident-to-miss transition lacks causal eviction")
                     require((not load[k]) or
                             (isinstance(r.get("cache_slot"), list) and
                              len(r["cache_slot"]) == 2 and r["cache_slot"][k] >= 0),

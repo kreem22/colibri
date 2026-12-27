@@ -1052,15 +1052,28 @@ class RunnerTests(unittest.TestCase):
                 "cache_hit": [False, False],
                 "cache_miss": [False, True], "cache_load": [False, True],
                 "cache_slot": [0, 1]},
-            "hit_contradicts_joint_residency": {
+            "hit_without_joint_residency_or_prior_load": {
                 "cache_hit": [True, False],
                 "cache_miss": [False, True], "cache_load": [False, True],
                 "cache_slot": [0, 1]},
-            "load_contradicts_joint_residency": {
+            "resident_to_miss_without_causal_eviction": {
                 "cache_pre_resident": [True, False],
                 "cache_pre_slot": [0, -1],
+                "cache_hit": [False, True],
+                "cache_miss": [True, False], "cache_load": [True, False],
+                "cache_slot": [0, 1]},
+            "contradictory_hit_and_miss": {
+                "cache_hit": [True, False],
+                "cache_miss": [True, False], "cache_load": [False, True],
+                "cache_slot": [0, 1]},
+            "load_without_miss": {
                 "cache_hit": [False, False],
-                "cache_miss": [True, True], "cache_load": [True, True]},
+                "cache_miss": [False, True], "cache_load": [True, True],
+                "cache_slot": [0, 1]},
+            "load_without_final_slot": {
+                "cache_hit": [False, False],
+                "cache_miss": [True, True], "cache_load": [True, True],
+                "cache_slot": [-1, 1]},
             "acquisition_masquerades_as_unavailable_joint": dict(
                 unavailable_joint, cache_access_observed=[True, True],
                 cache_miss=[True, True], cache_load=[True, True],
@@ -1196,6 +1209,150 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(analysis["coverage"]["pair_coverage"], 0.0)
         self.assertEqual(analysis["coverage"]["combined_selected_population"], 10)
         self.assertTrue(analysis["coverage"]["combined_coverage_indeterminate"] is False)
+
+    def test_r5b_r5_temporal_transition_parser_and_matching_controls(self):
+        """F01 temporal contract: joint snapshot is immutable, acquisition
+        transitions are independent, and causal eviction transitions remain
+        valid while malformed transitions are refused."""
+        # Records emitted by the actual native canonical fixture
+        # (baseline-fixture-zc0.stderr.txt request_id=16).
+        temporal = {
+            "cache_pre_resident": [False, True], "cache_pre_slot": [-1, 0],
+            "cache_pre_pair_resident": False,
+            "cache_access_observed": [True, True],
+            "cache_hit": [False, False], "cache_miss": [True, True],
+            "cache_load": [True, True], "cache_slot": [0, 1],
+        }
+        resident_hit = {
+            "cache_pre_resident": [True, True], "cache_pre_slot": [0, 1],
+            "cache_pre_pair_resident": True,
+            "cache_access_observed": [True, True],
+            "cache_hit": [True, True], "cache_miss": [False, False],
+            "cache_load": [False, False], "cache_slot": [0, 1],
+        }
+        absent_miss = {
+            "cache_pre_resident": [False, False], "cache_pre_slot": [-1, -1],
+            "cache_pre_pair_resident": False,
+            "cache_access_observed": [True, True],
+            "cache_hit": [False, False], "cache_miss": [True, True],
+            "cache_load": [True, True], "cache_slot": [0, 1],
+        }
+        for name, fields in (("initially_resident_b_evicted_then_miss_load", temporal),
+                             ("resident_to_resident_hit", resident_hit),
+                             ("absent_to_loaded_miss", absent_miss)):
+            for arm in ("A1", "B1"):
+                with self.subTest(control=name, arm=arm):
+                    parsed = self._parse_observer_lines(arm, override=fields)
+                    self.assertEqual(parsed["call_count"], 12)
+                    record = parsed["calls"][0]
+                    self.assertEqual(r._observation_classification(record), "valid")
+                    for key, value in fields.items():
+                        self.assertEqual(record[key], value)
+
+        # Missing / unavailable joint observation remains excluded from matching.
+        unavailable = {
+            "cache_joint_observed": False, "cache_pre_pair_resident": False,
+            "cache_access_observed": [False, False],
+            "cache_hit": [False, False], "cache_miss": [False, False],
+            "cache_load": [False, False], "cache_slot": [-1, -1],
+            "cache_observed": [False, False],
+            "cache_pre_resident": [False, False],
+            "cache_pre_slot": [-1, -1],
+            "outcome": "refused",
+        }
+        parsed = self._parse_observer_lines("B1", override=unavailable)
+        self.assertEqual(r._observation_classification(parsed["calls"][0]),
+                         "joint_observation_unavailable")
+
+    def test_r5b_r5_cross_arm_temporal_matching_and_denominators(self):
+        """Legitimate but unequal cross-arm cache histories stay unmatched in
+        denominators; identical temporal histories remain matchable under the
+        unchanged 80% gate; refusal never becomes completed cooperative work."""
+        prefills = [{"request_id": 1, "grouped_calls": 4}]
+        temporal = {
+            "cache_pre_resident": [False, True], "cache_pre_slot": [-1, 0],
+            "cache_hit": [False, False], "cache_miss": [True, True],
+            "cache_load": [True, True], "cache_slot": [0, 1],
+        }
+        both_absent = {
+            "cache_pre_resident": [False, False], "cache_pre_slot": [-1, -1],
+            "cache_hit": [False, False], "cache_miss": [True, True],
+            "cache_load": [True, True], "cache_slot": [0, 1],
+        }
+        diag = {
+            "pair_selection": {"structural_candidates": 4, "selected_samples": 4},
+            "attempts": 4, "completed_pairs": 4, "refused": 0,
+            "postdispatch_failures": 0,
+        }
+
+        # (6) Legitimate but unequal cross-arm histories -> explicit mismatches.
+        left = [self._coverage_record("A1", cid, **temporal) for cid in range(1, 5)]
+        right = [self._coverage_record("B1", cid, **both_absent) for cid in range(1, 5)]
+        result = r._coverage_accounting(left, right, prefills, prefills, diag, {1})
+        self.assertEqual(result["combined_selected_population"], 4)
+        self.assertEqual(result["call_matching_population"], 4)
+        self.assertEqual(result["pair_matching_population"], 4)
+        self.assertEqual(result["matched_selected_calls"], 0)
+        self.assertEqual(result["matched_completed_pairs"], 0)
+        self.assertEqual(result["call_coverage"], 0.0)
+        self.assertEqual(result["pair_coverage"], 0.0)
+        self.assertEqual(len(result["mismatches"]), 4)
+        self.assertIn("cache_pre_resident", result["mismatches"][0]["fields"])
+        self.assertIn("cache_pre_slot", result["mismatches"][0]["fields"])
+        self.assertFalse(any("unavailable" in f or "invalid" in f
+                             for m in result["mismatches"] for f in m["fields"]))
+
+        # (7) Identical valid temporal histories in both arms -> matchable.
+        right = [self._coverage_record("B1", cid, **temporal) for cid in range(1, 5)]
+        result = r._coverage_accounting(left, right, prefills, prefills, diag, {1})
+        self.assertEqual(result["matched_selected_calls"], 4)
+        self.assertEqual(result["matched_completed_pairs"], 4)
+        self.assertEqual(result["call_coverage"], 1.0)
+        self.assertEqual(result["pair_coverage"], 1.0)
+        self.assertEqual(result["mismatches"], [])
+        self.assertGreaterEqual(result["combined_coverage"], 0.8)
+
+        # (8) Cooperative refusal with canonical continuation is never a
+        # completed cooperative pair.
+        refused_diag = dict(diag, completed_pairs=0, refused=4)
+        right = [dict(self._coverage_record("B1", cid, **both_absent),
+                      outcome="refused") for cid in range(1, 5)]
+        result = r._coverage_accounting(left, right, prefills, prefills,
+                                        refused_diag, {1})
+        self.assertEqual(result["completed_pairs"], 0)
+        self.assertEqual(result["refused_pairs"], 4)
+        self.assertEqual(result["matched_completed_pairs"], 0)
+        self.assertIsNone(result["pair_coverage"])
+        self.assertLess(result["combined_coverage"], 0.8)
+
+    def test_r5b_r5_actual_analyzer_refusal_does_not_become_completed_work(self):
+        for arm in r.ORDER:
+            self.run_arm(arm)
+        (self.campaign / "analysis.json").unlink()
+        (self.campaign / "analysis.sha256.json").unlink()
+        outcome_path = self.campaign / "B1" / "outcome.json"
+        outcome = json.loads(outcome_path.read_text())
+        probe_ids = {item["request_id"] for item in
+                     json.loads((self.campaign / "B1" / "request_map.json").read_text())
+                     if item["probe"]}
+        total_selected = 0
+        measured_selected = 0
+        for record in outcome["observer"]["calls"]:
+            if record["selected_experts"][0] >= 0:
+                record["outcome"] = "refused"
+                total_selected += 1
+                if record["request_id"] not in probe_ids:
+                    measured_selected += 1
+        diagnostics = outcome["diagnostics"]
+        diagnostics["completed_pairs"] = 0
+        diagnostics["refused"] = total_selected
+        outcome_path.write_text(json.dumps(outcome))
+        analysis = r.analyze(self.campaign)
+        self.assertEqual(analysis["coverage"]["completed_pairs"], 0)
+        self.assertEqual(analysis["coverage"]["refused_pairs"], measured_selected)
+        self.assertEqual(analysis["coverage"]["matched_completed_pairs"], 0)
+        self.assertNotEqual(analysis["verdicts"]["overall_bounded_screening_outcome"],
+                            "passed_screening")
 
 
 if __name__ == "__main__":
