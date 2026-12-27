@@ -1,0 +1,49 @@
+[qwen36] RAM plan: 0 expert cache slots/layer, below one token's route; starting at 8 (--cap or --ram sets more)
+[gguf] /Users/creemac/.lmstudio/models/unsloth/Qwen3.6-35B-A3B-MTP-GGUF/Qwen3.6-35B-A3B-UD-IQ2_XXS.gguf: 1 file(s), 753 tensors, read in place (native ggml types, no conversion)
+== qwen36 Phase-2 engine | cache=8/layer bits=4 ctx=80000 pilot=0 wide=1 hot=0 smooth=0.30 conf=0.92 ==
+[tok] loaded 248320 pieces (max id 248319) from /Users/creemac/.lmstudio/models/unsloth/Qwen3.6-35B-A3B-MTP-GGUF/Qwen3.6-35B-A3B-UD-IQ2_XXS.colibri/tokenizer.json
+[gguf] qwen35moe: 40 layers (10 attention), hidden 2048, 256 experts top-8, inter 512, vocab 248320, DeltaNet v/k heads 32/16
+[gguf] experts: layer 0 gate IQ2_XXS up IQ2_XXS down IQ3_XXS, 1.17 MB per expert at most
+resident weights loaded in 1.3s | RSS after load: 1.08 GB
+[qwen36] expert format on disk: GGUF native ggml types (the CUDA and Vulkan tiers hold the file's blocks)
+[gateway] input modalities: text (the engine loaded no vision tower; a picture gets a 400)
+OpenAI-compatible API listening on http://127.0.0.1:8001/v1
+[api] 127.0.0.1 - "GET /health HTTP/1.1" 200 -
+[api] 127.0.0.1 - "GET /health HTTP/1.1" 200 -
+[qwen36] KV cache: float16, 0.02 GiB at 1024 positions (half of float32; Q36_KV=f32 keeps float32)
+[qwen36 spec gate] turn 1: T(1) 147.9 ms, rows 2:1.15, rho 0.27, acceptance by position 0.67 0.50 0.50 0.50 0.50
+[qwen36 lookup] turn 1: 1.17 tokens/forward (6 forwards per 7 tokens) | acceptance 100.0% (1/1 drafts in 1 verifies) | gate on, 3 declined, 1 probes
+[api] 127.0.0.1 - "POST /v1/chat/completions HTTP/1.1" 200 -
+[qwen36 spec gate] turn 2: T(1) 81.6 ms, rows 2:2.16 3:2.14 4:3.32 5:4.64 6:5.35, rho 0.46, acceptance by position 0.88 0.99 0.88 0.75 0.67
+[qwen36 lookup] turn 2: 2.45 tokens/forward (78 forwards per 191 tokens) | acceptance 88.3% (113/128 drafts in 62 verifies) | gate on, 4 declined, 8 probes
+[api] 127.0.0.1 - "POST /v1/chat/completions HTTP/1.1" 200 -
+[qwen36 spec gate] turn 3: T(1) 148.9 ms, rows 2:1.66 3:1.20 4:1.69 5:2.01 6:2.37, rho 0.06, acceptance by position 0.89 0.98 0.88 0.75 0.67
+[qwen36 lookup] turn 3: 2.48 tokens/forward (77 forwards per 191 tokens) | acceptance 86.4% (114/132 drafts in 63 verifies) | gate on, 3 declined, 8 probes
+[api] 127.0.0.1 - "POST /v1/chat/completions HTTP/1.1" 200 -
+[qwen36 spec gate] turn 4: T(1) 91.9 ms, rows 2:1.44 3:2.47 4:4.31 5:4.44 6:4.46, rho 0.35, acceptance by position 1.00 0.45 0.75 0.75 0.67
+[qwen36 lookup] turn 4: 1.93 tokens/forward (99 forwards per 191 tokens) | acceptance 92.0% (92/100 drafts in 84 verifies) | gate on, 3 declined, 8 probes
+[api] 127.0.0.1 - "POST /v1/chat/completions HTTP/1.1" 200 -
+[qwen36 spec gate] turn 5: T(1) 64.5 ms, rows, rho 0.50, acceptance by position 0.50 0.50 0.50 0.50 0.50
+[qwen36 lookup] turn 5: 1.00 tokens/forward (95 forwards per 95 tokens) | acceptance 0.0% (0/0 drafts in 0 verifies) | gate on, 1 declined, 0 probes
+[api] 127.0.0.1 - "POST /v1/chat/completions HTTP/1.1" 200 -
+[qwen36 spec gate] turn 6: T(1) 69.1 ms, rows 2:2.07, rho 0.81, acceptance by position 0.33 0.50 0.50 0.50 0.50
+[qwen36 lookup] turn 6: 1.00 tokens/forward (95 forwards per 95 tokens) | acceptance 0.0% (0/1 drafts in 1 verifies) | gate on, 6 declined, 1 probes
+[api] 127.0.0.1 - "POST /v1/chat/completions HTTP/1.1" 200 -
+[qwen36 spec gate] turn 7: T(1) 162.9 ms, rows 2:1.05, rho 0.25, acceptance by position 0.67 0.50 0.50 0.50 0.50
+[qwen36 lookup] turn 7: 1.17 tokens/forward (6 forwards per 7 tokens) | acceptance 100.0% (1/1 drafts in 1 verifies) | gate on, 3 declined, 1 probes
+[api] 127.0.0.1 - "POST /v1/chat/completions HTTP/1.1" 200 -
+[qwen36 spec gate] turn 8: T(1) 104.9 ms, rows 2:1.54 3:2.43 4:3.41 5:3.98 6:4.68, rho 0.45, acceptance by position 1.00 0.45 0.75 0.75 0.67
+[qwen36 lookup] turn 8: 1.93 tokens/forward (99 forwards per 191 tokens) | acceptance 92.0% (92/100 drafts in 84 verifies) | gate on, 3 declined, 8 probes
+[api] 127.0.0.1 - "POST /v1/chat/completions HTTP/1.1" 200 -
+[qwen36 spec gate] turn 9: T(1) 95.9 ms, rows 2:1.69 3:2.54 4:3.20 5:4.74 6:4.95, rho 0.60, acceptance by position 0.94 0.91 0.75 0.67 0.67
+[qwen36 lookup] turn 9: 1.91 tokens/forward (100 forwards per 191 tokens) | acceptance 88.3% (91/103 drafts in 85 verifies) | gate on, 3 declined, 9 probes
+[api] 127.0.0.1 - "POST /v1/chat/completions HTTP/1.1" 200 -
+[qwen36 spec gate] turn 10: T(1) 99.2 ms, rows 2:1.64 3:2.47 4:3.56 5:4.09 6:5.01, rho 0.56, acceptance by position 1.00 0.42 0.75 0.75 0.67
+[qwen36 lookup] turn 10: 1.93 tokens/forward (99 forwards per 191 tokens) | acceptance 90.2% (92/102 drafts in 84 verifies) | gate on, 3 declined, 8 probes
+[api] 127.0.0.1 - "POST /v1/chat/completions HTTP/1.1" 200 -
+[qwen36 spec gate] turn 11: T(1) 81.9 ms, rows, rho 0.50, acceptance by position 0.50 0.50 0.50 0.50 0.50
+[qwen36 lookup] turn 11: 1.00 tokens/forward (95 forwards per 95 tokens) | acceptance 0.0% (0/0 drafts in 0 verifies) | gate on, 1 declined, 0 probes
+[api] 127.0.0.1 - "POST /v1/chat/completions HTTP/1.1" 200 -
+[qwen36 spec gate] turn 12: T(1) 80.6 ms, rows 2:2.28, rho 0.84, acceptance by position 0.33 0.50 0.50 0.50 0.50
+[qwen36 lookup] turn 12: 1.00 tokens/forward (95 forwards per 95 tokens) | acceptance 0.0% (0/1 drafts in 1 verifies) | gate on, 6 declined, 1 probes
+[api] 127.0.0.1 - "POST /v1/chat/completions HTTP/1.1" 200 -

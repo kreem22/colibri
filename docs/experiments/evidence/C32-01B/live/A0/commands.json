@@ -1,0 +1,35 @@
+{
+  "campaign_deadline_seconds": 3600,
+  "client": [
+    "/opt/homebrew/bin/python3",
+    "/Users/creemac/colibri/Colibri-Research-Archive/PRE-C31-06/benchmark_client.py",
+    "--base-url",
+    "http://127.0.0.1:8001",
+    "--model",
+    "qwen3.6-colibri",
+    "--order",
+    "pattern,natural"
+  ],
+  "gateway": [
+    "/opt/homebrew/bin/python3",
+    "/Users/creemac/colibri/colibri/c/campaigns/c31_05b/gateway_entry.py",
+    "serve",
+    "--model",
+    "/Users/creemac/.lmstudio/models/unsloth/Qwen3.6-35B-A3B-MTP-GGUF/Qwen3.6-35B-A3B-UD-IQ2_XXS.colibri",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "8001",
+    "--ctx",
+    "80000"
+  ],
+  "launch_arm": "A0",
+  "launch_deadline_seconds": 720,
+  "repetitions": 2,
+  "switches": {
+    "COLI_C31_ACQUIRE": "0",
+    "COLI_C31_DIAG": "0",
+    "COLI_C31_DRY": "0",
+    "COLI_C32_ECON_OBS": "0"
+  }
+}

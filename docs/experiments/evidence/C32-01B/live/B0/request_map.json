@@ -1,0 +1,72 @@
+[
+  {
+    "probe": true,
+    "repetition": 1,
+    "request_id": 1
+  },
+  {
+    "artifact_id": "req-01-pattern",
+    "probe": false,
+    "repetition": 1,
+    "request_id": 2
+  },
+  {
+    "artifact_id": "req-02-pattern",
+    "probe": false,
+    "repetition": 1,
+    "request_id": 3
+  },
+  {
+    "artifact_id": "req-03-pattern",
+    "probe": false,
+    "repetition": 1,
+    "request_id": 4
+  },
+  {
+    "artifact_id": "req-04-natural",
+    "probe": false,
+    "repetition": 1,
+    "request_id": 5
+  },
+  {
+    "artifact_id": "req-05-natural",
+    "probe": false,
+    "repetition": 1,
+    "request_id": 6
+  },
+  {
+    "probe": true,
+    "repetition": 2,
+    "request_id": 7
+  },
+  {
+    "artifact_id": "req-01-pattern",
+    "probe": false,
+    "repetition": 2,
+    "request_id": 8
+  },
+  {
+    "artifact_id": "req-02-pattern",
+    "probe": false,
+    "repetition": 2,
+    "request_id": 9
+  },
+  {
+    "artifact_id": "req-03-pattern",
+    "probe": false,
+    "repetition": 2,
+    "request_id": 10
+  },
+  {
+    "artifact_id": "req-04-natural",
+    "probe": false,
+    "repetition": 2,
+    "request_id": 11
+  },
+  {
+    "artifact_id": "req-05-natural",
+    "probe": false,
+    "repetition": 2,
+    "request_id": 12
+  }
+]
