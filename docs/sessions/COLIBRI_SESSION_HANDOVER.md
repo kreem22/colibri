@@ -1,5 +1,43 @@
 # Colibri session handover
 
+## C32-02A-R3 continuation — review PENDING
+
+This scoped continuation supersedes the historical resume card **only for the
+authorized C32 offline workstream**; all C30E history below is retained.
+
+- Engineer: OpenAI GPT-6.1 Sol (`openai/gpt-6.1-sol`), OpenCode harness.
+- Authorized baseline: `9c2c6644b1a9512e4fcaa5b6f16b80fa96882427`;
+  publication target `fork/exp/c31-01-cooperative-prefill`, never `main`.
+- Owner resolved entry blockers by authorizing detached isolated worktree
+  `/Users/creemac/colibri/c32-02a-r3-isolated`. It entered clean at that baseline
+  with all required native evidence committed. Original checkout and tracking
+  configuration are preserved; 118 untracked status entries / 1,636 leaf
+  entries compare byte-identical. Do not automatically synchronize that checkout.
+- This plural handover path is canonical (header and tracked history confirm);
+  do not create a singular-path duplicate.
+- R3 corrects stale derived publication, hardcoded mismatch/policy metadata,
+  zero-match lifecycle and inadequate production-path qualification.
+  38/38 offline tests pass (22 unchanged + 16 new). Actual baseline negative
+  controls detect 340 actual mismatches vs 297 reported, TypeError after JSON,
+  and checksum-valid stale publication. Native evidence: 112/112 files
+  byte-identical, native manifest 114/114 entries verified.
+- Current authoritative archive:
+  [`C32-02A-R3/published`](../experiments/evidence/C32-02A-R3/published/).
+  Historical external C32-02A/R2 archives remain preserved but superseded.
+  [R3 report](../experiments/evidence/C32-02A-R3/REPORT.md) records artifact
+  inventory, exact commands, F01–F04 and Q01–Q12 evidence, status/null/exit
+  contract and limitations. [Regeneration procedure](../../c/campaigns/c32_02a/README.md)
+  requires actual production execution and full schema/content/report checks.
+- Protected fork/local `main` remains
+  `0a5504a1dc64f86fcd0fe7db298b0448c730e7e6`. No native measurement, kernel,
+  inference runner or C32-02B changes. Zero inference model launches; zero Metal
+  dispatches by this assignment.
+- Publication identity is the containing R3 commit; actual remote verification
+  is reported at publication, not inferred from test success.
+- Review remains **PENDING**, not independently accepted. Stop after R3
+  publication. Next assignment: **C32-02A-Q, independent review**.
+  Retain the isolated worktree until review completes; C32-02B is unauthorized.
+
 **Document ID:** COLIBRI_SESSION_HANDOVER  
 **Revision:** 2.9 (E2.3c1-A typed adapter partial checkpoint)
 **Intended repository path:** `docs/sessions/COLIBRI_SESSION_HANDOVER.md`  

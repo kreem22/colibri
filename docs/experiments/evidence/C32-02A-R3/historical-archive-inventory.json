@@ -1,0 +1,23 @@
+{
+  "C32-02A": {
+    "CORRECTION_C32-01B.md": "2829dc10cfa7961c943c6acae50f67a6b69497b0e9ff631ac5194bf0701f3321",
+    "FINDINGS.md": "a3a9fbde8e0dc22697e4db0b47013715ab78ff422d253a920b32f983fc7ea571",
+    "disposition": "Preserved historical snapshot; superseded by tracked C32-02A-R3/published",
+    "offline_analysis.log": "e0c789ecac8ec4ca70fb87d09fe76fe2abb414661fe954b924008be74b814b25",
+    "offline_analysis.py": "1c44a4ed305fbc925038cecdbc57580bfa377e83cbc1f52b3d8c847f5ed7e7e3",
+    "offline_analysis_results.json": "9e1e14e38f77f6eea320801c477b55a4a68851754ab6d4d49c6011e47f2b7e68"
+  },
+  "C32-02A-R2": {
+    "CORRECTION_C32-02A-R2_F01.md": "97aef0405a7d9932623216ee96f8659d0dcfd85d2eaee6fff628c43eaa540ed7",
+    "CORRECTION_C32-02A-R2_F02.md": "e83e6c1a2f25d730cada0ae3c58366573e4742142841c3683344dd791da0c100",
+    "CORRECTION_C32-02A-R2_F03.md": "893abd1bdf679e47505430cc72590618f195d17c9347a5594b7e0cc501f375f6",
+    "CORRECTION_C32-02A-R2_F04.md": "8bdd08007de6606c07cb9e3dad6d7ecdd0a859bdfac5879ffaaf432eeb8d8d48",
+    "SHA256SUMS": "1d1d4e03bb33292423f028749960322ca8b61ef3ca23d57febdda4a704cb6414",
+    "disposition": "Preserved historical snapshot; superseded by tracked C32-02A-R3/published",
+    "offline_analysis.log": "226a4af0043d05370e9dbfe25ffb2fad916b7aa1f993aaac77a2ac52dc4be6a9",
+    "offline_analysis.py": "2f16ef4c8ce9d1d0077c6c14b2d2d7be794e74c15cf8462e809d8250a6184eb4",
+    "offline_analysis_results.json": "9e1e14e38f77f6eea320801c477b55a4a68851754ab6d4d49c6011e47f2b7e68",
+    "raw_test_output.txt": "4b26c0f4311fba17af9e6b052784ff63ad606c0604c65f519d3dc44800645fe3",
+    "test_offline_analysis.py": "58bcd518c01a36db063f76f59e2cc11c6faa0ff2e437bc937847249a0f7f34fd"
+  }
+}

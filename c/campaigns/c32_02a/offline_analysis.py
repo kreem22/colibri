@@ -33,7 +33,10 @@ import json
 import os
 import sys
 import time
+import hashlib
+import tempfile
 from collections import defaultdict
+from pathlib import Path
 
 OBSERVER_SCHEMA = 2
 
@@ -140,6 +143,29 @@ def ratio_and_reduction(canonical_ns, cooperative_ns):
     return ratio, 1.0 - ratio
 
 
+def divide(numerator, denominator):
+    return numerator / denominator if denominator > 0 else None
+
+
+def report_text(results):
+    """Render only computed data; null is explicitly unavailable, never zero."""
+    return ("C32-02A offline descriptive reconciliation (not screen acceptance; null = unavailable)\n"
+            + json.dumps(results, indent=2, sort_keys=True, allow_nan=False) + "\n")
+
+
+def atomic_write(path, text):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=".analysis-", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w") as fh:
+            fh.write(text)
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
 def main():
     ap = argparse.ArgumentParser(description="C32-02A offline evidence reconciliation")
     ap.add_argument("--evidence", default="docs/experiments/evidence/C32-01B/live",
@@ -147,6 +173,7 @@ def main():
     ap.add_argument("--out", default="/tmp/c3202a/offline_analysis_results.json",
                     help="machine-readable results JSON path")
     ap.add_argument("--log", default=DEFAULT_LOG_PATH, help="execution log path")
+    ap.add_argument("--report", help="deterministic human-readable report")
     args = ap.parse_args()
 
     global _ACTIVE_LOG_PATH
@@ -161,6 +188,7 @@ def main():
     # --- Load committed native records (read-only) ---------------------
     a1_obs = load_json(os.path.join(evidence, "A1", "observer.json"))
     b1_obs = load_json(os.path.join(evidence, "B1", "observer.json"))
+    b1_identity = load_json(os.path.join(evidence, "B1", "identity.json"))
     request_maps = {
         arm: load_json(os.path.join(evidence, arm, "request_map.json"))
         for arm in ("A0", "A1", "B0", "B1")
@@ -170,6 +198,8 @@ def main():
 
     measured = [i for i in request_maps["A1"] if not i.get("probe")]
     measured_ids = set(i["request_id"] for i in measured)
+    if len(measured_ids) != len(measured):
+        raise ValueError("duplicate measured request identity")
     request_identity = {
         i["request_id"]: {"artifact_id": i["artifact_id"],
                           "repetition": i["repetition"]}
@@ -208,6 +238,8 @@ def main():
             unmatched.append((key, "missing_record"))
             continue
         if not (selected(left) and selected(right)):
+            if selected(left) or selected(right):
+                unmatched.append((key, "selection_disagreement"))
             continue
         if not (observation_valid(left) and observation_valid(right)):
             unmatched.append((key, "invalid_observation"))
@@ -223,10 +255,8 @@ def main():
         else:
             unmatched.append((key, d_frozen))
 
-    log(f"FROZEN match count: {len(frozen_match)} / {match_population} "
-        f"({len(frozen_match)/match_population*100:.2f}%)")
-    log(f"EXPLORATORY match count: {len(exploratory_match)} / {match_population} "
-        f"({len(exploratory_match)/match_population*100:.2f}%)")
+    log(f"FROZEN match count: {len(frozen_match)} / {match_population}")
+    log(f"EXPLORATORY match count: {len(exploratory_match)} / {match_population}")
     log(f"mismatch field distribution (frozen): {dict(mismatch_fields)}")
     log(f"unmatched (non-selected/invalid/missing): {len(unmatched)}")
 
@@ -275,7 +305,7 @@ def main():
     log(f"measured prefill blocks: {len(matched_prefills)} "
         f"canonical wall_ns={matched_prefill_wall}")
 
-    selected_pair_wall = wall_ns(canon_all, frozen_match, "pair_wall")
+    selected_pair_wall = wall_ns(canon_all, frozen_pair_keys, "pair_wall")
     selected_call_wall = wall_ns(canon_all, frozen_match, "grouped_call_wall")
     exploratory_selected_pair_wall = wall_ns(canon_all, expl_pair_keys, "pair_wall")
     exploratory_selected_call_wall = wall_ns(canon_all, exploratory_match, "grouped_call_wall")
@@ -300,8 +330,8 @@ def main():
     # Each cooperative call contributes two cache-slot sides; total expert groups is the
     # sum of nonempty_groups across all canonical call records (per population).
     total_nonempty_groups = sum(int(canon_all[k].get("nonempty_groups", 0)) for k in canon_all)
-    frozen_coop_expert_groups = 2 * len(frozen_match)
-    exploratory_coop_expert_groups = 2 * len(exploratory_match)
+    frozen_coop_expert_groups = sum(len(canon_all[k]["selected_experts"]) for k in frozen_pair_keys)
+    exploratory_coop_expert_groups = sum(len(canon_all[k]["selected_experts"]) for k in expl_pair_keys)
     frozen_expert_group_coverage = (frozen_coop_expert_groups / total_nonempty_groups
                                     if total_nonempty_groups else None)
     exploratory_expert_group_coverage = (exploratory_coop_expert_groups / total_nonempty_groups
@@ -313,7 +343,7 @@ def main():
     # denominator uses routed_rows (total rows routed across all measured calls).
     total_routed_rows = sum(int(p.get("routed_rows", 0)) for p in canon_prefills.values())
     total_pair_rows = sum(int(canon_all[k].get("pair_rows", 0)) for k in canon_all)
-    frozen_pair_rows = sum(int(canon_all[k].get("pair_rows", 0)) for k in frozen_match)
+    frozen_pair_rows = sum(int(canon_all[k].get("pair_rows", 0)) for k in frozen_pair_keys)
     exploratory_pair_rows = sum(int(canon_all[k].get("pair_rows", 0)) for k in expl_pair_keys)
     frozen_selected_call_routed_rows = sum(int(canon_all[k].get("routed_rows", 0)) for k in frozen_match)
     exploratory_selected_call_routed_rows = sum(int(canon_all[k].get("routed_rows", 0)) for k in exploratory_match)
@@ -343,10 +373,17 @@ def main():
     realistic_call_ceiling = call_share_of_prefill
 
     results = {
-        "schema": 1,
+        "schema": 2,
         "assignment": "C32-02A",
         "mode": "offline_evidence_reconciliation",
-        "evidence_root": os.path.abspath(evidence),
+        "evidence_root": "C32-01B/live",
+        "input_sha256": {
+            f"{arm}/{name}": hashlib.sha256(
+                Path(evidence, arm, name).read_bytes()).hexdigest()
+            for arm, name in (("A1", "observer.json"), ("B1", "observer.json"),
+                              ("B1", "identity.json"),
+                              *((arm, "request_map.json") for arm in request_maps))
+        },
         "source_records": {
             "canonical_observer": "A1/observer.json",
             "cooperative_observer": "B1/observer.json",
@@ -367,7 +404,7 @@ def main():
             "frozen": {
                 "matched_count": len(frozen_match),
                 "population": match_population,
-                "matching_coverage": len(frozen_match) / match_population,
+                "matching_coverage": divide(len(frozen_match), match_population),
                 "pair_count": len(frozen_pair_keys),
                 "canonical_pair_wall_ns": f_pair_c,
                 "cooperative_pair_wall_ns": f_pair_co,
@@ -384,7 +421,7 @@ def main():
             "exploratory": {
                 "matched_count": len(exploratory_match),
                 "population": match_population,
-                "matching_coverage": len(exploratory_match) / match_population,
+                "matching_coverage": divide(len(exploratory_match), match_population),
                 "pair_count": len(expl_pair_keys),
                 "canonical_pair_wall_ns": e_pair_c,
                 "cooperative_pair_wall_ns": e_pair_co,
@@ -399,9 +436,8 @@ def main():
                 "selected_call_reduction_percent": (e_call_red * 100 if e_call_red is not None else None),
             },
             "mismatch_field_distribution": dict(mismatch_fields),
-            "note": "Reviewer-supplied values (frozen ~14.41% pair / ~0.24% selected-call; "
-                    "exploratory ~21.89% pair / ~4.33% selected-call) are reference values, "
-                    "not reproduction targets.",
+            "note": "Frozen matching requires all identity fields; exploratory matching "
+                    "disregards final cache_slot only. Neither is screen acceptance.",
         },
         "f03": {
             "matched_prefill_blocks": len(matched_prefills),
@@ -479,87 +515,79 @@ def main():
                     "for both numerator and denominator.",
         },
         "f01": {
-            "unmatched_count": 297,
-            "unmatched_reason": "cache_slot",
+            "unmatched_count": match_population - len(frozen_match),
+            "unmatched_reason": (next(iter(mismatch_fields)) if len(mismatch_fields) == 1
+                                 else "multiple_fields" if mismatch_fields else None),
+            "mismatch_field_distribution": dict(mismatch_fields),
+            "excluded_records": len(unmatched),
             "cache_slot_semantics": "actual engine-internal LCache slot array index "
                                     "(int)(s - lc->slots) recorded in c32_econ_cache_result() "
                                     "at c/qwen36.c ~line 8149; not observer-assigned, not an "
                                     "LRU rank; differing final slot identities establish "
                                     "differing placements only, not economic equivalence or "
                                     "non-equivalence",
-            "b1_pair_policy": "COLI_C31_PAIR_POLICY=adjacent (verified in B1 identity "
-                              "and command records)",
+            "b1_pair_policy": b1_identity["switches"]["COLI_C31_PAIR_POLICY"],
             "one_attempt_per_call": "enforced through c31_attempted flag inside moe_gq_run "
                                     "at c/qwen36.c ~line 9478 (c31_acquire_pair_attempt_at)",
-            "architectural_note": "Cooperation is limited to adjacent pairs within a call; "
-                                  "one attempt per call; coverage within eligible calls, "
-                                  "not call eligibility alone, is the binding constraint.",
+            "architectural_note": "The engine baseline enforces one attempt per call. "
+                                  "Campaign policy is reported from B1 identity, not inferred "
+                                  "from slot differences. Arithmetic is descriptive, not causal.",
         },
     }
 
-    with open(args.out, "w") as fh:
-        json.dump(results, fh, indent=2)
-        fh.write("\n")
-    log(f"wrote machine-readable results: {os.path.abspath(args.out)}")
-
-    # --- Human-readable summary ---------------------------------------
-    print("\n=== C32-02A F02 exploratory economic reconciliation ===")
-    print(f"Frozen matching (cache_slot required): {len(frozen_match)}/{match_population} "
-          f"({100*len(frozen_match)/match_population:.2f}%)")
-    print(f"  selected-call: canon {f_call_c:,} ns / coop {f_call_co:,} ns "
-          f"= ratio {f_call_ratio:.6f}, reduction {100*f_call_red:.4f}%  (ref ~0.24%)")
-    print(f"  pair:        canon {f_pair_c:,} ns / coop {f_pair_co:,} ns "
-          f"= ratio {f_pair_ratio:.6f}, reduction {100*f_pair_red:.4f}%  (ref ~14.41%)")
-    print(f"Exploratory matching (cache_slot disregarded): {len(exploratory_match)}/{match_population} "
-          f"({100*len(exploratory_match)/match_population:.2f}%)")
-    print(f"  selected-call: canon {e_call_c:,} ns / coop {e_call_co:,} ns "
-          f"= ratio {e_call_ratio:.6f}, reduction {100*e_call_red:.4f}%  (ref ~4.33%)")
-    print(f"  pair:        canon {e_pair_c:,} ns / coop {e_pair_co:,} ns "
-          f"= ratio {e_pair_ratio:.6f}, reduction {100*e_pair_red:.4f}%  (ref ~21.89%)")
-    print(f"mismatch field distribution (frozen): {dict(mismatch_fields)}")
-    print("\n=== C32-02A F03 computational coverage ceiling ===")
-    print(f"selected-pair share of whole prefill: {pair_share_of_prefill:.7f} "
-          f"({100*pair_share_of_prefill:.4f}%)")
-    print(f"selected-call share of whole prefill: {call_share_of_prefill:.7f} "
-          f"({100*call_share_of_prefill:.4f}%)")
-    print(f"strict direct pair savings (pair delta / whole prefill): "
-          f"{strict_direct_pair_savings:.7f} ({100*strict_direct_pair_savings:.4f}%)")
-    print(f"exploratory direct pair savings (pair delta / whole prefill): "
-          f"{exploratory_direct_pair_savings:.7f} ({100*exploratory_direct_pair_savings:.4f}%)")
-    print(f"frozen group-count coverage: {frozen_group_count_coverage:.7f} "
-          f"({100*frozen_group_count_coverage:.4f}%)")
-    print(f"exploratory group-count coverage: {exploratory_group_count_coverage:.7f} "
-          f"({100*exploratory_group_count_coverage:.4f}%)")
-    print(f"frozen expert-group coverage: {frozen_expert_group_coverage:.7f} "
-          f"({100*frozen_expert_group_coverage:.4f}%)  "
-          f"({frozen_coop_expert_groups}/{total_nonempty_groups})")
-    print(f"exploratory expert-group coverage: {exploratory_expert_group_coverage:.7f} "
-          f"({100*exploratory_expert_group_coverage:.4f}%)  "
-          f"({exploratory_coop_expert_groups}/{total_nonempty_groups})")
-    print(f"frozen pair-row coverage (pair_rows/routed_rows): {frozen_pair_row_coverage:.7f} "
-          f"({100*frozen_pair_row_coverage:.4f}%)  "
-          f"({frozen_pair_rows}/{total_routed_rows})")
-    print(f"exploratory pair-row coverage (pair_rows/routed_rows): {exploratory_pair_row_coverage:.7f} "
-          f"({100*exploratory_pair_row_coverage:.4f}%)  "
-          f"({exploratory_pair_rows}/{total_routed_rows})")
-    print(f"frozen selected-call routed-row coverage: {frozen_selected_call_routed_row_coverage:.7f} "
-          f"({100*frozen_selected_call_routed_row_coverage:.4f}%)  "
-          f"({frozen_selected_call_routed_rows}/{total_routed_rows})")
-    print(f"exploratory selected-call routed-row coverage: {exploratory_selected_call_routed_row_coverage:.7f} "
-          f"({100*exploratory_selected_call_routed_row_coverage:.4f}%)  "
-          f"({exploratory_selected_call_routed_rows}/{total_routed_rows})")
-    print(f"theoretical direct savings ceiling (frozen selected-pair -> 0): "
-          f"{theoretical_ceiling:.7f} ({100*theoretical_ceiling:.4f}%)")
-    print(f"exploratory theoretical direct savings ceiling: "
-          f"{exploratory_pair_share_of_prefill:.7f} ({100*exploratory_pair_share_of_prefill:.4f}%)")
-    print(f"realistically achievable savings (strict direct pair savings): "
-          f"{realistic_achievable:.7f} ({100*realistic_achievable:.4f}%)")
-    print(f"exploratory realistically achievable savings: "
-          f"{exploratory_direct_pair_savings:.7f} ({100*exploratory_direct_pair_savings:.4f}%)")
-    print("\nC32-02A offline evidence reconciliation complete. No model launches, "
-          "no Metal dispatches, no source modifications.")
-    return 0
+    # Absence of matching observations is not evidence of zero cost/savings.
+    # Counts and accumulated raw ns remain diagnostic; conclusions are nullable.
+    reasons = []
+    for population, keys, pair_keys in (
+            ("frozen", frozen_match, frozen_pair_keys),
+            ("exploratory", exploratory_match, expl_pair_keys)):
+        block = results["f02"][population]
+        available = bool(keys and pair_keys and block["canonical_pair_wall_ns"] > 0
+                         and block["canonical_selected_call_wall_ns"] > 0)
+        block["status"] = "available" if available else "insufficient_evidence"
+        if not available:
+            reasons.append(f"{population}: no usable matched timing population")
+            for key in block:
+                if "ratio" in key or "reduction" in key:
+                    block[key] = None
+            for key in results["f03"]:
+                belongs = (key.startswith("exploratory") if population == "exploratory"
+                           else not key.startswith("exploratory"))
+                if belongs:
+                    if any(term in key for term in
+                           ("coverage", "share", "savings", "ceiling")):
+                        results["f03"][key] = None
+    prefill_available = (
+        bool(measured_ids) and set(canon_prefills) == measured_ids
+        and set(coop_prefills) == measured_ids
+        and all(prefill_span(p) is not None and prefill_span(p) > 0
+                for p in [*canon_prefills.values(), *coop_prefills.values()]))
+    if not prefill_available:
+        reasons.append("incomplete or unavailable measured prefill timing")
+        for key in results["f03"]:
+            if any(term in key for term in ("share", "savings", "ceiling")):
+                results["f03"][key] = None
+    if not total_routed_rows or not total_nonempty_groups:
+        reasons.append("unavailable routed-row or expert-group denominator")
+    if unmatched:
+        reasons.append("missing, invalid or non-slot-mismatched records")
+    results["status"] = "insufficient_evidence" if reasons else "complete"
+    results["status_reasons"] = reasons
+    # Prepare BOTH representations before publishing either. Invalid input raises
+    # before this boundary. An insufficient result is an explicit diagnostic,
+    # exits 2, and cannot pass the publication gate.
+    encoded = json.dumps(results, indent=2, sort_keys=True, allow_nan=False) + "\n"
+    report = report_text(results)
+    if args.report:
+        atomic_write(args.report, report)
+    atomic_write(args.out, encoded)
+    print(report, end="")
+    return 2 if reasons else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        print(f"analysis failed; no successful result: {exc}", file=sys.stderr)
+        sys.exit(1)
