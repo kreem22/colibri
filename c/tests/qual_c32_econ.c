@@ -398,76 +398,243 @@ static void test_cache_access_observation_validity(void) {
     c32_econ_prefill_reported = 0;
 }
 
-/* R5B-R3 F03: Discriminating native fixture — later-position pair where a
- * preceding expert's execution evicts a selected expert, proving the joint
- * observation boundary moved to the actual selected-pair execution position.
- * This fixture must FAIL against the old pre-loop observation boundary. */
-static void test_later_position_eviction_discrimination(void) {
-    /* Routing: experts 4,11 (pair) at positions 0,1; expert 13 at position 2.
-     * We make expert 13 the selected pair (later position) by routing it
-     * with high weight, and expert 4 (preceding) will evict expert 13's
-     * slot if cache is full.  With cap=2 and residents {4,11}, expert 13
-     * is absent; when the pair (13,14) is selected at a later position,
-     * the preceding expert 4's execution may evict 11, changing cache state
-     * between the old pre-loop boundary and the new at-execution boundary. */
-    int idx[F03_ROWS * TOPK]; float val[F03_ROWS * TOPK];
-    /* Build routing where pair is at later position: experts 4,11 first,
-     * then 13,14 as the selected pair.  With adjacent policy, the selector
-     * picks the first adjacent pair with compatible widths. */
-    memset(idx, -1, sizeof idx);
-    for (int r = 0; r < F03_ROWS; r++) {
-        /* Slots 0,1: experts 4,11 (preceding group) */
-        idx[r * TOPK + 0] = 4;  val[r * TOPK + 0] = 0.3f;
-        idx[r * TOPK + 1] = 11; val[r * TOPK + 1] = 0.3f;
-        /* Slots 2,3: experts 13,14 (selected pair, later position) */
-        idx[r * TOPK + 2] = 13; val[r * TOPK + 2] = 0.5f;
-        idx[r * TOPK + 3] = 14; val[r * TOPK + 3] = 0.5f;
-    }
-    int cnt[EXPERTS + 1], tok[F03_ROWS * TOPK]; float wt[F03_ROWS * TOPK];
-    /* Build cnt/tok/wt from idx */
+/* R5B-R4 F03: deterministic file-backed later-position discrimination.
+ *
+ * Routing widths (flat idx array, F03_ROWS * TOPK = 96 entries):
+ *   group 0: e=4  width 4   weight 0.9  (preceding, shape-incompatible)
+ *   group 1: e=11 width 4   weight 0.9  (preceding, shape-incompatible)
+ *   group 2: e=13 width 12  weight 0.1  (selected pair side 0)
+ *   group 3: e=14 width 12  weight 0.1  (selected pair side 1)
+ *   group 4: e=25 width 4   weight 0.2  (following, shape-incompatible)
+ *
+ * c31_adjacent_shape_compatible requires widths in [8,16]; therefore ONLY
+ * (13,14) is a structural adjacent pair, at selected_position=2 with
+ * preceding_groups=2 and following_groups=1.  Weights deliberately favor
+ * the preceding groups so a weight-driven selector could not reproduce this
+ * choice.
+ *
+ * Initial cache cap=2 residents {13,4}: slot0=13 (older LRU), slot1=4.
+ * At the obsolete pre-loop boundary, (13,14) reads [resident@0, absent].
+ * Preceding groups 4 and 11 execute before the selected pair boundary;
+ * acquiring e=11 evicts LRU slot0 (e=13).  At the true execution boundary,
+ * (13,14) reads [absent, absent] with slots [-1,-1].  The joint observation
+ * assertion below therefore fails against the historical 2dcdb333 boundary.
+ */
+#define R4_E1 13
+#define R4_E2 14
+#define R4_POS 2
+#define R4_PRECEDING 2
+#define R4_FOLLOWING 1
+
+static void c32_r4_build_routing(int *idx, float *val) {
+    static const int order[5] = {4, 11, R4_E1, R4_E2, 25};
+    static const int width[5] = {4, 4, 12, 12, 4};
+    static const float weight[5] = {0.9f, 0.9f, 0.1f, 0.1f, 0.2f};
+    memset(idx, -1, (size_t)F03_ROWS * TOPK * sizeof(int));
+    memset(val, 0, (size_t)F03_ROWS * TOPK * sizeof(float));
+    int p = 0;
+    for (int g = 0; g < 5; g++)
+        for (int k = 0; k < width[g]; k++, p++) {
+            idx[p] = order[g];
+            val[p] = weight[g];
+        }
+}
+
+static void c32_r4_check_initial_cache(const int expected[2]) {
+    check(M.cache[0].n == 2, "r4_initial_cache_population");
+    check(M.cache[0].slots[0].eid == expected[0] &&
+          M.cache[0].slots[1].eid == expected[1],
+          "r4_initial_residency_and_slot_identities");
+    check(M.cache[0].slot_by_expert[expected[0]] == 0 &&
+          M.cache[0].slot_by_expert[expected[1]] == 1,
+          "r4_initial_slot_index");
+}
+
+static void c32_r4_check_structural_selection(const int *idx) {
+    int cnt[EXPERTS + 1];
     memset(cnt, 0, sizeof cnt);
     for (int r = 0; r < F03_ROWS * TOPK; r++)
         if (idx[r] >= 0) cnt[idx[r] + 1]++;
     for (int e = 0; e < EXPERTS; e++) cnt[e + 1] += cnt[e];
-    int *fill = malloc((size_t)EXPERTS * sizeof(int));
-    memcpy(fill, cnt, (size_t)EXPERTS * sizeof(int));
-    for (int r = 0; r < F03_ROWS * TOPK; r++)
-        if (idx[r] >= 0) { int p = fill[idx[r]]++; tok[p] = r / TOPK; wt[p] = val[r]; }
-    free(fill);
+    C31PairSelection sel = c31_select_adjacent_pair(&M, 0, HIDDEN, INTER, cnt, 0);
+    check(sel.candidates == 1 && sel.e1 == R4_E1 && sel.e2 == R4_E2 &&
+          sel.n1 == 12 && sel.n2 == 12 && sel.position == R4_POS &&
+          sel.preceding == R4_PRECEDING && sel.following == R4_FOLLOWING,
+          "r4_structural_selection_independent_of_weights");
+}
 
+static void test_later_position_eviction_discrimination(void) {
+    const int initial[2] = {R4_E1, 4};
+    int idx[F03_ROWS * TOPK]; float val[F03_ROWS * TOPK];
+    c32_r4_build_routing(idx, val);
     float *x = calloc((size_t)F03_ROWS * HIDDEN, sizeof(float));
-    float *out = calloc((size_t)F03_ROWS * HIDDEN, sizeof(float));
+    float *reference = calloc((size_t)F03_ROWS * HIDDEN, sizeof(float));
+    float *canonical = calloc((size_t)F03_ROWS * HIDDEN, sizeof(float));
+    float *cooperative = calloc((size_t)F03_ROWS * HIDDEN, sizeof(float));
+    const int all_ids[9] = {4, 11, 13, 14, 15, 25, 28, 30, 31};
 
-    /* Cooperative path with cap=2, residents {4,11}.  Expert 13 is absent.
-     * The adjacent selector will pick (4,11) as the first adjacent pair
-     * at position 0, not (13,14).  To force a later-position pair, we need
-     * the first pair to be ineligible.  Instead, use the canonical observer
-     * path which selects the first adjacent pair regardless. */
-    setenv("COLI_C31_DRY", "1", 1);
-    setenv("COLI_C31_ACQUIRE", "1", 1);
-    setenv("COLI_C31_PAIR_POLICY", "adjacent", 1);
-    setup_gguf(2, (int[]){4, 11}, 2);  /* cap=2, residents 4,11 */
+    /* Full-resident canonical reference. */
+    unsetenv("COLI_C31_DRY"); unsetenv("COLI_C31_ACQUIRE");
+    unsetenv("COLI_C31_PAIR_POLICY");
+    setup_gguf(9, all_ids, 9);
+    moe_gq_run(&M, 0, x, F03_ROWS, reference, idx, val);
+    check(c32_finite_output(reference, (size_t)F03_ROWS * HIDDEN),
+          "r4_reference_finite");
+    teardown_gguf();
+
+    /* Canonical observer arm at cap=2: initial 13@slot0, 4@slot1. */
+    setup_gguf(2, initial, 2);
+    c32_r4_check_initial_cache(initial);
+    c32_r4_check_structural_selection(idx);
+    const int pre_loop_slot_e1 = M.cache[0].slot_by_expert[R4_E1];
     c32_observer_begin();
-    moe_gq_run(&M, 0, x, F03_ROWS, out, idx, val);
-    check(c32_econ_call_count == 1, "later_pos_call_recorded");
+    moe_gq_run(&M, 0, x, F03_ROWS, canonical, idx, val);
+    check(memcmp(canonical, reference,
+                 (size_t)F03_ROWS * HIDDEN * sizeof(float)) == 0,
+          "r4_canonical_output_byte_identical");
+    check(c32_finite_output(canonical, (size_t)F03_ROWS * HIDDEN),
+          "r4_canonical_output_finite");
+    check(c32_econ_call_count == 1, "r4_canonical_call_recorded");
     if (c32_econ_call_count == 1) {
         C32EconRecord *r = &c32_econ_calls[0];
-        /* The selected pair should be (4,11) at position 0 (prefix).
-         * With cap=2 and both residents, no eviction occurs.
-         * This verifies the observation boundary is at the correct position. */
-        check(r->cache_joint_observed == 1, "later_pos_joint_observed");
-        check(r->selected_position >= 0, "later_pos_position_recorded");
-        check(r->preceding_groups >= 0, "later_pos_preceding_recorded");
-        /* Verify cache_access_observed is set (acquisition happened) */
-        check(r->cache_access_observed[0] == 1, "later_pos_side0_access_observed");
-        check(r->cache_access_observed[1] == 1, "later_pos_side1_access_observed");
+        check(r->selected_e1 == R4_E1 && r->selected_e2 == R4_E2 &&
+              r->width_e1 == 12 && r->width_e2 == 12 && r->pair_rows == 24 &&
+              r->candidate_count == 1,
+              "r4_canonical_selected_exact_identities");
+        check(r->selected_position == R4_POS &&
+              r->preceding_groups == R4_PRECEDING &&
+              r->following_groups == R4_FOLLOWING,
+              "r4_canonical_later_position_and_preceding_groups");
+        check(r->outcome == 1 && !r->incomplete && r->selection_observer_only,
+              "r4_canonical_outcome_observer_only");
+        check(r->cache_joint_observed == 1 && r->cache_observed[0] &&
+              r->cache_observed[1] && r->cache_pre_pair_resident == 0,
+              "r4_canonical_joint_observation_valid");
+        /* THE DISCRIMINATING ASSERTION: at the obsolete pre-loop boundary
+         * e=13 was resident in slot 0; at the true selected-pair execution
+         * boundary preceding acquisition evicted e=13 (absent, slot -1). */
+        check(pre_loop_slot_e1 == 0 &&
+              r->cache_pre_resident[0] == 0 && r->cache_pre_resident[1] == 0 &&
+              r->cache_pre_slot[0] == -1 && r->cache_pre_slot[1] == -1 &&
+              r->cache_pre_slot[0] != pre_loop_slot_e1,
+              "r4_joint_observed_at_execution_boundary_not_pre_loop");
+        check(r->cache_access_observed[0] && r->cache_access_observed[1] &&
+              r->cache_miss[0] && r->cache_miss[1] &&
+              r->cache_load[0] && r->cache_load[1] &&
+              !r->cache_hit[0] && !r->cache_hit[1],
+              "r4_canonical_access_observation_distinct_from_joint");
+        check(c32_span_valid(&r->canonical_continuation) &&
+              r->canonical_continuation.start_ns >= r->pair_wall.end_ns,
+              "r4_canonical_continuation_after_pair");
     }
+    for (int i = 0; i < M.cache[0].n; i++)
+        check(!slot_busy(&slots[i]), "r4_canonical_ownership_conserved");
     c32_observer_finish();
     teardown_gguf();
 
-    free(x); free(out);
+    /* Cooperative arm on the identical routing and initial cache state. */
+    setenv("COLI_C31_DRY", "1", 1);
+    setenv("COLI_C31_ACQUIRE", "1", 1);
+    setenv("COLI_C31_PAIR_POLICY", "adjacent", 1);
+    setup_gguf(2, initial, 2);
+    c32_r4_check_initial_cache(initial);
+    memset(c31_qual_adjacent_canonical_order, 0,
+           sizeof c31_qual_adjacent_canonical_order);
+    c31_qual_adjacent_canonical_count = 0;
+    c31_qual_pair_completed = 0;
+    c32_observer_begin();
+    moe_gq_run(&M, 0, x, F03_ROWS, cooperative, idx, val);
+    check(memcmp(cooperative, reference,
+                 (size_t)F03_ROWS * HIDDEN * sizeof(float)) == 0,
+          "r4_cooperative_output_byte_identical");
+    check(c32_finite_output(cooperative, (size_t)F03_ROWS * HIDDEN),
+          "r4_cooperative_output_finite");
+    check(c31_qual_pair_completed == 1, "r4_cooperative_participation");
+    check(c31_qual_adjacent_canonical_count == 3 &&
+          c31_qual_adjacent_canonical_order[0] == 4 &&
+          c31_qual_adjacent_canonical_order[1] == 11 &&
+          c31_qual_adjacent_canonical_order[2] == 25,
+          "r4_cooperative_preceding_and_following_canonical_groups");
+    check(c32_econ_call_count == 1, "r4_cooperative_call_recorded");
+    if (c32_econ_call_count == 1) {
+        C32EconRecord *r = &c32_econ_calls[0];
+        check(r->selected_e1 == R4_E1 && r->selected_e2 == R4_E2 &&
+              r->selected_position == R4_POS &&
+              r->preceding_groups == R4_PRECEDING &&
+              r->following_groups == R4_FOLLOWING,
+              "r4_cooperative_selected_exact_identities");
+        check(r->outcome == 2 && !r->selection_observer_only && !r->incomplete,
+              "r4_cooperative_completed_outcome");
+        check(r->cache_joint_observed == 1 && r->cache_observed[0] &&
+              r->cache_observed[1] && r->cache_pre_resident[0] == 0 &&
+              r->cache_pre_resident[1] == 0 &&
+              r->cache_pre_slot[0] == -1 && r->cache_pre_slot[1] == -1 &&
+              r->cache_pre_pair_resident == 0,
+              "r4_cooperative_joint_state_matches_execution_boundary");
+        check(r->cache_access_observed[0] && r->cache_access_observed[1] &&
+              r->cache_miss[0] && r->cache_miss[1] &&
+              r->cache_load[0] && r->cache_load[1],
+              "r4_cooperative_access_observation_recorded");
+    }
+    for (int i = 0; i < M.cache[0].n; i++)
+        check(!slot_busy(&slots[i]), "r4_cooperative_ownership_conserved");
+    c32_observer_finish();
+    teardown_gguf();
+
+    unsetenv("COLI_C31_DRY"); unsetenv("COLI_C31_ACQUIRE");
+    unsetenv("COLI_C31_PAIR_POLICY");
+    free(x); free(reference); free(canonical); free(cooperative);
     c32_econ_call_count = 0; c32_econ_call_total = 0; c32_econ_call_dropped = 0;
     c32_econ_prefill_reported = 0;
+}
+
+static void c32_r4_child_postdispatch_failure(void) {
+    const int initial[2] = {R4_E1, 4};
+    int idx[F03_ROWS * TOPK]; float val[F03_ROWS * TOPK];
+    c32_r4_build_routing(idx, val);
+    setenv("COLI_C31_DRY", "1", 1);
+    setenv("COLI_C31_ACQUIRE", "1", 1);
+    setenv("COLI_C31_PAIR_POLICY", "adjacent", 1);
+    setup_gguf(2, initial, 2);
+    float *x = calloc((size_t)F03_ROWS * HIDDEN, sizeof(float));
+    float *out = calloc((size_t)F03_ROWS * HIDDEN, sizeof(float));
+    c32_observer_begin();
+    c31_qual_fail_body_eid = R4_E2;
+    moe_gq_run(&M, 0, x, F03_ROWS, out, idx, val);
+    _Exit(99);
+}
+
+static void test_r4_later_position_postdispatch_no_replay(void) {
+    int pipefd[2];
+    if (pipe(pipefd) != 0) { check(0, "r4_postfail_pipe_created"); return; }
+    check(1, "r4_postfail_pipe_created");
+    fflush(NULL);
+    pid_t pid = fork();
+    check(pid >= 0, "r4_postfail_child_forked");
+    if (pid == 0) {
+        close(pipefd[0]);
+        dup2(pipefd[1], STDERR_FILENO);
+        close(pipefd[1]);
+        c32_r4_child_postdispatch_failure();
+    }
+    close(pipefd[1]);
+    char output[32768]; size_t used = 0;
+    for (;;) {
+        ssize_t n = read(pipefd[0], output + used, sizeof output - used - 1);
+        if (n <= 0) break;
+        used += (size_t)n;
+        if (used == sizeof output - 1) break;
+    }
+    output[used] = 0;
+    close(pipefd[0]);
+    int status = 0;
+    check(waitpid(pid, &status, 0) == pid, "r4_postfail_child_waited");
+    check(WIFEXITED(status) && WEXITSTATUS(status) == 1,
+          "r4_postfail_nonzero_process_outcome");
+    check(strstr(output, "\"outcome\":\"postdispatch_failure\"") != NULL,
+          "r4_postfail_recorded_without_replay");
+    check(strstr(output, "\"complete\":false") != NULL,
+          "r4_postfail_record_incomplete");
 }
 
 int main(void) {
@@ -486,6 +653,7 @@ int main(void) {
     test_no_candidate_unsupported_phase_and_capacity();
     test_cache_access_observation_validity();
     test_later_position_eviction_discrimination();
+    test_r4_later_position_postdispatch_no_replay();
     printf("{\"kind\":\"summary\",\"failures\":%d}\n", failures);
     return failures ? 1 : 0;
 }

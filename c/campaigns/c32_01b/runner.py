@@ -60,6 +60,12 @@ FILE_LIMIT = 64 * 1024 * 1024
 TOTAL_ATTEMPT_LIMIT = 128 * 1024 * 1024
 MAX_ATTEMPT_FILES = 32
 SCHEMA = 1
+# R5B-R4 F02b: explicit observation-contract schema.  Current-campaign records
+# must declare OBSERVER_SCHEMA and carry every mandatory validity field.
+# Older data is accepted only as an explicitly declared historical schema,
+# classified as observation-unavailable and never qualified for economic use.
+OBSERVER_SCHEMA = 2
+HISTORICAL_OBSERVER_SCHEMA = 1
 
 
 class Refusal(Exception):
@@ -300,31 +306,72 @@ def observer_records(log, enabled, arm):
                 require(isinstance(r.get(key), list) and len(r[key]) == 2 and
                         all(type(x) is int and x >= -1 for x in r[key]),
                         "invalid cache slot observation")
-            # R5B-R1: validate joint-observation validity contract.
-            # cache_joint_observed must be a boolean; cache_pre_pair_resident
-            # must be a boolean and coherent with the two per-side residency
-            # values when the joint observation is valid.
-            require(type(r.get("cache_joint_observed")) is bool,
-                    "invalid cache_joint_observed type")
-            require(type(r.get("cache_pre_pair_resident")) is bool,
-                    "invalid cache_pre_pair_resident type")
-            # R5B-R3 F02b: validate per-access observation validity contract.
-            # cache_access_observed must be a list of two booleans, one per side.
-            # Optional for backward compatibility with older binaries; when
-            # present, must be a valid list of two booleans.
-            if "cache_access_observed" in r:
-                require(isinstance(r["cache_access_observed"], list) and
+            # R5B-R4 F02b: unambiguous four-way observation contract.
+            # 1. Joint pre-pair residency and slot identity:
+            #    cache_joint_observed, cache_pre_resident, cache_pre_slot,
+            #    cache_pre_pair_resident.
+            # 2. Actual per-expert acquisition-time observation:
+            #    cache_access_observed[2].
+            # 3. Access transitions and acquisition outcomes:
+            #    cache_hit / cache_miss / cache_load / cache_slot / outcome.
+            # 4. Unavailable or incomplete observation: joint_observed=false or
+            #    an explicitly declared historical observer schema.
+            # Missing mandatory fields must never silently qualify a record.
+            schema = r.get("observer_schema")
+            require(type(schema) is int and
+                    schema in (OBSERVER_SCHEMA, HISTORICAL_OBSERVER_SCHEMA),
+                    "missing or unsupported observer record schema")
+            if schema == HISTORICAL_OBSERVER_SCHEMA:
+                # Historical compatibility ONLY through an explicit schema
+                # declaration; such records cannot assert current validity.
+                require(r.get("cache_joint_observed") in (None, False) and
+                        r.get("cache_pre_pair_resident") in (None, False) and
+                        r.get("cache_access_observed") in (None, [False, False]),
+                        "historical observer schema cannot assert current validity")
+            else:
+                require(type(r.get("cache_joint_observed")) is bool,
+                        "missing or invalid cache_joint_observed")
+                require(type(r.get("cache_pre_pair_resident")) is bool,
+                        "missing or invalid cache_pre_pair_resident")
+                require(isinstance(r.get("cache_access_observed"), list) and
                         len(r["cache_access_observed"]) == 2 and
                         all(type(x) is bool for x in r["cache_access_observed"]),
-                        "invalid cache_access_observed")
-            if r["cache_joint_observed"]:
-                # When joint observation is valid, cache_pre_pair_resident
-                # must equal the logical AND of the two per-side residency
-                # values (both resident => pair resident).
-                expected_pair = (r["cache_pre_resident"][0] and
-                                 r["cache_pre_resident"][1])
-                require(r["cache_pre_pair_resident"] == expected_pair,
-                        "cache_pre_pair_resident contradicts per-side residency")
+                        "missing or invalid cache_access_observed")
+                joint = r["cache_joint_observed"]
+                pre = r["cache_pre_resident"]
+                slots = r["cache_pre_slot"]
+                access = r["cache_access_observed"]
+                hit, miss, load = r["cache_hit"], r["cache_miss"], r["cache_load"]
+                if joint:
+                    expected_pair = pre[0] and pre[1]
+                    require(all(r["cache_observed"]) and
+                            r["cache_pre_pair_resident"] == expected_pair and
+                            all((slots[k] >= 0) == pre[k] for k in (0, 1)) and
+                            (not (pre[0] and pre[1]) or slots[0] != slots[1]),
+                            "inconsistent joint pre-pair observation")
+                else:
+                    # Unavailable joint state cannot carry acquisition state;
+                    # an acquisition must never masquerade as a joint snapshot.
+                    require(not any(r["cache_observed"]) and
+                            not any(pre) and slots == [-1, -1] and
+                            r["cache_pre_pair_resident"] is False and
+                            not any(access) and
+                            not any(hit + miss + load),
+                            "acquisition cannot masquerade as unavailable joint observation")
+                for k in (0, 1):
+                    require(access[k] == bool(hit[k] or miss[k] or load[k]),
+                            "access observation inconsistent with transitions")
+                    require(not hit[k] or pre[k],
+                            "cache hit contradicts joint pre-pair residency")
+                    require(not (miss[k] or load[k]) or not pre[k],
+                            "cache miss/load contradicts joint pre-pair residency")
+                    require((not load[k]) or
+                            (isinstance(r.get("cache_slot"), list) and
+                             len(r["cache_slot"]) == 2 and r["cache_slot"][k] >= 0),
+                            "cache load lacks a final slot identity")
+                if r.get("outcome") == "completed":
+                    require(all(access),
+                            "completed pair lacks per-side access observation")
             if arm.startswith("A"):
                 require(r.get("outcome") == "canonical" and
                         r.get("selection_observer_only") is True,
@@ -366,12 +413,46 @@ def observer_records(log, enabled, arm):
 
 
 def _record_mismatches(left, right):
-    fields = ("layer", "forward_width", "d_dim", "i_dim", "selected_experts",
-              "selected_widths", "pair_rows", "routed_rows", "cache_observed",
-              "cache_pre_resident", "cache_pre_slot", "cache_hit", "cache_miss",
-              "cache_load", "cache_slot", "cache_pre_pair_resident",
-              "cache_joint_observed", "cache_access_observed")
+    fields = ("observer_schema", "layer", "forward_width", "d_dim", "i_dim",
+              "selected_experts", "selected_widths", "pair_rows", "routed_rows",
+              "cache_observed", "cache_pre_resident", "cache_pre_slot",
+              "cache_hit", "cache_miss", "cache_load", "cache_slot",
+              "cache_pre_pair_resident", "cache_joint_observed",
+              "cache_access_observed")
     return [key for key in fields if left.get(key) != right.get(key)]
+
+
+def _observation_classification(record):
+    """Classify the observation contract of a single arm's call record.
+
+    Only 'valid' records qualify for current-campaign economic matching.
+    Every unavailable or incomplete classification stays in denominators.
+    """
+    if record.get("observer_schema") == HISTORICAL_OBSERVER_SCHEMA:
+        return "historical_schema"
+    if record.get("observer_schema") != OBSERVER_SCHEMA:
+        return "missing_schema"
+    required = ("cache_joint_observed", "cache_pre_pair_resident",
+                "cache_access_observed")
+    if any(key not in record for key in required):
+        return "missing_mandatory_fields"
+    if (type(record["cache_joint_observed"]) is not bool or
+        type(record["cache_pre_pair_resident"]) is not bool or
+        not (isinstance(record["cache_access_observed"], list) and
+             len(record["cache_access_observed"]) == 2 and
+             all(type(x) is bool for x in record["cache_access_observed"]))):
+        return "invalid_observation_fields"
+    if not record["cache_joint_observed"]:
+        return "joint_observation_unavailable"
+    if record.get("outcome") == "completed" and not all(record["cache_access_observed"]):
+        return "access_observation_unavailable"
+    for k in (0, 1):
+        hit = record.get("cache_hit", [False, False])[k]
+        miss = record.get("cache_miss", [False, False])[k]
+        load = record.get("cache_load", [False, False])[k]
+        if record["cache_access_observed"][k] != bool(hit or miss or load):
+            return "access_transition_inconsistent"
+    return "valid"
 
 
 def _native_request_map(outcome):
@@ -615,20 +696,28 @@ def _coverage_accounting(canonical_calls, cooperative_calls, canonical_prefills,
             continue
         if not selected(left) and not selected(right):
             continue
+        # R5B-R2 F02a + R5B-R4 F02b: require positive joint-observation
+        # validity AND a complete, coherent per-access observation contract in
+        # BOTH arms for economic matching.  Missing mandatory fields, invalid
+        # types, historical schema declarations and unavailable observations
+        # are excluded from matching_calls/matching_pairs while remaining in
+        # denominators with an explicit mismatch reason.
+        left_class = _observation_classification(left)
+        right_class = _observation_classification(right)
+        if left_class != "valid" or right_class != "valid":
+            reasons = []
+            if left_class != "valid":
+                reasons.append("canonical_" + left_class)
+            if right_class != "valid":
+                reasons.append("cooperative_" + right_class)
+            mismatches.append({
+                "request_id": key[0], "call_id": key[1],
+                "fields": reasons,
+            })
+            continue
         diffs = _record_mismatches(left, right)
         if diffs:
             mismatches.append({"request_id": key[0], "call_id": key[1], "fields": diffs})
-            continue
-        # R5B-R2 F02a: Require positive joint-observation validity for economic
-        # matching.  Records without valid joint observations in BOTH arms are
-        # excluded from matching_calls/matching_pairs but retained in
-        # denominators with explicit mismatch reason.  Never count unavailable
-        # state toward economic coverage.
-        if not (left.get("cache_joint_observed") and right.get("cache_joint_observed")):
-            mismatches.append({
-                "request_id": key[0], "call_id": key[1],
-                "fields": ["joint_observation_unavailable"],
-            })
             continue
         matching_calls.add(key)
         if right.get("outcome") == "completed":

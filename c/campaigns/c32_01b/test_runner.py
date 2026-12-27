@@ -146,7 +146,9 @@ class RunnerTests(unittest.TestCase):
             self.run_arm(arm, mismatch=(arm == "B1"))
         analysis = json.loads((self.campaign / "analysis.json").read_text())
         self.assertEqual(len(analysis["mismatches"]), 1)
-        self.assertEqual(analysis["mismatches"][0]["fields"], ["cache_pre_resident"])
+        self.assertEqual(analysis["mismatches"][0]["fields"],
+                         ["cache_pre_resident", "cache_pre_slot",
+                          "cache_hit", "cache_miss", "cache_load"])
         self.assertEqual(analysis["pair_level"]["count"], 9)
 
     def test_cache_slot_and_transition_mismatches_are_distinguished(self):
@@ -332,15 +334,27 @@ class RunnerTests(unittest.TestCase):
                 "request_id": 1, "call_id": call_id,
                 "candidate_count": 1, "selected_experts": [1, 2],
                 "layer": 2, "outcome": "canonical",
+                "observer_schema": 2,
+                "cache_observed": [True, True],
+                "cache_pre_resident": [False, False], "cache_pre_slot": [-1, -1],
+                "cache_pre_pair_resident": False,
                 "cache_joint_observed": True,
                 "cache_access_observed": [True, True],
+                "cache_hit": [False, False], "cache_miss": [True, True],
+                "cache_load": [True, True], "cache_slot": [0, 1],
             } for call_id in range(1, matched + 1)]
             cooperative = [{
                 "request_id": 1, "call_id": call_id,
                 "candidate_count": 1, "selected_experts": [1, 2],
                 "layer": 2, "outcome": "completed",
+                "observer_schema": 2,
+                "cache_observed": [True, True],
+                "cache_pre_resident": [False, False], "cache_pre_slot": [-1, -1],
+                "cache_pre_pair_resident": False,
                 "cache_joint_observed": True,
                 "cache_access_observed": [True, True],
+                "cache_hit": [False, False], "cache_miss": [True, True],
+                "cache_load": [True, True], "cache_slot": [0, 1],
             } for call_id in range(1, count + 1)]
             prefills = [{"request_id": 1, "grouped_calls": count}]
             diag = {
@@ -395,14 +409,26 @@ class RunnerTests(unittest.TestCase):
         canonical = [{
             "request_id": 1, "call_id": call_id, "candidate_count": 1,
             "selected_experts": [1, 2], "layer": 2, "outcome": "canonical",
+            "observer_schema": 2,
+            "cache_observed": [True, True],
+            "cache_pre_resident": [False, False], "cache_pre_slot": [-1, -1],
+            "cache_pre_pair_resident": False,
             "cache_joint_observed": True,
             "cache_access_observed": [True, True],
+            "cache_hit": [False, False], "cache_miss": [True, True],
+            "cache_load": [True, True], "cache_slot": [0, 1],
         } for call_id in range(1, 7)]
         cooperative = [{
             "request_id": 1, "call_id": call_id, "candidate_count": 1,
             "selected_experts": [1, 2], "layer": 2, "outcome": "completed",
+            "observer_schema": 2,
+            "cache_observed": [True, True],
+            "cache_pre_resident": [False, False], "cache_pre_slot": [-1, -1],
+            "cache_pre_pair_resident": False,
             "cache_joint_observed": True,
             "cache_access_observed": [True, True],
+            "cache_hit": [False, False], "cache_miss": [True, True],
+            "cache_load": [True, True], "cache_slot": [0, 1],
         } for call_id in range(1, 5)]
         diag = {
             "pair_selection": {"structural_candidates": 4, "selected_samples": 4},
@@ -700,15 +726,27 @@ class RunnerTests(unittest.TestCase):
         canonical = [{
             "request_id": 1, "call_id": cid, "candidate_count": 1,
             "selected_experts": [1, 2], "layer": 2, "outcome": "canonical",
+            "observer_schema": 2,
+            "cache_observed": [True, True],
+            "cache_pre_resident": [False, False], "cache_pre_slot": [-1, -1],
+            "cache_pre_pair_resident": False,
             "cache_joint_observed": True,
             "cache_access_observed": [True, True],
+            "cache_hit": [False, False], "cache_miss": [True, True],
+            "cache_load": [True, True], "cache_slot": [0, 1],
         } for cid in range(1, 101)]
         # cooperative: call_id 21-120 (selected)
         cooperative = [{
             "request_id": 1, "call_id": cid, "candidate_count": 1,
             "selected_experts": [1, 2], "layer": 2, "outcome": "completed",
+            "observer_schema": 2,
+            "cache_observed": [True, True],
+            "cache_pre_resident": [False, False], "cache_pre_slot": [-1, -1],
+            "cache_pre_pair_resident": False,
             "cache_joint_observed": True,
             "cache_access_observed": [True, True],
+            "cache_hit": [False, False], "cache_miss": [True, True],
+            "cache_load": [True, True], "cache_slot": [0, 1],
         } for cid in range(21, 121)]
         prefills = [{"request_id": 1, "grouped_calls": 120}]
         diag = {
@@ -737,14 +775,26 @@ class RunnerTests(unittest.TestCase):
         canonical = [{
             "request_id": 1, "call_id": cid, "candidate_count": 1,
             "selected_experts": [1, 2], "layer": 2, "outcome": "canonical",
+            "observer_schema": 2,
+            "cache_observed": [True, True],
+            "cache_pre_resident": [False, False], "cache_pre_slot": [-1, -1],
+            "cache_pre_pair_resident": False,
             "cache_joint_observed": True,
             "cache_access_observed": [True, True],
+            "cache_hit": [False, False], "cache_miss": [True, True],
+            "cache_load": [True, True], "cache_slot": [0, 1],
         } for cid in range(1, 91)]
         cooperative = [{
             "request_id": 1, "call_id": cid, "candidate_count": 1,
             "selected_experts": [1, 2], "layer": 2, "outcome": "completed",
+            "observer_schema": 2,
+            "cache_observed": [True, True],
+            "cache_pre_resident": [False, False], "cache_pre_slot": [-1, -1],
+            "cache_pre_pair_resident": False,
             "cache_joint_observed": True,
             "cache_access_observed": [True, True],
+            "cache_hit": [False, False], "cache_miss": [True, True],
+            "cache_load": [True, True], "cache_slot": [0, 1],
         } for cid in range(1, 91)]
         # 10 records absent from both arms (call_id 91-100 expected but not observed)
         prefills = [{"request_id": 1, "grouped_calls": 100}]
@@ -848,49 +898,304 @@ class RunnerTests(unittest.TestCase):
         right_invalid = dict(base, cache_joint_observed=False)
         self.assertEqual(r._record_mismatches(left_invalid, right_invalid), [])
 
-    def test_r5b_r1_joint_observation_contradiction_rejected(self):
-        """R5B-R1: cache_pre_pair_resident contradicting per-side residency
-        must be rejected by the observer validator."""
-        # Build a minimal valid record with contradictory joint residency
+    def _valid_observer_line(self, arm, rid=1, cid=1, outcome=None, **overrides):
+        """A complete, internally coherent current-schema observer call line."""
+        cooperative = arm.startswith("B")
+        base = rid * 1_000_000 + cid * 1000
+        outcome = outcome or ("completed" if cooperative else "canonical")
+        timing = {
+            "selection": [base + 1, base + 2],
+            "pair_wall": [base + 10, base + (90 if cooperative else 110)],
+            "grouped_call_wall": [base, base + (900 if cooperative else 1000)],
+            "canonical_continuation": [base + (91 if cooperative else 111),
+                                       base + (130 if cooperative else 150)],
+            "canonical_owner_release": [[base + 80, base + 81],
+                                        [base + 82, base + 83]],
+        }
+        if cooperative and outcome == "completed":
+            timing.update({
+                "admission": [base + 20, base + 21],
+                "acquisition": [base + 22, base + 23],
+                "scratch_allocation": [base + 24, base + 25],
+                "worker_configuration": [base + 26, base + 27],
+                "helper_worker_configuration": [base + 28, base + 29],
+                "helper_creation": [base + 30, base + 31],
+                "caller_body": [base + 32, base + 50],
+                "helper_body": [base + 33, base + 55],
+                "completion_join": [base + 56, base + 57],
+                "worker_restore": [base + 58, base + 59],
+                "ordered_accumulation": [base + 60, base + 70],
+                "scratch_release": [base + 71, base + 72],
+                "ownership_release": [base + 73, base + 74],
+            })
         record = {
-            "request_id": 1, "call_id": 1,
-            "parent_request_id": 1, "pair_parent_call_id": 1,
+            "kind": "c32_econ_call", "request_id": rid, "call_id": cid,
+            "parent_request_id": rid, "pair_parent_call_id": cid,
             "layer": 2, "forward_width": 8, "d_dim": 16, "i_dim": 32,
             "routed_rows": 8, "nonempty_groups": 3, "candidate_count": 1,
             "selected_experts": [4, 9], "selected_widths": [2, 3],
-            "pair_rows": 5, "selected_position": 1,
-            "preceding_groups": 1, "following_groups": 1,
-            "selection_observer_only": True,
+            "pair_rows": 5, "selected_position": 1, "preceding_groups": 1,
+            "following_groups": 1, "selection_observer_only": not cooperative,
+            "observer_schema": 2,
             "cache_observed": [True, True],
-            "cache_pre_resident": [True, False],  # only first resident
-            "cache_pre_slot": [3, -1],
-            "cache_joint_observed": True,
-            "cache_pre_pair_resident": True,  # WRONG: should be False (AND of True, False)
+            "cache_pre_resident": [False, False], "cache_pre_slot": [-1, -1],
+            "cache_joint_observed": True, "cache_pre_pair_resident": False,
             "cache_access_observed": [True, True],
-            "cache_hit": [False, False], "cache_miss": [False, False],
-            "cache_load": [False, False], "cache_slot": [3, -1],
-            "outcome": "canonical", "incomplete": False,
-            "timing_ns": {
-                "selection": [1, 2], "pair_wall": [10, 90],
-                "grouped_call_wall": [0, 100],
-                "canonical_owner_release": [[80, 81], [82, 83]],
-            },
+            "cache_hit": [False, False], "cache_miss": [True, True],
+            "cache_load": [True, True], "cache_slot": [0, 1],
+            "outcome": outcome, "incomplete": False, "timing_ns": timing,
         }
-        # The contradiction should be detected
-        # cache_pre_pair_resident=True but cache_pre_resident=[True, False]
-        # expected_pair = True and False = False, but got True
+        record.update(overrides)
+        return record
+
+    def _prefill_line(self, rid=1):
+        return {"kind": "c32_econ_prefill", "request_id": rid,
+                "prefill_wall_ns": [1, 10000], "grouped_calls": 1,
+                "recorded_calls": 1, "dropped_calls": 0, "routed_rows": 8,
+                "complete": True}
+
+    def _parse_observer_lines(self, arm, override=None, remove=()):
+        """Exercise the real 12-request parser with an optional mutation on rid=1."""
+        calls, prefills = [], []
+        for rid in range(1, 13):
+            line = self._valid_observer_line(arm, rid=rid)
+            if rid == 1:
+                for key in remove:
+                    line.pop(key, None)
+                if override:
+                    line.update(override)
+            calls.append(json.dumps(line))
+            prefills.append(json.dumps(self._prefill_line(rid)))
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "gateway.log"
+            log.write_text("\n".join(calls + prefills) + "\n")
+            return r.observer_records(log, True, arm)
+
+    def _coverage_record(self, arm, cid=1, **overrides):
+        record = {
+            "observer_schema": 2, "request_id": 1, "call_id": cid,
+            "candidate_count": 1, "selected_experts": [1, 2],
+            "layer": 2, "outcome": "completed" if arm.startswith("B") else "canonical",
+            "cache_joint_observed": True, "cache_pre_pair_resident": False,
+            "cache_access_observed": [True, True],
+            "cache_observed": [True, True],
+            "cache_pre_resident": [False, False], "cache_pre_slot": [-1, -1],
+            "cache_hit": [False, False], "cache_miss": [True, True],
+            "cache_load": [True, True], "cache_slot": [0, 1],
+        }
+        record.update(overrides)
+        return record
+
+    def test_f02b_actual_parser_negative_controls(self):
+        """Actual observer_records() parser controls across all four contract
+        layers: valid, missing mandatory fields, invalid types, contradictory
+        joint residency, incomplete per-side joint observation, invalid slot
+        identities, access/transition inconsistency, acquisition differing
+        from joint state, refusal before joint observation, and historical
+        schema classification."""
+        # Positive control: coherent joint snapshot + acquisition-time access.
+        for arm in ("A1", "B1"):
+            result = self._parse_observer_lines(arm)
+            self.assertEqual(result["call_count"], 12)
+            self.assertEqual(result["calls"][0]["cache_access_observed"],
+                             [True, True])
+
+        unavailable_joint = {
+            "cache_observed": [False, False],
+            "cache_pre_resident": [False, False], "cache_pre_slot": [-1, -1],
+            "cache_joint_observed": False, "cache_pre_pair_resident": False,
+            "cache_access_observed": [False, False],
+            "cache_hit": [False, False], "cache_miss": [False, False],
+            "cache_load": [False, False], "cache_slot": [-1, -1],
+            "outcome": "refused", "selection_observer_only": False,
+        }
+        # Refusal before joint observation is valid and distinguishable.
+        self.assertEqual(self._parse_observer_lines(
+            "B1", override=dict(unavailable_joint, outcome="refused")
+        )["call_count"], 12)
+
+        negative_controls = {
+            "missing_schema": {"observer_schema": None},
+            "unsupported_schema": {"observer_schema": 3},
+            "missing_joint_validity": {"cache_joint_observed": None},
+            "missing_pair_residency_validity": {"cache_pre_pair_resident": None},
+            "missing_access_validity": {"cache_access_observed": None},
+            "invalid_joint_type": {"cache_joint_observed": "true"},
+            "invalid_access_type": {"cache_access_observed": [1, True]},
+            "invalid_access_length": {"cache_access_observed": [True]},
+            "contradictory_joint_residency": {
+                "cache_pre_resident": [True, False],
+                "cache_pre_slot": [3, -1],
+                "cache_pre_pair_resident": True},
+            "incomplete_per_side_joint_observation": {
+                "cache_observed": [True, False]},
+            "invalid_slot_identity_absent": {
+                "cache_pre_resident": [True, False],
+                "cache_pre_slot": [-1, -1],
+                "cache_pre_pair_resident": False,
+                "cache_hit": [False, False],
+                "cache_miss": [True, True], "cache_load": [True, True]},
+            "invalid_slot_identity_collision": {
+                "cache_pre_resident": [True, True],
+                "cache_pre_slot": [2, 2],
+                "cache_pre_pair_resident": True,
+                "cache_hit": [True, True],
+                "cache_miss": [False, False], "cache_load": [False, False]},
+            "access_true_without_transitions": {
+                "cache_access_observed": [True, False],
+                "cache_miss": [False, True], "cache_load": [False, True]},
+            "access_false_with_transitions": {
+                "cache_access_observed": [False, True],
+                "cache_miss": [True, True]},
+            "completed_without_access_observation": {
+                "cache_access_observed": [True, False],
+                "cache_hit": [False, False],
+                "cache_miss": [False, True], "cache_load": [False, True],
+                "cache_slot": [0, 1]},
+            "hit_contradicts_joint_residency": {
+                "cache_hit": [True, False],
+                "cache_miss": [False, True], "cache_load": [False, True],
+                "cache_slot": [0, 1]},
+            "load_contradicts_joint_residency": {
+                "cache_pre_resident": [True, False],
+                "cache_pre_slot": [0, -1],
+                "cache_hit": [False, False],
+                "cache_miss": [True, True], "cache_load": [True, True]},
+            "acquisition_masquerades_as_unavailable_joint": dict(
+                unavailable_joint, cache_access_observed=[True, True],
+                cache_miss=[True, True], cache_load=[True, True],
+                cache_slot=[0, 1]),
+        }
+        for name, overrides in negative_controls.items():
+            with self.subTest(control=name):
+                change = {k: v for k, v in overrides.items() if v is not None}
+                remove = tuple(k for k, v in overrides.items() if v is None)
+                with self.assertRaises(r.Refusal):
+                    self._parse_observer_lines("B1", override=change,
+                                               remove=remove)
+
+        # Historical compatibility ONLY via explicit schema declaration; such
+        # records are classified unavailable, never valid for current matching.
+        historical = {
+            "observer_schema": r.HISTORICAL_OBSERVER_SCHEMA,
+            "cache_hit": [False, False], "cache_miss": [False, False],
+            "cache_load": [False, False], "cache_slot": [-1, -1],
+        }
+        parsed = self._parse_observer_lines(
+            "A1", override=historical,
+            remove=("cache_joint_observed", "cache_pre_pair_resident",
+                    "cache_access_observed"))
+        self.assertEqual(parsed["call_count"], 12)
+        self.assertEqual(r._observation_classification(parsed["calls"][0]),
+                         "historical_schema")
         with self.assertRaises(r.Refusal):
-            # Simulate what observer_records does: validate the record
-            require_joint = r.require
-            require_joint(type(record.get("cache_joint_observed")) is bool,
-                          "invalid cache_joint_observed type")
-            require_joint(type(record.get("cache_pre_pair_resident")) is bool,
-                          "invalid cache_pre_pair_resident type")
-            if record["cache_joint_observed"]:
-                expected_pair = (record["cache_pre_resident"][0] and
-                                 record["cache_pre_resident"][1])
-                require_joint(record["cache_pre_pair_resident"] == expected_pair,
-                              "cache_pre_pair_resident contradicts per-side residency")
+            self._parse_observer_lines("A1", override={"observer_schema": None})
+
+    def test_f02b_four_cross_arm_joint_validity_combinations(self):
+        """All four joint-validity combinations exercise the actual matching
+        guard; unavailable records stay in denominators."""
+        # Otherwise identical records: only the validity declarations differ,
+        # so the matching guard (not field comparison) is the discriminator.
+        unavailable = {
+            "cache_joint_observed": False,
+            "cache_pre_pair_resident": False,
+            "cache_access_observed": [False, False],
+        }
+        prefills = [{"request_id": 1, "grouped_calls": 4}]
+        diag = {
+            "pair_selection": {"structural_candidates": 4, "selected_samples": 4},
+            "attempts": 4, "completed_pairs": 4, "refused": 0,
+            "postdispatch_failures": 0,
+        }
+        expected = {(False, False): 0.0, (True, False): 0.0,
+                    (False, True): 0.0, (True, True): 1.0}
+        for (canon_valid, coop_valid), want in expected.items():
+            with self.subTest(canonical=canon_valid, cooperative=coop_valid):
+                left = [self._coverage_record("A1", cid, **({} if canon_valid else unavailable))
+                        for cid in range(1, 5)]
+                right = [self._coverage_record("B1", cid, **({} if coop_valid else unavailable))
+                         for cid in range(1, 5)]
+                result = r._coverage_accounting(
+                    left, right, prefills, prefills, diag, {1})
+                self.assertEqual(result["combined_selected_population"], 4)
+                self.assertEqual(result["call_matching_population"], 4)
+                self.assertEqual(result["matched_selected_calls"],
+                                 int(want * 4))
+                self.assertEqual(result["matched_completed_pairs"],
+                                 int(want * 4))
+                self.assertAlmostEqual(result["call_coverage"], want)
+                self.assertAlmostEqual(result["pair_coverage"], want)
+                self.assertAlmostEqual(result["combined_coverage"], want)
+                if not (canon_valid and coop_valid):
+                    reasons = [m["fields"] for m in result["mismatches"]]
+                    self.assertEqual(len(reasons), 4)
+                    expected_reasons = []
+                    if not canon_valid:
+                        expected_reasons.append("canonical_joint_observation_unavailable")
+                    if not coop_valid:
+                        expected_reasons.append("cooperative_joint_observation_unavailable")
+                    self.assertEqual(reasons, [expected_reasons] * 4)
+
+    def test_f02b_missing_fields_and_historical_schema_excluded_from_matching(self):
+        prefills = [{"request_id": 1, "grouped_calls": 1}]
+        diag = {
+            "pair_selection": {"structural_candidates": 1, "selected_samples": 1},
+            "attempts": 1, "completed_pairs": 1, "refused": 0,
+            "postdispatch_failures": 0,
+        }
+        left = self._coverage_record("A1")
+        right = self._coverage_record("B1")
+        for label, mutated in (
+            ("missing_access_validity", dict(right, **{"cache_access_observed": None})),
+            ("historical_schema", dict(right, observer_schema=1,
+                                       cache_joint_observed=False,
+                                       cache_pre_pair_resident=False,
+                                       cache_access_observed=[False, False])),
+            ("access_observation_unavailable", dict(
+                right, cache_access_observed=[True, False],
+                cache_hit=[False, False], cache_miss=[False, True],
+                cache_load=[False, True], cache_slot=[0, 1])),
+        ):
+            with self.subTest(control=label):
+                if mutated.get("cache_access_observed") is None:
+                    mutated.pop("cache_access_observed")
+                result = r._coverage_accounting(
+                    [left], [mutated], prefills, prefills, diag, {1})
+                self.assertEqual(result["combined_selected_population"], 1)
+                self.assertEqual(result["matched_selected_calls"], 0)
+                self.assertEqual(result["matched_completed_pairs"], 0)
+                self.assertEqual(result["call_coverage"], 0.0)
+                self.assertTrue(any(any("cooperative_" in field
+                                        for field in m["fields"])
+                                    for m in result["mismatches"]))
+
+    def test_f02b_actual_analyzer_excludes_unavailable_joint_observation(self):
+        for arm in r.ORDER:
+            self.run_arm(arm)
+        (self.campaign / "analysis.json").unlink()
+        (self.campaign / "analysis.sha256.json").unlink()
+        outcome_path = self.campaign / "B1" / "outcome.json"
+        outcome = json.loads(outcome_path.read_text())
+        for record in outcome["observer"]["calls"]:
+            if record["selected_experts"][0] >= 0:
+                record["observer_schema"] = 2
+                record["cache_observed"] = [False, False]
+                record["cache_pre_resident"] = [False, False]
+                record["cache_pre_slot"] = [-1, -1]
+                record["cache_joint_observed"] = False
+                record["cache_pre_pair_resident"] = False
+                record["cache_access_observed"] = [False, False]
+                record["cache_hit"] = [False, False]
+                record["cache_miss"] = [False, False]
+                record["cache_load"] = [False, False]
+                record["cache_slot"] = [-1, -1]
+        outcome_path.write_text(json.dumps(outcome))
+        analysis = r.analyze(self.campaign)
+        self.assertEqual(analysis["coverage"]["matched_selected_calls"], 0)
+        self.assertEqual(analysis["coverage"]["call_coverage"], 0.0)
+        self.assertEqual(analysis["coverage"]["pair_coverage"], 0.0)
+        self.assertEqual(analysis["coverage"]["combined_selected_population"], 10)
+        self.assertTrue(analysis["coverage"]["combined_coverage_indeterminate"] is False)
 
 
 if __name__ == "__main__":

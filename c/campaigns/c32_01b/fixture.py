@@ -61,9 +61,20 @@ def c32_records(arm):
             "canonical_owner_release": [[base + 80, base + 81],
                                         [base + 82, base + 83]],
         }
+        # Current observation schema (2): joint pre-pair snapshot distinct from
+        # actual acquisition-time access observation and transitions.
         cache = [False, False]
+        pre_slot = [-1, -1]
+        hit = [False, False]
+        miss = [True, True]
+        load = [True, True]
+        final_slot = [0, 1]
         if cache_mismatch and cooperative and rid == 2:
             cache[0] = True
+            pre_slot[0] = 0
+            hit[0] = True
+            miss[0] = False
+            load[0] = False
         print(json.dumps({
             "kind": "c32_econ_call", "request_id": rid, "call_id": 1,
             "parent_request_id": rid, "pair_parent_call_id": 1, "layer": 2,
@@ -72,13 +83,15 @@ def c32_records(arm):
             "selected_widths": [2, 3], "pair_rows": 5, "selected_position": 1,
             "preceding_groups": 1, "following_groups": 1,
             "selection_observer_only": not cooperative,
+            "observer_schema": 2,
             "cache_observed": [True, True], "cache_pre_resident": cache,
-            "cache_pre_slot": [-1, -1],
+            "cache_pre_slot": pre_slot,
             "cache_joint_observed": True,
             "cache_pre_pair_resident": all(cache),
-            "cache_hit": [False, False],
-            "cache_miss": [False, False], "cache_load": [False, False],
-            "cache_slot": [-1, -1], "outcome": outcome, "incomplete": False,
+            "cache_access_observed": [True, True],
+            "cache_hit": hit,
+            "cache_miss": miss, "cache_load": load,
+            "cache_slot": final_slot, "outcome": outcome, "incomplete": False,
             "timing_ns": spans,
         }), flush=True)
         print(json.dumps({

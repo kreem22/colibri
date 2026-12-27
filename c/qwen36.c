@@ -8265,6 +8265,7 @@ static void c32_econ_emit_prefill(void) {
         fprintf(stderr,
                 "{\"kind\":\"c32_econ_call\",\"request_id\":%llu,\"call_id\":%llu,"
                 "\"parent_request_id\":%llu,\"pair_parent_call_id\":%llu,"
+                "\"observer_schema\":2,"
                 "\"layer\":%d,\"forward_width\":%d,"
                 "\"d_dim\":%d,\"i_dim\":%d,\"routed_rows\":%d,\"nonempty_groups\":%d,"
                 "\"candidate_count\":%d,\"selected_experts\":[%d,%d],"
