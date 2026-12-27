@@ -623,9 +623,24 @@ def _coverage_accounting(canonical_calls, cooperative_calls, canonical_prefills,
     pair_coverage = (
         len(matching_pairs) / pair_population
         if pair_population and len(matching_pairs) <= pair_population else None)
-    combined_coverage = (
+    # Per-arm matching coverage reported separately from combined.
+    canonical_coverage = (
+        len(matching_calls) / len(canonical_selected_keys)
+        if canonical_selected_keys and len(matching_calls) <= len(canonical_selected_keys) else None)
+    cooperative_coverage = (
+        len(matching_calls) / len(cooperative_selected_keys)
+        if cooperative_selected_keys and len(matching_calls) <= len(cooperative_selected_keys) else None)
+    # Combined coverage: indeterminate when records are absent from BOTH arms,
+    # preventing reliable population reconstruction.  Records present in only
+    # one arm are still observed and do not trigger indeterminate status.
+    # The observed-record-only upper bound is reported separately.
+    missing_both_arms = missing_canonical & missing_cooperative
+    has_missing_records = bool(missing_both_arms)
+    combined_coverage_upper_bound = (
         len(matching_calls) / combined_selected_population
         if combined_selected_population and len(matching_calls) <= combined_selected_population else None)
+    combined_coverage = None if has_missing_records else combined_coverage_upper_bound
+    combined_coverage_indeterminate = has_missing_records
     participation_coverage = (
         measured_selected_count / measured_candidates if measured_candidates else None)
     return {
@@ -655,7 +670,11 @@ def _coverage_accounting(canonical_calls, cooperative_calls, canonical_prefills,
         "participation_coverage": participation_coverage,
         "call_coverage": call_coverage,
         "pair_coverage": pair_coverage,
+        "canonical_coverage": canonical_coverage,
+        "cooperative_coverage": cooperative_coverage,
         "combined_coverage": combined_coverage,
+        "combined_coverage_upper_bound": combined_coverage_upper_bound,
+        "combined_coverage_indeterminate": combined_coverage_indeterminate,
         "missing_canonical_records": len(missing_canonical),
         "missing_cooperative_records": len(missing_cooperative),
         "unexpected_canonical_records": len(unexpected_canonical),
@@ -893,7 +912,13 @@ def analyze(campaign):
         "participation_coverage_definition":
             "cooperative selected samples / diagnostic structural candidates",
         "call_matching_coverage_definition":
-            "matched selected call identities / max(cooperative diagnostic attempts, canonical selected plus missing canonical call records)",
+            "matched selected call identities / combined distinct selected-population (union of canonical and cooperative selected keys)",
+        "canonical_matching_coverage_definition":
+            "matched selected call identities / canonical selected keys",
+        "cooperative_matching_coverage_definition":
+            "matched selected call identities / cooperative selected keys",
+        "combined_matching_coverage_definition":
+            "matched selected call identities / combined distinct selected-population (union); indeterminate when missing records prevent reliable population reconstruction",
         "pair_matching_coverage_definition":
             "matched completed call identities / cooperative diagnostic completions",
         "prefill_matching_coverage_definition":
@@ -920,7 +945,11 @@ def analyze(campaign):
         "prefill_matching_coverage": prefill_matching_coverage,
         "pair_coverage": pair_coverage,
         "call_coverage": call_coverage,
+        "canonical_coverage": coverage["canonical_coverage"],
+        "cooperative_coverage": coverage["cooperative_coverage"],
         "combined_coverage": coverage["combined_coverage"],
+        "combined_coverage_upper_bound": coverage["combined_coverage_upper_bound"],
+        "combined_coverage_indeterminate": coverage["combined_coverage_indeterminate"],
         "diagnostic_reconciliation": {
             "independently_reconciled": coverage["diagnostic_reconciliation_holds"],
             "source": "C32 request/call records compared with C31 diagnostic counters",
@@ -1091,10 +1120,11 @@ def analyze(campaign):
                 if routed_row_denominator else None
             ),
             "matched_pair_group_count_fraction": (
-                len(pair_rows) / nonempty_group_denominator
+                2 * len(pair_rows) / nonempty_group_denominator
                 if nonempty_group_denominator else None
             ),
-            "matched_refusals": len(call_rows) - len(pair_rows),
+            "matched_refusals": sum(
+                1 for r in call_rows if r.get("cooperative_outcome") == "refused"),
             "matched_canonical_pair_wall_ns": matched_pair_wall,
             "matched_canonical_call_wall_ns": canonical_call_wall,
             "canonical_pair_elapsed_time_fraction_of_selected_calls": (
