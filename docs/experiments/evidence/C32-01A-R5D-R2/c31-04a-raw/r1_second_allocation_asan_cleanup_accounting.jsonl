@@ -1,0 +1,3 @@
+{"kind":"check","name":"second_slot_allocation_rollback_and_canonical_continuation","pass":true}
+{"kind":"check","name":"second_scratch_allocation_refusal_and_canonical_continuation","pass":true}
+{"kind":"summary","failures":0,"skipped":0}

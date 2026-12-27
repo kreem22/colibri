@@ -1,0 +1,19 @@
+{
+  "name": "c-normal-zc1-invalid",
+  "command": [
+    "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-c"
+  ],
+  "exit": 2,
+  "expected_exit": 2,
+  "env": {
+    "Q36_GQ_ZC": "1",
+    "COLI_C31_FIXTURE_INVALID": "invalid"
+  },
+  "passed": true,
+  "expected_marker": "fixture_setup_failed_before_model_cache",
+  "fixture_paths": [
+    "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-yMjmyU/synthetic.gguf"
+  ],
+  "owned_files_and_directories_removed": true,
+  "file_size_limit": null
+}

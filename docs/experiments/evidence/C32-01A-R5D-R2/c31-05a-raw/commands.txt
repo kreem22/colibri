@@ -1,0 +1,51 @@
++ python3 c/tests/test_c31_opportunity.py
+EXIT 0 opportunity-reconciliation-test
++ clang -O1 -g -fno-omit-frame-pointer -Xclang -fopenmp -I/opt/homebrew/opt/libomp/include c/tests/qual_c31_acquire.c -o /tmp/c31-05a-r5d-r2-raw/bin/qual-c31-acquire -lm -L/opt/homebrew/opt/libomp/lib -lomp -framework Accelerate -ldl
+PASS clang normal qual_c31_acquire
++ clang -O1 -g -fno-omit-frame-pointer -Xclang -fopenmp -I/opt/homebrew/opt/libomp/include -fsanitize=address,undefined -fno-sanitize-recover=all c/tests/qual_c31_acquire.c -o /tmp/c31-05a-r5d-r2-raw/bin/qual-c31-acquire-asan -lm -L/opt/homebrew/opt/libomp/lib -lomp -framework Accelerate -ldl -fsanitize=address,undefined -fno-sanitize-recover=all
+PASS clang ASan/UBSan qual_c31_acquire
++ clang -O1 -g -fno-omit-frame-pointer -Xclang -fopenmp -I/opt/homebrew/opt/libomp/include c/tests/qual_c31_acquire_b.c -o /tmp/c31-05a-r5d-r2-raw/bin/qual-c31-acquire-b -lm -L/opt/homebrew/opt/libomp/lib -lomp -framework Accelerate -ldl
+PASS clang normal qual_c31_acquire_b
++ clang -O1 -g -fno-omit-frame-pointer -Xclang -fopenmp -I/opt/homebrew/opt/libomp/include -fsanitize=address,undefined -fno-sanitize-recover=all c/tests/qual_c31_acquire_b.c -o /tmp/c31-05a-r5d-r2-raw/bin/qual-c31-acquire-b-asan -lm -L/opt/homebrew/opt/libomp/lib -lomp -framework Accelerate -ldl -fsanitize=address,undefined -fno-sanitize-recover=all
+PASS clang ASan/UBSan qual_c31_acquire_b
++ clang -O1 -g -fno-omit-frame-pointer -Xclang -fopenmp -I/opt/homebrew/opt/libomp/include c/tests/qual_c31_acquire_c.c -o /tmp/c31-05a-r5d-r2-raw/bin/qual-c31-acquire-c -lm -L/opt/homebrew/opt/libomp/lib -lomp -framework Accelerate -ldl
+PASS clang normal qual_c31_acquire_c
++ clang -O1 -g -fno-omit-frame-pointer -Xclang -fopenmp -I/opt/homebrew/opt/libomp/include -fsanitize=address,undefined -fno-sanitize-recover=all c/tests/qual_c31_acquire_c.c -o /tmp/c31-05a-r5d-r2-raw/bin/qual-c31-acquire-c-asan -lm -L/opt/homebrew/opt/libomp/lib -lomp -framework Accelerate -ldl -fsanitize=address,undefined -fno-sanitize-recover=all
+PASS clang ASan/UBSan qual_c31_acquire_c
++ clang -O1 -g -fno-omit-frame-pointer -Xclang -fopenmp -I/opt/homebrew/opt/libomp/include c/tests/qual_c31_acquire_r1.c -o /tmp/c31-05a-r5d-r2-raw/bin/qual-c31-acquire-r1 -lm -L/opt/homebrew/opt/libomp/lib -lomp -framework Accelerate -ldl
+PASS clang normal qual_c31_acquire_r1
++ clang -O1 -g -fno-omit-frame-pointer -Xclang -fopenmp -I/opt/homebrew/opt/libomp/include -fsanitize=address,undefined -fno-sanitize-recover=all c/tests/qual_c31_acquire_r1.c -o /tmp/c31-05a-r5d-r2-raw/bin/qual-c31-acquire-r1-asan -lm -L/opt/homebrew/opt/libomp/lib -lomp -framework Accelerate -ldl -fsanitize=address,undefined -fno-sanitize-recover=all
+PASS clang ASan/UBSan qual_c31_acquire_r1
++ env Q36_GQ_ZC=0 /tmp/c31-05a-r5d-r2-raw/bin/qual-c31-acquire
+EXIT 0 qual-c31-acquire-zc0
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 /tmp/c31-05a-r5d-r2-raw/bin/qual-c31-acquire-asan
+EXIT 0 qual-c31-acquire-asan-zc0
++ env Q36_GQ_ZC=1 /tmp/c31-05a-r5d-r2-raw/bin/qual-c31-acquire
+EXIT 0 qual-c31-acquire-zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 /tmp/c31-05a-r5d-r2-raw/bin/qual-c31-acquire-asan
+EXIT 0 qual-c31-acquire-asan-zc1
++ env Q36_GQ_ZC=0 /tmp/c31-05a-r5d-r2-raw/bin/qual-c31-acquire-b
+EXIT 0 qual-c31-acquire-b-zc0
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 /tmp/c31-05a-r5d-r2-raw/bin/qual-c31-acquire-b-asan
+EXIT 0 qual-c31-acquire-b-asan-zc0
++ env Q36_GQ_ZC=1 /tmp/c31-05a-r5d-r2-raw/bin/qual-c31-acquire-b
+EXIT 0 qual-c31-acquire-b-zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 /tmp/c31-05a-r5d-r2-raw/bin/qual-c31-acquire-b-asan
+EXIT 0 qual-c31-acquire-b-asan-zc1
++ env Q36_GQ_ZC=0 /tmp/c31-05a-r5d-r2-raw/bin/qual-c31-acquire-c
+EXIT 0 qual-c31-acquire-c-zc0
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 /tmp/c31-05a-r5d-r2-raw/bin/qual-c31-acquire-c-asan
+EXIT 0 qual-c31-acquire-c-asan-zc0
++ env Q36_GQ_ZC=1 /tmp/c31-05a-r5d-r2-raw/bin/qual-c31-acquire-c
+EXIT 0 qual-c31-acquire-c-zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 /tmp/c31-05a-r5d-r2-raw/bin/qual-c31-acquire-c-asan
+EXIT 0 qual-c31-acquire-c-asan-zc1
++ env Q36_GQ_ZC=0 /tmp/c31-05a-r5d-r2-raw/bin/qual-c31-acquire-r1
+EXIT 0 qual-c31-acquire-r1-zc0
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=0 /tmp/c31-05a-r5d-r2-raw/bin/qual-c31-acquire-r1-asan
+EXIT 0 qual-c31-acquire-r1-asan-zc0
++ env Q36_GQ_ZC=1 /tmp/c31-05a-r5d-r2-raw/bin/qual-c31-acquire-r1
+EXIT 0 qual-c31-acquire-r1-zc1
++ env ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 Q36_GQ_ZC=1 /tmp/c31-05a-r5d-r2-raw/bin/qual-c31-acquire-r1-asan
+EXIT 0 qual-c31-acquire-r1-asan-zc1
+PASS executable SHA256 inventory

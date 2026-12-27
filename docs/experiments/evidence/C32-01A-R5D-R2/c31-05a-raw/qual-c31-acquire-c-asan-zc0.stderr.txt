@@ -1,0 +1,8 @@
+fixture_owned pid=76460 path=/tmp/c31-05a-r5d-r2-raw/tmp/c31-fixture-ua28mM/synthetic.gguf
+[gguf] colibri container: experts packed, one read each (layer 0 gate IQ2_XXS up IQ2_XXS down IQ3_XXS, 0.06 MB)
+[gguf] colibri container: experts packed, one read each (layer 0 gate IQ2_XXS up IQ2_XXS down IQ3_XXS, 0.06 MB)
+[gguf] colibri container: experts packed, one read each (layer 0 gate IQ2_XXS up IQ2_XXS down IQ3_XXS, 0.06 MB)
+[gguf] colibri container: experts packed, one read each (layer 0 gate IQ2_XXS up IQ2_XXS down IQ3_XXS, 0.06 MB)
+[gguf] colibri container: experts packed, one read each (layer 0 gate IQ2_XXS up IQ2_XXS down IQ3_XXS, 0.06 MB)
+[gguf] colibri container: experts packed, one read each (layer 0 gate IQ2_XXS up IQ2_XXS down IQ3_XXS, 0.06 MB)
+[gguf] colibri container: experts packed, one read each (layer 0 gate IQ2_XXS up IQ2_XXS down IQ3_XXS, 0.06 MB)

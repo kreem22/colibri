@@ -1,0 +1,49 @@
+{
+  "name": "concurrent-1",
+  "command": [
+    "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-r1-asan"
+  ],
+  "exit": 0,
+  "expected_exit": 0,
+  "env": {
+    "Q36_GQ_ZC": "0"
+  },
+  "passed": true,
+  "expected_marker": null,
+  "fixture_paths": [
+    "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-Hv0S88/synthetic.gguf",
+    "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-vLnqYX/synthetic.gguf",
+    "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-iGzFg6/synthetic.gguf",
+    "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-UKPZC2/synthetic.gguf",
+    "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-ynUebl/synthetic.gguf",
+    "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-DALsmr/synthetic.gguf",
+    "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-vbztfp/synthetic.gguf",
+    "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-Cnz1Wn/synthetic.gguf",
+    "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-bM4G5U/synthetic.gguf",
+    "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-aGSAXQ/synthetic.gguf",
+    "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-EoXPbM/synthetic.gguf",
+    "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-zx5ZiU/synthetic.gguf",
+    "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-elojfj/synthetic.gguf",
+    "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-zLM7BR/synthetic.gguf",
+    "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-ki1Qui/synthetic.gguf",
+    "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-CagcJv/synthetic.gguf",
+    "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-o8sc2q/synthetic.gguf",
+    "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-bEWTIp/synthetic.gguf",
+    "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-OYPhJ6/synthetic.gguf",
+    "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-OvYcOd/synthetic.gguf",
+    "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-KKuZzN/synthetic.gguf",
+    "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-9zNlYK/synthetic.gguf",
+    "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-SW4lLH/synthetic.gguf",
+    "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-NHooMd/synthetic.gguf",
+    "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-3Opnmx/synthetic.gguf",
+    "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-IXZo4s/synthetic.gguf",
+    "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-myYJex/synthetic.gguf",
+    "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-5oRlKF/synthetic.gguf",
+    "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-iMk0K8/synthetic.gguf",
+    "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-OK6eqF/synthetic.gguf",
+    "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-wzZ1TE/synthetic.gguf",
+    "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-el4fQP/synthetic.gguf"
+  ],
+  "owned_files_and_directories_removed": true,
+  "file_size_limit": null
+}

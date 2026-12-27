@@ -1,0 +1,19 @@
+{
+  "name": "c32-normal-zc0-truncated",
+  "command": [
+    "/Users/creemac/colibri/colibri/c/build/c32-01a/qual-c32-econ"
+  ],
+  "exit": 2,
+  "expected_exit": 2,
+  "env": {
+    "Q36_GQ_ZC": "0",
+    "COLI_C31_FIXTURE_INVALID": "truncated"
+  },
+  "passed": true,
+  "expected_marker": "fixture_setup_failed_before_model_cache",
+  "fixture_paths": [
+    "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-58mjpG/synthetic.gguf"
+  ],
+  "owned_files_and_directories_removed": true,
+  "file_size_limit": null
+}

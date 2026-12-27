@@ -1,0 +1,3 @@
+fixture_owned pid=80950 path=/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-6dZsNO/synthetic.gguf
+gguf_open: /private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-6dZsNO/synthetic.gguf: not a GGUF file
+fixture_setup_failed_before_model_cache

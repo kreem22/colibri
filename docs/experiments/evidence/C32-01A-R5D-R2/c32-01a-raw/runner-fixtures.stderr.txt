@@ -1,0 +1,58 @@
+test_actual_analyzer_blocks_opposite_policy_contrasts (test_runner.RunnerTests.test_actual_analyzer_blocks_opposite_policy_contrasts) ... ok
+test_actual_analyzer_material_interference_blocks_prefill_verdict (test_runner.RunnerTests.test_actual_analyzer_material_interference_blocks_prefill_verdict) ... ok
+test_actual_analyzer_point_hurdle_does_not_replace_conservative_interval (test_runner.RunnerTests.test_actual_analyzer_point_hurdle_does_not_replace_conservative_interval) ... ok
+test_bootstrap_matches_independent_exhaustive_two_block_reference (test_runner.RunnerTests.test_bootstrap_matches_independent_exhaustive_two_block_reference) ... ok
+test_bootstrap_negative_controls_and_multiple_artifacts (test_runner.RunnerTests.test_bootstrap_negative_controls_and_multiple_artifacts) ... ok
+test_cache_mismatches_are_retained_not_paired (test_runner.RunnerTests.test_cache_mismatches_are_retained_not_paired) ... ok
+test_cache_slot_and_transition_mismatches_are_distinguished (test_runner.RunnerTests.test_cache_slot_and_transition_mismatches_are_distinguished) ... ok
+test_coverage_asymmetry_duplicates_and_refusals (test_runner.RunnerTests.test_coverage_asymmetry_duplicates_and_refusals) ... ok
+test_coverage_exact_thresholds_and_zero_population (test_runner.RunnerTests.test_coverage_exact_thresholds_and_zero_population) ... ok
+test_economic_verdicts_use_conservative_hurdles_and_policy_consistency (test_runner.RunnerTests.test_economic_verdicts_use_conservative_hurdles_and_policy_consistency) ... ok
+test_f01_combined_coverage_reported_separately (test_runner.RunnerTests.test_f01_combined_coverage_reported_separately) ... ok
+test_f01_engine_substitution_refused (test_runner.RunnerTests.test_f01_engine_substitution_refused) ... ok
+test_f01_invalid_identity_refused (test_runner.RunnerTests.test_f01_invalid_identity_refused) ... ok
+test_f01_r5a_r2_combined_coverage_66_percent (test_runner.RunnerTests.test_f01_r5a_r2_combined_coverage_66_percent)
+Mandatory control 1: 100 canonical selections, 100 cooperative ... ok
+test_f01_r5a_r2_missing_both_arms_indeterminate (test_runner.RunnerTests.test_f01_r5a_r2_missing_both_arms_indeterminate)
+Mandatory control 2: 100 expected selected calls with ten records ... ok
+test_f01_r5a_r2_zero_population_undefined (test_runner.RunnerTests.test_f01_r5a_r2_zero_population_undefined)
+Mandatory control 3: zero eligible population → undefined coverage. ... ok
+test_f02_diagnostics_consistent_allows_affirmative (test_runner.RunnerTests.test_f02_diagnostics_consistent_allows_affirmative) ... ok
+test_f02_material_interference_and_f03_coverage (test_runner.RunnerTests.test_f02_material_interference_and_f03_coverage) ... ok
+test_f02_no_affirmative_verdict_when_diagnostics_inconsistent (test_runner.RunnerTests.test_f02_no_affirmative_verdict_when_diagnostics_inconsistent) ... ok
+test_f02_verdicts_and_f03_coverage (test_runner.RunnerTests.test_f02_verdicts_and_f03_coverage) ... ok
+test_f02b_actual_analyzer_excludes_unavailable_joint_observation (test_runner.RunnerTests.test_f02b_actual_analyzer_excludes_unavailable_joint_observation) ... ok
+test_f02b_actual_parser_negative_controls (test_runner.RunnerTests.test_f02b_actual_parser_negative_controls)
+Actual observer_records() parser controls across all four contract ... ok
+test_f02b_four_cross_arm_joint_validity_combinations (test_runner.RunnerTests.test_f02b_four_cross_arm_joint_validity_combinations)
+All four joint-validity combinations exercise the actual matching ... ok
+test_f02b_missing_fields_and_historical_schema_excluded_from_matching (test_runner.RunnerTests.test_f02b_missing_fields_and_historical_schema_excluded_from_matching) ... ok
+test_f03_b_single_observation_yields_no_interval (test_runner.RunnerTests.test_f03_b_single_observation_yields_no_interval) ... ok
+test_f03_matched_pair_group_count_uses_completed_pairs (test_runner.RunnerTests.test_f03_matched_pair_group_count_uses_completed_pairs) ... ok
+test_f03_r5a_r2_completed_cooperative_group_accounting (test_runner.RunnerTests.test_f03_r5a_r2_completed_cooperative_group_accounting)
+Mandatory discriminating control: verifies the corrected formula ... ok
+test_f03_selected_call_distinguished_from_completed_pair (test_runner.RunnerTests.test_f03_selected_call_distinguished_from_completed_pair) ... ok
+test_f04_clean_execution_has_no_watchdog_stop (test_runner.RunnerTests.test_f04_clean_execution_has_no_watchdog_stop) ... ok
+test_f04_gateway_resource_violation_during_readiness (test_runner.RunnerTests.test_f04_gateway_resource_violation_during_readiness) ... ok
+test_f04_host_pressure_violation_stops_campaign (test_runner.RunnerTests.test_f04_host_pressure_violation_stops_campaign) ... ok
+test_f04_resource_monitoring_recorded (test_runner.RunnerTests.test_f04_resource_monitoring_recorded) ... ok
+test_f04_watchdog_stops_owned_subprocess (test_runner.RunnerTests.test_f04_watchdog_stops_owned_subprocess) ... ok
+test_failed_client_is_recorded_and_campaign_stops (test_runner.RunnerTests.test_failed_client_is_recorded_and_campaign_stops) ... ok
+test_four_launch_matrix_and_analysis (test_runner.RunnerTests.test_four_launch_matrix_and_analysis) ... ok
+test_insufficient_window_refuses_before_reservation (test_runner.RunnerTests.test_insufficient_window_refuses_before_reservation) ... ok
+test_interrupted_reservation_is_not_repaired (test_runner.RunnerTests.test_interrupted_reservation_is_not_repaired) ... ok
+test_missing_duplicate_and_malformed_records_are_rejected (test_runner.RunnerTests.test_missing_duplicate_and_malformed_records_are_rejected) ... ok
+test_r5b_r1_joint_observation_validity_negative_control (test_runner.RunnerTests.test_r5b_r1_joint_observation_validity_negative_control)
+R5B-R1 negative control: records with different cache_joint_observed ... ok
+test_r5b_r5_actual_analyzer_refusal_does_not_become_completed_work (test_runner.RunnerTests.test_r5b_r5_actual_analyzer_refusal_does_not_become_completed_work) ... ok
+test_r5b_r5_cross_arm_temporal_matching_and_denominators (test_runner.RunnerTests.test_r5b_r5_cross_arm_temporal_matching_and_denominators)
+Legitimate but unequal cross-arm cache histories stay unmatched in ... ok
+test_r5b_r5_temporal_transition_parser_and_matching_controls (test_runner.RunnerTests.test_r5b_r5_temporal_transition_parser_and_matching_controls)
+F01 temporal contract: joint snapshot is immutable, acquisition ... ok
+test_r5d_negative_temporal_controls_are_rejected (test_runner.RunnerTests.test_r5d_negative_temporal_controls_are_rejected)
+The three R5D temporal mutations must fail through the real parser. ... ok
+
+----------------------------------------------------------------------
+Ran 43 tests in 14.757s
+
+OK

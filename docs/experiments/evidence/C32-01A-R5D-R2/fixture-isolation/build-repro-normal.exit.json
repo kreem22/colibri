@@ -1,0 +1,29 @@
+{
+  "name": "build-repro-normal",
+  "command": [
+    "clang",
+    "-O1",
+    "-g",
+    "-fno-omit-frame-pointer",
+    "-Xclang",
+    "-fopenmp",
+    "-I/opt/homebrew/opt/libomp/include",
+    "c/tests/repro_f01_f02.c",
+    "-o",
+    "/private/tmp/r5d-r2-archive/isolation-controls/bin/repro-normal",
+    "-lm",
+    "-L/opt/homebrew/opt/libomp/lib",
+    "-lomp",
+    "-framework",
+    "Accelerate",
+    "-ldl"
+  ],
+  "exit": 0,
+  "expected_exit": 0,
+  "env": {},
+  "passed": true,
+  "expected_marker": null,
+  "fixture_paths": [],
+  "owned_files_and_directories_removed": true,
+  "file_size_limit": null
+}

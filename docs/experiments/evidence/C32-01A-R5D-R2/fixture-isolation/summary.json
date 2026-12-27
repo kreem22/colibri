@@ -1,0 +1,2042 @@
+{
+  "results": [
+    {
+      "name": "build-repro-normal",
+      "command": [
+        "clang",
+        "-O1",
+        "-g",
+        "-fno-omit-frame-pointer",
+        "-Xclang",
+        "-fopenmp",
+        "-I/opt/homebrew/opt/libomp/include",
+        "c/tests/repro_f01_f02.c",
+        "-o",
+        "/private/tmp/r5d-r2-archive/isolation-controls/bin/repro-normal",
+        "-lm",
+        "-L/opt/homebrew/opt/libomp/lib",
+        "-lomp",
+        "-framework",
+        "Accelerate",
+        "-ldl"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "env": {},
+      "passed": true,
+      "expected_marker": null,
+      "fixture_paths": [],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "build-repro-asan",
+      "command": [
+        "clang",
+        "-O1",
+        "-g",
+        "-fno-omit-frame-pointer",
+        "-Xclang",
+        "-fopenmp",
+        "-I/opt/homebrew/opt/libomp/include",
+        "-fsanitize=address,undefined",
+        "-fno-sanitize-recover=all",
+        "c/tests/repro_f01_f02.c",
+        "-o",
+        "/private/tmp/r5d-r2-archive/isolation-controls/bin/repro-asan",
+        "-lm",
+        "-L/opt/homebrew/opt/libomp/lib",
+        "-lomp",
+        "-framework",
+        "Accelerate",
+        "-ldl",
+        "-fsanitize=address,undefined",
+        "-fno-sanitize-recover=all"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "env": {},
+      "passed": true,
+      "expected_marker": null,
+      "fixture_paths": [],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "b-normal-zc0-truncated",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-b"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0",
+        "COLI_C31_FIXTURE_INVALID": "truncated"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-lhXMGK/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "b-normal-zc0-invalid",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-b"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0",
+        "COLI_C31_FIXTURE_INVALID": "invalid"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-dVf39K/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "b-normal-zc0-short-write",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-b"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0"
+      },
+      "passed": true,
+      "expected_marker": "failed to write synthetic container",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-5gQLg0/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": 1024
+    },
+    {
+      "name": "b-normal-zc0-bad-tmpdir",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-b"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0",
+        "TMPDIR": "/private/tmp/r5d-r2-archive/isolation-controls/absent"
+      },
+      "passed": true,
+      "expected_marker": "failed to create synthetic container location",
+      "fixture_paths": [],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "b-normal-zc1-truncated",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-b"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1",
+        "COLI_C31_FIXTURE_INVALID": "truncated"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-kN9ZZj/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "b-normal-zc1-invalid",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-b"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1",
+        "COLI_C31_FIXTURE_INVALID": "invalid"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-sgmSWR/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "b-normal-zc1-short-write",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-b"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1"
+      },
+      "passed": true,
+      "expected_marker": "failed to write synthetic container",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-Bs8lHe/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": 1024
+    },
+    {
+      "name": "b-normal-zc1-bad-tmpdir",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-b"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1",
+        "TMPDIR": "/private/tmp/r5d-r2-archive/isolation-controls/absent"
+      },
+      "passed": true,
+      "expected_marker": "failed to create synthetic container location",
+      "fixture_paths": [],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "b-asan-zc0-truncated",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-b-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0",
+        "COLI_C31_FIXTURE_INVALID": "truncated"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-hsRYW2/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "b-asan-zc0-invalid",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-b-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0",
+        "COLI_C31_FIXTURE_INVALID": "invalid"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-3M5P5t/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "b-asan-zc0-short-write",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-b-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0"
+      },
+      "passed": true,
+      "expected_marker": "failed to write synthetic container",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-N81DgC/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": 1024
+    },
+    {
+      "name": "b-asan-zc0-bad-tmpdir",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-b-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0",
+        "TMPDIR": "/private/tmp/r5d-r2-archive/isolation-controls/absent"
+      },
+      "passed": true,
+      "expected_marker": "failed to create synthetic container location",
+      "fixture_paths": [],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "b-asan-zc1-truncated",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-b-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1",
+        "COLI_C31_FIXTURE_INVALID": "truncated"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-GvlSsP/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "b-asan-zc1-invalid",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-b-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1",
+        "COLI_C31_FIXTURE_INVALID": "invalid"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-G85aL7/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "b-asan-zc1-short-write",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-b-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1"
+      },
+      "passed": true,
+      "expected_marker": "failed to write synthetic container",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-m68BLj/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": 1024
+    },
+    {
+      "name": "b-asan-zc1-bad-tmpdir",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-b-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1",
+        "TMPDIR": "/private/tmp/r5d-r2-archive/isolation-controls/absent"
+      },
+      "passed": true,
+      "expected_marker": "failed to create synthetic container location",
+      "fixture_paths": [],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "c-normal-zc0-truncated",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-c"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0",
+        "COLI_C31_FIXTURE_INVALID": "truncated"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-rNKrZL/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "c-normal-zc0-invalid",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-c"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0",
+        "COLI_C31_FIXTURE_INVALID": "invalid"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-L1FXo1/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "c-normal-zc0-short-write",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-c"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0"
+      },
+      "passed": true,
+      "expected_marker": "failed to write synthetic container",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-BVZymU/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": 1024
+    },
+    {
+      "name": "c-normal-zc0-bad-tmpdir",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-c"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0",
+        "TMPDIR": "/private/tmp/r5d-r2-archive/isolation-controls/absent"
+      },
+      "passed": true,
+      "expected_marker": "failed to create synthetic container location",
+      "fixture_paths": [],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "c-normal-zc1-truncated",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-c"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1",
+        "COLI_C31_FIXTURE_INVALID": "truncated"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-Sfi92c/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "c-normal-zc1-invalid",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-c"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1",
+        "COLI_C31_FIXTURE_INVALID": "invalid"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-yMjmyU/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "c-normal-zc1-short-write",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-c"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1"
+      },
+      "passed": true,
+      "expected_marker": "failed to write synthetic container",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-yaXkMD/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": 1024
+    },
+    {
+      "name": "c-normal-zc1-bad-tmpdir",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-c"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1",
+        "TMPDIR": "/private/tmp/r5d-r2-archive/isolation-controls/absent"
+      },
+      "passed": true,
+      "expected_marker": "failed to create synthetic container location",
+      "fixture_paths": [],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "c-asan-zc0-truncated",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-c-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0",
+        "COLI_C31_FIXTURE_INVALID": "truncated"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-1WFu5I/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "c-asan-zc0-invalid",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-c-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0",
+        "COLI_C31_FIXTURE_INVALID": "invalid"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-xXnEKV/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "c-asan-zc0-short-write",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-c-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0"
+      },
+      "passed": true,
+      "expected_marker": "failed to write synthetic container",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-N0yQC6/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": 1024
+    },
+    {
+      "name": "c-asan-zc0-bad-tmpdir",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-c-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0",
+        "TMPDIR": "/private/tmp/r5d-r2-archive/isolation-controls/absent"
+      },
+      "passed": true,
+      "expected_marker": "failed to create synthetic container location",
+      "fixture_paths": [],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "c-asan-zc1-truncated",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-c-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1",
+        "COLI_C31_FIXTURE_INVALID": "truncated"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-akMjhA/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "c-asan-zc1-invalid",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-c-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1",
+        "COLI_C31_FIXTURE_INVALID": "invalid"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-6dZsNO/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "c-asan-zc1-short-write",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-c-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1"
+      },
+      "passed": true,
+      "expected_marker": "failed to write synthetic container",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-DebJo3/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": 1024
+    },
+    {
+      "name": "c-asan-zc1-bad-tmpdir",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-c-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1",
+        "TMPDIR": "/private/tmp/r5d-r2-archive/isolation-controls/absent"
+      },
+      "passed": true,
+      "expected_marker": "failed to create synthetic container location",
+      "fixture_paths": [],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "r1-normal-zc0-truncated",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-r1"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0",
+        "COLI_C31_FIXTURE_INVALID": "truncated"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-EtXdk9/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "r1-normal-zc0-invalid",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-r1"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0",
+        "COLI_C31_FIXTURE_INVALID": "invalid"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-FjP8kJ/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "r1-normal-zc0-short-write",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-r1"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0"
+      },
+      "passed": true,
+      "expected_marker": "failed to write synthetic container",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-4vmoUZ/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": 1024
+    },
+    {
+      "name": "r1-normal-zc0-bad-tmpdir",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-r1"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0",
+        "TMPDIR": "/private/tmp/r5d-r2-archive/isolation-controls/absent"
+      },
+      "passed": true,
+      "expected_marker": "failed to create synthetic container location",
+      "fixture_paths": [],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "r1-normal-zc1-truncated",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-r1"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1",
+        "COLI_C31_FIXTURE_INVALID": "truncated"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-Zj7VV8/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "r1-normal-zc1-invalid",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-r1"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1",
+        "COLI_C31_FIXTURE_INVALID": "invalid"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-8QAeKH/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "r1-normal-zc1-short-write",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-r1"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1"
+      },
+      "passed": true,
+      "expected_marker": "failed to write synthetic container",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-DsbPAv/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": 1024
+    },
+    {
+      "name": "r1-normal-zc1-bad-tmpdir",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-r1"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1",
+        "TMPDIR": "/private/tmp/r5d-r2-archive/isolation-controls/absent"
+      },
+      "passed": true,
+      "expected_marker": "failed to create synthetic container location",
+      "fixture_paths": [],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "r1-asan-zc0-truncated",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-r1-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0",
+        "COLI_C31_FIXTURE_INVALID": "truncated"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-lYJnkD/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "r1-asan-zc0-invalid",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-r1-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0",
+        "COLI_C31_FIXTURE_INVALID": "invalid"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-GqEyZ1/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "r1-asan-zc0-short-write",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-r1-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0"
+      },
+      "passed": true,
+      "expected_marker": "failed to write synthetic container",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-IkqSIh/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": 1024
+    },
+    {
+      "name": "r1-asan-zc0-bad-tmpdir",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-r1-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0",
+        "TMPDIR": "/private/tmp/r5d-r2-archive/isolation-controls/absent"
+      },
+      "passed": true,
+      "expected_marker": "failed to create synthetic container location",
+      "fixture_paths": [],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "r1-asan-zc1-truncated",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-r1-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1",
+        "COLI_C31_FIXTURE_INVALID": "truncated"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-cLuJ1Y/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "r1-asan-zc1-invalid",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-r1-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1",
+        "COLI_C31_FIXTURE_INVALID": "invalid"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-62pNxj/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "r1-asan-zc1-short-write",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-r1-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1"
+      },
+      "passed": true,
+      "expected_marker": "failed to write synthetic container",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-6yjxdi/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": 1024
+    },
+    {
+      "name": "r1-asan-zc1-bad-tmpdir",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-r1-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1",
+        "TMPDIR": "/private/tmp/r5d-r2-archive/isolation-controls/absent"
+      },
+      "passed": true,
+      "expected_marker": "failed to create synthetic container location",
+      "fixture_paths": [],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "c32-normal-zc0-truncated",
+      "command": [
+        "/Users/creemac/colibri/colibri/c/build/c32-01a/qual-c32-econ"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0",
+        "COLI_C31_FIXTURE_INVALID": "truncated"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-58mjpG/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "c32-normal-zc0-invalid",
+      "command": [
+        "/Users/creemac/colibri/colibri/c/build/c32-01a/qual-c32-econ"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0",
+        "COLI_C31_FIXTURE_INVALID": "invalid"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-ug6t7A/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "c32-normal-zc0-short-write",
+      "command": [
+        "/Users/creemac/colibri/colibri/c/build/c32-01a/qual-c32-econ"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0"
+      },
+      "passed": true,
+      "expected_marker": "failed to write synthetic container",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-WCEi2U/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": 1024
+    },
+    {
+      "name": "c32-normal-zc0-bad-tmpdir",
+      "command": [
+        "/Users/creemac/colibri/colibri/c/build/c32-01a/qual-c32-econ"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0",
+        "TMPDIR": "/private/tmp/r5d-r2-archive/isolation-controls/absent"
+      },
+      "passed": true,
+      "expected_marker": "failed to create synthetic container location",
+      "fixture_paths": [],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "c32-normal-zc1-truncated",
+      "command": [
+        "/Users/creemac/colibri/colibri/c/build/c32-01a/qual-c32-econ"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1",
+        "COLI_C31_FIXTURE_INVALID": "truncated"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-O0I4Nh/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "c32-normal-zc1-invalid",
+      "command": [
+        "/Users/creemac/colibri/colibri/c/build/c32-01a/qual-c32-econ"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1",
+        "COLI_C31_FIXTURE_INVALID": "invalid"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-bzPKpy/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "c32-normal-zc1-short-write",
+      "command": [
+        "/Users/creemac/colibri/colibri/c/build/c32-01a/qual-c32-econ"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1"
+      },
+      "passed": true,
+      "expected_marker": "failed to write synthetic container",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-Xr5wcQ/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": 1024
+    },
+    {
+      "name": "c32-normal-zc1-bad-tmpdir",
+      "command": [
+        "/Users/creemac/colibri/colibri/c/build/c32-01a/qual-c32-econ"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1",
+        "TMPDIR": "/private/tmp/r5d-r2-archive/isolation-controls/absent"
+      },
+      "passed": true,
+      "expected_marker": "failed to create synthetic container location",
+      "fixture_paths": [],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "c32-asan-zc0-truncated",
+      "command": [
+        "/Users/creemac/colibri/colibri/c/build/c32-01a/qual-c32-econ-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0",
+        "COLI_C31_FIXTURE_INVALID": "truncated"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-TxVCh8/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "c32-asan-zc0-invalid",
+      "command": [
+        "/Users/creemac/colibri/colibri/c/build/c32-01a/qual-c32-econ-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0",
+        "COLI_C31_FIXTURE_INVALID": "invalid"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-nyR527/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "c32-asan-zc0-short-write",
+      "command": [
+        "/Users/creemac/colibri/colibri/c/build/c32-01a/qual-c32-econ-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0"
+      },
+      "passed": true,
+      "expected_marker": "failed to write synthetic container",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-p5fZ0i/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": 1024
+    },
+    {
+      "name": "c32-asan-zc0-bad-tmpdir",
+      "command": [
+        "/Users/creemac/colibri/colibri/c/build/c32-01a/qual-c32-econ-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0",
+        "TMPDIR": "/private/tmp/r5d-r2-archive/isolation-controls/absent"
+      },
+      "passed": true,
+      "expected_marker": "failed to create synthetic container location",
+      "fixture_paths": [],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "c32-asan-zc1-truncated",
+      "command": [
+        "/Users/creemac/colibri/colibri/c/build/c32-01a/qual-c32-econ-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1",
+        "COLI_C31_FIXTURE_INVALID": "truncated"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-wsU6Z4/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "c32-asan-zc1-invalid",
+      "command": [
+        "/Users/creemac/colibri/colibri/c/build/c32-01a/qual-c32-econ-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1",
+        "COLI_C31_FIXTURE_INVALID": "invalid"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-ufK0g1/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "c32-asan-zc1-short-write",
+      "command": [
+        "/Users/creemac/colibri/colibri/c/build/c32-01a/qual-c32-econ-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1"
+      },
+      "passed": true,
+      "expected_marker": "failed to write synthetic container",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-0SoRyK/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": 1024
+    },
+    {
+      "name": "c32-asan-zc1-bad-tmpdir",
+      "command": [
+        "/Users/creemac/colibri/colibri/c/build/c32-01a/qual-c32-econ-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1",
+        "TMPDIR": "/private/tmp/r5d-r2-archive/isolation-controls/absent"
+      },
+      "passed": true,
+      "expected_marker": "failed to create synthetic container location",
+      "fixture_paths": [],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "repro-normal-zc0-truncated",
+      "command": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/bin/repro-normal"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0",
+        "COLI_C31_FIXTURE_INVALID": "truncated"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-GkF9CH/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "repro-normal-zc0-invalid",
+      "command": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/bin/repro-normal"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0",
+        "COLI_C31_FIXTURE_INVALID": "invalid"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-1SQXFH/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "repro-normal-zc0-short-write",
+      "command": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/bin/repro-normal"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0"
+      },
+      "passed": true,
+      "expected_marker": "failed to write synthetic container",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-temx31/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": 1024
+    },
+    {
+      "name": "repro-normal-zc0-bad-tmpdir",
+      "command": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/bin/repro-normal"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0",
+        "TMPDIR": "/private/tmp/r5d-r2-archive/isolation-controls/absent"
+      },
+      "passed": true,
+      "expected_marker": "failed to create synthetic container location",
+      "fixture_paths": [],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "repro-normal-zc0-valid",
+      "command": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/bin/repro-normal"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "env": {
+        "Q36_GQ_ZC": "0"
+      },
+      "passed": true,
+      "expected_marker": null,
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-ttKJ5a/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "repro-normal-zc1-truncated",
+      "command": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/bin/repro-normal"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1",
+        "COLI_C31_FIXTURE_INVALID": "truncated"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-vR34Pw/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "repro-normal-zc1-invalid",
+      "command": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/bin/repro-normal"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1",
+        "COLI_C31_FIXTURE_INVALID": "invalid"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-hjD4YQ/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "repro-normal-zc1-short-write",
+      "command": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/bin/repro-normal"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1"
+      },
+      "passed": true,
+      "expected_marker": "failed to write synthetic container",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-DnhsLr/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": 1024
+    },
+    {
+      "name": "repro-normal-zc1-bad-tmpdir",
+      "command": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/bin/repro-normal"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1",
+        "TMPDIR": "/private/tmp/r5d-r2-archive/isolation-controls/absent"
+      },
+      "passed": true,
+      "expected_marker": "failed to create synthetic container location",
+      "fixture_paths": [],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "repro-normal-zc1-valid",
+      "command": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/bin/repro-normal"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "env": {
+        "Q36_GQ_ZC": "1"
+      },
+      "passed": true,
+      "expected_marker": null,
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-uynmq9/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "repro-asan-zc0-truncated",
+      "command": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/bin/repro-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0",
+        "COLI_C31_FIXTURE_INVALID": "truncated"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-9sb5Lr/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "repro-asan-zc0-invalid",
+      "command": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/bin/repro-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0",
+        "COLI_C31_FIXTURE_INVALID": "invalid"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-iVfwkY/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "repro-asan-zc0-short-write",
+      "command": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/bin/repro-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0"
+      },
+      "passed": true,
+      "expected_marker": "failed to write synthetic container",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-z85hSL/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": 1024
+    },
+    {
+      "name": "repro-asan-zc0-bad-tmpdir",
+      "command": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/bin/repro-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "0",
+        "TMPDIR": "/private/tmp/r5d-r2-archive/isolation-controls/absent"
+      },
+      "passed": true,
+      "expected_marker": "failed to create synthetic container location",
+      "fixture_paths": [],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "repro-asan-zc0-valid",
+      "command": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/bin/repro-asan"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "env": {
+        "Q36_GQ_ZC": "0"
+      },
+      "passed": true,
+      "expected_marker": null,
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-aqyDnU/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "repro-asan-zc1-truncated",
+      "command": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/bin/repro-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1",
+        "COLI_C31_FIXTURE_INVALID": "truncated"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-9nqLcw/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "repro-asan-zc1-invalid",
+      "command": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/bin/repro-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1",
+        "COLI_C31_FIXTURE_INVALID": "invalid"
+      },
+      "passed": true,
+      "expected_marker": "fixture_setup_failed_before_model_cache",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-Lrr3tr/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "repro-asan-zc1-short-write",
+      "command": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/bin/repro-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1"
+      },
+      "passed": true,
+      "expected_marker": "failed to write synthetic container",
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-QXHudi/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": 1024
+    },
+    {
+      "name": "repro-asan-zc1-bad-tmpdir",
+      "command": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/bin/repro-asan"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "env": {
+        "Q36_GQ_ZC": "1",
+        "TMPDIR": "/private/tmp/r5d-r2-archive/isolation-controls/absent"
+      },
+      "passed": true,
+      "expected_marker": "failed to create synthetic container location",
+      "fixture_paths": [],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "repro-asan-zc1-valid",
+      "command": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/bin/repro-asan"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "env": {
+        "Q36_GQ_ZC": "1"
+      },
+      "passed": true,
+      "expected_marker": null,
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-yNJw4i/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "concurrent-0",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-r1"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "env": {
+        "Q36_GQ_ZC": "0"
+      },
+      "passed": true,
+      "expected_marker": null,
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-DQ1lm5/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-ZmzkzD/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-Czaaq9/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-ZKV6iR/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-R1F1XD/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-KN3b4P/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-jwKyIC/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-iTxDsz/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-q8QPNN/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-p7ytxJ/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-otRyvQ/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-EGGF78/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-ZlEfoy/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-wMLVUc/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-Kwublb/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-yV3TGg/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-s8LkGd/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-YTXacd/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-Rs5Add/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-HJBxO4/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-BmklrK/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-Oht875/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-kSMamP/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-uKDAYY/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-8erH27/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-vFvRau/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-uNYvzF/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-PURjX7/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-jdiaAA/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-KioyDb/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-Rb2Olu/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-NZiMtm/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "concurrent-1",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-r1-asan"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "env": {
+        "Q36_GQ_ZC": "0"
+      },
+      "passed": true,
+      "expected_marker": null,
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-Hv0S88/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-vLnqYX/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-iGzFg6/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-UKPZC2/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-ynUebl/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-DALsmr/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-vbztfp/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-Cnz1Wn/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-bM4G5U/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-aGSAXQ/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-EoXPbM/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-zx5ZiU/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-elojfj/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-zLM7BR/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-ki1Qui/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-CagcJv/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-o8sc2q/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-bEWTIp/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-OYPhJ6/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-OvYcOd/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-KKuZzN/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-9zNlYK/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-SW4lLH/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-NHooMd/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-3Opnmx/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-IXZo4s/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-myYJex/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-5oRlKF/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-iMk0K8/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-OK6eqF/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-wzZ1TE/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-el4fQP/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "concurrent-2",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-r1"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "env": {
+        "Q36_GQ_ZC": "1"
+      },
+      "passed": true,
+      "expected_marker": null,
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-kOd2LD/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-45JbRJ/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-mTyEB5/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-qGnUD4/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-mKqxTT/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-WqCkNW/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-n4ULvG/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-4aaA1j/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-0khV9G/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-Wbokvh/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-hpJsh6/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-2tpiqU/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-Rk8SBM/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-Ts7xFe/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-M1xEwY/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-9I0S6R/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-fkFpJC/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-JME8Ea/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-f97Z4Q/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-BdosGQ/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-aml88I/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-JKIJGk/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-PTc6cV/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-gjkqvj/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-j368Ad/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-kXfdAa/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-v8YyGS/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-dcyfjW/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-cBLIQL/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-uxVPAa/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-TysnWN/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-1OGdTz/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "concurrent-3",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-r1-asan"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "env": {
+        "Q36_GQ_ZC": "1"
+      },
+      "passed": true,
+      "expected_marker": null,
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-pxFf4e/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-lj47QK/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-SR1jqJ/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-bna7lL/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-R1wDe0/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-yDLr2s/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-pyUjnv/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-Kv19GO/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-VsGw7d/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-o861vv/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-fM4GCf/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-PteKH9/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-PdneDS/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-D89XZ7/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-T74kzo/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-G3Bzsk/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-471OYf/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-3GGQBi/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-17NgGk/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-D80n80/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-pb1B8j/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-NLpfgq/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-YWX1qR/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-bAsLVP/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-E9ADlS/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-oJEb8B/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-J9RMhd/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-inoc5c/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-yolorp/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-1EjV14/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-2BQ6g3/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-6Nwys7/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "concurrent-4",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-r1"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "env": {
+        "Q36_GQ_ZC": "0"
+      },
+      "passed": true,
+      "expected_marker": null,
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-aE5btI/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-ybi6Nl/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-pB9w9q/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-xIBw0j/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-4XDGQ6/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-GGHZi3/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-Ayjzku/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-cII40r/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-IHUTY2/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-kcJ4rO/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-vtnI5c/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-sMa3Ql/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-5LRZsw/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-72cp7t/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-A5bSHg/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-Tt0HYu/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-fmzYAJ/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-INdl2b/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-NVRfUN/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-s5sVqe/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-Er7sod/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-F2QtKt/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-IoUHHu/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-HXMIWi/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-6qY3sh/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-uaKwCm/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-MH8v1a/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-wl36rb/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-8ZnMwv/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-1UlDiu/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-va0JfS/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-zfrOpl/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "concurrent-5",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-r1-asan"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "env": {
+        "Q36_GQ_ZC": "0"
+      },
+      "passed": true,
+      "expected_marker": null,
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-s9lGeA/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-hOsRVP/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-PUbcro/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-7CWtHR/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-nJEkz0/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-LhzTeF/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-mzRNA0/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-FDwAC8/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-jg9dvU/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-C4YwCC/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-iE1FnG/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-p8CY7w/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-ox2gek/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-WYghPY/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-ov6ufh/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-OZyjNg/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-LoCF4u/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-VmXICm/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-NEhfGb/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-HXWoEW/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-FWXzg5/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-tTJrwV/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-en31nX/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-nasVnk/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-FasAMU/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-tiLUoJ/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-xWvaTD/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-zOzl9v/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-UkJDt5/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-RjOAA8/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-qo8kzn/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-MwOoLD/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "concurrent-6",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-r1"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "env": {
+        "Q36_GQ_ZC": "1"
+      },
+      "passed": true,
+      "expected_marker": null,
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-4OKjr0/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-n58LU2/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-OhWNTe/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-ysKDQG/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-j6AH7k/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-4timMs/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-VpbPBF/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-RGkgBi/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-X9ODv7/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-u7Ify3/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-N96ZTj/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-JoKiuI/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-ZNDwl3/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-ZlvZRp/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-A8oYLj/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-Ro4H51/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-7HWmEQ/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-DE3B7V/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-JV1V07/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-pY0SSM/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-HDi4LC/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-fF3l07/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-EnQNYA/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-rpA145/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-9htA2W/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-UyU2NX/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-1jzdzl/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-pyuHMU/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-DebyWT/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-0wLTYU/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-4k2M3m/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-fAVdSF/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "concurrent-7",
+      "command": [
+        "/private/tmp/r5d-r2-archive/c31-05a/bin/qual-c31-acquire-r1-asan"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "env": {
+        "Q36_GQ_ZC": "1"
+      },
+      "passed": true,
+      "expected_marker": null,
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-v4hO6b/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-FbvJpk/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-137w5h/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-TAxDTz/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-oOs988/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-Ep2dMz/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-cHta8z/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-jtPIVY/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-AwOPDh/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-9jfmBx/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-s9KV5r/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-efhnpl/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-dl7vnS/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-qmX13I/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-YgCQpK/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-SU7ln8/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-nbA2OE/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-HhgprZ/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-x4nIkk/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-WVeatd/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-soPgdP/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-P7mHzf/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-CghgAF/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-jcjAhu/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-mnDnJ6/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-EA2YXL/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-gT4Ajr/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-H86Vmn/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-bHEWTn/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-XqG4FD/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-H1PblM/synthetic.gguf",
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-oczuqu/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "concurrent-path-uniqueness",
+      "passed": true,
+      "paths": 256,
+      "unique_paths": 256
+    },
+    {
+      "name": "build-owner",
+      "command": [
+        "clang",
+        "-I",
+        "/Users/creemac/colibri/colibri/c/tests",
+        "/private/tmp/r5d-r2-archive/isolation-controls/owner.c",
+        "-o",
+        "/private/tmp/r5d-r2-archive/isolation-controls/bin/owner"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "env": {},
+      "passed": true,
+      "expected_marker": null,
+      "fixture_paths": [],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "fork-owner-and-private-mode",
+      "command": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/bin/owner"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "env": {},
+      "passed": true,
+      "expected_marker": null,
+      "fixture_paths": [
+        "/private/tmp/r5d-r2-archive/isolation-controls/tmp/c31-fixture-St888Z/synthetic.gguf"
+      ],
+      "owned_files_and_directories_removed": true,
+      "file_size_limit": null
+    },
+    {
+      "name": "native-parser-conformance",
+      "records": 56,
+      "passed": true
+    }
+  ],
+  "failures": 0,
+  "base_env": {
+    "TMPDIR": "/private/tmp/r5d-r2-archive/isolation-controls/tmp",
+    "ASAN_OPTIONS": "detect_leaks=0:halt_on_error=1:abort_on_error=1",
+    "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1"
+  }
+}

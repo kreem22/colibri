@@ -1,0 +1,8 @@
+{"kind":"c32_econ_qualification","capacity":512}
+{"kind":"check","name":"postfail_pipe_created","pass":true}
+{"kind":"check","name":"postfail_child_forked","pass":true}
+{"kind":"check","name":"postfail_child_forked","pass":true}
+{"kind":"check","name":"postfail_child_waited","pass":true}
+{"kind":"check","name":"postfail_nonzero_process_outcome","pass":false}
+{"kind":"check","name":"postfail_recorded_without_replay","pass":false}
+{"kind":"check","name":"postfail_record_incomplete","pass":false}

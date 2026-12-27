@@ -1,0 +1,5 @@
+---
+triple:          'arm64-apple-darwin'
+binary-path:     '/private/tmp/r5d-r2-archive/isolation-controls/bin/repro-normal'
+relocations:     []
+...

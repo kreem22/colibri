@@ -1,0 +1,5 @@
+---
+triple:          'arm64-apple-darwin'
+binary-path:     '/tmp/c31-05a-r5d-r2-raw/bin/qual-c31-acquire-c-asan'
+relocations:     []
+...
