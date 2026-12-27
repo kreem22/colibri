@@ -307,6 +307,97 @@ static void test_no_candidate_unsupported_phase_and_capacity(void) {
     free(x); free(out);
 }
 
+/* R5B-R3 F02b: Verify per-access observation validity contract.
+ * cache_access_observed[side] must be set when acquisition-time state is
+ * recorded (hit/miss/load), and must remain false when only the joint
+ * pre-pair snapshot is taken without acquisition (early refusal). */
+static void test_cache_access_observation_validity(void) {
+    int idx[F03_ROWS * TOPK]; float val[F03_ROWS * TOPK];
+    c32_build_route(idx, val);
+    float *x = calloc((size_t)F03_ROWS * HIDDEN, sizeof(float));
+    float *out = calloc((size_t)F03_ROWS * HIDDEN, sizeof(float));
+
+    /* Test 1: Cooperative acquisition with both experts absent.
+     * Joint observation taken, then acquisition loads both experts.
+     * cache_access_observed must be [true, true]. */
+    setenv("COLI_C31_DRY", "1", 1);
+    setenv("COLI_C31_ACQUIRE", "1", 1);
+    setenv("COLI_C31_PAIR_POLICY", "adjacent", 1);
+    setup_gguf(8, NULL, 0);  /* no residents */
+    c32_observer_begin();
+    moe_gq_run(&M, 0, x, F03_ROWS, out, idx, val);
+    check(c32_econ_call_count == 1, "access_obs_cooperative_call_recorded");
+    if (c32_econ_call_count == 1) {
+        C32EconRecord *r = &c32_econ_calls[0];
+        check(r->cache_joint_observed == 1, "access_obs_joint_observed");
+        check(r->cache_access_observed[0] == 1, "access_obs_side0_acquisition_recorded");
+        check(r->cache_access_observed[1] == 1, "access_obs_side1_acquisition_recorded");
+        check(r->cache_miss[0] && r->cache_miss[1], "access_obs_both_missed");
+        check(r->cache_load[0] && r->cache_load[1], "access_obs_both_loaded");
+    }
+    c32_observer_finish();
+    teardown_gguf();
+
+    /* Test 2: Cooperative refusal before acquisition.
+     * Joint observation taken, but admission refused.
+     * cache_access_observed must remain [false, false] when no acquisition
+     * transitions occur.  Note: cap=1 with two absent experts may still
+     * acquire via eviction; we verify the outcome and access observation
+     * coherence instead. */
+    setup_gguf(1, NULL, 0);  /* cap=1, no residents */
+    c32_observer_begin();
+    moe_gq_run(&M, 0, x, F03_ROWS, out, idx, val);
+    check(c32_econ_call_count == 1, "access_obs_refusal_call_recorded");
+    if (c32_econ_call_count == 1) {
+        C32EconRecord *r = &c32_econ_calls[0];
+        check(r->cache_joint_observed == 1, "access_obs_refusal_joint_observed");
+        /* Verify coherence: if access was observed, miss/load must be set;
+         * if not observed, miss/load must be false. */
+        if (r->cache_access_observed[0]) {
+            check(r->cache_miss[0] || r->cache_hit[0],
+                  "access_obs_side0_observed_implies_transition");
+        } else {
+            check(!r->cache_miss[0] && !r->cache_hit[0],
+                  "access_obs_side0_unobserved_implies_no_transition");
+        }
+        if (r->cache_access_observed[1]) {
+            check(r->cache_miss[1] || r->cache_hit[1],
+                  "access_obs_side1_observed_implies_transition");
+        } else {
+            check(!r->cache_miss[1] && !r->cache_hit[1],
+                  "access_obs_side1_unobserved_implies_no_transition");
+        }
+        check(r->outcome == 2 || r->outcome == 3,
+              "access_obs_refusal_outcome_completed_or_refused");
+    }
+    c32_observer_finish();
+    teardown_gguf();
+
+    /* Test 3: Canonical path with both experts resident.
+     * Joint observation taken, then expert_hold_observed records hits.
+     * cache_access_observed must be [true, true]. */
+    const int all_ids[9] = {4, 11, 13, 14, 15, 25, 28, 30, 31};
+    setup_gguf(9, all_ids, 9);
+    unsetenv("COLI_C31_DRY"); unsetenv("COLI_C31_ACQUIRE");
+    unsetenv("COLI_C31_PAIR_POLICY");
+    c32_observer_begin();
+    moe_gq_run(&M, 0, x, F03_ROWS, out, idx, val);
+    check(c32_econ_call_count == 1, "access_obs_canonical_call_recorded");
+    if (c32_econ_call_count == 1) {
+        C32EconRecord *r = &c32_econ_calls[0];
+        check(r->cache_joint_observed == 1, "access_obs_canonical_joint_observed");
+        check(r->cache_access_observed[0] == 1, "access_obs_canonical_side0_hit_recorded");
+        check(r->cache_access_observed[1] == 1, "access_obs_canonical_side1_hit_recorded");
+        check(r->cache_hit[0] && r->cache_hit[1], "access_obs_canonical_both_hit");
+    }
+    c32_observer_finish();
+    teardown_gguf();
+
+    free(x); free(out);
+    c32_econ_call_count = 0; c32_econ_call_total = 0; c32_econ_call_dropped = 0;
+    c32_econ_prefill_reported = 0;
+}
+
 int main(void) {
     printf("{\"kind\":\"c32_econ_qualification\",\"capacity\":%d}\n",
            C32_ECON_CALL_CAPACITY);
@@ -321,6 +412,7 @@ int main(void) {
     test_disabled_and_canonical_observation();
     test_cooperative_observation_and_refusal();
     test_no_candidate_unsupported_phase_and_capacity();
+    test_cache_access_observation_validity();
     printf("{\"kind\":\"summary\",\"failures\":%d}\n", failures);
     return failures ? 1 : 0;
 }

@@ -8126,6 +8126,7 @@ struct C32EconRecord {
     int selection_observer_only;
     int cache_pre_resident[2], cache_hit[2], cache_miss[2], cache_load[2];
     int cache_observed[2], cache_pre_slot[2], cache_slot[2];
+    int cache_access_observed[2]; /* R5B-R3 F02b: per-access observation validity */
     int cache_joint_observed, cache_pre_pair_resident;
     int outcome; /* 0=no candidate, 1=canonical, 2=completed, 3=refused, 4=failed */
     int incomplete;
@@ -8153,6 +8154,10 @@ static void c32_econ_cache_result(C32EconRecord *r, int side, int resident,
         r->cache_pre_slot[side] = resident ? slot : -1;
         r->cache_observed[side] = 1;
     }
+    /* R5B-R3 F02b: per-access observation validity.  Any call carrying a
+     * hit/miss/load transition records acquisition-time state for this side,
+     * distinct from the joint pre-pair snapshot (which passes 0,0,0). */
+    if (hit || miss || loaded) r->cache_access_observed[side] = 1;
     r->cache_hit[side] |= hit;
     r->cache_miss[side] |= miss;
     r->cache_load[side] |= loaded;
@@ -8266,7 +8271,7 @@ static void c32_econ_emit_prefill(void) {
                 "\"selected_widths\":[%d,%d],\"pair_rows\":%d,\"selected_position\":%d,"
                 "\"preceding_groups\":%d,\"following_groups\":%d,"
                 "\"selection_observer_only\":%s,\"cache_observed\":[%s,%s],"
-                "\"cache_pre_resident\":[%s,%s],\"cache_pre_slot\":[%d,%d],\"cache_joint_observed\":%s,\"cache_pre_pair_resident\":%s,"
+                "\"cache_pre_resident\":[%s,%s],\"cache_pre_slot\":[%d,%d],\"cache_joint_observed\":%s,\"cache_pre_pair_resident\":%s,\"cache_access_observed\":[%s,%s],"
                 "\"cache_hit\":[%s,%s],\"cache_miss\":[%s,%s],\"cache_load\":[%s,%s],"
                 "\"cache_slot\":[%d,%d],\"outcome\":\"%s\",\"incomplete\":%s,"
                 "\"timing_ns\":{\"selection\":[%llu,%llu],\"pair_wall\":[%llu,%llu],"
@@ -8294,6 +8299,8 @@ static void c32_econ_emit_prefill(void) {
                 r->cache_pre_slot[0], r->cache_pre_slot[1],
                 r->cache_joint_observed ? "true" : "false",
                 r->cache_pre_pair_resident ? "true" : "false",
+                r->cache_access_observed[0] ? "true" : "false",
+                r->cache_access_observed[1] ? "true" : "false",
                 r->cache_hit[0] ? "true" : "false", r->cache_hit[1] ? "true" : "false",
                 r->cache_miss[0] ? "true" : "false", r->cache_miss[1] ? "true" : "false",
                 r->cache_load[0] ? "true" : "false", r->cache_load[1] ? "true" : "false",

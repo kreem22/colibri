@@ -308,6 +308,15 @@ def observer_records(log, enabled, arm):
                     "invalid cache_joint_observed type")
             require(type(r.get("cache_pre_pair_resident")) is bool,
                     "invalid cache_pre_pair_resident type")
+            # R5B-R3 F02b: validate per-access observation validity contract.
+            # cache_access_observed must be a list of two booleans, one per side.
+            # Optional for backward compatibility with older binaries; when
+            # present, must be a valid list of two booleans.
+            if "cache_access_observed" in r:
+                require(isinstance(r["cache_access_observed"], list) and
+                        len(r["cache_access_observed"]) == 2 and
+                        all(type(x) is bool for x in r["cache_access_observed"]),
+                        "invalid cache_access_observed")
             if r["cache_joint_observed"]:
                 # When joint observation is valid, cache_pre_pair_resident
                 # must equal the logical AND of the two per-side residency
@@ -361,7 +370,7 @@ def _record_mismatches(left, right):
               "selected_widths", "pair_rows", "routed_rows", "cache_observed",
               "cache_pre_resident", "cache_pre_slot", "cache_hit", "cache_miss",
               "cache_load", "cache_slot", "cache_pre_pair_resident",
-              "cache_joint_observed")
+              "cache_joint_observed", "cache_access_observed")
     return [key for key in fields if left.get(key) != right.get(key)]
 
 
