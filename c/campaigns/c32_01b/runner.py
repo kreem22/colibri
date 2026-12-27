@@ -610,6 +610,17 @@ def _coverage_accounting(canonical_calls, cooperative_calls, canonical_prefills,
         if diffs:
             mismatches.append({"request_id": key[0], "call_id": key[1], "fields": diffs})
             continue
+        # R5B-R2 F02a: Require positive joint-observation validity for economic
+        # matching.  Records without valid joint observations in BOTH arms are
+        # excluded from matching_calls/matching_pairs but retained in
+        # denominators with explicit mismatch reason.  Never count unavailable
+        # state toward economic coverage.
+        if not (left.get("cache_joint_observed") and right.get("cache_joint_observed")):
+            mismatches.append({
+                "request_id": key[0], "call_id": key[1],
+                "fields": ["joint_observation_unavailable"],
+            })
+            continue
         matching_calls.add(key)
         if right.get("outcome") == "completed":
             matching_pairs.add(key)

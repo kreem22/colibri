@@ -332,11 +332,13 @@ class RunnerTests(unittest.TestCase):
                 "request_id": 1, "call_id": call_id,
                 "candidate_count": 1, "selected_experts": [1, 2],
                 "layer": 2, "outcome": "canonical",
+                "cache_joint_observed": True,
             } for call_id in range(1, matched + 1)]
             cooperative = [{
                 "request_id": 1, "call_id": call_id,
                 "candidate_count": 1, "selected_experts": [1, 2],
                 "layer": 2, "outcome": "completed",
+                "cache_joint_observed": True,
             } for call_id in range(1, count + 1)]
             prefills = [{"request_id": 1, "grouped_calls": count}]
             diag = {
@@ -391,10 +393,12 @@ class RunnerTests(unittest.TestCase):
         canonical = [{
             "request_id": 1, "call_id": call_id, "candidate_count": 1,
             "selected_experts": [1, 2], "layer": 2, "outcome": "canonical",
+            "cache_joint_observed": True,
         } for call_id in range(1, 7)]
         cooperative = [{
             "request_id": 1, "call_id": call_id, "candidate_count": 1,
             "selected_experts": [1, 2], "layer": 2, "outcome": "completed",
+            "cache_joint_observed": True,
         } for call_id in range(1, 5)]
         diag = {
             "pair_selection": {"structural_candidates": 4, "selected_samples": 4},
@@ -692,11 +696,13 @@ class RunnerTests(unittest.TestCase):
         canonical = [{
             "request_id": 1, "call_id": cid, "candidate_count": 1,
             "selected_experts": [1, 2], "layer": 2, "outcome": "canonical",
+            "cache_joint_observed": True,
         } for cid in range(1, 101)]
         # cooperative: call_id 21-120 (selected)
         cooperative = [{
             "request_id": 1, "call_id": cid, "candidate_count": 1,
             "selected_experts": [1, 2], "layer": 2, "outcome": "completed",
+            "cache_joint_observed": True,
         } for cid in range(21, 121)]
         prefills = [{"request_id": 1, "grouped_calls": 120}]
         diag = {
@@ -725,10 +731,12 @@ class RunnerTests(unittest.TestCase):
         canonical = [{
             "request_id": 1, "call_id": cid, "candidate_count": 1,
             "selected_experts": [1, 2], "layer": 2, "outcome": "canonical",
+            "cache_joint_observed": True,
         } for cid in range(1, 91)]
         cooperative = [{
             "request_id": 1, "call_id": cid, "candidate_count": 1,
             "selected_experts": [1, 2], "layer": 2, "outcome": "completed",
+            "cache_joint_observed": True,
         } for cid in range(1, 91)]
         # 10 records absent from both arms (call_id 91-100 expected but not observed)
         prefills = [{"request_id": 1, "grouped_calls": 100}]
