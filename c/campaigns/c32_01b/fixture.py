@@ -74,6 +74,7 @@ def c32_records(arm):
             "selection_observer_only": not cooperative,
             "cache_observed": [True, True], "cache_pre_resident": cache,
             "cache_pre_slot": [-1, -1],
+            "cache_joint_observed": True,
             "cache_pre_pair_resident": all(cache),
             "cache_hit": [False, False],
             "cache_miss": [False, False], "cache_load": [False, False],

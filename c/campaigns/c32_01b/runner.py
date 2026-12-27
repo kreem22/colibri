@@ -300,6 +300,22 @@ def observer_records(log, enabled, arm):
                 require(isinstance(r.get(key), list) and len(r[key]) == 2 and
                         all(type(x) is int and x >= -1 for x in r[key]),
                         "invalid cache slot observation")
+            # R5B-R1: validate joint-observation validity contract.
+            # cache_joint_observed must be a boolean; cache_pre_pair_resident
+            # must be a boolean and coherent with the two per-side residency
+            # values when the joint observation is valid.
+            require(type(r.get("cache_joint_observed")) is bool,
+                    "invalid cache_joint_observed type")
+            require(type(r.get("cache_pre_pair_resident")) is bool,
+                    "invalid cache_pre_pair_resident type")
+            if r["cache_joint_observed"]:
+                # When joint observation is valid, cache_pre_pair_resident
+                # must equal the logical AND of the two per-side residency
+                # values (both resident => pair resident).
+                expected_pair = (r["cache_pre_resident"][0] and
+                                 r["cache_pre_resident"][1])
+                require(r["cache_pre_pair_resident"] == expected_pair,
+                        "cache_pre_pair_resident contradicts per-side residency")
             if arm.startswith("A"):
                 require(r.get("outcome") == "canonical" and
                         r.get("selection_observer_only") is True,
@@ -344,7 +360,8 @@ def _record_mismatches(left, right):
     fields = ("layer", "forward_width", "d_dim", "i_dim", "selected_experts",
               "selected_widths", "pair_rows", "routed_rows", "cache_observed",
               "cache_pre_resident", "cache_pre_slot", "cache_hit", "cache_miss",
-              "cache_load", "cache_slot", "cache_pre_pair_resident")
+              "cache_load", "cache_slot", "cache_pre_pair_resident",
+              "cache_joint_observed")
     return [key for key in fields if left.get(key) != right.get(key)]
 
 

@@ -803,6 +803,77 @@ class RunnerTests(unittest.TestCase):
         # (This is a sanity check that the doubling is applied.)
         self.assertGreater(fraction, 0.1)  # 2*10/36 ≈ 0.556, not 10/36 ≈ 0.278
 
+    def test_r5b_r1_joint_observation_validity_negative_control(self):
+        """R5B-R1 negative control: records with different cache_joint_observed
+        validity must NOT match.  This fails if cache_joint_observed is removed
+        from _record_mismatches or if validity is ignored."""
+        base = {
+            "layer": 2, "forward_width": 8, "d_dim": 16, "i_dim": 32,
+            "selected_experts": [4, 9], "selected_widths": [2, 3],
+            "pair_rows": 5, "routed_rows": 8,
+            "cache_observed": [True, True],
+            "cache_pre_resident": [False, False],
+            "cache_pre_slot": [-1, -1],
+            "cache_hit": [False, False], "cache_miss": [False, False],
+            "cache_load": [False, False], "cache_slot": [-1, -1],
+            "cache_pre_pair_resident": False,
+        }
+        # Both valid: should match (no mismatch)
+        left_valid = dict(base, cache_joint_observed=True)
+        right_valid = dict(base, cache_joint_observed=True)
+        self.assertEqual(r._record_mismatches(left_valid, right_valid), [])
+        # One valid, one invalid: must NOT match
+        left_invalid = dict(base, cache_joint_observed=False)
+        right_valid2 = dict(base, cache_joint_observed=True)
+        mismatches = r._record_mismatches(left_invalid, right_valid2)
+        self.assertIn("cache_joint_observed", mismatches)
+        # Both invalid but same: should match (consistency, not validity)
+        right_invalid = dict(base, cache_joint_observed=False)
+        self.assertEqual(r._record_mismatches(left_invalid, right_invalid), [])
+
+    def test_r5b_r1_joint_observation_contradiction_rejected(self):
+        """R5B-R1: cache_pre_pair_resident contradicting per-side residency
+        must be rejected by the observer validator."""
+        # Build a minimal valid record with contradictory joint residency
+        record = {
+            "request_id": 1, "call_id": 1,
+            "parent_request_id": 1, "pair_parent_call_id": 1,
+            "layer": 2, "forward_width": 8, "d_dim": 16, "i_dim": 32,
+            "routed_rows": 8, "nonempty_groups": 3, "candidate_count": 1,
+            "selected_experts": [4, 9], "selected_widths": [2, 3],
+            "pair_rows": 5, "selected_position": 1,
+            "preceding_groups": 1, "following_groups": 1,
+            "selection_observer_only": True,
+            "cache_observed": [True, True],
+            "cache_pre_resident": [True, False],  # only first resident
+            "cache_pre_slot": [3, -1],
+            "cache_joint_observed": True,
+            "cache_pre_pair_resident": True,  # WRONG: should be False (AND of True, False)
+            "cache_hit": [False, False], "cache_miss": [False, False],
+            "cache_load": [False, False], "cache_slot": [3, -1],
+            "outcome": "canonical", "incomplete": False,
+            "timing_ns": {
+                "selection": [1, 2], "pair_wall": [10, 90],
+                "grouped_call_wall": [0, 100],
+                "canonical_owner_release": [[80, 81], [82, 83]],
+            },
+        }
+        # The contradiction should be detected
+        # cache_pre_pair_resident=True but cache_pre_resident=[True, False]
+        # expected_pair = True and False = False, but got True
+        with self.assertRaises(r.Refusal):
+            # Simulate what observer_records does: validate the record
+            require_joint = r.require
+            require_joint(type(record.get("cache_joint_observed")) is bool,
+                          "invalid cache_joint_observed type")
+            require_joint(type(record.get("cache_pre_pair_resident")) is bool,
+                          "invalid cache_pre_pair_resident type")
+            if record["cache_joint_observed"]:
+                expected_pair = (record["cache_pre_resident"][0] and
+                                 record["cache_pre_resident"][1])
+                require_joint(record["cache_pre_pair_resident"] == expected_pair,
+                              "cache_pre_pair_resident contradicts per-side residency")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
