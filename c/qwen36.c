@@ -9827,23 +9827,6 @@ static void moe_gq_run(Model *m, int layer, const float *x, int S, float *out, c
         exit(1);
     }
     int c31_completed = c31_result == C31_COMPLETED;
-    if (econ && !c31_adjacent && c31_selection.e1 >= 0) {
-        /* Canonical joint pre-pair observation: both selected experts read under
-         * the same lock hold, before either expert acquisition changes cache
-         * state. Observational only: no acquisition, no recency, no holds. */
-        pthread_mutex_lock(&g_pilot_mx);
-        LCache *lc = &m->cache[layer];
-        const int pair_ids[2] = {c31_selection.e1, c31_selection.e2};
-        for (int k = 0; k < 2; k++) {
-            Slot *resident = slot_indexed(m, layer, pair_ids[k]);
-            c32_econ_cache_result(econ, k, resident != NULL, 0, 0, 0,
-                                  resident ? (int)(resident - lc->slots) : -1);
-        }
-        pthread_mutex_unlock(&g_pilot_mx);
-        econ->cache_joint_observed = 1;
-        econ->cache_pre_pair_resident =
-            (econ->cache_pre_resident[0] && econ->cache_pre_resident[1]) ? 1 : 0;
-    }
     for (int e = 0; e < E; e++) {
         if (c31_adjacent && !c31_attempted && e == c31_selection.e1) {
             if (econ) c32_econ_start(&econ->pair_wall);
@@ -9875,6 +9858,23 @@ static void moe_gq_run(Model *m, int layer, const float *x, int S, float *out, c
         if (econ && !c31_adjacent && e == c31_selection.e1) {
             c32_econ_start(&econ->pair_wall);
             econ->outcome = 1;
+            /* Canonical joint pre-pair observation at actual selected-pair
+             * execution boundary: all preceding expert groups completed,
+             * neither selected expert acquired or held for the pair.
+             * Observational only: no acquisition, no recency, no holds.
+             * Both residency and slot identities read under one mutex hold. */
+            pthread_mutex_lock(&g_pilot_mx);
+            LCache *lc = &m->cache[layer];
+            const int pair_ids[2] = {c31_selection.e1, c31_selection.e2};
+            for (int k = 0; k < 2; k++) {
+                Slot *resident = slot_indexed(m, layer, pair_ids[k]);
+                c32_econ_cache_result(econ, k, resident != NULL, 0, 0, 0,
+                                      resident ? (int)(resident - lc->slots) : -1);
+            }
+            pthread_mutex_unlock(&g_pilot_mx);
+            econ->cache_joint_observed = 1;
+            econ->cache_pre_pair_resident =
+                (econ->cache_pre_resident[0] && econ->cache_pre_resident[1]) ? 1 : 0;
         }
         if (econ && e == c31_selection.e1) econ_side = 0;
         else if (econ && e == c31_selection.e2) econ_side = 1;
