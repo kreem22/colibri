@@ -1232,10 +1232,22 @@ class RunnerTests(unittest.TestCase):
               "cache_pre_slot": [1, -1]}),
             ("incorrect_victim_slot",
              {"cache_slot": [1, 0]}),
+            ("incorrect_causal_victim_slot",
+             {"cache_slot": [2, 1]}),
             ("incomplete_canonical_acquisition",
              {"cache_load": [True, False],
               "cache_slot": [0, -1],
               "cache_access_observed": [True, False]}),
+            ("absent_expert_miss_without_load",
+             {"cache_pre_resident": [False, False],
+              "cache_pre_slot": [-1, -1],
+              "cache_pre_pair_resident": False,
+              "cache_access_observed": [True, True],
+              "cache_hit": [False, False],
+              "cache_miss": [True, True],
+              "cache_load": [False, True],
+              "cache_slot": [-1, 1],
+              "outcome": "canonical"}),
         )
         for name, override in controls:
             with self.subTest(control=name):
@@ -1282,6 +1294,28 @@ class RunnerTests(unittest.TestCase):
                     self.assertEqual(r._observation_classification(record), "valid")
                     for key, value in fields.items():
                         self.assertEqual(record[key], value)
+
+        # Actual native refusal-after-preparation shape (requests 7 and 12
+        # remapped to rid=1 for this parser control).  It keeps population and
+        # cost observations but is not completed cooperative work.
+        prepared_refusal = {
+            "cache_pre_resident": [False, False],
+            "cache_pre_slot": [-1, -1],
+            "cache_pre_pair_resident": False,
+            "cache_joint_observed": True,
+            "cache_access_observed": [True, True],
+            "cache_hit": [False, False],
+            "cache_miss": [True, True],
+            "cache_load": [True, True],
+            "cache_slot": [0, 0],
+            "outcome": "refused",
+        }
+        parsed = self._parse_observer_lines("B1", override=prepared_refusal)
+        record = parsed["calls"][0]
+        self.assertEqual(r._observation_classification(record),
+                         "refusal_with_acquisition")
+        self.assertEqual(record["cache_load"], [True, True])
+        self.assertEqual(record["cache_slot"], [0, 0])
 
         # Missing / unavailable joint observation remains excluded from matching.
         unavailable = {

@@ -370,10 +370,25 @@ def observer_records(log, enabled, arm):
                 temporal_slots = r.get("cache_slot")
                 outcome = r.get("outcome")
                 if outcome == "refused":
-                    require(not any(access) and
-                            not any(hit + miss + load) and
-                            temporal_slots == [-1, -1],
-                            "refused acquisition has contradictory cache transitions")
+                    if not any(access):
+                        require(not any(hit + miss + load) and
+                                temporal_slots == [-1, -1],
+                                "refused acquisition has contradictory early-refusal transitions")
+                    else:
+                        require(all(access) and
+                                not any(hit) and all(miss) and all(load) and
+                                isinstance(temporal_slots, list) and
+                                len(temporal_slots) == 2 and
+                                all(type(x) is int and x >= 0 for x in temporal_slots),
+                                "refused acquisition has invalid preparation transitions")
+                        require(r.get("following_groups", 0) > 0,
+                                "prepared refusal lacks canonical continuation")
+                        continuation = r.get("timing_ns", {}).get("canonical_continuation")
+                        require(isinstance(continuation, list) and
+                                len(continuation) == 2 and
+                                all(type(x) is int and x >= 0 for x in continuation) and
+                                continuation[1] > continuation[0],
+                                "prepared refusal lacks canonical continuation timing")
                 for k in (0, 1):
                     other = 1 - k
                     require(access[k] == bool(hit[k] or miss[k] or load[k]),
@@ -392,6 +407,8 @@ def observer_records(log, enabled, arm):
                                 len(temporal_slots) == 2 and temporal_slots[k] >= 0 and
                                 temporal_slots[k] != slots[k],
                                 "resident eviction has invalid victim/final slot identity")
+                        require(load[0] and temporal_slots[0] == slots[k],
+                                "absent expert did not occupy the resident victim slot")
                     require((not load[k]) or
                             (isinstance(r.get("cache_slot"), list) and
                              len(r["cache_slot"]) == 2 and r["cache_slot"][k] >= 0),
@@ -408,6 +425,8 @@ def observer_records(log, enabled, arm):
                 if outcome == "canonical":
                     require(all(access),
                             "incomplete canonical acquisition lacks per-side access")
+                    require(all(miss[k] == load[k] for k in (0, 1)),
+                            "incomplete canonical acquisition has miss/load mismatch")
                 elif outcome == "completed":
                     require(all(access),
                             "completed pair lacks per-side access observation")
@@ -488,6 +507,11 @@ def _observation_classification(record):
     outcome = record.get("outcome")
     if outcome == "canonical" and not all(record["cache_access_observed"]):
         return "incomplete_canonical_acquisition"
+    if outcome == "canonical":
+        miss = record.get("cache_miss", [False, False])
+        load = record.get("cache_load", [False, False])
+        if any(miss[k] != load[k] for k in (0, 1)):
+            return "incomplete_canonical_acquisition"
     if outcome == "refused" and any(record["cache_access_observed"]):
         return "refusal_with_acquisition"
     if outcome == "refused":
