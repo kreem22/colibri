@@ -17,13 +17,14 @@
 
 #include <CommonCrypto/CommonDigest.h>
 
+#include "c31_fixture_file.h"
+
 #define EXPERTS 32
 #define TOPK 8
 #define ROWS 12
 #define HIDDEN 256
 #define INTER 256
 #define MAX_CAP 10
-#define CONTAINER_PATH "/tmp/c31-03b-synthetic.gguf"
 
 /* ---- COLI_C31_QUAL_TEST hook symbols (same contract as qual_c31.c) ---- */
 int c31_qual_pthread_create_fail;
@@ -144,12 +145,21 @@ static int write_synthetic_container(const char *path, int n_experts, int hidden
         fwrite(slab, 1, (size_t)stride, f);
     }
     free(slab);
-    fclose(f);
-    return 0;
+    return fixture_writer_close(f);
 }
 
 /* ---------------- file-backed model setup ---------------- */
 static int setup_gguf(int cap, const int *resident_eids, int n_res) {
+    if (!g_container_path[0] && fixture_container_init()) {
+        fprintf(stderr, "failed to create synthetic container location\n");
+        return -1;
+    }
+    fixture_setup_control();
+    if (gguf_open(&g_gg, g_container_path)) {
+        fprintf(stderr, "gguf_open: %s\nfixture_setup_failed_before_model_cache\n", g_gg.err);
+        exit(2); /* Fatal fixture input error: no computation may follow. */
+    }
+    g_gguf = 1;
     memset(&M, 0, sizeof M);
     memset(slots, 0, sizeof slots);
     M.c.n_layers = 1; M.c.n_experts = EXPERTS; M.c.topk = TOPK;
@@ -158,17 +168,22 @@ static int setup_gguf(int cap, const int *resident_eids, int n_res) {
     M.is_queued = calloc((size_t)EXPERTS, 1);
     M.is_pinned = calloc((size_t)EXPERTS, 1);
     M.cache = calloc(1, sizeof *M.cache);
+    if (!M.is_queued || !M.is_pinned || !M.cache) {
+        fprintf(stderr, "fixture setup allocation failed\n"); exit(2);
+    }
     M.cache[0].slots = slots;
     M.cache[0].cap = cap;
     M.cache[0].n = 0;
     M.cache[0].slot_by_expert = malloc((size_t)EXPERTS * sizeof(int));
+    if (!M.cache[0].slot_by_expert) {
+        fprintf(stderr, "fixture setup index allocation failed\n"); exit(2);
+    }
     for (int i = 0; i < EXPERTS; i++) M.cache[0].slot_by_expert[i] = -1;
     M.L = calloc(1, sizeof *M.L);
+    if (!M.L) { fprintf(stderr, "fixture setup layer allocation failed\n"); exit(2); }
     M.clock = 1000;
     g_q36_prefill_timing = &timing;
     memset(&timing, 0, sizeof timing);
-    if (gguf_open(&g_gg, CONTAINER_PATH)) { fprintf(stderr, "gguf_open: %s\n", g_gg.err); return -1; }
-    g_gguf = 1;
     gguf_map_experts(&M);
     gqe_total = M.gqx[0].hb_g + M.gqx[0].hb_u + M.gqx[0].hb_d;
     /* Publish resident experts through the REAL load path. */
@@ -249,9 +264,13 @@ static float *make_x(void) {
 }
 int main(void) {
     omp_set_dynamic(0); omp_set_num_threads(6);
-    if (write_synthetic_container(CONTAINER_PATH, EXPERTS, HIDDEN, INTER)) return 2;
+    if (fixture_container_init()) { fprintf(stderr, "failed to create synthetic container location\n"); return 2; }
+    if (!fixture_container_already_present() &&
+        write_synthetic_container(g_container_path, EXPERTS, HIDDEN, INTER)) {
+        fprintf(stderr, "failed to write synthetic container\n"); return 2;
+    }
     /* F01: both experts initially absent, helper creation fails after acquisition */
-    setup_gguf(4, NULL, 0);
+    if (setup_gguf(4, NULL, 0)) { check(0, "setup_gguf_failed"); return 2; }
     int idx[24]; float val[24], wt[24]; int cnt[EXPERTS + 1], tok[24];
     make_routing(idx, val, cnt, tok, wt);
     float *x = make_x();
@@ -279,7 +298,7 @@ int main(void) {
     /* F02: same-process env mutation comparator */
     unsetenv("COLI_C31_DRY"); unsetenv("COLI_C31_ACQUIRE");
     const int all_ids[9] = { 4, 11, 13, 14, 15, 25, 28, 30, 31 };
-    setup_gguf(9, all_ids, 9);
+    if (setup_gguf(9, all_ids, 9)) { check(0, "setup_gguf_failed"); return 2; }
     int idx2[12 * 8]; float val2[12 * 8];
     memset(idx2, -1, sizeof(idx2));
     for (int r = 0; r < 12; r++) {
@@ -298,7 +317,7 @@ int main(void) {
     setenv("COLI_C31_DRY", "1", 1);
     setenv("COLI_C31_ACQUIRE", "1", 1);
     const int res_ids[2] = { 13, 14 };
-    setup_gguf(8, res_ids, 2);
+    if (setup_gguf(8, res_ids, 2)) { check(0, "setup_gguf_failed"); return 2; }
     float *out3 = calloc((size_t)12 * HIDDEN, sizeof(float));
     before = c31_qual_pair_completed;
     moe_gq_run(&M, 0, x, 12, out3, idx2, val2);

@@ -38,7 +38,7 @@ static void c32_child_postdispatch_failure(void) {
     setenv("COLI_C31_DRY", "1", 1);
     setenv("COLI_C31_ACQUIRE", "1", 1);
     setenv("COLI_C31_PAIR_POLICY", "adjacent", 1);
-    setup_gguf(8, resident, 2);
+    if (setup_gguf(8, resident, 2)) { check(0, "setup_gguf_failed"); return; }
     int idx[F03_ROWS * TOPK]; float val[F03_ROWS * TOPK];
     int cnt[EXPERTS + 1], tok[F03_ROWS * TOPK]; float wt[F03_ROWS * TOPK];
     f03_build_routing(idx, val, cnt, tok, wt);
@@ -95,13 +95,13 @@ static void test_disabled_and_canonical_observation(void) {
 
     unsetenv("COLI_C32_ECON_OBS");
     c32_qual_reset_observer_switch = 1;
-    setup_gguf(9, all_ids, 9);
+    if (setup_gguf(9, all_ids, 9)) { check(0, "setup_gguf_failed"); return; }
     c32_econ_request_begin();
     moe_gq_run(&M, 0, x, F03_ROWS, reference, idx, val);
     check(c32_econ_call_count == 0, "disabled_observer_emits_no_records");
     teardown_gguf();
 
-    setup_gguf(9, all_ids, 9);
+    if (setup_gguf(9, all_ids, 9)) { check(0, "setup_gguf_failed"); return; }
     c32_observer_begin();
     moe_gq_run(&M, 0, x, F03_ROWS, observed, idx, val);
     check(memcmp(observed, reference, (size_t)F03_ROWS * HIDDEN * sizeof(float)) == 0,
@@ -144,7 +144,7 @@ static void test_cooperative_observation_and_refusal(void) {
     float *x = calloc((size_t)F03_ROWS * HIDDEN, sizeof(float));
     float *reference = calloc((size_t)F03_ROWS * HIDDEN, sizeof(float));
     const int all_ids[9] = {4, 11, 13, 14, 15, 25, 28, 30, 31};
-    setup_gguf(9, all_ids, 9);
+    if (setup_gguf(9, all_ids, 9)) { check(0, "setup_gguf_failed"); return; }
     unsetenv("COLI_C31_DRY"); unsetenv("COLI_C31_ACQUIRE");
     unsetenv("COLI_C31_PAIR_POLICY");
     moe_gq_run(&M, 0, x, F03_ROWS, reference, idx, val);
@@ -154,7 +154,7 @@ static void test_cooperative_observation_and_refusal(void) {
     setenv("COLI_C31_ACQUIRE", "1", 1);
     setenv("COLI_C31_PAIR_POLICY", "adjacent", 1);
     const int resident[2] = {13, 14};
-    setup_gguf(8, resident, 2);
+    if (setup_gguf(8, resident, 2)) { check(0, "setup_gguf_failed"); return; }
     memset(c31_qual_adjacent_canonical_order, 0, sizeof c31_qual_adjacent_canonical_order);
     c31_qual_adjacent_canonical_count = 0;
     c31_qual_pair_completed = 0;
@@ -204,7 +204,7 @@ static void test_cooperative_observation_and_refusal(void) {
     teardown_gguf();
     free(cooperative);
 
-    setup_gguf(1, NULL, 0);
+    if (setup_gguf(1, NULL, 0)) { check(0, "setup_gguf_failed"); return; }
     float *refused = calloc((size_t)F03_ROWS * HIDDEN, sizeof(float));
     c32_observer_begin();
     moe_gq_run(&M, 0, x, F03_ROWS, refused, idx, val);
@@ -237,7 +237,7 @@ static void test_residency_combinations(void) {
         int n_res = 0;
         for (int k = 0; k < 2; k++) if (resident[k] >= 0) resident[n_res++] = resident[k];
         /* resident[] now holds the actual resident ids (0..2) */
-        setup_gguf(8, resident, n_res);
+        if (setup_gguf(8, resident, n_res)) { check(0, "setup_gguf_failed"); return; }
         float *x = calloc((size_t)F03_ROWS * HIDDEN, sizeof(float));
         float *out = calloc((size_t)F03_ROWS * HIDDEN, sizeof(float));
         c32_observer_begin();
@@ -267,7 +267,7 @@ static void test_residency_combinations(void) {
 
 static void test_no_candidate_unsupported_phase_and_capacity(void) {
     const int only[1] = {4};
-    setup_gguf(4, only, 1);
+    if (setup_gguf(4, only, 1)) { check(0, "setup_gguf_failed"); return; }
     int idx[F03_ROWS * TOPK]; float val[F03_ROWS * TOPK];
     memset(idx, -1, sizeof idx);
     for (int r = 0; r < F03_ROWS; r++) {
@@ -288,7 +288,7 @@ static void test_no_candidate_unsupported_phase_and_capacity(void) {
     c32_observer_finish();
     teardown_gguf();
 
-    setup_gguf(4, only, 1);
+    if (setup_gguf(4, only, 1)) { check(0, "setup_gguf_failed"); return; }
     c32_observer_begin();
     g_q36_prefill_timing = NULL;
     moe_gq_run(&M, 0, x, F03_ROWS, out, idx, val);
@@ -323,7 +323,7 @@ static void test_cache_access_observation_validity(void) {
     setenv("COLI_C31_DRY", "1", 1);
     setenv("COLI_C31_ACQUIRE", "1", 1);
     setenv("COLI_C31_PAIR_POLICY", "adjacent", 1);
-    setup_gguf(8, NULL, 0);  /* no residents */
+    if (setup_gguf(8, NULL, 0)) { check(0, "setup_gguf_failed"); return; }  /* no residents */
     c32_observer_begin();
     moe_gq_run(&M, 0, x, F03_ROWS, out, idx, val);
     check(c32_econ_call_count == 1, "access_obs_cooperative_call_recorded");
@@ -344,7 +344,7 @@ static void test_cache_access_observation_validity(void) {
      * transitions occur.  Note: cap=1 with two absent experts may still
      * acquire via eviction; we verify the outcome and access observation
      * coherence instead. */
-    setup_gguf(1, NULL, 0);  /* cap=1, no residents */
+    if (setup_gguf(1, NULL, 0)) { check(0, "setup_gguf_failed"); return; }  /* cap=1, no residents */
     c32_observer_begin();
     moe_gq_run(&M, 0, x, F03_ROWS, out, idx, val);
     check(c32_econ_call_count == 1, "access_obs_refusal_call_recorded");
@@ -377,7 +377,7 @@ static void test_cache_access_observation_validity(void) {
      * Joint observation taken, then expert_hold_observed records hits.
      * cache_access_observed must be [true, true]. */
     const int all_ids[9] = {4, 11, 13, 14, 15, 25, 28, 30, 31};
-    setup_gguf(9, all_ids, 9);
+    if (setup_gguf(9, all_ids, 9)) { check(0, "setup_gguf_failed"); return; }
     unsetenv("COLI_C31_DRY"); unsetenv("COLI_C31_ACQUIRE");
     unsetenv("COLI_C31_PAIR_POLICY");
     c32_observer_begin();
@@ -476,14 +476,14 @@ static void test_later_position_eviction_discrimination(void) {
     /* Full-resident canonical reference. */
     unsetenv("COLI_C31_DRY"); unsetenv("COLI_C31_ACQUIRE");
     unsetenv("COLI_C31_PAIR_POLICY");
-    setup_gguf(9, all_ids, 9);
+    if (setup_gguf(9, all_ids, 9)) { check(0, "setup_gguf_failed"); return; }
     moe_gq_run(&M, 0, x, F03_ROWS, reference, idx, val);
     check(c32_finite_output(reference, (size_t)F03_ROWS * HIDDEN),
           "r4_reference_finite");
     teardown_gguf();
 
     /* Canonical observer arm at cap=2: initial 13@slot0, 4@slot1. */
-    setup_gguf(2, initial, 2);
+    if (setup_gguf(2, initial, 2)) { check(0, "setup_gguf_failed"); return; }
     c32_r4_check_initial_cache(initial);
     c32_r4_check_structural_selection(idx);
     const int pre_loop_slot_e1 = M.cache[0].slot_by_expert[R4_E1];
@@ -536,7 +536,7 @@ static void test_later_position_eviction_discrimination(void) {
     setenv("COLI_C31_DRY", "1", 1);
     setenv("COLI_C31_ACQUIRE", "1", 1);
     setenv("COLI_C31_PAIR_POLICY", "adjacent", 1);
-    setup_gguf(2, initial, 2);
+    if (setup_gguf(2, initial, 2)) { check(0, "setup_gguf_failed"); return; }
     c32_r4_check_initial_cache(initial);
     memset(c31_qual_adjacent_canonical_order, 0,
            sizeof c31_qual_adjacent_canonical_order);
@@ -595,7 +595,7 @@ static void c32_r4_child_postdispatch_failure(void) {
     setenv("COLI_C31_DRY", "1", 1);
     setenv("COLI_C31_ACQUIRE", "1", 1);
     setenv("COLI_C31_PAIR_POLICY", "adjacent", 1);
-    setup_gguf(2, initial, 2);
+    if (setup_gguf(2, initial, 2)) { check(0, "setup_gguf_failed"); return; }
     float *x = calloc((size_t)F03_ROWS * HIDDEN, sizeof(float));
     float *out = calloc((size_t)F03_ROWS * HIDDEN, sizeof(float));
     c32_observer_begin();
@@ -664,13 +664,13 @@ static void test_r5_temporal_eviction_transition(void) {
 
     unsetenv("COLI_C31_DRY"); unsetenv("COLI_C31_ACQUIRE");
     unsetenv("COLI_C31_PAIR_POLICY");
-    setup_gguf(9, all_ids, 9);
+    if (setup_gguf(9, all_ids, 9)) { check(0, "setup_gguf_failed"); return; }
     moe_gq_run(&M, 0, x, F03_ROWS, reference, idx, val);
     check(c32_finite_output(reference, (size_t)F03_ROWS * HIDDEN),
           "r5_temporal_reference_finite");
     teardown_gguf();
 
-    setup_gguf(2, initial, 2);
+    if (setup_gguf(2, initial, 2)) { check(0, "setup_gguf_failed"); return; }
     check(M.cache[0].n == 2 &&
           M.cache[0].slots[0].eid == F03_E2 &&
           M.cache[0].slots[1].eid == 13 &&
@@ -724,7 +724,12 @@ int main(void) {
            C32_ECON_CALL_CAPACITY);
     omp_set_dynamic(0);
     omp_set_num_threads(6);
-    if (write_synthetic_container(CONTAINER_PATH, EXPERTS, HIDDEN, INTER)) {
+    if (fixture_container_init()) {
+        fprintf(stderr, "failed to create synthetic container location\n");
+        return 2;
+    }
+    if (!fixture_container_already_present() &&
+        write_synthetic_container(g_container_path, EXPERTS, HIDDEN, INTER)) {
         fprintf(stderr, "failed to write synthetic container\n");
         return 2;
     }

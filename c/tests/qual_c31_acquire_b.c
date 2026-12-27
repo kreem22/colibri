@@ -58,13 +58,14 @@
 
 #include <CommonCrypto/CommonDigest.h>
 
+#include "c31_fixture_file.h"
+
 #define EXPERTS 32
 #define TOPK 8
 #define ROWS 12
 #define HIDDEN 256
 #define INTER 256
 #define MAX_CAP 10
-#define CONTAINER_PATH "/tmp/c31-03b-synthetic.gguf"
 
 /* ---- COLI_C31_QUAL_TEST hook symbols (same contract as qual_c31.c) ---- */
 int c31_qual_pthread_create_fail;
@@ -185,12 +186,21 @@ static int write_synthetic_container(const char *path, int n_experts, int hidden
         fwrite(slab, 1, (size_t)stride, f);
     }
     free(slab);
-    fclose(f);
-    return 0;
+    return fixture_writer_close(f);
 }
 
 /* ---------------- file-backed model setup ---------------- */
 static int setup_gguf(int cap, const int *resident_eids, int n_res) {
+    if (!g_container_path[0] && fixture_container_init()) {
+        fprintf(stderr, "failed to create synthetic container location\n");
+        return -1;
+    }
+    fixture_setup_control();
+    if (gguf_open(&g_gg, g_container_path)) {
+        fprintf(stderr, "gguf_open: %s\nfixture_setup_failed_before_model_cache\n", g_gg.err);
+        exit(2); /* Fatal fixture input error: no computation may follow. */
+    }
+    g_gguf = 1;
     memset(&M, 0, sizeof M);
     memset(slots, 0, sizeof slots);
     M.c.n_layers = 1; M.c.n_experts = EXPERTS; M.c.topk = TOPK;
@@ -199,17 +209,22 @@ static int setup_gguf(int cap, const int *resident_eids, int n_res) {
     M.is_queued = calloc((size_t)EXPERTS, 1);
     M.is_pinned = calloc((size_t)EXPERTS, 1);
     M.cache = calloc(1, sizeof *M.cache);
+    if (!M.is_queued || !M.is_pinned || !M.cache) {
+        fprintf(stderr, "fixture setup allocation failed\n"); exit(2);
+    }
     M.cache[0].slots = slots;
     M.cache[0].cap = cap;
     M.cache[0].n = 0;
     M.cache[0].slot_by_expert = malloc((size_t)EXPERTS * sizeof(int));
+    if (!M.cache[0].slot_by_expert) {
+        fprintf(stderr, "fixture setup index allocation failed\n"); exit(2);
+    }
     for (int i = 0; i < EXPERTS; i++) M.cache[0].slot_by_expert[i] = -1;
     M.L = calloc(1, sizeof *M.L);
+    if (!M.L) { fprintf(stderr, "fixture setup layer allocation failed\n"); exit(2); }
     M.clock = 1000;
     g_q36_prefill_timing = &timing;
     memset(&timing, 0, sizeof timing);
-    if (gguf_open(&g_gg, CONTAINER_PATH)) { fprintf(stderr, "gguf_open: %s\n", g_gg.err); return -1; }
-    g_gguf = 1;
     gguf_map_experts(&M);
     gqe_total = M.gqx[0].hb_g + M.gqx[0].hb_u + M.gqx[0].hb_d;
     /* Publish resident experts through the REAL load path. */
@@ -267,7 +282,7 @@ static int slot_bytes_match(const Slot *s, int eid) {
 /* ---------------- F01 fixtures ---------------- */
 static void test_f01_container_parses(void) {
     const int ids[1] = {0};
-    if (setup_gguf(4, ids, 1)) { check(0, "f01_setup_failed"); return; }
+    if (setup_gguf(4, ids, 1)) { check(0, "setup_gguf_failed"); return; }
     check(M.gqx && M.gqx[0].tg == GQ_IQ2_XXS && M.gqx[0].tu == GQ_IQ2_XXS &&
           M.gqx[0].td == GQ_IQ3_XXS, "f01_types_mapped");
     check(M.gqx[0].eb_g == (int64_t)INTER * gq_row_bytes(GQ_IQ2_XXS, HIDDEN) &&
@@ -284,7 +299,7 @@ static void test_f01_container_parses(void) {
 }
 
 static void test_f01_miss_real_load(void) {
-    setup_gguf(4, NULL, 0);
+    if (setup_gguf(4, NULL, 0)) { check(0, "setup_gguf_failed"); return; }
     unsigned long long miss0 = M.miss;
     Slot *s = expert_hold(&M, 0, 7);
     check(s && s->eid == 7 && slot_busy(s), "f01_miss_held_published");
@@ -298,7 +313,7 @@ static void test_f01_miss_real_load(void) {
 
 static void test_f01_victim_selection(void) {
     const int ids[2] = {3, 7};
-    setup_gguf(2, ids, 2);           /* full cache: A=3, V=7 */
+    if (setup_gguf(2, ids, 2)) { check(0, "setup_gguf_failed"); return; }           /* full cache: A=3, V=7 */
     Slot *a = expert_hold(&M, 0, 3); /* A held (hit) */
     check(slot_busy(a), "f01_victim_A_held");
     int lru_before = slot_victim(&M.cache[0], 0, 0);
@@ -315,7 +330,7 @@ static void test_f01_victim_selection(void) {
 
 static void test_f01_loading_slot_skipped(void) {
     const int ids[1] = {3};
-    setup_gguf(3, ids, 1);
+    if (setup_gguf(3, ids, 1)) { check(0, "setup_gguf_failed"); return; }
     /* simulate an in-flight load: slot 1 reserved, eid<0 */
     pthread_mutex_lock(&g_pilot_mx);
     M.cache[0].n = 2;
@@ -345,7 +360,7 @@ static void *publisher_realload(void *p) {
 }
 static void test_f01_queued_real_load(void) {
     const int ids[1] = {3};
-    setup_gguf(3, ids, 1);
+    if (setup_gguf(3, ids, 1)) { check(0, "setup_gguf_failed"); return; }
     int B = 11;
     M.is_queued[0 * EXPERTS + B] = 1;
     pub_arg pa = { &M, 0, B };
@@ -365,7 +380,7 @@ static void test_f01_queued_real_load(void) {
 
 static void test_f01_accounting(void) {
     const int ids[1] = {3};
-    setup_gguf(4, ids, 1);
+    if (setup_gguf(4, ids, 1)) { check(0, "setup_gguf_failed"); return; }
     unsigned long long hits0 = M.hits, miss0 = M.miss;
     Slot *a = expert_hold(&M, 0, 3);           /* hit */
     slot_release(a);
@@ -586,30 +601,30 @@ refuse:
 /* ---- F02 fixtures ---- */
 static void test_f02_both_resident_admit(void) {
     const int ids[2] = {3, 7};
-    setup_gguf(4, ids, 2);
+    if (setup_gguf(4, ids, 2)) { check(0, "setup_gguf_failed"); return; }
     check(c31b_admission(&M, 0, 3, 7) == ADM_OK, "f02_both_resident_admit");
     teardown_gguf();
 }
 static void test_f02_a_resident_b_absent_admit(void) {
     const int ids[1] = {3};
-    setup_gguf(4, ids, 1);
+    if (setup_gguf(4, ids, 1)) { check(0, "setup_gguf_failed"); return; }
     check(c31b_admission(&M, 0, 3, 11) == ADM_OK, "f02_a_resident_b_absent_admit");
     teardown_gguf();
 }
 static void test_f02_both_absent_admit(void) {
-    setup_gguf(4, NULL, 0);
+    if (setup_gguf(4, NULL, 0)) { check(0, "setup_gguf_failed"); return; }
     check(c31b_admission(&M, 0, 3, 11) == ADM_OK, "f02_both_absent_admit");
     teardown_gguf();
 }
 static void test_f02_full_cache_valid_victim_admit(void) {
     const int ids[2] = {3, 7};
-    setup_gguf(2, ids, 2);           /* full: A=3, V=7 */
+    if (setup_gguf(2, ids, 2)) { check(0, "setup_gguf_failed"); return; }           /* full: A=3, V=7 */
     check(c31b_admission(&M, 0, 3, 11) == ADM_OK, "f02_full_cache_valid_victim_admit");
     teardown_gguf();
 }
 static void test_f02_a_held_b_queued_admit(void) {
     const int ids[1] = {3};
-    setup_gguf(3, ids, 1);
+    if (setup_gguf(3, ids, 1)) { check(0, "setup_gguf_failed"); return; }
     int B = 11;
     M.is_queued[0 * EXPERTS + B] = 1;
     check(c31b_admission(&M, 0, 3, B) == ADM_OK, "f02_a_held_b_queued_admit");
@@ -617,7 +632,7 @@ static void test_f02_a_held_b_queued_admit(void) {
 }
 static void test_f02_insufficient_capacity_refuse(void) {
     const int ids[1] = {3};
-    setup_gguf(1, ids, 1);           /* cap=1, A resident */
+    if (setup_gguf(1, ids, 1)) { check(0, "setup_gguf_failed"); return; }           /* cap=1, A resident */
     check(c31b_admission(&M, 0, 3, 11) != ADM_OK, "f02_insufficient_capacity_refuse");
     /* orchestrator must refuse without calling expert_hold and without exit(1) */
     int ok = acquire_compute_pair_b(&M, 0, 3, 11, NULL, 0, NULL, NULL, 0, NULL, NULL, NULL, HIDDEN, INTER, NULL, NULL);
@@ -627,7 +642,7 @@ static void test_f02_insufficient_capacity_refuse(void) {
 }
 static void test_f02_second_acquisition_failure_refuse(void) {
     const int ids[2] = {3, 7};
-    setup_gguf(2, ids, 2);           /* full: A=3, C=7 */
+    if (setup_gguf(2, ids, 2)) { check(0, "setup_gguf_failed"); return; }           /* full: A=3, C=7 */
     /* simulate C held by an in-flight holder (stand-in for busy slot) */
     Slot *c = &slots[1];
     slot_hold(c);
@@ -637,7 +652,7 @@ static void test_f02_second_acquisition_failure_refuse(void) {
 }
 static void test_f02_queued_forever_refuse(void) {
     const int ids[2] = {3, 7};
-    setup_gguf(2, ids, 2);           /* full: A=3, C=7 */
+    if (setup_gguf(2, ids, 2)) { check(0, "setup_gguf_failed"); return; }           /* full: A=3, C=7 */
     int B = 11;
     M.is_queued[0 * EXPERTS + B] = 1;
     /* no free slot, no victim (A will be held, C unheld... C is a victim) */
@@ -651,7 +666,7 @@ static void test_f02_queued_forever_refuse(void) {
 }
 static void test_f02_busy_b_refuse(void) {
     const int ids[2] = {3, 7};
-    setup_gguf(4, ids, 2);
+    if (setup_gguf(4, ids, 2)) { check(0, "setup_gguf_failed"); return; }
     Slot *sb = &slots[1];
     slot_hold(sb);                   /* B busy (in-flight holder stand-in) */
     check(c31b_admission(&M, 0, 3, 7) != ADM_OK, "f02_busy_b_refuse");
@@ -660,7 +675,7 @@ static void test_f02_busy_b_refuse(void) {
 }
 static void test_f02_conservation_on_refusal(void) {
     const int ids[1] = {3};
-    setup_gguf(1, ids, 1);           /* cap=1 */
+    if (setup_gguf(1, ids, 1)) { check(0, "setup_gguf_failed"); return; }           /* cap=1 */
     int ok = acquire_compute_pair_b(&M, 0, 3, 11, NULL, 0, NULL, NULL, 0, NULL, NULL, NULL, HIDDEN, INTER, NULL, NULL);
     check(ok == 0, "f02_conservation_refusal_returns_zero");
     check(slots[0].busy == 0, "f02_conservation_A_not_held_on_refusal");
@@ -686,7 +701,7 @@ static void test_f02_alloc_failure_canonical_exit1(void) {
         fflush(stdout);
         return;
     }
-    setup_gguf(2, NULL, 0);
+    if (setup_gguf(2, NULL, 0)) { check(0, "setup_gguf_failed"); return; }
     M.gqe_max = (size_t)-1 / 2;      /* force the malloc to fail */
     fflush(NULL);
     pid_t pid = fork();
@@ -746,13 +761,13 @@ static void test_f03_combined_cooperation(void) {
     /* reference: all 9 experts resident, canonical (DRY unset) */
     unsetenv("COLI_C31_DRY");
     const int all_ids[9] = { 4, 11, 13, 14, 15, 25, 28, 30, 31 };
-    setup_gguf(9, all_ids, 9);
+    if (setup_gguf(9, all_ids, 9)) { check(0, "setup_gguf_failed"); return; }
     float *ref = calloc((size_t)F03_ROWS * HIDDEN, sizeof(float));
     moe_gq_run(&M, 0, x, F03_ROWS, ref, idx, val);
     teardown_gguf();
     /* experimental: only 2,7 resident; pair acquired via orchestrator */
     const int res_ids[2] = { 13, 14 };
-    setup_gguf(8, res_ids, 2);
+    if (setup_gguf(8, res_ids, 2)) { check(0, "setup_gguf_failed"); return; }
     /* pre-verify slot bytes from the file before dispatch */
     check(slot_bytes_match(&slots[0], 13) && slot_bytes_match(&slots[1], 14), "f03_resident_bytes_match_file");
     float *out = calloc((size_t)F03_ROWS * HIDDEN, sizeof(float));
@@ -798,7 +813,7 @@ static void test_f03_body_failure_no_replay(void) {
     float *x = malloc((size_t)F03_ROWS * HIDDEN * sizeof(float));
     f03_make_input(x, F03_ROWS);
     const int res_ids[2] = { 13, 14 };
-    setup_gguf(8, res_ids, 2);
+    if (setup_gguf(8, res_ids, 2)) { check(0, "setup_gguf_failed"); return; }
     float *out = calloc((size_t)F03_ROWS * HIDDEN, sizeof(float));
     const int *tl1 = tok + cnt[F03_E1]; const float *wl1 = wt + cnt[F03_E1];
     const int *tl2 = tok + cnt[F03_E2]; const float *wl2 = wt + cnt[F03_E2];
@@ -842,14 +857,14 @@ static void test_f04_quiescent_identical_victim(void) {
      * victim at B's load (A's hold-touch makes A the most recent). */
     const int ids[2] = {3, 7};
     /* canonical scheme */
-    setup_gguf(3, ids, 2);
+    if (setup_gguf(3, ids, 2)) { check(0, "setup_gguf_failed"); return; }
     unsigned long long h0 = M.hits, m0 = M.miss;
     Slot *a = expert_hold(&M, 0, 3); slot_release(a);
     Slot *b = expert_hold(&M, 0, 11); slot_release(b);
     unsigned long long canon_hits = M.hits - h0, canon_misses = M.miss - m0;
     teardown_gguf();
     /* acquisition scheme */
-    setup_gguf(3, ids, 2);
+    if (setup_gguf(3, ids, 2)) { check(0, "setup_gguf_failed"); return; }
     h0 = M.hits; m0 = M.miss;
     Slot *a2 = expert_hold(&M, 0, 3);
     Slot *b2 = expert_hold(&M, 0, 11);
@@ -864,7 +879,7 @@ static void test_f04_background_victim_divergence(void) {
      * identity diverges; downstream hits/misses differ. */
     const int ids[3] = {3, 7, 9};
     /* canonical scheme */
-    setup_gguf(3, ids, 3);
+    if (setup_gguf(3, ids, 3)) { check(0, "setup_gguf_failed"); return; }
     unsigned long long h0 = M.hits, m0 = M.miss;
     Slot *a = expert_hold(&M, 0, 3); slot_release(a);
     M.is_queued[0 * EXPERTS + 11] = 1; pilot_realload(&M, 0, 11);   /* evicts V=7 */
@@ -876,7 +891,7 @@ static void test_f04_background_victim_divergence(void) {
     unsigned long long canon_hits = M.hits - h0, canon_misses = M.miss - m0;
     teardown_gguf();
     /* acquisition scheme */
-    setup_gguf(3, ids, 3);
+    if (setup_gguf(3, ids, 3)) { check(0, "setup_gguf_failed"); return; }
     h0 = M.hits; m0 = M.miss;
     Slot *a3 = expert_hold(&M, 0, 3);                               /* A held */
     M.is_queued[0 * EXPERTS + 11] = 1; pilot_realload(&M, 0, 11);   /* evicts V=7 */
@@ -918,7 +933,7 @@ static int f05_run_pair(Model *m, int layer, int e1, int e2, int n1, int n2,
 static void test_f05_real_admission_gates(void) {
     /* resident pair, realistic widths (12), canonical routing */
     const int ids[2] = {3, 7};
-    setup_gguf(4, ids, 2);
+    if (setup_gguf(4, ids, 2)) { check(0, "setup_gguf_failed"); return; }
     int idx[24]; float val[24];
     for (int r = 0; r < 12; r++) { idx[r] = 3; val[r] = 0.3f + 0.01f * r; }
     for (int r = 12; r < 24; r++) { idx[r] = 7; val[r] = 0.5f + 0.01f * r; }
@@ -973,7 +988,7 @@ static void test_f05_real_admission_gates(void) {
 }
 static void test_f05_orchestrator_gates(void) {
     const int ids[2] = {3, 7};
-    setup_gguf(4, ids, 2);
+    if (setup_gguf(4, ids, 2)) { check(0, "setup_gguf_failed"); return; }
     int idx[24]; float val[24];
     for (int r = 0; r < 12; r++) { idx[r] = 3; val[r] = 0.3f + 0.01f * r; }
     for (int r = 12; r < 24; r++) { idx[r] = 7; val[r] = 0.5f + 0.01f * r; }
@@ -1028,7 +1043,12 @@ int main(int argc, char **argv) {
     printf("{\"kind\":\"c31_acquire_b_qualification\",\"baseline\":\"89fb19d5\"}\n");
     omp_set_dynamic(0);
     omp_set_num_threads(6);
-    if (write_synthetic_container(CONTAINER_PATH, EXPERTS, HIDDEN, INTER)) {
+    if (fixture_container_init()) {
+        fprintf(stderr, "failed to create synthetic container location\n");
+        return 2;
+    }
+    if (!fixture_container_already_present() &&
+        write_synthetic_container(g_container_path, EXPERTS, HIDDEN, INTER)) {
         fprintf(stderr, "failed to write synthetic container\n");
         return 2;
     }
