@@ -28,17 +28,17 @@ _spec.loader.exec_module(prior)
 
 ARCHIVE = Path.home() / "colibri/Colibri-Research-Archive"
 CAMPAIGN = ARCHIVE / "C32-01B/live"
-ENGINE = ROOT / "c/build/c32-01a/qwen36-experimental"
+ENGINE = ROOT / "c/build/c32-01a/qwen36-r5b-r5-experimental"
 CLIENT = prior.CLIENT
 WORKLOAD = prior.WORKLOAD
 MODEL = prior.MODEL
 CANONICAL_MANIFEST = prior.CANONICAL_MANIFEST
 PYTHON = prior.PYTHON
-BASELINE = "c1c73153bf64c25b860a05b8180b33e9394ba46e"
+BASELINE = "a036cf89accdf82e32f6a2f403cd6aa349c41e31"
 # Independently established identity contract (R4 handover, not derived from the
 # executable being checked): the qualified experimental inference binary built
 # from the corrected source revision.
-EXPECTED_ENGINE_SHA256 = "f536c4d340dc2839ec412ef2cb7c629adc5ae2eae742596f0c8ad66b67aba1c2"
+EXPECTED_ENGINE_SHA256 = "29c22a9d61d02f8eb4f3e61e574d4572c495fa77f164efe443f57d00092bc2e0"
 PROTECTED = {
     "feature-C30E-CCTV": "0c6f18b4a2b3286a69a0f51d4952a1166cecf7b5",
     "review/C30E-F01-ownership": "9b8a4ad8a7c8f289f21fece444238a43fee6e1d3",
@@ -360,11 +360,20 @@ def observer_records(log, enabled, arm):
                             "acquisition cannot masquerade as unavailable joint observation")
                 # R5B-R5 F01: joint pre-pair residency (pre, slots) is an
                 # immutable snapshot taken before the pair executes, while
-                # cache_hit/miss/load describe the independent acquisition-time
-                # state of each side.  Acquisition of side 0 can evict a side 1
-                # expert that was resident at the joint boundary, so
-                # pre[1]=true with miss[1]/load[1]=true is a legitimate temporal
-                # transition when the other side was absent and loaded first.
+                # cache_hit/miss/load describe independent acquisition-time
+                # transitions in actual side order: side 0 (A/e1) then side 1
+                # (B/e2).  A resident side hit stays in its pre-slot.  An absent
+                # side loads before the later side; if side 1 was resident and
+                # is then re-acquired after side 0 occupied its prior slot,
+                # it is a legitimate archived canonical eviction/continuation,
+                # but never a completed cooperative pair.
+                temporal_slots = r.get("cache_slot")
+                outcome = r.get("outcome")
+                if outcome == "refused":
+                    require(not any(access) and
+                            not any(hit + miss + load) and
+                            temporal_slots == [-1, -1],
+                            "refused acquisition has contradictory cache transitions")
                 for k in (0, 1):
                     other = 1 - k
                     require(access[k] == bool(hit[k] or miss[k] or load[k]),
@@ -376,13 +385,30 @@ def observer_records(log, enabled, arm):
                     require(not hit[k] or pre[k],
                             "acquisition hit lacks joint residency or prior load")
                     if pre[k] and (miss[k] or load[k]):
-                        require((not pre[other]) and miss[other] and load[other],
-                                "resident-to-miss transition lacks causal eviction")
+                        require(k == 1 and not pre[0] and miss[0] and load[0] and
+                                outcome == "canonical",
+                                "resident-to-miss transition lacks canonical causal eviction")
+                        require(isinstance(temporal_slots, list) and
+                                len(temporal_slots) == 2 and temporal_slots[k] >= 0 and
+                                temporal_slots[k] != slots[k],
+                                "resident eviction has invalid victim/final slot identity")
                     require((not load[k]) or
                             (isinstance(r.get("cache_slot"), list) and
                              len(r["cache_slot"]) == 2 and r["cache_slot"][k] >= 0),
                             "cache load lacks a final slot identity")
-                if r.get("outcome") == "completed":
+                    if hit[k]:
+                        require(slots[k] >= 0 and temporal_slots[k] == slots[k],
+                                "resident hit changed or lost pre-slot identity")
+                if outcome != "refused":
+                    require(isinstance(temporal_slots, list) and
+                            len(temporal_slots) == 2 and
+                            temporal_slots[0] != temporal_slots[1],
+                            "incorrect or colliding acquisition victim slot")
+                outcome = r.get("outcome")
+                if outcome == "canonical":
+                    require(all(access),
+                            "incomplete canonical acquisition lacks per-side access")
+                elif outcome == "completed":
                     require(all(access),
                             "completed pair lacks per-side access observation")
             if arm.startswith("A"):
@@ -459,12 +485,46 @@ def _observation_classification(record):
         return "joint_observation_unavailable"
     if record.get("outcome") == "completed" and not all(record["cache_access_observed"]):
         return "access_observation_unavailable"
+    outcome = record.get("outcome")
+    if outcome == "canonical" and not all(record["cache_access_observed"]):
+        return "incomplete_canonical_acquisition"
+    if outcome == "refused" and any(record["cache_access_observed"]):
+        return "refusal_with_acquisition"
+    if outcome == "refused":
+        return "legitimate_refusal"
     for k in (0, 1):
         hit = record.get("cache_hit", [False, False])[k]
         miss = record.get("cache_miss", [False, False])[k]
         load = record.get("cache_load", [False, False])[k]
         if record["cache_access_observed"][k] != bool(hit or miss or load):
             return "access_transition_inconsistent"
+        if hit and miss:
+            return "contradictory_hit_and_miss"
+        if load and not miss:
+            return "cache_load_without_miss"
+    pre = record.get("cache_pre_resident")
+    slots = record.get("cache_pre_slot")
+    final_slots = record.get("cache_slot")
+    if not (isinstance(pre, list) and len(pre) == 2 and
+            isinstance(slots, list) and len(slots) == 2 and
+            isinstance(final_slots, list) and len(final_slots) == 2):
+        return "missing_cache_slot_history"
+    for k in (0, 1):
+        hit = record.get("cache_hit", [False, False])[k]
+        miss = record.get("cache_miss", [False, False])[k]
+        load = record.get("cache_load", [False, False])[k]
+        if hit:
+            if not pre[k] or final_slots[k] != slots[k]:
+                return "invalid_resident_hit_slot"
+        if pre[k] and (miss or load):
+            if not (k == 1 and not pre[0] and
+                    record.get("cache_miss", [False, False])[0] and
+                    record.get("cache_load", [False, False])[0] and
+                    outcome == "canonical" and
+                    final_slots[k] >= 0 and final_slots[k] != slots[k]):
+                return "impossible_resident_to_miss_transition"
+    if final_slots[0] == final_slots[1]:
+        return "contradictory_victim_slot_identity"
     return "valid"
 
 

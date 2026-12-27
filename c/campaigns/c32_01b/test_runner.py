@@ -472,7 +472,7 @@ class RunnerTests(unittest.TestCase):
             [{"request_id": 1, "grouped_calls": 4}], refusal_diag, {1})
         self.assertEqual(refused["refused_pairs"], 4)
         self.assertEqual(refused["completed_pairs"], 0)
-        self.assertEqual(refused["call_coverage"], 1.0)
+        self.assertEqual(refused["call_coverage"], 0.0)
         self.assertIsNone(refused["pair_coverage"])
 
     def test_economic_verdicts_use_conservative_hurdles_and_policy_consistency(self):
@@ -1210,6 +1210,39 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(analysis["coverage"]["combined_selected_population"], 10)
         self.assertTrue(analysis["coverage"]["combined_coverage_indeterminate"] is False)
 
+    def test_r5d_negative_temporal_controls_are_rejected(self):
+        """The three R5D temporal mutations must fail through the real parser."""
+        canonical = {
+            "cache_pre_resident": [False, True],
+            "cache_pre_slot": [-1, 0],
+            "cache_pre_pair_resident": False,
+            "cache_access_observed": [True, True],
+            "cache_hit": [False, False],
+            "cache_miss": [True, True],
+            "cache_load": [True, True],
+            "cache_slot": [0, 1],
+            "outcome": "canonical",
+        }
+        parsed = self._parse_observer_lines("A1", override=canonical)
+        self.assertEqual(r._observation_classification(parsed["calls"][0]), "valid")
+
+        controls = (
+            ("reverse_temporal_eviction",
+             {"cache_pre_resident": [True, False],
+              "cache_pre_slot": [1, -1]}),
+            ("incorrect_victim_slot",
+             {"cache_slot": [1, 0]}),
+            ("incomplete_canonical_acquisition",
+             {"cache_load": [True, False],
+              "cache_slot": [0, -1],
+              "cache_access_observed": [True, False]}),
+        )
+        for name, override in controls:
+            with self.subTest(control=name):
+                with self.assertRaises(r.Refusal):
+                    self._parse_observer_lines(
+                        "A1", override=dict(canonical, **override))
+
     def test_r5b_r5_temporal_transition_parser_and_matching_controls(self):
         """F01 temporal contract: joint snapshot is immutable, acquisition
         transitions are independent, and causal eviction transitions remain
@@ -1222,6 +1255,7 @@ class RunnerTests(unittest.TestCase):
             "cache_access_observed": [True, True],
             "cache_hit": [False, False], "cache_miss": [True, True],
             "cache_load": [True, True], "cache_slot": [0, 1],
+            "outcome": "canonical",
         }
         resident_hit = {
             "cache_pre_resident": [True, True], "cache_pre_slot": [0, 1],
@@ -1273,6 +1307,7 @@ class RunnerTests(unittest.TestCase):
             "cache_pre_resident": [False, True], "cache_pre_slot": [-1, 0],
             "cache_hit": [False, False], "cache_miss": [True, True],
             "cache_load": [True, True], "cache_slot": [0, 1],
+            "outcome": "canonical",
         }
         both_absent = {
             "cache_pre_resident": [False, False], "cache_pre_slot": [-1, -1],
@@ -1306,9 +1341,9 @@ class RunnerTests(unittest.TestCase):
         right = [self._coverage_record("B1", cid, **temporal) for cid in range(1, 5)]
         result = r._coverage_accounting(left, right, prefills, prefills, diag, {1})
         self.assertEqual(result["matched_selected_calls"], 4)
-        self.assertEqual(result["matched_completed_pairs"], 4)
+        self.assertEqual(result["matched_completed_pairs"], 0)
         self.assertEqual(result["call_coverage"], 1.0)
-        self.assertEqual(result["pair_coverage"], 1.0)
+        self.assertEqual(result["pair_coverage"], 0.0)
         self.assertEqual(result["mismatches"], [])
         self.assertGreaterEqual(result["combined_coverage"], 0.8)
 
