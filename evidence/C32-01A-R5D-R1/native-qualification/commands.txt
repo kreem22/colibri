@@ -1,0 +1,9 @@
+PASS python3 -m py_compile C32-01B runner and fixtures
+PASS python3 -m unittest -v test_runner
+PASS clang normal qual_c32_econ.c
+PASS clang fail-fast ASan/UBSan qual_c32_econ.c
+PASS normal C32 model-free fixture Q36_GQ_ZC=0
+PASS fail-fast ASan/UBSan C32 model-free fixture Q36_GQ_ZC=0
+PASS normal C32 model-free fixture Q36_GQ_ZC=1
+PASS fail-fast ASan/UBSan C32 model-free fixture Q36_GQ_ZC=1
+PASS qualification executable SHA256 inventory

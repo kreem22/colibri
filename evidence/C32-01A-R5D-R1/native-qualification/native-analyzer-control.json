@@ -1,0 +1,37 @@
+{
+  "classifications": {
+    "joint_observation_unavailable": 1,
+    "refusal_with_acquisition": 2,
+    "valid": 11
+  },
+  "combined_coverage": 0.8461538461538461,
+  "combined_selected_population": 13,
+  "completed_pairs": 7,
+  "matching_calls": 11,
+  "matching_completed_pairs": 7,
+  "mismatches": [
+    {
+      "call_id": 1,
+      "fields": [
+        "canonical_refusal_with_acquisition",
+        "cooperative_refusal_with_acquisition"
+      ],
+      "request_id": 7
+    },
+    {
+      "call_id": 1,
+      "fields": [
+        "canonical_refusal_with_acquisition",
+        "cooperative_refusal_with_acquisition"
+      ],
+      "request_id": 12
+    }
+  ],
+  "outcomes": {
+    "canonical": 4,
+    "completed": 7,
+    "no_candidate": 1,
+    "refused": 2
+  },
+  "refused_pairs": 2
+}

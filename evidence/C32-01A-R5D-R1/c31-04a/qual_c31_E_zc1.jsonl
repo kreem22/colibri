@@ -1,0 +1,9 @@
+{"kind":"check","name":"distinct_expert_ids_per_token","pass":true}
+{"kind":"check","name":"ineligible_prefix_canonical_output","pass":true}
+{"kind":"check","name":"prefix_width_refusal_reason","pass":true}
+{"kind":"check","name":"only_ineligible_prefix_widths_considered","pass":true}
+{"kind":"check","name":"valid_later_groups_not_searched_or_reordered","pass":true}
+{"kind":"check","name":"all_input_bytes_preserved","pass":true}
+{"kind":"check","name":"all_routing_bytes_preserved","pass":true}
+{"kind":"check","name":"all_weight_bytes_preserved","pass":true}
+{"kind":"summary","scenario":"E","fail":0,"status":"passed"}

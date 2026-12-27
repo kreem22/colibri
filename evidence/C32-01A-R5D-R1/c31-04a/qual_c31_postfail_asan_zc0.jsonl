@@ -1,0 +1,6 @@
+{"kind":"check","name":"distinct_expert_ids_per_token","pass":true}
+{"kind":"check","name":"postdispatch_failure_is_not_refusal","pass":true}
+{"kind":"check","name":"failed_pair_did_not_accumulate_partial_output","pass":true}
+{"kind":"check","name":"joined_failed_pair_released_owned_resources","pass":true}
+{"kind":"check","name":"postdispatch_failure_accounting","pass":true}
+{"kind":"summary","scenario":"postfail","fail":0,"status":"passed"}

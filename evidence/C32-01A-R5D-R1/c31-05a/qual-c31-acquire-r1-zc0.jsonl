@@ -1,0 +1,22 @@
+{"kind":"c31_acquire_r1_qualification","baseline":"17ed7f1b","zc_env":"0"}
+{"kind":"check","name":"f01_r0_success_clean_holds","pass":true}
+{"kind":"check","name":"f01_r0_scratch_alloc_fail_releases","pass":true}
+{"kind":"check","name":"f01_r0_helper_create_fail_releases","pass":true}
+{"kind":"skip","name":"f01_r0_reservation_rollback","why":"both experts resident: no slot reservation to roll back"}
+{"kind":"check","name":"f01_r1_success_clean_holds","pass":true}
+{"kind":"check","name":"f01_r1_scratch_alloc_fail_releases","pass":true}
+{"kind":"check","name":"f01_r1_helper_create_fail_releases","pass":true}
+{"kind":"check","name":"f01_r1_reservation_rollback_after_hold","pass":true}
+{"kind":"check","name":"f01_r2_success_clean_holds","pass":true}
+{"kind":"check","name":"f01_r2_scratch_alloc_fail_releases","pass":true}
+{"kind":"check","name":"f01_r2_helper_create_fail_releases","pass":true}
+{"kind":"check","name":"f01_r2_reservation_rollback_after_hold","pass":true}
+{"kind":"check","name":"f01_r3_success_clean_holds","pass":true}
+{"kind":"check","name":"f01_r3_scratch_alloc_fail_releases","pass":true}
+{"kind":"check","name":"f01_r3_helper_create_fail_releases","pass":true}
+{"kind":"check","name":"f01_r3_second_slot_allocation_rollback","pass":true}
+{"kind":"check","name":"f01_rollback_victim_eid_zero_admission","pass":true}
+{"kind":"check","name":"f01_rollback_victim_eid_zero_direct","pass":true}
+{"kind":"check","name":"f01_second_allocation_rollback_absent_victim_minus_one","pass":true}
+{"kind":"check","name":"f01_negative_control_detects_leaked_holds","pass":true}
+{"kind":"check","name":"f03_queued_pair_expert_refused_no_duplicate","pass":true}

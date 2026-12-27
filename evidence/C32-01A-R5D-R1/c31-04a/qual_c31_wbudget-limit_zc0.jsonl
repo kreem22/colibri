@@ -1,0 +1,10 @@
+{"kind":"check","name":"distinct_expert_ids_per_token","pass":true}
+{"kind":"check","name":"thread_limit_control_below_six","pass":true}
+{"kind":"check","name":"thread_limit_control_budget_six","pass":true}
+{"kind":"check","name":"insufficient_thread_limit_refused","pass":true}
+{"kind":"check","name":"thread_limit_refusal_invoking_setting_unchanged","pass":true}
+{"kind":"check","name":"thread_limit_refusal_no_cache_or_compute","pass":true}
+{"kind":"check","name":"all_input_bytes_preserved","pass":true}
+{"kind":"check","name":"all_routing_bytes_preserved","pass":true}
+{"kind":"check","name":"all_weight_bytes_preserved","pass":true}
+{"kind":"summary","scenario":"wbudget-limit","fail":0,"status":"passed"}
