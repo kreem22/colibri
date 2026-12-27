@@ -277,30 +277,68 @@ def main():
 
     selected_pair_wall = wall_ns(canon_all, frozen_match, "pair_wall")
     selected_call_wall = wall_ns(canon_all, frozen_match, "grouped_call_wall")
+    exploratory_selected_pair_wall = wall_ns(canon_all, expl_pair_keys, "pair_wall")
+    exploratory_selected_call_wall = wall_ns(canon_all, exploratory_match, "grouped_call_wall")
 
     pair_share_of_prefill = (selected_pair_wall / matched_prefill_wall
                              if matched_prefill_wall else None)
     call_share_of_prefill = (selected_call_wall / matched_prefill_wall
                              if matched_prefill_wall else None)
+    exploratory_pair_share_of_prefill = (exploratory_selected_pair_wall / matched_prefill_wall
+                                         if matched_prefill_wall else None)
+    exploratory_call_share_of_prefill = (exploratory_selected_call_wall / matched_prefill_wall
+                                         if matched_prefill_wall else None)
 
-    # group-count coverage: matched pairs / total grouped calls
+    # group-count coverage: matched calls / total grouped calls (per population)
     total_grouped_calls = len(canon_all)
-    group_count_coverage = len(frozen_match) / total_grouped_calls if total_grouped_calls else None
+    frozen_group_count_coverage = (len(frozen_match) / total_grouped_calls
+                                   if total_grouped_calls else None)
+    exploratory_group_count_coverage = (len(exploratory_match) / total_grouped_calls
+                                        if total_grouped_calls else None)
 
-    # routed-row coverage: matched pair routed rows / measured prefill routed rows
-    matched_routed_rows = sum(int(canon_all[k].get("routed_rows", 0)) for k in frozen_match)
+    # expert-group coverage: cooperative expert-group instances / total expert groups.
+    # Each cooperative call contributes two cache-slot sides; total expert groups is the
+    # sum of nonempty_groups across all canonical call records (per population).
+    total_nonempty_groups = sum(int(canon_all[k].get("nonempty_groups", 0)) for k in canon_all)
+    frozen_coop_expert_groups = 2 * len(frozen_match)
+    exploratory_coop_expert_groups = 2 * len(exploratory_match)
+    frozen_expert_group_coverage = (frozen_coop_expert_groups / total_nonempty_groups
+                                    if total_nonempty_groups else None)
+    exploratory_expert_group_coverage = (exploratory_coop_expert_groups / total_nonempty_groups
+                                         if total_nonempty_groups else None)
+
+    # routed-row coverage: matched pair_rows / total routed_rows (pair level, per population)
+    # and matched routed_rows / total routed_rows (selected-call level, per population).
+    # Numerator uses pair_rows (rows actually paired) for pair-level coverage;
+    # denominator uses routed_rows (total rows routed across all measured calls).
     total_routed_rows = sum(int(p.get("routed_rows", 0)) for p in canon_prefills.values())
-    routed_row_coverage = (matched_routed_rows / total_routed_rows
-                           if total_routed_rows else None)
+    total_pair_rows = sum(int(canon_all[k].get("pair_rows", 0)) for k in canon_all)
+    frozen_pair_rows = sum(int(canon_all[k].get("pair_rows", 0)) for k in frozen_match)
+    exploratory_pair_rows = sum(int(canon_all[k].get("pair_rows", 0)) for k in expl_pair_keys)
+    frozen_selected_call_routed_rows = sum(int(canon_all[k].get("routed_rows", 0)) for k in frozen_match)
+    exploratory_selected_call_routed_rows = sum(int(canon_all[k].get("routed_rows", 0)) for k in exploratory_match)
+    frozen_pair_row_coverage = (frozen_pair_rows / total_routed_rows
+                                if total_routed_rows else None)
+    exploratory_pair_row_coverage = (exploratory_pair_rows / total_routed_rows
+                                     if total_routed_rows else None)
+    frozen_selected_call_routed_row_coverage = (frozen_selected_call_routed_rows / total_routed_rows
+                                                if total_routed_rows else None)
+    exploratory_selected_call_routed_row_coverage = (exploratory_selected_call_routed_rows / total_routed_rows
+                                                     if total_routed_rows else None)
+
+    # Direct pair savings per population: (canonical_pair - coop_pair) / whole prefill
+    # Descriptive arithmetic relationships, not established causal end-to-end savings.
+    strict_direct_pair_savings = ((f_pair_c - f_pair_co) / matched_prefill_wall
+                                  if matched_prefill_wall else None)
+    exploratory_direct_pair_savings = ((e_pair_c - e_pair_co) / matched_prefill_wall
+                                       if matched_prefill_wall else None)
 
     # Theoretical direct savings ceiling: selected-pair cost -> 0
     theoretical_ceiling = pair_share_of_prefill  # fraction of whole prefill
 
-    # Realistically achievable savings: measured exploratory pair reduction
-    # applied to the selected-pair share of prefill (upper-bound local).
-    realistic_achievable = (pair_share_of_prefill * e_pair_red
-                            if (pair_share_of_prefill is not None and e_pair_red is not None)
-                            else None)
+    # Realistically achievable savings: direct pair savings as a share of whole prefill
+    # (frozen population baseline; descriptive, not causal end-to-end).
+    realistic_achievable = strict_direct_pair_savings
     # Also: eliminating selected-call cost entirely bounded by call share.
     realistic_call_ceiling = call_share_of_prefill
 
@@ -377,33 +415,85 @@ def main():
             "call_share_of_whole_prefill": call_share_of_prefill,
             "call_share_of_whole_prefill_percent": (call_share_of_prefill * 100
                                                     if call_share_of_prefill is not None else None),
-            "group_count_coverage": group_count_coverage,
-            "group_count_coverage_percent": (group_count_coverage * 100
-                                             if group_count_coverage is not None else None),
-            "routed_row_coverage": routed_row_coverage,
-            "routed_row_coverage_percent": (routed_row_coverage * 100
-                                            if routed_row_coverage is not None else None),
-            "matched_pair_routed_row_occurrences": matched_routed_rows,
+            "strict_direct_pair_savings_fraction": strict_direct_pair_savings,
+            "strict_direct_pair_savings_percent": (strict_direct_pair_savings * 100
+                                                   if strict_direct_pair_savings is not None else None),
+            "exploratory_direct_pair_savings_fraction": exploratory_direct_pair_savings,
+            "exploratory_direct_pair_savings_percent": (exploratory_direct_pair_savings * 100
+                                                        if exploratory_direct_pair_savings is not None else None),
+            "frozen_group_count_coverage": frozen_group_count_coverage,
+            "frozen_group_count_coverage_percent": (frozen_group_count_coverage * 100
+                                                    if frozen_group_count_coverage is not None else None),
+            "exploratory_group_count_coverage": exploratory_group_count_coverage,
+            "exploratory_group_count_coverage_percent": (exploratory_group_count_coverage * 100
+                                                         if exploratory_group_count_coverage is not None else None),
+            "frozen_coop_expert_groups": frozen_coop_expert_groups,
+            "exploratory_coop_expert_groups": exploratory_coop_expert_groups,
+            "total_nonempty_groups": total_nonempty_groups,
+            "frozen_expert_group_coverage": frozen_expert_group_coverage,
+            "frozen_expert_group_coverage_percent": (frozen_expert_group_coverage * 100
+                                                     if frozen_expert_group_coverage is not None else None),
+            "exploratory_expert_group_coverage": exploratory_expert_group_coverage,
+            "exploratory_expert_group_coverage_percent": (exploratory_expert_group_coverage * 100
+                                                          if exploratory_expert_group_coverage is not None else None),
+            "frozen_pair_row_coverage": frozen_pair_row_coverage,
+            "frozen_pair_row_coverage_percent": (frozen_pair_row_coverage * 100
+                                                 if frozen_pair_row_coverage is not None else None),
+            "exploratory_pair_row_coverage": exploratory_pair_row_coverage,
+            "exploratory_pair_row_coverage_percent": (exploratory_pair_row_coverage * 100
+                                                      if exploratory_pair_row_coverage is not None else None),
+            "frozen_pair_pair_row_occurrences": frozen_pair_rows,
+            "exploratory_pair_pair_row_occurrences": exploratory_pair_rows,
+            "frozen_selected_call_routed_row_coverage": frozen_selected_call_routed_row_coverage,
+            "frozen_selected_call_routed_row_coverage_percent": (frozen_selected_call_routed_row_coverage * 100
+                                                                 if frozen_selected_call_routed_row_coverage is not None else None),
+            "exploratory_selected_call_routed_row_coverage": exploratory_selected_call_routed_row_coverage,
+            "exploratory_selected_call_routed_row_coverage_percent": (exploratory_selected_call_routed_row_coverage * 100
+                                                                      if exploratory_selected_call_routed_row_coverage is not None else None),
+            "frozen_selected_call_routed_row_occurrences": frozen_selected_call_routed_rows,
+            "exploratory_selected_call_routed_row_occurrences": exploratory_selected_call_routed_rows,
+            "total_pair_rows": total_pair_rows,
             "total_routed_rows": total_routed_rows,
             "theoretical_direct_savings_ceiling_fraction": theoretical_ceiling,
             "theoretical_direct_savings_ceiling_percent": (theoretical_ceiling * 100
                                                            if theoretical_ceiling is not None else None),
+            "exploratory_theoretical_direct_savings_ceiling_fraction": exploratory_pair_share_of_prefill,
+            "exploratory_theoretical_direct_savings_ceiling_percent": (exploratory_pair_share_of_prefill * 100
+                                                                        if exploratory_pair_share_of_prefill is not None else None),
             "realistically_achievable_savings_fraction": realistic_achievable,
             "realistically_achievable_savings_percent": (realistic_achievable * 100
                                                          if realistic_achievable is not None else None),
             "selected_call_ceiling_fraction": realistic_call_ceiling,
             "selected_call_ceiling_percent": (realistic_call_ceiling * 100
                                               if realistic_call_ceiling is not None else None),
+            "exploratory_realistically_achievable_savings_fraction": exploratory_direct_pair_savings,
+            "exploratory_realistically_achievable_savings_percent": (exploratory_direct_pair_savings * 100
+                                                                     if exploratory_direct_pair_savings is not None else None),
             "note": "Direct elapsed-time shares, not FLOP or generalized computational-cost "
                     "coverage. The prefill wall time is the whole/MoE prefill wall; no "
-                    "separate MoE-only timer exists in the native records.",
+                    "separate MoE-only timer exists in the native records. Strict and "
+                    "exploratory populations are reported separately; no reduction from "
+                    "one population is applied to the other. Pair-row coverage uses the "
+                    "pair_rows field (rows paired) as numerator and routed_rows (total "
+                    "rows routed) as denominator; selected-call coverage uses routed_rows "
+                    "for both numerator and denominator.",
         },
         "f01": {
             "unmatched_count": 297,
             "unmatched_reason": "cache_slot",
-            "cache_slot_semantics": "per-expert cache slot identity (int >= -1; -1 = not "
-                                    "resident); observer-assigned position, not present in "
-                                    "c/ engine source and not a direct cost driver",
+            "cache_slot_semantics": "actual engine-internal LCache slot array index "
+                                    "(int)(s - lc->slots) recorded in c32_econ_cache_result() "
+                                    "at c/qwen36.c ~line 8149; not observer-assigned, not an "
+                                    "LRU rank; differing final slot identities establish "
+                                    "differing placements only, not economic equivalence or "
+                                    "non-equivalence",
+            "b1_pair_policy": "COLI_C31_PAIR_POLICY=adjacent (verified in B1 identity "
+                              "and command records)",
+            "one_attempt_per_call": "enforced through c31_attempted flag inside moe_gq_run "
+                                    "at c/qwen36.c ~line 9478 (c31_acquire_pair_attempt_at)",
+            "architectural_note": "Cooperation is limited to adjacent pairs within a call; "
+                                  "one attempt per call; coverage within eligible calls, "
+                                  "not call eligibility alone, is the binding constraint.",
         },
     }
 
@@ -432,12 +522,40 @@ def main():
           f"({100*pair_share_of_prefill:.4f}%)")
     print(f"selected-call share of whole prefill: {call_share_of_prefill:.7f} "
           f"({100*call_share_of_prefill:.4f}%)")
-    print(f"group-count coverage: {group_count_coverage:.7f} ({100*group_count_coverage:.4f}%)")
-    print(f"routed-row coverage: {routed_row_coverage:.7f} ({100*routed_row_coverage:.4f}%)")
-    print(f"theoretical direct savings ceiling (selected-pair -> 0): "
+    print(f"strict direct pair savings (pair delta / whole prefill): "
+          f"{strict_direct_pair_savings:.7f} ({100*strict_direct_pair_savings:.4f}%)")
+    print(f"exploratory direct pair savings (pair delta / whole prefill): "
+          f"{exploratory_direct_pair_savings:.7f} ({100*exploratory_direct_pair_savings:.4f}%)")
+    print(f"frozen group-count coverage: {frozen_group_count_coverage:.7f} "
+          f"({100*frozen_group_count_coverage:.4f}%)")
+    print(f"exploratory group-count coverage: {exploratory_group_count_coverage:.7f} "
+          f"({100*exploratory_group_count_coverage:.4f}%)")
+    print(f"frozen expert-group coverage: {frozen_expert_group_coverage:.7f} "
+          f"({100*frozen_expert_group_coverage:.4f}%)  "
+          f"({frozen_coop_expert_groups}/{total_nonempty_groups})")
+    print(f"exploratory expert-group coverage: {exploratory_expert_group_coverage:.7f} "
+          f"({100*exploratory_expert_group_coverage:.4f}%)  "
+          f"({exploratory_coop_expert_groups}/{total_nonempty_groups})")
+    print(f"frozen pair-row coverage (pair_rows/routed_rows): {frozen_pair_row_coverage:.7f} "
+          f"({100*frozen_pair_row_coverage:.4f}%)  "
+          f"({frozen_pair_rows}/{total_routed_rows})")
+    print(f"exploratory pair-row coverage (pair_rows/routed_rows): {exploratory_pair_row_coverage:.7f} "
+          f"({100*exploratory_pair_row_coverage:.4f}%)  "
+          f"({exploratory_pair_rows}/{total_routed_rows})")
+    print(f"frozen selected-call routed-row coverage: {frozen_selected_call_routed_row_coverage:.7f} "
+          f"({100*frozen_selected_call_routed_row_coverage:.4f}%)  "
+          f"({frozen_selected_call_routed_rows}/{total_routed_rows})")
+    print(f"exploratory selected-call routed-row coverage: {exploratory_selected_call_routed_row_coverage:.7f} "
+          f"({100*exploratory_selected_call_routed_row_coverage:.4f}%)  "
+          f"({exploratory_selected_call_routed_rows}/{total_routed_rows})")
+    print(f"theoretical direct savings ceiling (frozen selected-pair -> 0): "
           f"{theoretical_ceiling:.7f} ({100*theoretical_ceiling:.4f}%)")
-    print(f"realistically achievable savings (measured pair reduction applied): "
+    print(f"exploratory theoretical direct savings ceiling: "
+          f"{exploratory_pair_share_of_prefill:.7f} ({100*exploratory_pair_share_of_prefill:.4f}%)")
+    print(f"realistically achievable savings (strict direct pair savings): "
           f"{realistic_achievable:.7f} ({100*realistic_achievable:.4f}%)")
+    print(f"exploratory realistically achievable savings: "
+          f"{exploratory_direct_pair_savings:.7f} ({100*exploratory_direct_pair_savings:.4f}%)")
     print("\nC32-02A offline evidence reconciliation complete. No model launches, "
           "no Metal dispatches, no source modifications.")
     return 0
