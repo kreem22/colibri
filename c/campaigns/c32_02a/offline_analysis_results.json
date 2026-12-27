@@ -1,0 +1,91 @@
+{
+  "schema": 1,
+  "assignment": "C32-02A",
+  "mode": "offline_evidence_reconciliation",
+  "evidence_root": "/Users/creemac/colibri/colibri/docs/experiments/evidence/C32-01B/live",
+  "source_records": {
+    "canonical_observer": "A1/observer.json",
+    "cooperative_observer": "B1/observer.json",
+    "request_map": "request_map.json"
+  },
+  "counts": {
+    "measured_requests": 10,
+    "canonical_calls": 400,
+    "cooperative_calls": 400,
+    "expected_keys": 400,
+    "canonical_selected": 340,
+    "cooperative_selected": 340,
+    "combined_selected_union": 340,
+    "canonical_valid_selected": 340,
+    "cooperative_valid_selected": 340
+  },
+  "f02": {
+    "frozen": {
+      "matched_count": 43,
+      "population": 340,
+      "matching_coverage": 0.1264705882352941,
+      "pair_count": 43,
+      "canonical_pair_wall_ns": 67014000,
+      "cooperative_pair_wall_ns": 57359000,
+      "pair_ratio": 0.8559256274808249,
+      "pair_reduction_fraction": 0.1440743725191751,
+      "pair_reduction_percent": 14.40743725191751,
+      "selected_call_count": 43,
+      "canonical_selected_call_wall_ns": 10064302000,
+      "cooperative_selected_call_wall_ns": 10040148000,
+      "selected_call_ratio": 0.9976000322724815,
+      "selected_call_reduction_fraction": 0.0023999677275184927,
+      "selected_call_reduction_percent": 0.23999677275184927
+    },
+    "exploratory": {
+      "matched_count": 340,
+      "population": 340,
+      "matching_coverage": 1.0,
+      "pair_count": 340,
+      "canonical_pair_wall_ns": 627664000,
+      "cooperative_pair_wall_ns": 490238000,
+      "pair_ratio": 0.7810516454663642,
+      "pair_reduction_fraction": 0.21894835453363581,
+      "pair_reduction_percent": 21.89483545336358,
+      "selected_call_count": 340,
+      "canonical_selected_call_wall_ns": 68006713000,
+      "cooperative_selected_call_wall_ns": 65059125000,
+      "selected_call_ratio": 0.9566573964543765,
+      "selected_call_reduction_fraction": 0.04334260354562347,
+      "selected_call_reduction_percent": 4.334260354562347
+    },
+    "mismatch_field_distribution": {
+      "cache_slot": 297
+    },
+    "note": "Reviewer-supplied values (frozen ~14.41% pair / ~0.24% selected-call; exploratory ~21.89% pair / ~4.33% selected-call) are reference values, not reproduction targets."
+  },
+  "f03": {
+    "matched_prefill_blocks": 10,
+    "matched_prefill_canonical_wall_ns": 121467384000,
+    "cooperative_prefill_canonical_wall_ns": 117452647000,
+    "selected_pair_wall_ns": 67014000,
+    "selected_call_wall_ns": 10064302000,
+    "pair_share_of_whole_prefill": 0.0005517036573373475,
+    "pair_share_of_whole_prefill_percent": 0.05517036573373475,
+    "call_share_of_whole_prefill": 0.08285600355071449,
+    "call_share_of_whole_prefill_percent": 8.285600355071448,
+    "group_count_coverage": 0.1075,
+    "group_count_coverage_percent": 10.75,
+    "routed_row_coverage": 0.15817360350492882,
+    "routed_row_coverage_percent": 15.817360350492882,
+    "matched_pair_routed_row_occurrences": 184848,
+    "total_routed_rows": 1168640,
+    "theoretical_direct_savings_ceiling_fraction": 0.0005517036573373475,
+    "theoretical_direct_savings_ceiling_percent": 0.05517036573373475,
+    "realistically_achievable_savings_fraction": 0.00012079460796420109,
+    "realistically_achievable_savings_percent": 0.012079460796420109,
+    "selected_call_ceiling_fraction": 0.08285600355071449,
+    "selected_call_ceiling_percent": 8.285600355071448,
+    "note": "Direct elapsed-time shares, not FLOP or generalized computational-cost coverage. The prefill wall time is the whole/MoE prefill wall; no separate MoE-only timer exists in the native records."
+  },
+  "f01": {
+    "unmatched_count": 297,
+    "unmatched_reason": "cache_slot",
+    "cache_slot_semantics": "per-expert cache slot identity (int >= -1; -1 = not resident); observer-assigned position, not present in c/ engine source and not a direct cost driver"
+  }
+}
