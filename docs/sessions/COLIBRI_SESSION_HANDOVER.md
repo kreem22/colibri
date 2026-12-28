@@ -2,6 +2,8 @@
 
 **Research roadmap:** [CPRP master roadmap](../plans/COLIBRI_CPRP_MASTER_ROADMAP.md) (documentation-only; no research execution authorization).
 
+**Exploratory research:** [CPRP-01 archive](../research/CPRP/CPRP-01/README.md) preserves original reports and subsequent corrections. Independent review is pending; formal CPRP-01 completion is not claimed.
+
 ## C32-03A-R2 — Native observation integrity and production-scale readiness — review PENDING
 
 Strictly offline corrective engineering and model-free qualification; zero

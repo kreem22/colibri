@@ -10,6 +10,8 @@
 
 This master changes how we select future research, not what historical evidence established. Preserve the earlier documents, immutable evidence, source revisions, and failed experiments. Read the session handover first when resuming. The old phased plan and handover link back here. A later document must link back to this master rather than silently replace it.
 
+Exploratory inputs and corrections: [CPRP-01 research archive](../research/CPRP/CPRP-01/README.md). Independent review is pending; this does not constitute formal CPRP-01 completion.
+
 | Predecessor / authority | Purpose |
 |---|---|
 | [Canonical session handover](../sessions/COLIBRI_SESSION_HANDOVER.md) | Resume state, engineering protocol, acceptance and historical decisions |
