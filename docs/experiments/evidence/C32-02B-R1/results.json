@@ -1755,7 +1755,7 @@
     },
     "status": "pass"
   },
-  "schema": "colibri-c32-02b-analysis-v1",
+  "schema": "colibri-c32-02b-analysis-v2",
   "status": "complete",
   "structural_path_validation": {
     "engine_file": "c/qwen36.c",

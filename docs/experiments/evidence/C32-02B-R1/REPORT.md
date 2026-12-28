@@ -90,9 +90,10 @@ authorized by R1.
 
 ## Qualification
 
-- C32-02B qualification: **49/49 passed** (all 41 prior test cases retained;
+- C32-02B qualification: **50/50 passed** (schema `colibri-c32-02b-analysis-v2`;
+  all 41 prior test cases retained;
   the two earlier disposition assertions now verify the corrected conditional
-  semantics, and eight sensitivity/disposition/preservation controls were
+  semantics, and nine sensitivity/disposition/preservation controls were
   added).
 - Accepted C32-02A suite: **54/54 passed**, run through unittest discovery
   without modifying its source, historical qualification artifacts, or

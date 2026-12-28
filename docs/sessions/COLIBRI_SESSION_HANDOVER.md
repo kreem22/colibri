@@ -39,8 +39,9 @@ main changes, no C33 or HY work.
 - Proposed instrumentation is explicitly a future live inference experiment,
   not offline analysis: 24 model requests (2 arms × 12), proposed only and
   unauthorized; not executed.
-- Qualification: all 41 prior C32-02B test cases retained, with corrected
-  decision assertions, plus eight new controls; **49/49 passed**. Accepted
+- Qualification: schema `colibri-c32-02b-analysis-v2`; all 41 prior C32-02B
+  test cases retained, with corrected decision assertions, plus nine new
+  controls; **50/50 passed**. Accepted
   C32-02A suite **54/54 passed** unchanged. All seven accepted economics
   remain exact; deterministic R1 regeneration is byte-identical; frozen
   native input digests remain verified.
@@ -53,8 +54,9 @@ main changes, no C33 or HY work.
   was published as a verified fast-forward to
   `fork/exp/c31-01-cooperative-prefill`. The protected
   `fork/main` remained `0a5504a1dc64f86fcd0fe7db298b0448c730e7e6`.
-  This handover and the R1 checksum manifest receive a follow-up publication
-  solely to record the final verification; verify its remote HEAD before stop.
+- The final handover and R1 checksum state are included in the fast-forward
+  publication. At closeout, verify the actual remote experimental-branch HEAD,
+  protected main, and clean isolated worktree; then stop for review.
 - Then STOP for independent C32-02B-Q review; no self-acceptance or further
   roadmap work.
 

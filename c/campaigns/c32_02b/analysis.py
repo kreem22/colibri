@@ -19,8 +19,8 @@ Quantity classes used throughout:
   bounded     - a strict bound derivable from measured quantities plus
                 stated structural rules (e.g. distinct-group caps; not an
                 elapsed-time or computational-cost bound)
-  hypothetical- an explicit assumption-bearing construct; may never alone
-                support a positive economic conclusion
+  hypothetical- an explicit assumption-bearing construct; may not establish
+                 an unconditional conclusion in either direction
   unknown     - a quantity the evidence does not establish
 
 Exit codes: 0 complete; 2 evidence insufficiency or inconsistency.
@@ -34,7 +34,7 @@ import math
 import os
 import sys
 
-SCHEMA = "colibri-c32-02b-analysis-v1"
+SCHEMA = "colibri-c32-02b-analysis-v2"
 ANALYTICS_VERSION = "c32-02b-r1"
 
 # --- Frozen native evidence authority -------------------------------------

@@ -53,6 +53,9 @@ def _tampered_repo(tmp, mutate):
 
 
 class TestReproductionOfAcceptedEconomics(unittest.TestCase):
+    def test_corrected_results_use_new_schema_version(self):
+        self.assertEqual(_full_result()["schema"], "colibri-c32-02b-analysis-v2")
+
     def test_all_seven_values_match_accepted_exactly(self):
         res = _full_result()
         check = res["reproduction_check"]
