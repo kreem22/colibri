@@ -1,5 +1,58 @@
 # Colibri session handover
 
+## C32-02B-R1 — architectural disposition and economic bound correction — review PENDING
+
+Strictly offline corrective research on C32-02B; no inference launches, no
+Metal dispatches, no engine/observer/selector/workforce/scheduler/kernel
+changes, no native evidence or accepted C32-02A source changes, no protected
+main changes, no C33 or HY work.
+
+- Baseline and entry remote HEAD:
+  `166523e7dd0b88b21605505fd3327b79f0ae796a` on the authorized
+  `fork/exp/c31-01-cooperative-prefill`; protected main remains
+  `0a5504a1dc64f86fcd0fe7db298b0448c730e7e6`.
+- Resumed in `/Users/creemac/colibri/c32-02a-r3-isolated`, the existing
+  isolated detached worktree. Original checkout HEAD remains
+  `9c2c6644b1a9512e4fcaa5b6f16b80fa96882427`; it was not modified.
+- F01: the 3.562018% uniform-per-group construct and its 0.779898% result at
+  measured pair efficiency are explicitly hypothetical sensitivities, not
+  bounds. Neither a hypothetical result below nor above a hurdle can establish
+  an unconditional NO-GO or GO.
+- F02: both supplied counterexamples reproduce: 5% × measured pair reduction
+  gives 1.094742%; uniform-construct coverage × 30% reduction gives 1.068605%.
+  Break-even at measured pair reduction is 4.567287% coverage, 1.282219× the
+  uniform construct. These are sensitivities, not predictions.
+- F03 decision scopes are separate: observed selected-pair workload with
+  non-pair costs unchanged is NO-GO against the 1% direct-savings hurdle
+  (0.113138%; 0.516735% zero-cost ceiling, scoped only to observed selected
+  pairs); historical bounded runtime screen is `screening_inconclusive`;
+  broader cooperation is INDETERMINATE; further implementation and inference
+  experimentation are NOT AUTHORIZED.
+- Corrected overhead accounting: the measured 2.029218% pair-wall
+  component-span aggregate excludes selection (0.106071%) and
+  completion_join (12.691795%), and is not comprehensive pure overhead.
+  Observed implementation costs are already included in the measured pair
+  reduction; no observed aggregate is subtracted a second time. Hypothetical
+  incremental overhead scenarios are labeled as assumptions, not bounds.
+  The 5.558841% structural expert-group count ceiling is not an elapsed-time
+  or computational-cost bound.
+- Proposed instrumentation is explicitly a future live inference experiment,
+  not offline analysis: 24 model requests (2 arms × 12), proposed only and
+  unauthorized; not executed.
+- Qualification: all 41 prior C32-02B test cases retained, with corrected
+  decision assertions, plus eight new controls; **49/49 passed**. Accepted
+  C32-02A suite **54/54 passed** unchanged. All seven accepted economics
+  remain exact; deterministic R1 regeneration is byte-identical; frozen
+  native input digests remain verified.
+- R1 report and derived results are under
+  [`C32-02B-R1`](../experiments/evidence/C32-02B-R1/); original C32-02B report,
+  results, qualification evidence and historical research document are
+  preserved unchanged. Source/test corrections are under
+  `c/campaigns/c32_02b/`.
+- Publication remains pending final remote fast-forward and preservation
+  verification. Then STOP for independent C32-02B-Q review; no self-acceptance
+  or further roadmap work.
+
 ## C32-02B — within-call cooperative coverage and economic ceiling — review PENDING
 
 Offline architectural research and economic analysis on the accepted C32-02A-R5

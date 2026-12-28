@@ -17,7 +17,8 @@ Deliverable stages:
 Quantity classes used throughout:
   measured    - directly present in native evidence (digest-verified)
   bounded     - a strict bound derivable from measured quantities plus
-                stated structural rules (e.g. distinct-group caps)
+                stated structural rules (e.g. distinct-group caps; not an
+                elapsed-time or computational-cost bound)
   hypothetical- an explicit assumption-bearing construct; may never alone
                 support a positive economic conclusion
   unknown     - a quantity the evidence does not establish
@@ -34,7 +35,7 @@ import os
 import sys
 
 SCHEMA = "colibri-c32-02b-analysis-v1"
-ANALYTICS_VERSION = "c32-02b-1"
+ANALYTICS_VERSION = "c32-02b-r1"
 
 # --- Frozen native evidence authority -------------------------------------
 # Digests independently established at R5 from the committed C32-01B live
@@ -81,7 +82,7 @@ SPAN_KEYS = [
     "worker_restore",
 ]
 
-FIXED_OVERHEAD_SPANS = [
+OBSERVED_COMPONENT_SPANS = [
     "admission", "worker_configuration", "worker_restore", "helper_creation",
     "scratch_allocation", "scratch_release", "ownership_release",
 ]
@@ -499,6 +500,8 @@ def structural_coverage_accounting(native: dict) -> dict:
             "distinct_candidate_group_bound": "bounded",
             "max_group_coverage_if_all_candidates_attempted": "bounded",
             "time_weighted_candidate_coverage": "unknown",
+            "elapsed_time_coverage_from_structural_count": "unknown",
+            "computational_cost_bound_from_structural_count": "unknown",
         },
     }
 
@@ -517,26 +520,30 @@ def overhead_decomposition(native: dict) -> dict:
         raise EvidenceError("no completed cooperative pairs in native evidence")
     pair_wall = sum(span_sum_ns(c, "pair_wall") for c in calls)
     totals = {key: sum(span_sum_ns(c, key) for c in calls) for key in SPAN_KEYS}
-    fixed = sum(totals[k] for k in FIXED_OVERHEAD_SPANS)
+    component_aggregate = sum(totals[k] for k in OBSERVED_COMPONENT_SPANS)
     return {
         "completed_pairs": len(calls),
         "pair_wall_total_ns": pair_wall,
         "pair_wall_mean_ns": pair_wall / len(calls),
         "span_totals_ns": totals,
         "span_share_of_pair_wall": {k: (totals[k] / pair_wall if pair_wall else 0.0) for k in SPAN_KEYS},
-        "fixed_per_attempt_overhead_ns": fixed,
-        "fixed_per_attempt_overhead_share_of_pair_wall": fixed / pair_wall if pair_wall else 0.0,
+        "observed_component_span_aggregate_ns": component_aggregate,
+        "observed_component_span_aggregate_share_of_pair_wall": (
+            component_aggregate / pair_wall if pair_wall else 0.0),
+        "observed_component_spans_included": OBSERVED_COMPONENT_SPANS,
+        "observed_spans_excluded_from_component_aggregate": ["selection", "completion_join"],
         "acquisition_share_of_pair_wall": totals["acquisition"] / pair_wall if pair_wall else 0.0,
         "completion_join_share_of_pair_wall": totals["completion_join"] / pair_wall if pair_wall else 0.0,
         "mean_pair_rows": sum(c["pair_rows"] for c in calls) / len(calls),
         "notes": [
             "caller_body and helper_body spans overlap in wall time (concurrent execution); shares never summed",
             "completion_join absorbs body imbalance, not pure overhead",
+            "component span aggregate excludes selection and completion_join and is not a comprehensive overhead total",
             "canonical_owner_release carries invalid spans in some records and contributes 0 by the guarded span rule",
         ],
         "quantity_classes": {
             "span_totals_ns": "measured",
-            "fixed_per_attempt_overhead_share_of_pair_wall": "measured",
+            "observed_component_span_aggregate_share_of_pair_wall": "measured",
         },
     }
 
@@ -630,16 +637,21 @@ def build_economic_model(native: dict, repro: dict, structural: dict,
     }
 
     # Overhead scenarios normalized to whole-prefill fraction.
-    fixed_share = overhead["fixed_per_attempt_overhead_share_of_pair_wall"]
+    observed_component_share = overhead["observed_component_span_aggregate_share_of_pair_wall"]
     pair_wall_share = inter["canon_pair_wall_ns"] / prefill_wall
     overhead_scenarios = {
-        "none": {"fraction": 0.0, "class": "measured", "basis": "no additional overhead"},
-        "measured_fixed_scaled": {
-            "fraction": fixed_share * pair_wall_share,
-            "class": "bounded",
-            "basis": ("measured fixed per-attempt overhead share applied to the current pair-wall "
-                      "share; a lower-bound-style scaling construct for additional attempts only if "
-                      "per-attempt overhead does not grow, which is unverified"),
+        "zero_incremental_reference": {
+            "fraction": 0.0,
+            "class": "hypothetical",
+            "basis": ("conditional reference only: no additional overhead beyond costs already "
+                      "included in the measured reduction; not a claim about a future policy"),
+        },
+        "scaled_observed_components_sensitivity": {
+            "fraction": observed_component_share * pair_wall_share,
+            "class": "hypothetical",
+            "basis": ("sensitivity only: scales the measured observed-component span aggregate by "
+                      "current selected-pair wall share as hypothetical incremental overhead for "
+                      "additional work; the scaling is unverified and is not an established bound"),
         },
         "heavy_stress": {"fraction": 0.01, "class": "hypothetical",
                          "basis": "overhead-dominated stress case at the whole hurdle magnitude"},
@@ -675,31 +687,67 @@ def build_economic_model(native: dict, repro: dict, structural: dict,
             "reduction_rate": red["rate"],
             "class": red["class"],
             "min_coverage_share_for_hurdle": break_even_coverage(WHOLE_PREFILL_HURDLE, red["rate"]),
-            "min_coverage_share_with_measured_fixed_overhead": break_even_coverage(
-                WHOLE_PREFILL_HURDLE, red["rate"], overhead_scenarios["measured_fixed_scaled"]["fraction"]),
+            "min_coverage_share_with_scaled_observed_components_sensitivity": break_even_coverage(
+                WHOLE_PREFILL_HURDLE, red["rate"],
+                overhead_scenarios["scaled_observed_components_sensitivity"]["fraction"]),
+            "scaled_overhead_class": "hypothetical",
         }
 
-    # Zero-cost impossibility proof for the current policy.
-    impossibility = {
-        "statement": ("even if the selected pair's cost became zero, the current one-attempt policy "
-                      "saves at most its affected elapsed-time share"),
+    # This ceiling applies only to the observed selected-pair workload while
+    # all non-pair prefill costs are held unchanged.
+    selected_pair_ceiling = {
+        "statement": ("for the observed selected-pair workload only, holding all non-pair costs "
+                      "unchanged, making selected-pair work free saves at most its measured "
+                      "affected elapsed-time share"),
         "max_savings_share": current_coverage,
         "hurdle": WHOLE_PREFILL_HURDLE,
         "hurdle_unreachable": current_coverage < WHOLE_PREFILL_HURDLE,
         "shortfall_factor": (WHOLE_PREFILL_HURDLE / current_coverage) if current_coverage > 0 else math.inf,
         "class": "bounded",
+        "scope": "observed_selected_pair_workload_only",
     }
 
-    # Best measured-efficiency bound under the labeled hypothetical coverage.
+    # Conditional sensitivity only: the uniform-row coverage is not an
+    # elapsed-time bound and never participates in the disposition.
     hypo = coverage_scenarios["all_candidates_uniform_rows_hypothetical"]
-    bound_row = {
+    conditional_sensitivity = {
         "coverage_share": hypo["share"],
         "coverage_class": "hypothetical",
         "reduction_rate": current_reduction,
         "reduction_class": "measured",
-        "net_if_uniform_and_measured_efficiency": net_benefit(hypo["share"], current_reduction, 0.0),
-        "meets_hurdle": net_benefit(hypo["share"], current_reduction, 0.0) >= WHOLE_PREFILL_HURDLE,
+        "net_benefit_if_uniform_and_measured_efficiency": net_benefit(
+            hypo["share"], current_reduction, 0.0),
+        "meets_hurdle_conditionally": net_benefit(
+            hypo["share"], current_reduction, 0.0) >= WHOLE_PREFILL_HURDLE,
+        "decision_use": "sensitivity_only_not_a_bound_or_disposition_ground",
     }
+    uniform_ratio = hypo["share"]
+    break_even_pair_coverage = breakeven["measured_selected_pair"]["min_coverage_share_for_hurdle"]
+    sensitivity_cases = {
+        "five_percent_coverage_at_measured_pair_reduction": {
+            "coverage_share": 0.05,
+            "coverage_class": "hypothetical",
+            "reduction_rate": current_reduction,
+            "reduction_class": "measured",
+            "reduction_use": "sensitivity_input_not_prediction",
+            "additional_overhead": 0.0,
+            "overhead_class": "hypothetical",
+        },
+        "uniform_construct_coverage_at_thirty_percent_reduction": {
+            "coverage_share": hypo["share"],
+            "coverage_class": "hypothetical",
+            "reduction_rate": 0.30,
+            "reduction_class": "hypothetical",
+            "additional_overhead": 0.0,
+            "overhead_class": "hypothetical",
+        },
+    }
+    for case in sensitivity_cases.values():
+        case["conditional_net_benefit_share"] = net_benefit(
+            case["coverage_share"], case["reduction_rate"], case["additional_overhead"])
+        case["conditionally_meets_hurdle"] = (
+            case["conditional_net_benefit_share"] >= WHOLE_PREFILL_HURDLE)
+        case["decision_use"] = "counterexample_sensitivity_only_not_a_runtime_prediction"
 
     return {
         "hurdles": {"whole_prefill": WHOLE_PREFILL_HURDLE, "selected_call": SELECTED_CALL_HURDLE},
@@ -711,8 +759,15 @@ def build_economic_model(native: dict, repro: dict, structural: dict,
         "scenario_grid": grid,
         "measured_only_scenarios": measured_only_grid,
         "breakeven_coverage_by_reduction": breakeven,
-        "zero_cost_impossibility": impossibility,
-        "best_measured_efficiency_bound": bound_row,
+        "observed_selected_pair_zero_cost_ceiling": selected_pair_ceiling,
+        "conditional_uniform_coverage_sensitivity": conditional_sensitivity,
+        "break_even_comparison_to_uniform_construct": {
+            "minimum_coverage_at_measured_pair_reduction": break_even_pair_coverage,
+            "uniform_construct_coverage": uniform_ratio,
+            "required_multiple_of_uniform_construct": break_even_pair_coverage / uniform_ratio,
+            "class": "hypothetical_comparison",
+        },
+        "counterexample_sensitivity_scenarios": sensitivity_cases,
         "double_counting_controls": {
             "levels_are_separate": ("expert-group, pair-row and whole-prefill shares are distinct "
                                     "denominators; their savings are never summed"),
@@ -720,10 +775,16 @@ def build_economic_model(native: dict, repro: dict, structural: dict,
                                              "totals enter the economics"),
             "candidate_disjointness": ("coverage caps use the distinct-group bound min(2*candidates, "
                                        "groups); adjacency overlaps only reduce it"),
+            "measured_reduction_includes_observed_costs": (
+                "selected-pair reduction is measured end-to-end and already includes observed "
+                "implementation costs; no observed span aggregate is subtracted again"),
+            "structural_count_is_not_time_bound": (
+                "expert-group count bounds do not establish elapsed-time or computational-cost bounds"),
         },
         "extrapolation_policy": ("unknown quantities (candidate widths, per-group walls, workload "
                                  "distribution) appear only inside explicitly hypothetical rows; "
-                                 "no hypothetical row alone can support a positive conclusion"),
+                                 "hypothetical outcomes, positive or negative, do not determine "
+                                 "disposition"),
     }
 
 
@@ -750,9 +811,10 @@ def build_alternatives_register(evidence_inventory: dict, model: dict) -> dict:
                 "adjacent candidate overlap handled without double-attempting groups",
             ],
             "known_economic_constraints": [
-                "measured pair efficiency 21.89% already nets per-attempt overhead",
-                "fixed per-attempt overhead measured small (~2% of pair wall) so amortization "
-                "is not the binding constraint; coverage and efficiency are",
+                "measured pair efficiency 21.89% already includes observed implementation costs",
+                "observed component span aggregate is ~2% of pair wall but excludes selection and "
+                "completion_join; it is not a comprehensive overhead total",
+                "coverage and efficiency remain unmeasured for non-selected candidates",
             ],
             "missing_measurements": ["unselected candidate identities and widths",
                                      "per-group execution wall times"],
@@ -790,8 +852,10 @@ def build_alternatives_register(evidence_inventory: dict, model: dict) -> dict:
                 "persistent workers or batched attempts (separately authorized future work, C33 boundary)",
             ],
             "known_economic_constraints": [
-                "measured fixed per-attempt overhead is ~2% of pair wall; even full elimination moves "
-                "whole-prefill benefit by well under the hurdle at current coverage",
+                "measured component span aggregate is ~2% of pair wall and excludes selection and "
+                "completion_join; it is not comprehensive pure overhead",
+                "the selected-pair measured reduction already includes its observed costs; do not "
+                "subtract this aggregate from that reduction again",
             ],
             "missing_measurements": ["multi-attempt contention behavior", "helper reuse success rates"],
             "correctness_obligations": ["worker lifecycle and OMP nesting discipline preserved",
@@ -822,76 +886,74 @@ def build_alternatives_register(evidence_inventory: dict, model: dict) -> dict:
 # --- B05: disposition ----------------------------------------------------------
 
 def compute_disposition(model: dict, repro: dict, structural: dict) -> dict:
-    """Evidence-based disposition. Guards: a positive (GO) conclusion may never
-    rest on hypothetical-class rows; unknown quantities must not convert into
-    positive economics."""
-    impossibility = model["zero_cost_impossibility"]
-    bound = model["best_measured_efficiency_bound"]
-    measured_selected_call = repro["values"]["selected_call_reduction"]
+    """Keep measured selected-pair and historical screen outcomes separate
+    from broader cooperation, whose time-weighted workload is unknown."""
+    selected_ceiling = model["observed_selected_pair_zero_cost_ceiling"]
+    selected_direct_savings = repro["values"]["direct_pair_savings_share"]
+    time_weighted_coverage_class = structural["quantity_classes"]["time_weighted_candidate_coverage"]
+    if time_weighted_coverage_class != "unknown":
+        raise EvidenceError("broader-cooperation disposition requires unknown time-weighted coverage")
 
+    selected_pair_status = (
+        "NO-GO" if selected_direct_savings < WHOLE_PREFILL_HURDLE
+        and selected_ceiling["hurdle_unreachable"] else "INDETERMINATE")
     grounds = []
-    if impossibility["hurdle_unreachable"]:
+    if selected_pair_status == "NO-GO":
         grounds.append({
-            "id": "current-policy-impossibility",
-            "class": impossibility.get("class", "bounded"),
-            "statement": (f"the current one-attempt policy's maximum possible saving is "
-                          f"{impossibility['max_savings_share']:.6%} of prefill wall (zero-cost bound), "
-                          f"below the {WHOLE_PREFILL_HURDLE:.0%} whole-prefill hurdle; "
-                          f"shortfall factor {impossibility['shortfall_factor']:.2f}x"),
-        })
-    if measured_selected_call < SELECTED_CALL_HURDLE:
-        grounds.append({
-            "id": "selected-call-hurdle-miss",
+            "id": "observed-selected-pair-direct-savings-below-hurdle",
             "class": "measured",
-            "statement": (f"measured selected-call reduction {measured_selected_call:.4%} is below the "
-                          f"{SELECTED_CALL_HURDLE:.0%} selected-call screening hurdle"),
-        })
-    if not bound["meets_hurdle"]:
-        grounds.append({
-            "id": "measured-efficiency-hypothetical-coverage-bound",
-            "class": "bounded",
-            "statement": (f"even under the explicitly hypothetical uniform-rows all-candidates coverage "
-                          f"({bound['coverage_share']:.4%}) at the measured pair efficiency "
-                          f"({bound['reduction_rate']:.4%}), net benefit reaches "
-                          f"{bound['net_if_uniform_and_measured_efficiency']:.4%}, below the hurdle; "
-                          f"exceeding the hurdle would require simultaneously a candidate time "
-                          f"distribution >1.5x the uniform construct AND near-ideal parallel "
-                          f"efficiency, neither supported by any measured evidence"),
+            "statement": (f"observed selected-pair direct savings are {selected_direct_savings:.6%} "
+                          f"of prefill, below the {WHOLE_PREFILL_HURDLE:.0%} hurdle; even a "
+                          f"zero-cost selected pair is capped at {selected_ceiling['max_savings_share']:.6%} "
+                          "with non-pair costs held unchanged"),
         })
 
-    if bound["meets_hurdle"]:
-        # A positive conclusion here would rest on the construct's stated
-        # input classes; refuse it if any input is hypothetical or unknown.
-        construct_classes = list(bound.get("input_classes", []))
-        positive_class = ("hypothetical" if "hypothetical" in construct_classes
-                          or "unknown" in construct_classes else "bounded")
-        grounds.append({
-            "id": "measured-efficiency-hypothetical-coverage-bound",
-            "class": positive_class,
-            "statement": (f"the bound construct clears the hurdle at "
-                          f"{bound['net_if_uniform_and_measured_efficiency']:.4%} net benefit"),
-        })
-
-    hypothetical_dependent = any(g["class"] == "hypothetical" for g in grounds)
-    if hypothetical_dependent:
-        raise UnsupportedExtrapolation("disposition rests on hypothetical-class grounds")
-
-    disposition = "NO-GO" if len(grounds) >= 2 else "INDETERMINATE"
+    disposition = "INDETERMINATE"
     return {
         "disposition": disposition,
+        "decision_scopes": {
+            "observed_selected_pair_workload": {
+                "disposition": selected_pair_status,
+                "basis": ("measured direct savings with non-pair costs unchanged; zero-cost ceiling "
+                          "applies only to this observed selected-pair workload"),
+                "direct_savings_share": selected_direct_savings,
+                "zero_cost_ceiling_share": selected_ceiling["max_savings_share"],
+                "hurdle": WHOLE_PREFILL_HURDLE,
+            },
+            "historical_bounded_runtime_profitability_screen": {
+                "disposition": "screening_inconclusive",
+                "source": "docs/experiments/evidence/C32-01B/COMPLETION_REPORT.md",
+                "basis": "historical screen's matching and observer-consistency requirements were not met",
+            },
+            "broader_within_call_cooperation": {
+                "disposition": "INDETERMINATE",
+                "basis": ("candidate time-weighted coverage and unselected workload distribution are "
+                          "unknown; conditional sensitivities cannot establish either GO or NO-GO"),
+                "conditional_uniform_coverage_net": (
+                    model["conditional_uniform_coverage_sensitivity"]
+                    ["net_benefit_if_uniform_and_measured_efficiency"]),
+                "conditional_sensitivity_only": True,
+            },
+            "further_implementation_and_inference_experimentation": {
+                "disposition": "NOT_AUTHORIZED",
+                "implementation_authorized": False,
+                "inference_experiment_authorized": False,
+            },
+        },
         "grounds": grounds,
-        "meaning": ("NO-GO: supported bounds rule out a worthwhile improvement of the current "
-                    "one-attempt-per-grouped-call policy within the evaluated envelope; broader "
-                    "within-call coverage shows no defensible economic opportunity on measured "
-                    "efficiencies. This is not a prohibition on separately authorized research."),
-        "not_a_permission": ("A disposition here is not permission to implement or launch "
-                             "experiments; any follow-up requires separate authorization."),
+        "meaning": ("Overall broader within-call disposition is INDETERMINATE. The observed "
+                    "selected-pair workload is separately NO-GO against the 1% direct-savings "
+                    "hurdle, while the historical bounded runtime screen remains "
+                    "screening_inconclusive. Neither result decides broader cooperation."),
+        "not_a_permission": ("Further implementation and any live inference experiment are not "
+                             "authorized by this offline correction."),
         "minimal_discriminating_experiment_proposal": {
             "executed": False,
-            "rationale": ("if the reviewer disputes the uniform-rows hypothetical bound, the "
-                          "smallest discriminating measurement is observer-only instrumentation "
-                          "recording per-candidate widths and per-group canonical walls for one "
-                          "measured request per layer class"),
+            "classification": "future_live_inference_experiment",
+            "authorized": False,
+            "rationale": ("candidate widths and per-group canonical walls require observer "
+                          "instrumentation during model requests; this is a future live inference "
+                          "experiment, not offline analysis"),
             "required_instrumentation": [
                 "candidate identity + width list per grouped call (observer-only, no scheduling use)",
                 "per-nonempty-group wall spans for one grouped call per request",
@@ -899,8 +961,11 @@ def compute_disposition(model: dict, repro: dict, structural: dict) -> dict:
             ],
             "prerequisites": ["separate authorization", "engine observer change review",
                               "new native campaign (A/B) under the C32-01B contract"],
-            "execution_budget_estimate": ("one offline observation campaign: 2 arms x 12 requests, "
-                                          "zero inference-kernel changes, CPU-only"),
+            "proposed_execution_budget": {
+                "model_requests": 24,
+                "shape": "2 arms x 12 requests",
+                "status": "proposed_only_not_authorized",
+            },
         },
     }
 
@@ -940,7 +1005,7 @@ def run(repo: str) -> dict:
     return {
         "schema": SCHEMA,
         "analytics_version": ANALYTICS_VERSION,
-        "assignment": "C32-02B",
+        "assignment": "C32-02B-R1",
         "offline": True,
         "evidence_authority": authority,
         "structural_path_validation": structural_paths,

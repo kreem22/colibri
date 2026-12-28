@@ -1,0 +1,39 @@
+C32-02B-R1 qualification
+Date: 2026-12-28
+Mode: strictly offline; no inference launches; no Metal dispatches
+
+1. C32-02B tests
+Command:
+  PYTHONDONTWRITEBYTECODE=1 python3 -m unittest c.campaigns.c32_02b.test_analysis -v
+Result: exit 0; 49 tests passed.
+Retained all 41 prior test cases; eight additional sensitivity/disposition/
+preservation controls cover F01-F03. The two existing disposition tests now
+assert class-correct conditional behavior.
+
+2. Accepted C32-02A suite
+Command:
+  PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s c/campaigns/c32_02a -v
+Result: exit 0; 54 tests passed in 2.978s.
+No accepted C32-02A source, historical qualification artifact, or published
+result was changed.
+
+3. Deterministic analytical regeneration
+Commands:
+  PYTHONDONTWRITEBYTECODE=1 python3 c/campaigns/c32_02b/analysis.py --repo . --out /tmp/c32_02b_r1_final_a.json
+  PYTHONDONTWRITEBYTECODE=1 python3 c/campaigns/c32_02b/analysis.py --repo . --out /tmp/c32_02b_r1_final_b.json
+  cmp /tmp/c32_02b_r1_final_a.json /tmp/c32_02b_r1_final_b.json
+Result: both analysis runs exit 0; byte-identical output. Each run verifies
+the exact seven frozen native inputs, validates 33 structural source paths,
+and exactly reproduces all seven accepted C32-02A-R5 headline economics.
+
+4. Published R1 derived results
+Command:
+  PYTHONDONTWRITEBYTECODE=1 python3 c/campaigns/c32_02b/analysis.py --repo . --out docs/experiments/evidence/C32-02B-R1/results.json
+Result: exit 0; status complete; broad disposition INDETERMINATE.
+The two supplied sensitivity counterexamples calculate to 1.094742% and
+1.068605%; these remain hypothetical sensitivities, not predictions.
+
+5. Native evidence authority
+Result: all seven input SHA-256 digests match the frozen authority before and
+after qualification. No source, observer, kernel, native evidence, protected
+main, or C32-02A tree changes.
