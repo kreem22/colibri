@@ -18,6 +18,14 @@ Reproduces, from native records:
     savings implied by the measured local reductions. Group-count,
     routed-row and elapsed-time coverage are reported separately.
 
+Before economic conclusions become eligible for publication, a native
+evidence completeness gate (derived from the C32-01B runner observer
+contract) reconciles declared call counts, per-request grouped/recorded
+counters, prefill completeness/dropped-call counters, call-level
+incomplete flags, prefill/request identities and measured-request
+coverage. Incomplete or inconsistent observations produce an
+insufficient_evidence diagnostic (exit 2) with all conclusions nulled.
+
 Inputs (read-only):
   docs/experiments/evidence/C32-01B/live/{A1,B1}/observer.json
   docs/experiments/evidence/C32-01B/live/{A1,B1}/request_map.json
@@ -39,6 +47,11 @@ from collections import defaultdict
 from pathlib import Path
 
 OBSERVER_SCHEMA = 2
+# C32-01B runner contract (runner.py observer_records): every request 1..12 has
+# exactly one prefill summary; the top-level call_count declares the call-record
+# total; per-call incomplete flags and per-request grouped/recorded counters are
+# authoritative campaign evidence.
+PREFILL_REQUEST_COUNT = 12
 
 # Identity fields compared for economic matching (runner.py _record_mismatches).
 # cache_slot is the frozen matching field; the exploratory comparison drops it.
@@ -132,6 +145,128 @@ def prefill_span(record):
     return s[1] - s[0]
 
 
+def completeness_gate(arm, obs, measured_ids):
+    """Reconcile one arm's observer records against the C32-01B observer contract.
+
+    Requirements are derived from the runner's actual observer semantics
+    (c/campaigns/c32_01b/runner.py observer_records): exactly one prefill
+    summary per request 1..12, complete=true, dropped_calls=0,
+    recorded_calls == grouped_calls with 0 < grouped_calls <= 512, per-call
+    incomplete=false, per-request call identities 1..grouped_calls, and the
+    declared top-level call_count. Agreement between the two arms' observed
+    populations is NOT a completeness criterion: symmetric record omissions
+    are invisible to union-based matching. A disposable fixture that is
+    internally self-consistent passes this gate; authenticity of the frozen
+    production evidence is a separate publication-layer anchor property.
+    """
+    violations = []
+    calls = obs.get("calls")
+    prefills = obs.get("prefills")
+    if not isinstance(calls, list) or not isinstance(prefills, list):
+        return [f"{arm}: observer calls/prefills are not lists"], {}
+
+    declared_count = obs.get("call_count")
+    if type(declared_count) is not int or declared_count != len(calls):
+        violations.append(f"{arm}: observer declared call_count {declared_count!r} "
+                          f"!= {len(calls)} actual call records")
+
+    by_id = {}
+    duplicate_prefill = []
+    for p in prefills:
+        rid = p.get("request_id") if isinstance(p, dict) else None
+        if type(rid) is not int or not 1 <= rid <= PREFILL_REQUEST_COUNT:
+            violations.append(f"{arm}: malformed prefill request_id {rid!r}")
+            continue
+        if rid in by_id:
+            duplicate_prefill.append(rid)
+            continue
+        by_id[rid] = p
+    for rid in sorted(set(duplicate_prefill)):
+        violations.append(f"{arm}: duplicate prefill identity request_id={rid}")
+    missing_prefill = sorted(set(range(1, PREFILL_REQUEST_COUNT + 1)) - set(by_id))
+    if missing_prefill:
+        violations.append(f"{arm}: missing prefill identities {missing_prefill}")
+
+    grouped = {}
+    complete_prefills = 0
+    dropped_total = 0
+    for rid, p in sorted(by_id.items()):
+        if p.get("complete") is not True:
+            violations.append(f"{arm}: prefill request_id={rid} "
+                              f"complete={p.get('complete')!r}")
+        else:
+            complete_prefills += 1
+        dropped = p.get("dropped_calls")
+        if type(dropped) is not int or dropped != 0:
+            violations.append(f"{arm}: prefill request_id={rid} "
+                              f"dropped_calls={dropped!r}")
+        else:
+            dropped_total += dropped
+        grouped_calls = p.get("grouped_calls")
+        recorded = p.get("recorded_calls")
+        if type(grouped_calls) is not int or not 0 < grouped_calls <= 512:
+            violations.append(f"{arm}: prefill request_id={rid} "
+                              f"invalid grouped_calls {grouped_calls!r}")
+            continue
+        if recorded != grouped_calls:
+            violations.append(f"{arm}: prefill request_id={rid} recorded_calls "
+                              f"{recorded!r} != declared grouped_calls {grouped_calls}")
+        grouped[rid] = grouped_calls
+
+    missing_measured = sorted(measured_ids - set(grouped))
+    if missing_measured:
+        violations.append(f"{arm}: missing required measured requests {missing_measured}")
+
+    observed = defaultdict(list)
+    seen_call_ids = set()
+    duplicate_call = []
+    incomplete_calls = 0
+    for r in calls:
+        rid, cid = r.get("request_id"), r.get("call_id")
+        key = (rid, cid)
+        if key in seen_call_ids:
+            duplicate_call.append(key)
+            continue
+        seen_call_ids.add(key)
+        observed[rid].append(cid)
+        if r.get("incomplete") is not False:
+            incomplete_calls += 1
+    for key in sorted(set(duplicate_call), key=repr):
+        violations.append(f"{arm}: duplicate call identity {key}")
+    for rid in sorted(set(grouped) | set(observed), key=repr):
+        if rid not in grouped:
+            violations.append(f"{arm}: request_id={rid!r} has "
+                              f"{len(observed[rid])} recorded calls without a "
+                              f"prefill summary")
+            continue
+        expected = set(range(1, grouped[rid] + 1))
+        actual = set(observed.get(rid, []))
+        if actual != expected:
+            violations.append(
+                f"{arm}: request_id={rid} declared grouped_calls={grouped[rid]} "
+                f"but observed call identities reconcile to {len(actual)} "
+                f"(missing {sorted(expected - actual)[:8]}, "
+                f"unexpected {sorted(actual - expected)[:8]})")
+
+    measured_observed = sum(1 for rid, cids in observed.items() if rid in measured_ids
+                            for _ in cids)
+    summary = {
+        "declared_call_count": declared_count,
+        "actual_call_records": len(calls),
+        "prefill_summaries": len(prefills),
+        "complete_prefill_summaries": complete_prefills,
+        "dropped_calls_declared_total": dropped_total,
+        "incomplete_call_records": incomplete_calls,
+        "duplicate_prefill_identities": sorted(set(duplicate_prefill)),
+        "duplicate_call_identities": len(set(duplicate_call)),
+        "missing_prefill_identities": missing_prefill,
+        "declared_measured_call_identities": sum(
+            grouped[rid] for rid in grouped if rid in measured_ids),
+        "observed_measured_call_identities": measured_observed,
+    }
+    return violations, summary
+
+
 def wall_ns(records, keys, span_name):
     return sum(span(records[k], span_name) for k in keys if k in records)
 
@@ -208,6 +343,22 @@ def main():
     log(f"measured requests: {len(measured_ids)} "
         f"(repetitions {sorted(set(i['repetition'] for i in measured))}, "
         f"artifacts {sorted(set(i['artifact_id'] for i in measured))})")
+
+    # --- Native evidence completeness gate -----------------------------
+    # Derived from the C32-01B observer contract, NOT from agreement between
+    # the two arms' observed populations. Incomplete or inconsistent
+    # observations cannot yield a complete publishable result.
+    gate_summaries = {}
+    gate_violations = {}
+    for arm, obs in (("A1", a1_obs), ("B1", b1_obs)):
+        violations, summary = completeness_gate(arm, obs, measured_ids)
+        gate_violations[arm] = violations
+        gate_summaries[arm] = summary
+        log(f"completeness gate {arm}: {len(violations)} violation(s)")
+    all_violations = gate_violations["A1"] + gate_violations["B1"]
+    if all_violations:
+        log(f"completeness gate FAILED with {len(all_violations)} violation(s); "
+            f"economic conclusions are not eligible for publication")
 
     canon_all = keyed([r for r in a1_obs["calls"] if r["request_id"] in measured_ids],
                       "canonical")
@@ -400,6 +551,22 @@ def main():
             "canonical_valid_selected": len(canon_v),
             "cooperative_valid_selected": len(coop_v),
         },
+        "completeness": {
+            "contract": "C32-01B runner observer_records/_coverage_accounting",
+            "status": "violations" if all_violations else "verified",
+            "violations": all_violations,
+            "arms": gate_summaries,
+            "note": "Reconciles each arm's observer records against the runner's "
+                    "declared campaign evidence (top-level call_count, per-request "
+                    "grouped_calls/recorded_calls counters, prefill completeness and "
+                    "dropped-call counters, per-call incomplete flags, request 1..12 "
+                    "prefill identities and measured-request coverage). Agreement "
+                    "between the two arms' observed populations is not a "
+                    "completeness criterion. A self-consistent disposable fixture "
+                    "passes this gate; anchoring production regeneration to the "
+                    "authorized native evidence is a separate publication-layer "
+                    "property enforced by publication.py.",
+        },
         "f02": {
             "frozen": {
                 "matched_count": len(frozen_match),
@@ -571,6 +738,21 @@ def main():
         reasons.append("unavailable routed-row or expert-group denominator")
     if unmatched:
         reasons.append("missing, invalid or non-slot-mismatched records")
+    if all_violations:
+        reasons.append(f"native evidence completeness gate: "
+                       f"{len(all_violations)} violation(s)")
+        # Incomplete or inconsistent observations yield no complete publishable
+        # result: every economic conclusion is nulled. Counts and accumulated raw
+        # ns remain diagnostic; null never means zero benefit or failure.
+        for population in ("frozen", "exploratory"):
+            block = results["f02"][population]
+            block["status"] = "insufficient_evidence"
+            for key in block:
+                if "ratio" in key or "reduction" in key:
+                    block[key] = None
+        for key in results["f03"]:
+            if any(term in key for term in ("coverage", "share", "savings", "ceiling")):
+                results["f03"][key] = None
     results["status"] = "insufficient_evidence" if reasons else "complete"
     results["status_reasons"] = reasons
     # Prepare BOTH representations before publishing either. Invalid input raises

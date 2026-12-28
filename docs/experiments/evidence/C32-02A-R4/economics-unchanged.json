@@ -1,0 +1,13 @@
+{
+  "all_identical": true,
+  "compared_against": "docs/experiments/evidence/C32-02A-R3/published/offline_analysis_results.json",
+  "note": "The R4 result adds only the top-level completeness block; every published economic section is byte-identical in value.",
+  "sections": {
+    "counts": true,
+    "f01": true,
+    "f02": true,
+    "f03": true,
+    "input_sha256": true,
+    "source_records": true
+  }
+}

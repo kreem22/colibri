@@ -1,6 +1,8 @@
-# C32-02A-R3 offline reconciliation
+# C32-02A-R4 offline reconciliation
 
 Review: **PENDING**. No independent acceptance; no C32-02B authorization.
+R4 adds the native evidence completeness gate closing independently confirmed
+defect F05; all R3 economic results are unchanged.
 
 From the repository root, using only Python's standard library:
 
@@ -20,20 +22,60 @@ Equal field counts or valid checksums alone are insufficient. Input content
 digests bind the result to all seven consumed native files. Absolute checkout
 paths and wall-clock execution timestamps are not result identity.
 
-The committed current result/report live here. The authoritative R3 archive is
-`docs/experiments/evidence/C32-02A-R3/published/`. Both are regenerated together.
+The committed current result/report live here. The authoritative R4 archive is
+`docs/experiments/evidence/C32-02A-R4/published/`; it supersedes the R3 archive,
+which is preserved unchanged as history. Both R4 copies are regenerated together.
 Historical external `Colibri-Research-Archive/C32-02A/` and `C32-02A-R2/` are
 preserved, superseded historical records, **not current publication candidates**.
-Their stale JSON and checksum-valid R2 publication must not be used as R3 results.
-The R3 report inventories all affected artifacts and superseding evidence.
+Their stale JSON and checksum-valid R2 publication must not be used as R3/R4
+results. The R3 report inventories all affected artifacts and superseding
+evidence; the R4 report documents the F05 defect, the completeness gate and its
+qualification.
+
+Publication is additionally **anchored to the authorized native evidence**:
+before any target is written, `publication.py` re-hashes the actual evidence
+files and compares them against the `input_sha256` digests recorded in the
+committed result. Regeneration from a synthetic or mutated fixture is refused
+even when that fixture is fully self-consistent and passes the completeness
+gate. Fixture integrity is never evidence authenticity.
 
 Manifests are relative to their containing directory and exclude themselves:
 
 ```sh
 (cd c/campaigns/c32_02a && shasum -a 256 -c SHA256SUMS.corrected)
-(cd docs/experiments/evidence/C32-02A-R3/published && shasum -a 256 -c SHA256SUMS)
+(cd docs/experiments/evidence/C32-02A-R4/published && shasum -a 256 -c SHA256SUMS)
 (cd docs/experiments/evidence/C32-01B && shasum -a 256 -c SHA256SUMS.corrected)
 ```
+
+## Native evidence completeness gate (F05 closure)
+
+R3 derived expected call identities from the **union of observed A1/B1
+identities**, so symmetric record omissions were invisible: deleting the same
+call from both arms still yielded exit 0, `complete`, and an accepted
+publication. R4 gates economic conclusions on evidence completeness **before**
+any publication eligibility. Requirements are derived from the actual C32-01B
+runner observer contract (`c/campaigns/c32_01b/runner.py`), never from equality
+between two observation populations:
+
+- observer declared `call_count` reconciled against actual call records;
+- per-request prefill `grouped_calls`/`recorded_calls` counters reconciled
+  against actual recorded call identities (contiguous `1..grouped_calls`);
+- prefill completion `complete is True`, `dropped_calls == 0`, unique integer
+  request identities covering all 12 declared prefill requests;
+- all required measured requests present (missing measured evidence refuses);
+- call-level `incomplete` indicators and duplicate `(request_id, call_id)`
+  identities counted and refused;
+- every call attached to its request's prefill summary.
+
+A clean gate records `completeness.status: verified` with per-arm summaries.
+Any violation sets `status: violations`, adds the `completeness gate` refusal
+reason, forces `status: insufficient_evidence` with exit **2**, and nulls all
+ratio/reduction/coverage/share/savings/ceiling conclusions in both populations
+while preserving diagnostic counts and accumulated ns. The established
+diagnostic status and exit contracts (0/1/2) are unchanged; the gate only ever
+withholds publication eligibility, never fabricates completeness. Equality
+between arms establishes nothing: the gate reconciles declarations against
+records and the runner contract against both.
 
 ## Result contract and failure lifecycle
 
@@ -74,18 +116,25 @@ explicit source facts, not record-derived economic assumptions.
 
 ## Qualification
 
-The original 22 tests are retained unchanged. Sixteen additional tests exercise
-the production CLI, independent record arithmetic, timing/row/group/policy
-mutations, zero matches, zero matching/coverage denominators, absent prefill
-timing, invalid input, failure-publication isolation, report agreement,
-deterministic bytes, fresh publication and checksum-valid stale publication.
+All 38 R3 tests are retained unchanged (22 unit + 16 production-path). Ten
+additional R4 tests (48 total) exercise the completeness gate through the
+production CLI: symmetric deletion of a strictly matched selected call,
+symmetric deletion of a non-selected call, declared-vs-actual count
+disagreement (both directions), incomplete prefill, nonzero dropped calls,
+duplicate prefill identity, missing required measured-request evidence,
+publication refusal preserving existing targets, the R3-baseline defect
+demonstration vs R4 closure on the same disposable evidence, and a fully
+self-consistent synthetic fixture that passes the gate but is refused by the
+native-evidence anchor.
 
-Negative controls execute the exact R2 production script from baseline Git
-objects against disposable copies of committed native records. The same
-independent metadata and complete-lifecycle assertions fail for R2 and pass for
-R3. Qualification saves the actual R2 traceback/metadata discrepancy, independent
-arithmetic, byte-by-byte native preservation, and full test output under
-`docs/experiments/evidence/C32-02A-R3/`.
+Negative controls execute the exact R2 production script and the exact R3
+production script from baseline Git objects against disposable copies of
+committed native records. The same independent metadata and lifecycle
+assertions fail for R2 (R3) and pass for R3 (R4). Qualification saves the
+actual R2 traceback/metadata discrepancy, the F05 defect reproduction and
+closure, economics-unchanged comparison against the R3 publication, byte-by-byte
+native preservation, and full test output under
+`docs/experiments/evidence/C32-02A-R4/`.
 
 No inference executable, model, Metal dispatch, service, native campaign runner,
 or kernel is executed by these commands. Do not run general model/oracle suites

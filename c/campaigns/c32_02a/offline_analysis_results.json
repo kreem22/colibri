@@ -1,5 +1,39 @@
 {
   "assignment": "C32-02A",
+  "completeness": {
+    "arms": {
+      "A1": {
+        "actual_call_records": 480,
+        "complete_prefill_summaries": 12,
+        "declared_call_count": 480,
+        "declared_measured_call_identities": 400,
+        "dropped_calls_declared_total": 0,
+        "duplicate_call_identities": 0,
+        "duplicate_prefill_identities": [],
+        "incomplete_call_records": 0,
+        "missing_prefill_identities": [],
+        "observed_measured_call_identities": 400,
+        "prefill_summaries": 12
+      },
+      "B1": {
+        "actual_call_records": 480,
+        "complete_prefill_summaries": 12,
+        "declared_call_count": 480,
+        "declared_measured_call_identities": 400,
+        "dropped_calls_declared_total": 0,
+        "duplicate_call_identities": 0,
+        "duplicate_prefill_identities": [],
+        "incomplete_call_records": 0,
+        "missing_prefill_identities": [],
+        "observed_measured_call_identities": 400,
+        "prefill_summaries": 12
+      }
+    },
+    "contract": "C32-01B runner observer_records/_coverage_accounting",
+    "note": "Reconciles each arm's observer records against the runner's declared campaign evidence (top-level call_count, per-request grouped_calls/recorded_calls counters, prefill completeness and dropped-call counters, per-call incomplete flags, request 1..12 prefill identities and measured-request coverage). Agreement between the two arms' observed populations is not a completeness criterion. A self-consistent disposable fixture passes this gate; anchoring production regeneration to the authorized native evidence is a separate publication-layer property enforced by publication.py.",
+    "status": "verified",
+    "violations": []
+  },
   "counts": {
     "canonical_calls": 400,
     "canonical_selected": 340,

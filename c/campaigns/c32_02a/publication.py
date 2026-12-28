@@ -3,7 +3,13 @@
 
 Checksums authenticate bytes, not freshness: always execute the production CLI
 and compare its entire structured result and deterministic report to BOTH copies.
-Historical C32-02A/R2 archives are immutable; the R3 archive supersedes them.
+Historical C32-02A/R2/R3 archives are immutable; the R4 archive supersedes them.
+
+A complete schema-2 result is necessary but not sufficient: production
+regeneration is additionally anchored to the authorized native evidence
+(`anchor`). A disposable fixture that is internally self-consistent can pass
+the completeness gate and the CLI; only the committed published input digests
+establish that the consumed evidence is the frozen native evidence.
 """
 import argparse
 import hashlib
@@ -15,11 +21,33 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-ARCHIVE = ROOT / "docs/experiments/evidence/C32-02A-R3/published"
+ARCHIVE = ROOT / "docs/experiments/evidence/C32-02A-R4/published"
 
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def anchor(evidence, committed_results):
+    """Refuse publication from evidence that is not the authorized native evidence.
+
+    The committed current result records the SHA-256 of every consumed native
+    input (bound by the git-committed manifest). Regeneration must consume
+    evidence matching those digests. Fixture self-consistency or gate passage
+    never substitutes for this anchor.
+    """
+    recorded = json.loads(Path(committed_results).read_text())
+    digests = recorded.get("input_sha256")
+    if not isinstance(digests, dict) or not digests:
+        raise ValueError("publication refused: committed result lacks input "
+                         "digests for native-evidence anchoring")
+    for name, expected in sorted(digests.items()):
+        arm, _, filename = name.partition("/")
+        path = Path(evidence) / arm / filename
+        actual = digest(path) if path.is_file() else None
+        if actual != expected:
+            raise ValueError(f"publication refused: evidence {name} is not the "
+                             f"authorized native evidence")
 
 
 def manifest(base, paths):
@@ -49,6 +77,9 @@ def qualify(evidence, archive, regenerate=False):
                              f"{run.stderr.strip()}")
         fresh = json.loads((stage / "results.json").read_text())
         reconcile(fresh, fresh, fresh)
+        # Anchor to the authorized native evidence before any publication
+        # target is touched, including during --regenerate.
+        anchor(evidence, HERE / "offline_analysis_results.json")
         targets = [(HERE / "offline_analysis_results.json", stage / "results.json"),
                    (HERE / "offline_analysis_report.txt", stage / "report.txt"),
                    (archive / "offline_analysis_results.json", stage / "results.json"),

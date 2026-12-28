@@ -1,6 +1,53 @@
 # Colibri session handover
 
-## C32-02A-R3 continuation — review PENDING
+## C32-02A-R4 continuation — review PENDING
+
+This scoped continuation supersedes the historical resume card **only for the
+authorized C32 offline workstream**; the R3 continuation and all C30E history
+below are retained.
+
+- Engineer: Qwen, model
+  `b24f1655-12d1-441e-b6ae-e8ab5cfc46b7/qwen/qwen4-35b-a3b`, GitHub Copilot
+  App harness (actual identities declared per assignment).
+- Baseline / actual remote HEAD at entry:
+  `0f0c23546628733f41cfed71b413372202960940` (R3 publication revision) on
+  `fork/exp/c31-01-cooperative-prefill`; publication target only, never
+  `main` (protected `0a5504a1dc64f86fcd0fe7db298b0448c730e7e6`).
+- Work resumed in the authorized isolated detached worktree
+  `/Users/creemac/colibri/c32-02a-r3-isolated` at the exact baseline. The
+  original checkout is preserved (HEAD `9c2c6644`, 1,636 untracked leaves /
+  5,584,679,981 bytes byte-identical before/after); do not synchronize it.
+- R4 closes independently confirmed defect **F05**: R3 derived expected call
+  identities from the union of observed A1/B1 identities, so symmetric record
+  omissions were invisible and an incomplete result published (exit 0,
+  complete, freshness accepted). R4 adds a native evidence completeness gate
+  derived from the actual C32-01B runner observer contract — declared vs
+  actual call counts, per-request grouped/recorded counters vs recorded
+  identities, prefill completion, dropped calls, duplicate/missing prefill
+  identities, missing measured requests, incomplete indicators — plus a
+  publication anchor that refuses any regeneration not bound to the
+  authorized native evidence digests. Synthetic fixture self-consistency is
+  explicitly not authenticity.
+- The defect was reproduced against the **exact R3 baseline commit** and its
+  closure demonstrated against R4 on identical disposable evidence
+  (`r3-defect-control.json`). All economic results are unchanged versus the R3
+  publication (`economics-unchanged.json`: input digests, source records,
+  counts, F01–F03 identical; only the `completeness` block added). Status/exit
+  contracts 0/1/2 preserved. 48/48 tests pass: 22 unit + 16 R3 production +
+  10 new R4 controls retained/additive. Native evidence 112/112 byte-preserved,
+  manifest 114/114 verified. Zero inference launches, zero Metal dispatches.
+- Current authoritative archive:
+  [`C32-02A-R4/published`](../experiments/evidence/C32-02A-R4/published/);
+  the R3 archive is preserved unchanged as history. The
+  [R4 report](../experiments/evidence/C32-02A-R4/REPORT.md) records the F05
+  finding, gate design, executed commands, negative controls and Q01–Q12
+  evidence. [Regeneration procedure](../../c/campaigns/c32_02a/README.md)
+  documents the gate, anchoring and lifecycle.
+- Review remains **PENDING**, not independently accepted. Stop after R4
+  publication. Next: **independent review**. Retain the isolated worktree and
+  the original checkout; C32-02B remains unauthorized. No self-acceptance.
+
+## C32-02A-R3 continuation — review PENDING (historical)
 
 This scoped continuation supersedes the historical resume card **only for the
 authorized C32 offline workstream**; all C30E history below is retained.

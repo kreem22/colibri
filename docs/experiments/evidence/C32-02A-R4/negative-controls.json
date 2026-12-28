@@ -1,0 +1,11 @@
+{
+  "historical_production_revision": "9c2c6644b1a9512e4fcaa5b6f16b80fa96882427",
+  "independent_unmatched_count": 340,
+  "mutation": "all selected cooperative cache_slot values replaced with [991, 992]",
+  "r2_exit": 1,
+  "r2_json_written_before_failure": true,
+  "r2_reported_unmatched_count": 297,
+  "r2_stderr": "Traceback (most recent call last):\n  File \"/Users/creemac/colibri/c32-02a-r3-isolated/c/campaigns/c32_02a/.test-nnzu367x/r2.py\", line 565, in <module>\n    sys.exit(main())\n             ~~~~^^\n  File \"/Users/creemac/colibri/c32-02a-r3-isolated/c/campaigns/c32_02a/.test-nnzu367x/r2.py\", line 510, in main\n    f\"= ratio {f_call_ratio:.6f}, reduction {100*f_call_red:.4f}%  (ref ~0.24%)\")\n              ^^^^^^^^^^^^^^^^^^\nTypeError: unsupported format string passed to NoneType.__format__\n",
+  "same_oracle_and_lifecycle_assertions": "test_production.py",
+  "stale_r2_publication_rejected": true
+}

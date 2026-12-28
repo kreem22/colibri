@@ -1,4 +1,6 @@
-"""R3: independent record arithmetic against the real CLI, including R2 controls."""
+"""R3/R4: independent record arithmetic against the real CLI, including R2
+controls, R4 completeness-gate negative controls, the R3 F05 defect
+demonstration, and the publication native-evidence anchor control."""
 import collections
 import copy
 import json
@@ -15,6 +17,10 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 NATIVE = ROOT / "docs/experiments/evidence/C32-01B/live"
 BASELINE = "9c2c6644b1a9512e4fcaa5b6f16b80fa96882427"
+# The R3 baseline whose union-of-arms matching accepted symmetric record
+# omissions (independently confirmed defect F05). Used only by the
+# defect-demonstration control to execute the pre-R4 production code.
+R3_BASELINE = "0f0c23546628733f41cfed71b413372202960940"
 # Independently transcribed frozen contract, not imported from production.
 FIELDS = ("observer_schema layer forward_width d_dim i_dim selected_experts "
           "selected_widths pair_rows routed_rows cache_observed cache_pre_resident "
@@ -176,6 +182,87 @@ class ProductionTest(unittest.TestCase):
         text = report.read_text()
         self.assertEqual(json.loads(text.split("\n", 1)[1]), data)
         self.assertIn(text, run.stdout)
+
+    # --- R4 completeness-gate fixtures ---------------------------------
+    def delete_call_identity(self, rid, cid):
+        """F05 defect fixture: remove one call identity from BOTH arms while
+        retaining all declared metadata (grouped/recorded counters, call_count)."""
+        for arm in ("A1", "B1"):
+            path = self.evidence / arm / "observer.json"
+            obs = json.loads(path.read_text())
+            before = len(obs["calls"])
+            obs["calls"] = [r for r in obs["calls"]
+                            if (r["request_id"], r["call_id"]) != (rid, cid)]
+            self.assertEqual(len(obs["calls"]), before - 1)
+            path.write_text(json.dumps(obs))
+
+    def matched_identities(self):
+        """(request_id, call_id) pairs strictly identical across both arms."""
+        a1 = json.loads((self.evidence / "A1/observer.json").read_text())["calls"]
+        b1 = {(r["request_id"], r["call_id"]): r for r in
+              json.loads((self.evidence / "B1/observer.json").read_text())["calls"]}
+        matched = []
+        for r in a1:
+            key = (r["request_id"], r["call_id"])
+            peer = b1.get(key)
+            if peer is not None and all(r.get(f) == peer.get(f) for f in FIELDS):
+                matched.append(key)
+        return sorted(matched)
+
+    def nonselected_identities(self):
+        """Call identities outside the selected-expert population (e.g. probes)."""
+        a1 = json.loads((self.evidence / "A1/observer.json").read_text())["calls"]
+        return sorted((r["request_id"], r["call_id"]) for r in a1
+                      if not (r["selected_experts"] and r["selected_experts"][0] >= 0))
+
+    def selected_identities(self):
+        """Selected-expert call identities of measured (non-probe) requests."""
+        probes = {m["request_id"] for m in
+                  json.loads((self.evidence / "A1/request_map.json").read_text())
+                  if m["probe"]}
+        a1 = json.loads((self.evidence / "A1/observer.json").read_text())["calls"]
+        return sorted((r["request_id"], r["call_id"]) for r in a1
+                      if r["request_id"] not in probes
+                      and r["selected_experts"] and r["selected_experts"][0] >= 0)
+
+    def assert_gate_refusal(self, run, data, report, fragment):
+        self.assertEqual(run.returncode, 2, run.stderr)
+        self.assertNotIn("Traceback", run.stderr)
+        self.assertEqual(data["status"], "insufficient_evidence")
+        self.assertEqual(data["completeness"]["status"], "violations")
+        self.assertIn(fragment, " ".join(data["completeness"]["violations"]))
+        self.assertTrue(any("completeness gate" in reason
+                            for reason in data["status_reasons"]))
+        for population in ("frozen", "exploratory"):
+            block = data["f02"][population]
+            self.assertEqual(block["status"], "insufficient_evidence")
+            for key in block:
+                if "ratio" in key or "reduction" in key:
+                    self.assertIsNone(block[key], key)
+        for key in data["f03"]:
+            if any(term in key for term in ("coverage", "share", "savings", "ceiling")):
+                self.assertIsNone(data["f03"][key], key)
+        # Diagnostic counts and accumulated raw ns survive; null never means
+        # zero benefit or failure.
+        self.assertEqual(data["counts"]["measured_requests"], 10)
+        self.assertIsNotNone(data["counts"]["canonical_calls"])
+        self.assertEqual(data["source_records"]["canonical_observer"],
+                         "A1/observer.json")
+        text = report.read_text()
+        self.assertEqual(json.loads(text.split("\n", 1)[1]), data)
+        self.assertIn(text, run.stdout)
+        # Incomplete observations cannot be published; existing targets stay.
+        archive = self.base / "gate-archive"
+        archive.mkdir(exist_ok=True)
+        sentinel = archive / "offline_analysis_results.json"
+        sentinel.write_text("preserved")
+        committed_before = (HERE / "offline_analysis_results.json").read_bytes()
+        with self.assertRaisesRegex(ValueError, "publication refused"):
+            P.qualify(self.evidence, archive, regenerate=True)
+        self.assertEqual(sentinel.read_text(), "preserved")
+        self.assertEqual(list(archive.iterdir()), [sentinel])
+        self.assertEqual((HERE / "offline_analysis_results.json").read_bytes(),
+                         committed_before)
 
     def test_native_numerics_and_report(self):
         run, data, report = self.run_cli()
@@ -346,6 +433,135 @@ class ProductionTest(unittest.TestCase):
         wrong_type["f01"]["unmatched_count"] = float(fresh["f01"]["unmatched_count"])
         with self.assertRaises(ValueError):
             P.reconcile(fresh, wrong_type, fresh)
+
+    # --- R4 negative controls: the F05 defect class ----------------------
+    def test_symmetric_selected_call_deletion_refused(self):
+        # F05 class: the same strictly matched selected call deleted from both
+        # arms while the declared metadata still claims 40 calls per request.
+        selected = set(self.selected_identities())
+        rid, cid = next(key for key in self.matched_identities() if key in selected)
+        self.delete_call_identity(rid, cid)
+        run, data, report = self.run_cli()
+        self.assert_gate_refusal(run, data, report,
+                                 f"request_id={rid} declared grouped_calls=40")
+
+    def test_symmetric_nonselected_call_deletion_refused(self):
+        rid, cid = self.nonselected_identities()[0]
+        self.delete_call_identity(rid, cid)
+        run, data, report = self.run_cli()
+        self.assert_gate_refusal(run, data, report,
+                                 f"request_id={rid} declared grouped_calls=40")
+
+    def test_declared_vs_actual_call_count_refused(self):
+        for declared in (479, 481):
+            for arm in ("A1", "B1"):
+                path = self.evidence / arm / "observer.json"
+                path.write_bytes((NATIVE / arm / "observer.json").read_bytes())
+                self.mutate(lambda obs, n=declared: obs.update(call_count=n), arm)
+            run, data, report = self.run_cli()
+            self.assert_gate_refusal(run, data, report, "declared call_count")
+
+    def test_incomplete_prefill_refused(self):
+        self.mutate(lambda obs: obs["prefills"][-1].update(complete=False))
+        run, data, report = self.run_cli()
+        self.assert_gate_refusal(run, data, report, "complete=False")
+
+    def test_nonzero_dropped_calls_refused(self):
+        self.mutate(lambda obs: obs["prefills"][-1].update(dropped_calls=1))
+        run, data, report = self.run_cli()
+        self.assert_gate_refusal(run, data, report, "dropped_calls=1")
+
+    def test_duplicate_prefill_identity_refused(self):
+        def duplicate(obs):
+            obs["prefills"][-1]["request_id"] = obs["prefills"][0]["request_id"]
+        self.mutate(duplicate, "A1")
+        self.mutate(duplicate, "B1")
+        run, data, report = self.run_cli()
+        self.assert_gate_refusal(run, data, report,
+                                 "duplicate prefill identity request_id=1")
+
+    def test_missing_measured_request_refused(self):
+        def drop_last(obs):
+            obs["prefills"] = [p for p in obs["prefills"] if p["request_id"] != 12]
+        self.mutate(drop_last, "A1")
+        self.mutate(drop_last, "B1")
+        run, data, report = self.run_cli()
+        self.assert_gate_refusal(run, data, report,
+                                 "missing required measured requests [12]")
+
+    def test_gate_refusal_preserves_publication_targets(self):
+        # Covered inside assert_gate_refusal (sentinel + committed bytes stay
+        # untouched); this control isolates the publication-side guarantee for
+        # a symmetric selected-call deletion.
+        rid, cid = self.matched_identities()[0]
+        self.delete_call_identity(rid, cid)
+        run, data, report = self.run_cli()
+        self.assert_gate_refusal(run, data, report, f"request_id={rid}")
+        archive = self.base / "targets-archive"
+        archive.mkdir()
+        committed = archive / "offline_analysis_results.json"
+        report_copy = archive / "offline_analysis_report.txt"
+        committed.write_bytes((HERE / "offline_analysis_results.json").read_bytes())
+        report_copy.write_bytes(b"unrelated target\n")
+        with self.assertRaisesRegex(ValueError, "publication refused"):
+            P.qualify(self.evidence, archive, regenerate=True)
+        self.assertEqual(committed.read_bytes(),
+                         (HERE / "offline_analysis_results.json").read_bytes())
+        self.assertEqual(report_copy.read_bytes(), b"unrelated target\n")
+
+    def test_r3_baseline_accepts_symmetric_deletion_r4_refuses(self):
+        rid, cid = self.matched_identities()[0]
+        self.delete_call_identity(rid, cid)
+        # Independently confirmed defect F05: the R3 production code accepts
+        # the symmetric omission as a complete result.
+        self.script = self.base / "r3.py"
+        self.script.write_bytes(subprocess.check_output(
+            ["git", "show", f"{R3_BASELINE}:"
+                            "c/campaigns/c32_02a/offline_analysis.py"], cwd=ROOT))
+        run, data, report = self.run_cli()
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(data["status"], "complete")
+        self.assertNotIn("completeness", data)
+        # The R4 gate refuses the same evidence.
+        self.script = HERE / "offline_analysis.py"
+        run, data, report = self.run_cli()
+        self.assert_gate_refusal(run, data, report,
+                                 f"request_id={rid} declared grouped_calls=40")
+
+    def test_selfconsistent_fixture_passes_gate_but_publication_refused(self):
+        # Synthetic fixture integrity is not native authenticity: a disposable
+        # fixture rewritten to be internally self-consistent passes the gate
+        # and the CLI, but publication remains anchored to the frozen native
+        # evidence and refuses regeneration from the fixture. The last call
+        # identity of a request is deleted so the remaining identities stay
+        # contiguous at 1..grouped_calls, satisfying the full observer contract.
+        rid, cid = next(key for key in self.matched_identities() if key[1] == 40)
+        self.delete_call_identity(rid, cid)
+
+        def rewrite(obs):
+            obs["call_count"] = len(obs["calls"])
+            for p in obs["prefills"]:
+                if p["request_id"] == rid:
+                    p["grouped_calls"] -= 1
+                    p["recorded_calls"] -= 1
+        self.mutate(rewrite, "A1")
+        self.mutate(rewrite, "B1")
+        run, data, report = self.run_cli()
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(data["status"], "complete")
+        self.assertEqual(data["completeness"]["status"], "verified")
+        archive = self.base / "anchor-archive"
+        archive.mkdir()
+        sentinel = archive / "offline_analysis_results.json"
+        sentinel.write_text("preserved")
+        committed_before = (HERE / "offline_analysis_results.json").read_bytes()
+        with self.assertRaisesRegex(ValueError,
+                                    "not the authorized native evidence"):
+            P.qualify(self.evidence, archive, regenerate=True)
+        self.assertEqual(sentinel.read_text(), "preserved")
+        self.assertEqual(list(archive.iterdir()), [sentinel])
+        self.assertEqual((HERE / "offline_analysis_results.json").read_bytes(),
+                         committed_before)
 
 
 if __name__ == "__main__":
