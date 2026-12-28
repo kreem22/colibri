@@ -3,7 +3,7 @@
 **Version:** 1.0 | **Created:** 2026-12-28
 **Status:** Proposed clean-slate research master; documentation only. Research execution awaits owner authorization.
 **Repository:** `kreem22/colibri` | Authorized experimental branch: `exp/c31-01-cooperative-prefill`
-**Inherited technical checkpoint:** `501bf3ba05219416e01cc0e2322a019b107dc7a4` (C32-03A-R2, independently accepted for model-free scope)
+**Inherited technical checkpoint:** `501bf3ba05219416e01cc0e2322a019b107dc7a4` (C32-03A-R2, independently accepted within its model-free qualification scope)
 **Owner:** Shilajit | **Scope:** Colibri architectural research, primarily Apple Silicon M4 and Qwen3.6-35B-A3B UD-IQ2_XXS.
 
 ## 0. Navigation, continuity and backtracking
@@ -22,12 +22,12 @@ This master changes how we select future research, not what historical evidence 
 | [C32-03A observation contract](../experiments/C32_03A_OBSERVATION_CONTRACT.md) | Meaning and limitations of canonical per-group timing |
 | [C32-03B proposed campaign](../experiments/C32_03A_CAMPAIGN.md) | Preserved proposed experiment, not executed or authorized |
 
-The protected fork main remains `0a5504a1dc64f86fcd0fe7db298b0448c730e7e6`. References to original checkout, upstream origin and past worktree locations are historical; verify actual state in every assigned session. No resets, cleans, stashes, destructive synchronizations or engine changes are authorized by this document.
+Fork `main` remains `0a5504a1dc64f86fcd0fe7db298b0448c730e7e6` and is unprotected; protected upstream `origin/main` is `250de8cee0a18a2fb5c4fb6ce5cf5a0d8532b5ca`. References to original checkout, upstream origin and past worktree locations are historical; verify actual state in every assigned session. No resets, cleans, stashes, destructive synchronizations or engine changes are authorized by this document.
 
 ### Prior findings we must not forget
 
 - The observed selected-pair policy is economically NO-GO within its tested scope and 1% direct-savings hurdle. C32-02B-R1 does **not** invalidate all broader cooperation. Uniform-coverage sensitivities are hypothetical in either direction.
-- C32-03A is accepted for model-free infrastructure only; real-model prefill, Metal path, multithreaded timing, observer overhead and cooperative profitability remain unqualified. C32-03B is held pending portfolio ranking; its proposed one persistent observer-on launch plus one separately authorized observer-off launch remains available.
+- C32-03A-R2 is independently accepted within its model-free qualification scope only; real-model prefill, Metal path, multithreaded timing, observer overhead and cooperative profitability remain unqualified. C32-03B remains on hold pending CPRP portfolio evaluation; its proposed one persistent observer-on launch plus one separately authorized observer-off launch remains unexecuted and unauthorized.
 - The predecessor C25 MTP test was negative despite reported 92.4% draft acceptance (pinned plan records 11.28 tok/s OFF versus 9.70 ON). High acceptance alone is not profitability. C26 found no new IQ2 fused/decode-once kernel advantage in its tested shapes. C27/C28 long-context attention SGEMV/NEON gates were negative. Preserve all scoped conclusions; a distinct algorithm or regime may merit a new test, never a blind rerun.
 - Historical C32-02B standalone source-anchor tests fail on newer engine line numbers; immutable-origin replay and separately mapped current-source anchors are distinct qualifications. Do not rewrite historical manifests to make evolving documentation match.
 
@@ -246,7 +246,8 @@ At each assignment: consult this master and canonical handover, verify authorize
 
 - Current technical checkpoint: `501bf3ba05219416e01cc0e2322a019b107dc7a4`.
 - New master introduced as a documentation-only successor; old roadmap remains navigable.
-- C32-03B: held, proposed only, not canceled, no inference authorization.
+- C32-03A-R2: independently accepted within its model-free qualification scope only.
+- C32-03B: on hold pending CPRP portfolio evaluation; proposed only, not canceled, no inference authorization.
 - Next eligible assignment after explicit owner instruction: **CPRP-01**, broad model-free source and evidence research.
 - No model launches, Metal dispatches, engine edits or qualification experiments performed to create this document.
 - No calculated probability rankings or new benchmark claims in this master. The initial research-interest ordering reflects preliminary external research and targeted source review, not completed CPRP-01.

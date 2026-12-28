@@ -1,5 +1,7 @@
 # Colibri session handover
 
+**Research roadmap:** [CPRP master roadmap](../plans/COLIBRI_CPRP_MASTER_ROADMAP.md) (documentation-only; no research execution authorization).
+
 ## C32-03A-R2 — Native observation integrity and production-scale readiness — review PENDING
 
 Strictly offline corrective engineering and model-free qualification; zero
