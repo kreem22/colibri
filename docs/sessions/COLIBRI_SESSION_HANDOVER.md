@@ -49,9 +49,14 @@ main changes, no C33 or HY work.
   results, qualification evidence and historical research document are
   preserved unchanged. Source/test corrections are under
   `c/campaigns/c32_02b/`.
-- Publication remains pending final remote fast-forward and preservation
-  verification. Then STOP for independent C32-02B-Q review; no self-acceptance
-  or further roadmap work.
+- R1 source/evidence revision `2ac50ad7256f90f7f00825d7a387089719436d10`
+  was published as a verified fast-forward to
+  `fork/exp/c31-01-cooperative-prefill`. The protected
+  `fork/main` remained `0a5504a1dc64f86fcd0fe7db298b0448c730e7e6`.
+  This handover and the R1 checksum manifest receive a follow-up publication
+  solely to record the final verification; verify its remote HEAD before stop.
+- Then STOP for independent C32-02B-Q review; no self-acceptance or further
+  roadmap work.
 
 ## C32-02B — within-call cooperative coverage and economic ceiling — review PENDING
 
