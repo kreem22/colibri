@@ -1,0 +1,47 @@
+{
+  "calls": 400,
+  "dist": {
+    "cache_slot": 297
+  },
+  "groups": 67640,
+  "population": 340,
+  "populations": {
+    "exploratory": {
+      "expert_groups": 680,
+      "matched": 340,
+      "paired": 340,
+      "rows": 7474,
+      "selected_rows": 1040096,
+      "totals": {
+        "pair": [
+          627664000,
+          490238000
+        ],
+        "selected_call": [
+          68006713000,
+          65059125000
+        ]
+      }
+    },
+    "frozen": {
+      "expert_groups": 86,
+      "matched": 43,
+      "paired": 43,
+      "rows": 938,
+      "selected_rows": 184848,
+      "totals": {
+        "pair": [
+          67014000,
+          57359000
+        ],
+        "selected_call": [
+          10064302000,
+          10040148000
+        ]
+      }
+    }
+  },
+  "routed": 1168640,
+  "unmatched": 297,
+  "wall": 121467384000
+}

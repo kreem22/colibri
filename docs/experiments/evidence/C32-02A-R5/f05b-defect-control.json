@@ -1,0 +1,16 @@
+{
+  "baseline": "48098cfeb7aea743373374b50f66c5f71d7f0496",
+  "defect": "F05-B publication anchoring read expected digests from the derived result being regenerated",
+  "forged_inventory": {
+    "input_sha256": {
+      "A0/request_map.json": "f871035b9a06390ab98e9f73dbd74a20d282e3699eb92b450eee04b112f592fc"
+    }
+  },
+  "mutation": "mutated B1/observer.json while A0/request_map.json stayed genuine",
+  "r4_anchor_accepts_forged_inventory": true,
+  "r4_defect_reproduced": true,
+  "r5_anchor_refuses": true,
+  "r5_closure_demonstrated": true,
+  "r5_qualify_refuses": true,
+  "r5_targets_preserved": true
+}

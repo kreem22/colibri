@@ -1,0 +1,14 @@
+{
+  "all_identical": true,
+  "compared_against": "docs/experiments/evidence/C32-02A-R4/published/offline_analysis_results.json",
+  "note": "The R5 gate and authority change only refusal behaviour and publication anchoring; every published economic section is byte-identical in value.",
+  "r3_to_r4_economic_sections_identical": true,
+  "sections": {
+    "counts": true,
+    "f01": true,
+    "f02": true,
+    "f03": true,
+    "input_sha256": true,
+    "source_records": true
+  }
+}

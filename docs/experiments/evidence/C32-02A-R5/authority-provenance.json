@@ -1,0 +1,25 @@
+{
+  "authority": "c/campaigns/c32_02a/NATIVE_EVIDENCE_AUTHORITY.json",
+  "authority_agrees": true,
+  "derivation": {
+    "command": "cd docs/experiments/evidence/C32-01B/live && shasum -a 256 A0/request_map.json A1/observer.json A1/request_map.json B0/request_map.json B1/identity.json B1/observer.json B1/request_map.json",
+    "cross_checked_against": [
+      "docs/experiments/evidence/C32-02A-R4/published/offline_analysis_results.json (input_sha256)",
+      "c/campaigns/c32_02a/offline_analysis_results.json (input_sha256)"
+    ],
+    "evidence_commit": "48098cfeb7aea743373374b50f66c5f71d7f0496",
+    "method": "shasum -a 256 over the committed C32-01B live evidence files; derived independently of any C32-02A derived result"
+  },
+  "frozen_equals_committed_native_bytes": true,
+  "frozen_equals_r4_publication_record": true,
+  "inputs": {
+    "A0/request_map.json": "f871035b9a06390ab98e9f73dbd74a20d282e3699eb92b450eee04b112f592fc",
+    "A1/observer.json": "2662460083c728c955bf9ad589f286f175946c075a09bf1a629626df4f9faa84",
+    "A1/request_map.json": "f871035b9a06390ab98e9f73dbd74a20d282e3699eb92b450eee04b112f592fc",
+    "B0/request_map.json": "f871035b9a06390ab98e9f73dbd74a20d282e3699eb92b450eee04b112f592fc",
+    "B1/identity.json": "006060fa5da0ecacafd485d33922634b8e539cf6270ad036bb7368fa4deda923",
+    "B1/observer.json": "189610dd0066934e6c299d9ae90a846959cddd9612bbfe84c7acca166aa28889",
+    "B1/request_map.json": "f871035b9a06390ab98e9f73dbd74a20d282e3699eb92b450eee04b112f592fc"
+  },
+  "schema": 1
+}

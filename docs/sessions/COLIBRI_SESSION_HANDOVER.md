@@ -1,6 +1,67 @@
 # Colibri session handover
 
-## C32-02A-R4 continuation — review PENDING
+## C32-02A-R5 continuation — review PENDING
+
+This scoped continuation supersedes the historical resume card **only for the
+authorized C32 offline workstream**; the R4/R3 continuations and all C30E
+history below are retained.
+
+- Engineer: Qwen, model
+  `b24f1655-12d1-441e-b6ae-e8ab5cfc46b7/qwen/qwen4-35b-a3b`, GitHub Copilot
+  App harness (actual identities declared per assignment).
+- Baseline / actual remote HEAD at entry:
+  `48098cfeb7aea743373374b50f66c5f71d7f0496` (R4 publication revision) on
+  `fork/exp/c31-01-cooperative-prefill`; publication target only, never
+  `main` (protected `0a5504a1dc64f86fcd0fe7db298b0448c730e7e6`).
+- Work resumed in the authorized isolated detached worktree
+  `/Users/creemac/colibri/c32-02a-r3-isolated` at the exact baseline. The
+  original checkout is preserved (HEAD `9c2c6644`); during the session four
+  untracked entries changed from **external brewer-daemon activity only**
+  (documented in
+  [`original-checkout-note.txt`](../experiments/evidence/C32-02A-R5/original-checkout-note.txt)),
+  no colibri tracked file changed, and the final before/after comparison is
+  identical (1,637 untracked leaves / 5,585,876,295 bytes). Do not
+  synchronize the original checkout.
+- Independent review had reproduced the complete R4 output byte-for-byte from
+  all seven authentic native inputs and confirmed the symmetric-deletion and
+  incomplete-prefill defects closed. R5 closes the two remaining defects:
+  - **F05-A**: the R4 gate counted `incomplete_call_records` without emitting
+    a violation, so an `incomplete=true` (or missing-indicator) call still
+    yielded `complete`/exit 0. The R5 gate now emits an explicit violation
+    citing the offending `(request_id, call_id)` identities; counters and
+    refusals agree. Reproduced against the **exact R4 baseline commit** and
+    closure demonstrated (`f05a-defect-control.json`).
+  - **F05-B**: R4 publication anchoring read expected digests from the derived
+    result being regenerated (circular authority), so a forged single-entry
+    inventory authorized regeneration against a mutated `B1/observer.json`.
+    R5 replaces this with the frozen
+    [`NATIVE_EVIDENCE_AUTHORITY.json`](../../c/campaigns/c32_02a/NATIVE_EVIDENCE_AUTHORITY.json):
+    the exact seven required native input identities and digests, derived once
+    by `shasum -a 256` over the committed C32-01B live evidence at `48098cfe`,
+    cross-checked against the R4 published and current results
+    (`authority-provenance.json`). Missing/additional/malformed inventories,
+    missing or mutated evidence, and derived results that disagree with the
+    authority are all refused; regeneration never rewrites the authority.
+    Defect reproduced and closure demonstrated (`f05b-defect-control.json`).
+- All economic results are unchanged versus the R4 publication
+  (`economics-unchanged.json`: input digests, source records, counts,
+  F01–F03 identical). Status/exit contracts 0/1/2 preserved. 54/54 tests
+  pass: all 48 R4 tests retained + 6 new R5 controls. Native evidence
+  112/112 byte-preserved, manifest 114/114 verified. Zero inference launches,
+  zero Metal dispatches, no kernel/native-evidence/protected-main changes, no
+  C32-02B work.
+- Current authoritative archive:
+  [`C32-02A-R5/published`](../experiments/evidence/C32-02A-R5/published/);
+  the R4/R3 archives are preserved unchanged as history. The
+  [R5 report](../experiments/evidence/C32-02A-R5/REPORT.md) records both
+  defects, the frozen authority provenance, executed commands, negative
+  controls and Q01–Q12 evidence. [Regeneration procedure](../../c/campaigns/c32_02a/README.md)
+  documents the gate, authority anchoring and lifecycle.
+- Review remains **PENDING**, not independently accepted. Stop after R5
+  publication. Next: **independent review**. Retain the isolated worktree and
+  the original checkout; C32-02B remains unauthorized. No self-acceptance.
+
+## C32-02A-R4 continuation — review PENDING (historical)
 
 This scoped continuation supersedes the historical resume card **only for the
 authorized C32 offline workstream**; the R3 continuation and all C30E history

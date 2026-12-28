@@ -1,0 +1,19 @@
+{
+  "baseline": "48098cfeb7aea743373374b50f66c5f71d7f0496",
+  "defect": "F05-A incomplete call counted (incomplete_call_records) without a completeness violation",
+  "mutation": "set incomplete=true on strictly matched selected B1 call request_id=2 call_id=2",
+  "r4_completeness": "verified",
+  "r4_defect_reproduced": true,
+  "r4_exit": 0,
+  "r4_incomplete_call_records": 1,
+  "r4_status": "complete",
+  "r4_violations": [],
+  "r5_closure_demonstrated": true,
+  "r5_completeness": "violations",
+  "r5_exit": 2,
+  "r5_incomplete_call_records": 1,
+  "r5_status": "insufficient_evidence",
+  "r5_violations": [
+    "B1: 1 call record(s) with incomplete indicator != false (true or missing): [(2, 2)]"
+  ]
+}

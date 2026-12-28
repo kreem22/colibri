@@ -1,0 +1,12 @@
+{
+  "baseline": "0f0c23546628733f41cfed71b413372202960940",
+  "defect": "F05 symmetric record omissions invisible to union-based matching",
+  "mutation": "deleted strictly matched call identity request_id=2 call_id=2 from both arms, retaining declared 40-call metadata",
+  "r3_defect_reproduced": true,
+  "r3_exit": 0,
+  "r3_status": "complete",
+  "r5_closure_demonstrated": true,
+  "r5_completeness": "violations",
+  "r5_exit": 2,
+  "r5_status": "insufficient_evidence"
+}

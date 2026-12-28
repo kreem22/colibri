@@ -221,6 +221,7 @@ def completeness_gate(arm, obs, measured_ids):
     seen_call_ids = set()
     duplicate_call = []
     incomplete_calls = 0
+    incomplete_keys = []
     for r in calls:
         rid, cid = r.get("request_id"), r.get("call_id")
         key = (rid, cid)
@@ -229,10 +230,19 @@ def completeness_gate(arm, obs, measured_ids):
             continue
         seen_call_ids.add(key)
         observed[rid].append(cid)
+        # F05-A: a call-level incomplete indicator that is not explicitly
+        # false (true or missing) is a completeness violation, not merely a
+        # diagnostic counter; the cited count always equals the counter.
         if r.get("incomplete") is not False:
             incomplete_calls += 1
+            incomplete_keys.append(key)
     for key in sorted(set(duplicate_call), key=repr):
         violations.append(f"{arm}: duplicate call identity {key}")
+    if incomplete_calls:
+        violations.append(
+            f"{arm}: {incomplete_calls} call record(s) with incomplete "
+            f"indicator != false (true or missing): "
+            f"{sorted(set(incomplete_keys), key=repr)[:8]}")
     for rid in sorted(set(grouped) | set(observed), key=repr):
         if rid not in grouped:
             violations.append(f"{arm}: request_id={rid!r} has "

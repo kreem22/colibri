@@ -1,8 +1,11 @@
-"""R3/R4: independent record arithmetic against the real CLI, including R2
-controls, R4 completeness-gate negative controls, the R3 F05 defect
-demonstration, and the publication native-evidence anchor control."""
+"""R3/R4/R5: independent record arithmetic against the real CLI, including
+R2 controls, R4 completeness-gate negative controls, the R3/R4 defect
+demonstrations (F05 symmetric omission; F05-A incomplete-call enforcement;
+F05-B independent native-evidence authority), and the R5 publication
+authority controls."""
 import collections
 import copy
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -21,6 +24,11 @@ BASELINE = "9c2c6644b1a9512e4fcaa5b6f16b80fa96882427"
 # omissions (independently confirmed defect F05). Used only by the
 # defect-demonstration control to execute the pre-R4 production code.
 R3_BASELINE = "0f0c23546628733f41cfed71b413372202960940"
+# The exact R4 commit whose gate counted incomplete calls without a
+# violation (F05-A) and whose publication anchoring derived the expected
+# digests from the mutable derived result being regenerated (F05-B). Used
+# only by the R5 defect-demonstration controls.
+R4_BASELINE = "48098cfeb7aea743373374b50f66c5f71d7f0496"
 # Independently transcribed frozen contract, not imported from production.
 FIELDS = ("observer_schema layer forward_width d_dim i_dim selected_experts "
           "selected_widths pair_rows routed_rows cache_observed cache_pre_resident "
@@ -562,6 +570,166 @@ class ProductionTest(unittest.TestCase):
         self.assertEqual(list(archive.iterdir()), [sentinel])
         self.assertEqual((HERE / "offline_analysis_results.json").read_bytes(),
                          committed_before)
+
+    # --- R5 negative controls: F05-A incomplete-call enforcement -----------
+    def set_incomplete(self, rid, cid, value):
+        """F05-A fixture: set the per-call incomplete indicator of one B1
+        call; value=None deletes the indicator entirely."""
+        path = self.evidence / "B1/observer.json"
+        obs = json.loads(path.read_text())
+        for r in obs["calls"]:
+            if (r["request_id"], r["call_id"]) == (rid, cid):
+                if value is None:
+                    del r["incomplete"]
+                else:
+                    r["incomplete"] = value
+                break
+        else:
+            self.fail(f"call identity {(rid, cid)} not found in B1 observer")
+        path.write_text(json.dumps(obs))
+
+    def assert_incomplete_refusal(self, run, data, report, rid, cid):
+        self.assert_gate_refusal(run, data, report,
+                                 "incomplete indicator != false")
+        violations = " ".join(data["completeness"]["violations"])
+        # Diagnostic counters and the refusal reason agree: the cited count
+        # is exactly the counter and names the offending identity.
+        self.assertIn(f"B1: 1 call record(s) with incomplete indicator "
+                      f"!= false", violations)
+        self.assertIn(str((rid, cid)), violations)
+        arms = data["completeness"]["arms"]
+        self.assertEqual(arms["B1"]["incomplete_call_records"], 1)
+        self.assertEqual(arms["A1"]["incomplete_call_records"], 0)
+
+    def test_incomplete_call_true_refused(self):
+        selected = set(self.selected_identities())
+        rid, cid = next(key for key in self.matched_identities() if key in selected)
+        self.set_incomplete(rid, cid, True)
+        run, data, report = self.run_cli()
+        self.assert_incomplete_refusal(run, data, report, rid, cid)
+
+    def test_missing_incomplete_indicator_refused(self):
+        selected = set(self.selected_identities())
+        rid, cid = next(key for key in self.matched_identities() if key in selected)
+        self.set_incomplete(rid, cid, None)
+        run, data, report = self.run_cli()
+        self.assert_incomplete_refusal(run, data, report, rid, cid)
+
+    # --- R5 controls: F05-B independent native-evidence authority ----------
+    def write_authority(self, doc, name="authority.json"):
+        path = self.base / name
+        path.write_text(json.dumps(doc))
+        return path
+
+    def test_authority_inventory_controls(self):
+        frozen = json.loads(P.AUTHORITY.read_text())
+        # The exact F05-B finding: an incomplete inventory containing only
+        # A0/request_map.json.
+        incomplete = self.write_authority(
+            {"schema": 1, "inputs": {"A0/request_map.json":
+                                     frozen["inputs"]["A0/request_map.json"]}},
+            "incomplete-authority.json")
+        with self.assertRaisesRegex(ValueError, "inventory missing="):
+            P.anchor(NATIVE, incomplete)
+        # Additional entries are rejected as well.
+        extra = self.write_authority({"schema": 1, "inputs": dict(
+            frozen["inputs"], **{"B1/extra.json":
+                                 frozen["inputs"]["B1/observer.json"]})},
+            "extra-authority.json")
+        with self.assertRaisesRegex(ValueError, "additional="):
+            P.anchor(NATIVE, extra)
+        # Malformed digests (non-hex, uppercase, wrong length, non-string).
+        for i, bad in enumerate(("not-a-digest", "F" * 64, "0" * 63, 12345)):
+            malformed = self.write_authority({"schema": 1, "inputs": dict(
+                frozen["inputs"], **{"B1/identity.json": bad})},
+                f"malformed-{i}.json")
+            with self.assertRaisesRegex(ValueError, "malformed"):
+                P.anchor(NATIVE, malformed)
+        # An unreadable authority cannot authorize anything.
+        with self.assertRaisesRegex(ValueError, "unreadable"):
+            P.anchor(NATIVE, self.base / "absent-authority.json")
+        # Authentic authority still requires authentic bytes: a mutated
+        # on-disk evidence file is refused.
+        self.mutate(lambda obs: obs["calls"][0].update(incomplete=True))
+        with self.assertRaisesRegex(ValueError, "not the authorized native evidence"):
+            P.anchor(self.evidence)
+        # Missing evidence files are refused too.
+        with self.assertRaisesRegex(ValueError, "not the authorized native evidence"):
+            P.anchor(self.base / "absent-evidence")
+
+    def r4_publication(self):
+        """Load the exact published R4 publication module for defect control."""
+        source = subprocess.check_output(
+            ["git", "show", f"{R4_BASELINE}:c/campaigns/c32_02a/publication.py"],
+            cwd=ROOT)
+        path = self.base / "r4_publication.py"
+        path.write_bytes(source)
+        spec = importlib.util.spec_from_file_location("r4_publication", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def test_r4_baseline_anchor_accepts_forged_inventory_r5_refuses(self):
+        # Mutate B1/observer.json while A0/request_map.json stays genuine.
+        self.mutate(lambda obs: obs["calls"][0].update(cache_slot=[991, 992]))
+        r4 = self.r4_publication()
+        # The exact F05-B finding: the R4 "authority" was the derived result
+        # being regenerated; an inventory listing only A0/request_map.json
+        # cannot observe the mutation and was accepted (exit 0 regeneration).
+        forged = {"input_sha256": {"A0/request_map.json":
+                                   r4.digest(NATIVE / "A0/request_map.json")}}
+        forged_path = self.base / "forged-results.json"
+        forged_path.write_text(json.dumps(forged))
+        self.assertIsNone(r4.anchor(self.evidence, forged_path))
+        # R5 refuses the mutated evidence against the frozen authority...
+        with self.assertRaisesRegex(ValueError,
+                                    "not the authorized native evidence"):
+            P.anchor(self.evidence)
+        # ...and refuses the same self-serving inventory as an authority.
+        r5_forged = self.write_authority(
+            {"schema": 1, "inputs": forged["input_sha256"]}, "r5-forged.json")
+        with self.assertRaisesRegex(ValueError, "inventory missing="):
+            P.anchor(self.evidence, r5_forged)
+
+    def test_authentic_native_evidence_authority_accepted(self):
+        # The frozen authority accepts the authentic native evidence and
+        # authorizes exactly the seven required input identities.
+        inputs = P.anchor(NATIVE)
+        self.assertEqual(sorted(inputs), sorted(P.REQUIRED_INPUTS))
+        self.assertEqual(inputs, json.loads(P.AUTHORITY.read_text())["inputs"])
+        for name, expected in inputs.items():
+            self.assertEqual(P.digest(NATIVE / name), expected)
+
+    def test_anchor_refusal_preserves_publication_targets(self):
+        # A structurally complete but non-native fixture passes the gate and
+        # the CLI (exit 0, complete), yet the frozen authority refuses
+        # regeneration and every existing target stays byte-identical.
+        self.mutate(lambda obs: obs["calls"][0].update(nonempty_groups=
+            obs["calls"][0]["nonempty_groups"] + 1))
+        run, data, report = self.run_cli()
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(data["status"], "complete")
+        self.assertEqual(data["completeness"]["status"], "verified")
+        archive = self.base / "authority-archive"
+        archive.mkdir()
+        committed = archive / "offline_analysis_results.json"
+        report_copy = archive / "offline_analysis_report.txt"
+        committed.write_bytes((HERE / "offline_analysis_results.json").read_bytes())
+        report_copy.write_bytes(b"unrelated target\n")
+        results_before = (HERE / "offline_analysis_results.json").read_bytes()
+        report_before = (HERE / "offline_analysis_report.txt").read_bytes()
+        authority_before = P.AUTHORITY.read_bytes()
+        with self.assertRaisesRegex(ValueError,
+                                    "not the authorized native evidence"):
+            P.qualify(self.evidence, archive, regenerate=True)
+        self.assertEqual(committed.read_bytes(), results_before)
+        self.assertEqual(report_copy.read_bytes(), b"unrelated target\n")
+        self.assertEqual((HERE / "offline_analysis_results.json").read_bytes(),
+                         results_before)
+        self.assertEqual((HERE / "offline_analysis_report.txt").read_bytes(),
+                         report_before)
+        # Regeneration never rewrites its own evidence authority.
+        self.assertEqual(P.AUTHORITY.read_bytes(), authority_before)
 
 
 if __name__ == "__main__":

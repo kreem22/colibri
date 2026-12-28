@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""R4 read-only entry/publication checks, including original untracked byte hashes."""
+"""R5 read-only entry/publication checks, including original untracked byte hashes."""
 import argparse
 import hashlib
 import json
@@ -11,8 +11,8 @@ ROOT = Path(__file__).resolve().parents[3]
 ORIGINAL = Path("/Users/creemac/colibri/colibri")
 TEMP = Path("/private/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/opencode")
 BASELINE = "9c2c6644b1a9512e4fcaa5b6f16b80fa96882427"
-# R3 publication revision: the authorized remote HEAD at R4 entry.
-R3_REMOTE = "0f0c23546628733f41cfed71b413372202960940"
+# R4 publication revision: the authorized remote HEAD at R5 entry.
+R4_REMOTE = "48098cfeb7aea743373374b50f66c5f71d7f0496"
 MAIN = "0a5504a1dc64f86fcd0fe7db298b0448c730e7e6"
 
 
@@ -22,15 +22,15 @@ def git(*args, cwd=ROOT):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--expected-remote", default=R3_REMOTE)
+    parser.add_argument("--expected-remote", default=R4_REMOTE)
     parser.add_argument("--output", type=Path,
-                        default=ROOT / "docs/experiments/evidence/C32-02A-R4/environment.json")
+                        default=ROOT / "docs/experiments/evidence/C32-02A-R5/environment.json")
     args = parser.parse_args()
-    before_status = (TEMP / "c32-r4-original-status-before.txt").read_bytes()
+    before_status = (TEMP / "c32-r5-original-status-before.txt").read_bytes()
     after_status = git("status", "--porcelain=v1", "--untracked-files=all", cwd=ORIGINAL)
     if before_status != after_status:
         raise ValueError("original working-tree status changed")
-    before = json.loads((TEMP / "c32-r4-original-untracked-before.json").read_text())
+    before = json.loads((TEMP / "c32-r5-original-untracked-before.json").read_text())
     after = {}
     for name in filter(None, git("ls-files", "--others", "--exclude-standard", "-z",
                                 cwd=ORIGINAL).decode().split("\0")):
@@ -62,6 +62,7 @@ def main():
     untracked = git("ls-files", "--others", "--exclude-standard").decode().splitlines()
     allowed = ("c/campaigns/c32_02a/", "docs/experiments/evidence/C32-02A-R3/",
                "docs/experiments/evidence/C32-02A-R4/",
+               "docs/experiments/evidence/C32-02A-R5/",
                "docs/sessions/COLIBRI_SESSION_HANDOVER.md")
     if any(not name.startswith(allowed) for name in changed + untracked):
         raise ValueError("out-of-scope tracked source change")

@@ -1,8 +1,12 @@
-# C32-02A-R4 offline reconciliation
+# C32-02A-R5 offline reconciliation
 
 Review: **PENDING**. No independent acceptance; no C32-02B authorization.
-R4 adds the native evidence completeness gate closing independently confirmed
-defect F05; all R3 economic results are unchanged.
+R5 closes the two remaining independently confirmed defects, F05-A (an
+`incomplete=true` call was counted but never violated, so an incomplete call
+could still yield `complete` and exit 0) and F05-B (publication anchoring read
+expected digests from the derived result being regenerated, so a mutated input
+with a self-consistent result could authorize its own publication); all
+authentic-data economic results are unchanged.
 
 From the repository root, using only Python's standard library:
 
@@ -22,28 +26,40 @@ Equal field counts or valid checksums alone are insufficient. Input content
 digests bind the result to all seven consumed native files. Absolute checkout
 paths and wall-clock execution timestamps are not result identity.
 
-The committed current result/report live here. The authoritative R4 archive is
-`docs/experiments/evidence/C32-02A-R4/published/`; it supersedes the R3 archive,
-which is preserved unchanged as history. Both R4 copies are regenerated together.
+The committed current result/report live here. The authoritative R5 archive is
+`docs/experiments/evidence/C32-02A-R5/published/`; it supersedes the R4 and R3
+archives, which are preserved unchanged as history. Both R5 copies are
+regenerated together.
 Historical external `Colibri-Research-Archive/C32-02A/` and `C32-02A-R2/` are
 preserved, superseded historical records, **not current publication candidates**.
-Their stale JSON and checksum-valid R2 publication must not be used as R3/R4
+Their stale JSON and checksum-valid R2 publication must not be used as R3/R4/R5
 results. The R3 report inventories all affected artifacts and superseding
 evidence; the R4 report documents the F05 defect, the completeness gate and its
-qualification.
+qualification; the R5 report documents the F05-A/F05-B defects, the frozen
+native-evidence authority and their qualification.
 
-Publication is additionally **anchored to the authorized native evidence**:
-before any target is written, `publication.py` re-hashes the actual evidence
-files and compares them against the `input_sha256` digests recorded in the
-committed result. Regeneration from a synthetic or mutated fixture is refused
-even when that fixture is fully self-consistent and passes the completeness
-gate. Fixture integrity is never evidence authenticity.
+Publication is additionally **anchored to an independently frozen native
+evidence authority**: `c/campaigns/c32_02a/NATIVE_EVIDENCE_AUTHORITY.json`
+lists the exact seven required native input identities and their SHA-256
+digests, derived once from the authorized campaign evidence and cross-checked
+against the published R4 and current results digests (see
+`docs/experiments/evidence/C32-02A-R5/authority-provenance.json`). Before any
+target is written, `publication.py` validates that inventory (unreadable,
+malformed, missing, additional or non-hex entries are refused) and compares
+the digests of the **actually consumed** input bytes against it, and also
+requires the fresh result's `input_sha256` to equal the frozen authority.
+Authorization is never derived from the mutable economic result being
+regenerated, a regenerated archive, or a fixture; a modified derived result
+cannot authorize changed native evidence, and regeneration never rewrites its
+own evidence authority. Regeneration from a synthetic or mutated fixture is
+refused even when that fixture is fully self-consistent and passes the
+completeness gate. Fixture integrity is never evidence authenticity.
 
 Manifests are relative to their containing directory and exclude themselves:
 
 ```sh
 (cd c/campaigns/c32_02a && shasum -a 256 -c SHA256SUMS.corrected)
-(cd docs/experiments/evidence/C32-02A-R4/published && shasum -a 256 -c SHA256SUMS)
+(cd docs/experiments/evidence/C32-02A-R5/published && shasum -a 256 -c SHA256SUMS)
 (cd docs/experiments/evidence/C32-01B && shasum -a 256 -c SHA256SUMS.corrected)
 ```
 
@@ -63,8 +79,12 @@ between two observation populations:
 - prefill completion `complete is True`, `dropped_calls == 0`, unique integer
   request identities covering all 12 declared prefill requests;
 - all required measured requests present (missing measured evidence refuses);
-- call-level `incomplete` indicators and duplicate `(request_id, call_id)`
-  identities counted and refused;
+- every call record's `incomplete` indicator is exactly `false`: a record with
+  `incomplete=true` **or a missing indicator** emits an explicit violation
+  citing the offending `(request_id, call_id)` identities (F05-A closure — the
+  per-arm `incomplete_call_records` counter and the violation list always
+  agree);
+- duplicate `(request_id, call_id)` identities counted and refused;
 - every call attached to its request's prefill summary.
 
 A clean gate records `completeness.status: verified` with per-arm summaries.
@@ -116,25 +136,28 @@ explicit source facts, not record-derived economic assumptions.
 
 ## Qualification
 
-All 38 R3 tests are retained unchanged (22 unit + 16 production-path). Ten
-additional R4 tests (48 total) exercise the completeness gate through the
-production CLI: symmetric deletion of a strictly matched selected call,
-symmetric deletion of a non-selected call, declared-vs-actual count
-disagreement (both directions), incomplete prefill, nonzero dropped calls,
-duplicate prefill identity, missing required measured-request evidence,
-publication refusal preserving existing targets, the R3-baseline defect
-demonstration vs R4 closure on the same disposable evidence, and a fully
-self-consistent synthetic fixture that passes the gate but is refused by the
-native-evidence anchor.
+All 48 R4 tests are retained unchanged. Six additional R5 tests (54 total)
+exercise the two closures through the production path: an `incomplete=true`
+measured call and a missing `incomplete` indicator each refuse publication
+with the violation citing the exact call identity and consistent counters;
+authority-inventory controls (the exact F05-B incomplete single-entry
+inventory, additional entries, malformed digests, absent authority, mutated
+and absent evidence); the R4-baseline anchor accepting a forged self-derived
+inventory while R5 refuses it; authentic native evidence accepted against the
+frozen authority; and publication refusal leaving all existing targets and the
+authority file byte-identical.
 
-Negative controls execute the exact R2 production script and the exact R3
-production script from baseline Git objects against disposable copies of
-committed native records. The same independent metadata and lifecycle
-assertions fail for R2 (R3) and pass for R3 (R4). Qualification saves the
-actual R2 traceback/metadata discrepancy, the F05 defect reproduction and
-closure, economics-unchanged comparison against the R3 publication, byte-by-byte
-native preservation, and full test output under
-`docs/experiments/evidence/C32-02A-R4/`.
+Negative controls execute the exact R2 production script, the exact R3
+production script and the exact R4 production script from baseline Git objects
+against disposable copies of committed native records. The same independent
+metadata and lifecycle assertions fail for R2 (R3) (R4) and pass for R3 (R4)
+(R5). Qualification saves the actual R2 traceback/metadata discrepancy, the
+F05 defect reproduction and closure, the F05-A incomplete-call reproduction
+against exact R4 source and its R5 closure, the F05-B forged-inventory
+reproduction against exact R4 source and its R5 closure by the frozen
+authority, authority-provenance agreement, economics-unchanged comparison
+against the R4 publication, byte-by-byte native preservation, and full test
+output under `docs/experiments/evidence/C32-02A-R5/`.
 
 No inference executable, model, Metal dispatch, service, native campaign runner,
 or kernel is executed by these commands. Do not run general model/oracle suites

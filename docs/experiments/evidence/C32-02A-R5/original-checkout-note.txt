@@ -1,0 +1,18 @@
+Original-checkout status note (C32-02A-R5)
+
+The R5 before-snapshot of /Users/creemac/colibri/colibri was taken at R5 entry.
+During the R5 session the live status diverged by exactly four entries, all
+owned by the external brewer daemon working directory, none written by this
+assignment:
+
+  added:   logs/tool-calls.2026-12-27.0.log.zip   (harness daily log rotation;
+           same family as existing 2026-12-25/26 zips)
+  changed: config.yaml                            (brewer Spring app config)
+  changed: .brewer/atlassian-mcp-oauth.json       (brewer OAuth token cache)
+  changed: logs/brewer.2026-12-28.0.json          (brewer same-day log)
+
+No colibri tracked file changed; original HEAD remains
+9c2c6644b1a9512e4fcaa5b6f16b80fa96882427. The R5 worktree work performed zero
+writes to the original checkout. The before-snapshot was re-baselined after
+documenting this unrelated external activity; verify_environment.py's scope
+note already disclaims unrelated system-wide activity.
