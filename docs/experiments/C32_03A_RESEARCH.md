@@ -58,15 +58,62 @@ Implemented under `c/campaigns/c32_03a/`:
   groups (union; no double counting), selected vs unselected candidate
   cost distribution, and conservative opportunity bounds under the
   one-attempt-per-call policy.
-* `structural_paths.json` — versioned source-path inventory (54
+* `structural_paths.json` — versioned source-path inventory (57
   entries).
 * `fixtures/structural.json`, `fixtures/observed.json` — deterministic
   model-free fixtures.
 * `test_observer.py`, `test_offline_analysis.py` — model-free
   qualification suite (Q01-Q15 with negative controls).
 
-No engine source file was modified; no model launch and no Metal
+## A03-R1 — Native observation integration (C32-03A-R1)
+
+R1 adds the opt-in native path that C32-03A-A03 required. The engine
+(`c/qwen36.c`) extends the existing `COLI_C32_ECON_OBS=1` observer
+(disabled by default) to emit versioned `colibri-c32-03a-native-v1`
+JSONL records (`call`, `group`, `candidate`, `prefill`) to stderr:
+request/call/expert identities, layer, canonical position, routed
+width, actual canonical per-group wall intervals, grouped-call and
+prefill intervals, structural candidate identities with group
+associations, observed selection and attempt status (separate from
+structural compatibility), and recorded/expected/dropped capacity
+counters. Computational kernels, selection, cooperation policy,
+cache behaviour and accumulation order are not changed.
+`c/campaigns/c32_03a/native_records.py` consumes these records only;
+it derives candidates, selection and attempts from the native
+stream, never from guessed eligibility. No model launch and no Metal
 dispatch was performed.
+
+## A03-R1 — Integrity corrections
+
+* F02: exact request, grouped-call and expert-group reconciliation in
+  both directions; missing prefill and orphan call/prefill/group
+  records are rejected.
+* F03: canonical sibling intervals must be sequential and contained
+  in their parent; `allow_concurrent` reports summed work separately
+  from elapsed-union coverage, which never exceeds 100%.
+* F04: capacity overflow, absent canonical intervals or
+  source-reported incompleteness make the observation incomplete;
+  `analyze()` then returns `status: partial_diagnostic` with no
+  economic results.
+
+## Qualification scope (F05)
+
+Established by the native model-free harness
+(`c/tests/qual_c32_03a_native.c`, normal and ASan/UBSan builds,
+`Q36_GQ_ZC` 0 and 1): the disabled observer records nothing; observed
+canonical output is byte-identical to the unobserved reference; native
+structure (groups, widths, candidates, selected pair) is cross-checked
+against the engine's own counters; cooperative-completed and refused
+scenarios and capacity overflow are exercised natively.
+
+NOT established (unqualified): real-model prefill behaviour, Metal
+paths (harness built without `COLI_METAL`), multithreaded production
+timing and observer overhead, cross-host invariance, and any
+cooperative profitability. The Python fixtures are synthetic and are
+not native evidence; the earlier claims of native noninterference
+from a disabled Python parser, selection invariance from a synthetic
+model, and accumulation preservation from fixture immutability are
+withdrawn.
 
 ## A04 — Candidate cost and eligibility boundaries
 
@@ -108,7 +155,7 @@ interval escape, zero-length expert interval, missing call wall,
 missing timing field, capacity overflow, disabled observer, and
 fixture mutation.
 
-Result: 33/33 model-free tests pass. A successful model-free result
+Result (original): 33/33 model-free tests pass; R1 total: 69/69 (see evidence C32-03A-R1). A successful model-free result
 does not establish live observer overhead, real-model profitability or
 production noninterference.
 

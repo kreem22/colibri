@@ -54,4 +54,13 @@ New files only; no existing engine source file was modified.
 * Model-free qualification: 33/33 tests pass (negative controls
   included).
 * Accepted C32 evidence checksums unchanged.
-* No engine source file modified (all changes are new files).
+* R1 supersedes the original statement "no engine source file modified":
+  `c/qwen36.c` now carries the opt-in (default-off) native C32-03A
+  record producer under `COLI_C32_ECON_OBS=1`; `c/tests/qual_c32_econ.c`
+  gained a `C32_ECON_MAIN_NAME` rename hook only. No kernel, selection,
+  cooperation-policy, cache or accumulation change.
+* New R1 files: `native_records.py`, `test_native.py`,
+  `test_r1_integrity.py`, `c/tests/qual_c32_03a_native.c`,
+  `c/tests/run_c32_03a_native.sh`, evidence `C32-03A-R1/`.
+* Model-free qualification (R1): 69/69 Python tests plus native harness
+  in four configurations. Zero inference, zero Metal dispatches.

@@ -1,0 +1,6 @@
+PASS clang normal qual_c32_03a_native.c
+PASS clang fail-fast ASan/UBSan qual_c32_03a_native.c
+PASS normal native fixture Q36_GQ_ZC=0
+PASS ASan/UBSan native fixture Q36_GQ_ZC=0
+PASS normal native fixture Q36_GQ_ZC=1
+PASS ASan/UBSan native fixture Q36_GQ_ZC=1

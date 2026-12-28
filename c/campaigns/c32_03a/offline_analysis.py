@@ -31,10 +31,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import observer as O
 
 SCHEMA_ANALYSIS = "colibri-c32-03a-analysis-v1"
-ANALYTICS_VERSION = "c32-03a-r1"
+ANALYTICS_VERSION = "c32-03a-r1.1"
 
 # Accepted baseline and authorized branch (entry protocol).
-BASELINE = "e14a528d3136538e43b812ebb24c63da2fc8e470"
+BASELINE = "7815dbabac38378e6d79dada428891affa44c6a1"
 BRANCH = "exp/c31-01-cooperative-prefill"
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -73,6 +73,22 @@ def group_cost_distribution(observation):
     return rows
 
 
+def interval_union_ns(intervals):
+    """Elapsed-time union length of (start, end) intervals."""
+    total = 0
+    cur_s = cur_e = None
+    for start, end in sorted(intervals):
+        if cur_e is None or start > cur_e:
+            if cur_e is not None:
+                total += cur_e - cur_s
+            cur_s, cur_e = start, end
+        elif end > cur_e:
+            cur_e = end
+    if cur_e is not None:
+        total += cur_e - cur_s
+    return total
+
+
 def candidate_associated_coverage(observation):
     """Share of whole-prefill elapsed time attributable to candidate-associated groups.
 
@@ -91,14 +107,21 @@ def candidate_associated_coverage(observation):
     for rid in sorted(observation.prefill_walls):
         prefill_start, prefill_end = observation.prefill_walls[rid]
         prefill_wall = prefill_end - prefill_start
-        associated_wall = 0
-        for group in groups_by_request.get(rid, []):
-            if (group.request_id, group.call_id, group.expert) in member_keys:
-                associated_wall += group.wall_ns
-        share = (associated_wall / prefill_wall) if prefill_wall > 0 else O.CLASS_UNKNOWN
+        members = [g for g in groups_by_request.get(rid, [])
+                   if (g.request_id, g.call_id, g.expert) in member_keys]
+        # Summed work duration is reported separately from elapsed union
+        # coverage; only the clipped union is a share of elapsed time.
+        work_sum = sum(g.wall_ns for g in members)
+        elapsed = interval_union_ns(
+            [(max(g.start_ns, prefill_start), min(g.end_ns, prefill_end))
+             for g in members if g.end_ns > prefill_start and g.start_ns < prefill_end])
+        share = (elapsed / prefill_wall) if prefill_wall > 0 else O.CLASS_UNKNOWN
+        if share != O.CLASS_UNKNOWN and share > 1.0:
+            raise O.ObservationError("elapsed coverage exceeds 100%% for request %d" % rid)
         rows[rid] = {
             "prefill_wall_ns": prefill_wall,
-            "candidate_associated_wall_ns": associated_wall,
+            "candidate_associated_wall_ns": elapsed,
+            "candidate_associated_work_sum_ns": work_sum,
             "share": share,
             "class": O.CLASS_MEASURED,
         }
@@ -181,12 +204,29 @@ def opportunity_bounds(observation):
 
 
 def analyze(observation):
+    if not observation.complete:
+        return {
+            "schema": SCHEMA_ANALYSIS,
+            "analytics_version": ANALYTICS_VERSION,
+            "assignment": "C32-03A", "revision": "R1",
+            "offline": True,
+            "status": "partial_diagnostic",
+            "complete_economic_results": False,
+            "incomplete_reasons": list(observation.incomplete_reasons),
+            "overflow": list(observation.overflow),
+            "baseline": BASELINE,
+            "branch": BRANCH,
+            "retained_group_count": len(observation.groups),
+            "retained_association_count": len(observation.associations),
+            "class": O.CLASS_UNKNOWN,
+        }
     result = {
         "schema": SCHEMA_ANALYSIS,
         "analytics_version": ANALYTICS_VERSION,
-        "assignment": "C32-03A",
+        "assignment": "C32-03A", "revision": "R1",
         "offline": True,
         "status": "complete",
+        "complete_economic_results": True,
         "baseline": BASELINE,
         "branch": BRANCH,
         "groups": group_cost_distribution(observation),
@@ -208,7 +248,6 @@ def run(repo=REPO, structural=None, observed=None, out=None, log=None):
     spec = O.load_json(struct_path)
     model = O.build_structural_model(spec)
     observed_data = O.load_observed(obs_path)
-    obs_experts = O.validate_observed(observed_data, model)
     config = O.ObserverConfig(enabled=True)
     observation = O.Observer(config=config).observe(struct_path, obs_path)
     result = analyze(observation)
@@ -220,7 +259,7 @@ def run(repo=REPO, structural=None, observed=None, out=None, log=None):
             handle.write(text)
     if log is not None:
         with open(log, "a", encoding="utf-8") as handle:
-            handle.write("status: complete\n")
+            handle.write("status: %s\n" % result["status"])
     return result
 
 

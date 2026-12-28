@@ -259,8 +259,16 @@ class ObsExpert(object):
         self.end_ns = end_ns
 
     @property
+    def available(self):
+        return self.start_ns is not None
+
+    @property
     def wall_ns(self):
-        return self.end_ns - self.start_ns
+        return self.end_ns - self.start_ns if self.available else None
+
+
+STATUS_CANONICAL = "canonical"
+STATUS_NOT_CANONICAL = "not_canonical_executed"
 
 
 def load_observed(path):
@@ -274,7 +282,9 @@ def load_observed(path):
     _require(isinstance(requests, list), "requests must be a list")
     _require(isinstance(calls, list), "calls must be a list")
     _require(isinstance(experts, list), "experts must be a list")
-    return {"requests": requests, "calls": calls, "experts": experts}
+    return {"requests": requests, "calls": calls, "experts": experts,
+            "complete": data.get("complete", True),
+            "incomplete_reasons": list(data.get("incomplete_reasons", []))}
 
 
 def _check_interval(start, end, positive, message):
@@ -284,41 +294,61 @@ def _check_interval(start, end, positive, message):
         _require(end > start, message)
 
 
-def validate_observed(observed, model):
+def _check_sequential(intervals, what, allow_concurrent):
+    """Sorted sibling intervals must not overlap unless concurrency is
+    explicitly declared legitimate."""
+    if allow_concurrent:
+        return
+    ordered = sorted(intervals)
+    for prev, nxt in zip(ordered, ordered[1:]):
+        _require(prev[1] <= nxt[0], "%s: overlapping sibling intervals" % what)
+
+
+def validate_observed(observed, model, allow_concurrent=False):
     """Cross-validate observed records against the structural model.
 
-    Rejects duplicate or missing group identities, identity mismatches and
-    invalid timing intervals.  Returns a list of ObsExpert objects.
+    Requires exact request, grouped-call and expert-group coverage in both
+    directions (no missing and no orphan records), unique identities, valid
+    intervals, parent containment and, unless ``allow_concurrent`` is set,
+    canonical sequential timing among siblings.  Returns ObsExpert objects.
     """
     call_map = model.call_map()
-    request_ids = set()
+    expected_requests = set(c.request_id for c in model.calls)
+    request_spans = {}
     for raw in observed["requests"]:
         rid = _int_field(raw, "request_id", "request record needs request_id")
-        _require(rid not in request_ids, "duplicate request identity %d" % rid)
-        request_ids.add(rid)
+        _require(rid not in request_spans, "duplicate request identity %d" % rid)
         span = _get(raw, "prefill_wall_ns", "request %d needs prefill_wall_ns" % rid)
         _require(isinstance(span, list) and len(span) == 2,
                  "request %d needs a 2-element interval" % rid)
         _check_interval(span[0], span[1], False,
                          "request %d has invalid prefill_wall_ns" % rid)
-    seen_calls = set()
+        request_spans[rid] = (span[0], span[1])
+    for rid in sorted(expected_requests - set(request_spans)):
+        raise ObservationError("missing prefill record for request %d" % rid)
+    for rid in sorted(set(request_spans) - expected_requests):
+        raise ObservationError("orphan prefill record for request %d" % rid)
+    call_spans = {}
     for raw in observed["calls"]:
         rid = _int_field(raw, "request_id", "call record needs request_id")
         cid = _int_field(raw, "call_id", "call record needs call_id")
-        _require((rid, cid) not in seen_calls, "duplicate call identity (%d,%d)" % (rid, cid))
-        seen_calls.add((rid, cid))
+        key = (rid, cid)
+        _require(key not in call_spans, "duplicate call identity (%d,%d)" % key)
+        _require(key in call_map,
+                 "observed call (%d,%d) is not in the structural model" % key)
+        _require(rid in request_spans,
+                 "grouped call (%d,%d) has no parent prefill record" % key)
+        span = _get(raw, "grouped_call_wall_ns",
+                     "call (%d,%d) needs grouped_call_wall_ns" % key)
+        _require(isinstance(span, list) and len(span) == 2,
+                 "call (%d,%d) needs a 2-element interval" % key)
+        _check_interval(span[0], span[1], False,
+                         "call (%d,%d) has invalid grouped_call_wall_ns" % key)
+        call_spans[key] = (span[0], span[1])
     for call in model.calls:
-        _require((call.request_id, call.call_id) in seen_calls,
+        _require((call.request_id, call.call_id) in call_spans,
                  "missing grouped-call record for call (%d,%d)"
                  % (call.request_id, call.call_id))
-        _require((rid, cid) in call_map,
-                 "observed call (%d,%d) is not in the structural model" % (rid, cid))
-        span = _get(raw, "grouped_call_wall_ns",
-                     "call (%d,%d) needs grouped_call_wall_ns" % (rid, cid))
-        _require(isinstance(span, list) and len(span) == 2,
-                 "call (%d,%d) needs a 2-element interval" % (rid, cid))
-        _check_interval(span[0], span[1], False,
-                         "call (%d,%d) has invalid grouped_call_wall_ns" % (rid, cid))
     seen_experts = set()
     obs_experts = []
     per_call = {}
@@ -340,38 +370,41 @@ def validate_observed(observed, model):
                  "expert %d position mismatch" % expert)
         _require(spec[0].width == _int_field(raw, "width", "expert %d needs width" % expert),
                  "expert %d width mismatch" % expert)
-        span = _get(raw, "timing_ns", "expert %d needs timing_ns" % expert)
-        _require(isinstance(span, list) and len(span) == 2,
-                 "expert %d needs a 2-element interval" % expert)
-        _check_interval(span[0], span[1], True, "expert %d has invalid timing_ns" % expert)
-        ex = ObsExpert(rid, cid, call.layer, expert, spec[0].position, spec[0].width,
-                       span[0], span[1])
+        status = raw.get("status", STATUS_CANONICAL)
+        _require(status in (STATUS_CANONICAL, STATUS_NOT_CANONICAL),
+                 "expert %d has unknown status %r" % (expert, status))
+        if status == STATUS_NOT_CANONICAL:
+            _require(raw.get("timing_ns") is None,
+                     "expert %d: non-canonical group must not carry a canonical interval" % expert)
+            ex = ObsExpert(rid, cid, call.layer, expert, spec[0].position, spec[0].width,
+                           None, None)
+        else:
+            span = _get(raw, "timing_ns", "expert %d needs timing_ns" % expert)
+            _require(isinstance(span, list) and len(span) == 2,
+                     "expert %d needs a 2-element interval" % expert)
+            _check_interval(span[0], span[1], True, "expert %d has invalid timing_ns" % expert)
+            ex = ObsExpert(rid, cid, call.layer, expert, spec[0].position, spec[0].width,
+                           span[0], span[1])
         obs_experts.append(ex)
         per_call.setdefault(key, []).append(ex)
-    # every structural expert must have exactly one observed record
     for call in model.calls:
         for spec in call.experts:
             _require((call.request_id, call.call_id, spec.expert) in seen_experts,
                      "missing observed group identity (%d,%d,%d)"
                      % (call.request_id, call.call_id, spec.expert))
-    # interval containment
-    for raw in observed["calls"]:
-        rid = raw["request_id"]
-        cid = raw["call_id"]
-        span = raw["grouped_call_wall_ns"]
-        for ex in per_call.get((rid, cid), []):
-            _require(span[0] <= ex.start_ns and ex.end_ns <= span[1],
+    for key, cspan in call_spans.items():
+        timed = [ex for ex in per_call.get(key, []) if ex.available]
+        for ex in timed:
+            _require(cspan[0] <= ex.start_ns and ex.end_ns <= cspan[1],
                      "expert %d interval escapes grouped-call parent" % ex.expert)
-    for raw in observed["requests"]:
-        rid = raw["request_id"]
-        span = raw["prefill_wall_ns"]
-        for raw_call in observed["calls"]:
-            if raw_call["request_id"] != rid:
-                continue
-            cspan = raw_call["grouped_call_wall_ns"]
-            _require(span[0] <= cspan[0] and cspan[1] <= span[1],
-                     "grouped call (%d,%d) interval escapes prefill parent"
-                     % (rid, raw_call["call_id"]))
+        _check_sequential([(ex.start_ns, ex.end_ns) for ex in timed],
+                          "call (%d,%d) expert groups" % key, allow_concurrent)
+        rspan = request_spans[key[0]]
+        _require(rspan[0] <= cspan[0] and cspan[1] <= rspan[1],
+                 "grouped call (%d,%d) interval escapes prefill parent" % key)
+    for rid in request_spans:
+        _check_sequential([s for (r, _c), s in call_spans.items() if r == rid],
+                          "request %d grouped calls" % rid, allow_concurrent)
     return obs_experts
 
 
@@ -389,10 +422,18 @@ class GroupRecord(object):
         self.width = ex.width
         self.start_ns = ex.start_ns
         self.end_ns = ex.end_ns
+        self.available = ex.available
         self.wall_ns = ex.wall_ns
 
 
 class CandidateAssociation(object):
+    """Association of a structural candidate with retained observed groups.
+
+    ``groups`` maps each member expert to its retained group or ``None``
+    when that evidence was not retained or has no canonical interval; such
+    an association is explicitly unavailable (``cost_ns`` is ``None``).
+    """
+
     def __init__(self, call, cand, group_map):
         self.call = call
         self.cand = cand
@@ -403,19 +444,21 @@ class CandidateAssociation(object):
         self.selected = cand.selected
         self.groups = {}
         for expert in (cand.e1, cand.e2):
-            self.groups[expert] = group_map[(call.request_id, call.call_id, expert)]
+            self.groups[expert] = group_map.get((call.request_id, call.call_id, expert))
         self.member_ids = []
         for expert in (cand.e1, cand.e2):
             if expert not in self.member_ids:
                 self.member_ids.append(expert)
-        self.cost_ns = sum(self.groups[e].wall_ns for e in self.member_ids)
+        self.available = all(g is not None and g.available for g in self.groups.values())
+        self.cost_ns = (sum(self.groups[e].wall_ns for e in self.member_ids)
+                        if self.available else None)
 
 
-def build_associations(model, obs_experts):
-    """Associate each structural candidate with its observed expert groups."""
+def build_associations(model, groups):
+    """Associate each structural candidate with its retained group records."""
     group_map = {}
-    for ex in obs_experts:
-        group_map[(ex.request_id, ex.call_id, ex.expert)] = ex
+    for g in groups:
+        group_map[(g.request_id, g.call_id, g.expert)] = g
     associations = []
     for call in model.calls:
         for cand in call.candidates:
@@ -436,24 +479,33 @@ class ObserverConfig(object):
 
 
 class Observation(object):
+    """Observation result.
+
+    ``complete`` is True only when every expected record was observed, no
+    capacity overflow occurred and no group lacks a canonical interval.
+    An incomplete observation is a diagnostic partial record and must not
+    authorize complete economic results.
+    """
+
     def __init__(self, model, groups, associations, overflow, capacity,
-                 prefill_walls=None):
+                 prefill_walls=None, incomplete_reasons=None, call_walls=None):
         self.model = model
         self.groups = groups
         self.associations = associations
         self.overflow = overflow
         self.capacity = capacity
         self.prefill_walls = prefill_walls if prefill_walls is not None else {}
+        self.call_walls = call_walls if call_walls is not None else {}
+        self.incomplete_reasons = list(incomplete_reasons or [])
+        if overflow:
+            self.incomplete_reasons.append("capacity overflow: %d entries" % len(overflow))
+        if any(not g.available for g in groups):
+            self.incomplete_reasons.append("group without canonical interval")
+        self.complete = not self.incomplete_reasons
 
 
 class Observer(object):
-    """Opt-in observation facade.
-
-    The default constructor leaves the observer disabled: no structural
-    inventory validation, no record ingestion and no association happens
-    unless ``enable()`` is called or ``ObserverConfig(enabled=True)`` is
-    used.
-    """
+    """Opt-in observation facade (disabled by default)."""
 
     def __init__(self, config=None):
         if config is None:
@@ -470,35 +522,50 @@ class Observer(object):
     def enabled(self):
         return self._enabled
 
-    def observe(self, structural_path, observed_path):
+    def observe(self, structural_path, observed_path, allow_concurrent=False):
         if not self._enabled:
             raise ObservationError("observer is disabled")
         if not os.path.isfile(structural_path):
             raise ObservationError("structural path file missing: %s" % structural_path)
         if not os.path.isfile(observed_path):
             raise ObservationError("observed record file missing: %s" % observed_path)
-        spec = load_json(structural_path)
-        model = build_structural_model(spec)
-        observed = load_observed(observed_path)
-        obs_experts = validate_observed(observed, model)
+        model = build_structural_model(load_json(structural_path))
+        return self.observe_model(model, load_observed(observed_path),
+                                  allow_concurrent=allow_concurrent)
+
+    def observe_model(self, model, observed, allow_concurrent=False):
+        if not self._enabled:
+            raise ObservationError("observer is disabled")
+        obs_experts = validate_observed(observed, model, allow_concurrent=allow_concurrent)
         groups = [GroupRecord(ex) for ex in obs_experts]
-        associations = build_associations(model, obs_experts)
         overflow = list(self._overflow)
-        prefill_walls = {}
-        for raw in observed["requests"]:
-            span = raw["prefill_wall_ns"]
-            prefill_walls[raw["request_id"]] = (span[0], span[1])
         if len(groups) > self.config.max_records:
             overflow.extend(sorted(
-                "%d/%d" % (g.request_id, g.expert) for g in groups[self.config.max_records:]))
+                "%d/%d" % (g.request_id, g.expert)
+                for g in groups[self.config.max_records:]))
             groups = groups[:self.config.max_records]
+        total_candidates = sum(len(c.candidates) for c in model.calls)
+        associations = build_associations(model, groups)
         if len(associations) > self.config.max_candidates:
             overflow.extend(sorted(
                 "cand/%d/%d" % (a.request_id, a.e1)
                 for a in associations[self.config.max_candidates:]))
             associations = associations[:self.config.max_candidates]
+        _require(len(associations) <= total_candidates, "association count invariant")
+        prefill_walls = {}
+        for raw in observed["requests"]:
+            span = raw["prefill_wall_ns"]
+            prefill_walls[raw["request_id"]] = (span[0], span[1])
+        call_walls = {}
+        for raw in observed["calls"]:
+            span = raw["grouped_call_wall_ns"]
+            call_walls[(raw["request_id"], raw["call_id"])] = (span[0], span[1])
+        reasons = []
+        if not observed.get("complete", True):
+            reasons.extend(observed.get("incomplete_reasons") or ["source reports incomplete"])
         return Observation(model, groups, associations, overflow, self.config,
-                           prefill_walls=prefill_walls)
+                           prefill_walls=prefill_walls, incomplete_reasons=reasons,
+                           call_walls=call_walls)
 
 
 def observe(structural_path, observed_path, config=None):

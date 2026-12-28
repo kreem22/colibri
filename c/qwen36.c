@@ -8136,7 +8136,33 @@ struct C32EconRecord {
     C32EconSpan ordered_accumulation, scratch_release, ownership_release;
     C32EconSpan canonical_continuation, grouped_call_wall;
     C32EconSpan canonical_owner_release[2];
+    /* C32-03A-R1 native observation: index ranges into the group and
+     * candidate buffers; expected counts exceed recorded counts on overflow. */
+    unsigned grp_base, grp_recorded, grp_expected;
+    unsigned cand_base, cand_recorded, cand_expected;
 };
+#define C32_03A_NATIVE_SCHEMA "colibri-c32-03a-native-v1"
+#ifndef C32_03A_GROUP_CAPACITY
+#define C32_03A_GROUP_CAPACITY 32768
+#endif
+#ifndef C32_03A_CAND_CAPACITY
+#define C32_03A_CAND_CAPACITY 32768
+#endif
+/* status: 0 = not observed, 1 = canonical group interval, 2 = executed
+ * inside a completed cooperative pair (no canonical interval exists). */
+typedef struct {
+    uint64_t request_id, call_id;
+    int expert, position, width, status;
+    C32EconSpan span;
+} C32EconGroup;
+typedef struct {
+    uint64_t request_id, call_id;
+    int e1, e2, n1, n2, position;
+} C32EconCand;
+static C32EconGroup c32_econ_groups[C32_03A_GROUP_CAPACITY];
+static C32EconCand c32_econ_cands[C32_03A_CAND_CAPACITY];
+static unsigned c32_econ_group_count, c32_econ_group_total, c32_econ_group_dropped;
+static unsigned c32_econ_cand_count, c32_econ_cand_total, c32_econ_cand_dropped;
 static C32EconRecord c32_econ_calls[C32_ECON_CALL_CAPACITY];
 static unsigned c32_econ_call_count, c32_econ_call_dropped, c32_econ_call_total;
 static uint64_t c32_econ_request_id, c32_econ_next_request_id;
@@ -8191,6 +8217,8 @@ static void c32_econ_end(C32EconSpan *s) {
 static void c32_econ_request_begin(void) {
     if (!c32_econ_enabled()) return;
     c32_econ_call_count = c32_econ_call_dropped = c32_econ_call_total = 0;
+    c32_econ_group_count = c32_econ_group_total = c32_econ_group_dropped = 0;
+    c32_econ_cand_count = c32_econ_cand_total = c32_econ_cand_dropped = 0;
     c32_econ_prefill_start_ns = c32_econ_prefill_end_ns = 0;
     c32_econ_prefill_routed_rows = 0;
     c32_econ_prefill_incomplete = 0;
@@ -8221,6 +8249,94 @@ static C32EconRecord *c32_econ_call_begin(int layer, int S, int D, int I) {
     r->outcome = 0;
     c32_econ_start(&r->grouped_call_wall);
     return r;
+}
+static C32EconGroup *c32_econ_group_find(const C32EconRecord *r, int expert) {
+    for (unsigned i = 0; i < r->grp_recorded; i++)
+        if (c32_econ_groups[r->grp_base + i].expert == expert)
+            return &c32_econ_groups[r->grp_base + i];
+    return NULL;
+}
+static void c32_econ_group_done(C32EconRecord *r, int expert, uint64_t start_ns, uint64_t end_ns) {
+    C32EconGroup *g = c32_econ_group_find(r, expert);
+    if (!g || g->status) return;
+    g->span.start_ns = start_ns;
+    g->span.end_ns = end_ns;
+    g->status = 1;
+}
+static void c32_econ_group_cooperative(C32EconRecord *r, int expert) {
+    C32EconGroup *g = c32_econ_group_find(r, expert);
+    if (g && !g->status) g->status = 2;
+}
+static void c32_03a_emit(void) {
+    for (unsigned i = 0; i < c32_econ_call_count; i++) {
+        const C32EconRecord *r = &c32_econ_calls[i];
+        static const char *const attempt[] = {"none", "not_attempted", "completed",
+                                              "refused", "failed"};
+        fprintf(stderr,
+                "{\"schema\":\"%s\",\"kind\":\"call\",\"request_id\":%llu,"
+                "\"call_id\":%llu,\"layer\":%d,\"forward_width\":%d,"
+                "\"d_dim\":%d,\"i_dim\":%d,\"routed_rows\":%d,"
+                "\"nonempty_groups\":%d,\"candidate_count\":%d,"
+                "\"selected\":%s,\"selected_e1\":%d,\"selected_e2\":%d,"
+                "\"selected_position\":%d,\"selection_observer_only\":%s,"
+                "\"attempt\":\"%s\",\"grouped_call_wall_ns\":[%llu,%llu],"
+                "\"groups_expected\":%u,\"groups_recorded\":%u,"
+                "\"candidates_expected\":%u,\"candidates_recorded\":%u,"
+                "\"incomplete\":%s}\n",
+                C32_03A_NATIVE_SCHEMA, (unsigned long long)r->request_id,
+                (unsigned long long)r->call_id, r->layer, r->forward_width,
+                r->d_dim, r->i_dim, r->routed_rows, r->nonempty_groups,
+                r->candidate_count, r->selected_e1 >= 0 ? "true" : "false",
+                r->selected_e1, r->selected_e2, r->selected_position,
+                r->selection_observer_only ? "true" : "false",
+                attempt[r->outcome >= 0 && r->outcome <= 4 ? r->outcome : 0],
+                (unsigned long long)r->grouped_call_wall.start_ns,
+                (unsigned long long)r->grouped_call_wall.end_ns,
+                r->grp_expected, r->grp_recorded, r->cand_expected, r->cand_recorded,
+                r->incomplete ? "true" : "false");
+        for (unsigned k = 0; k < r->grp_recorded; k++) {
+            const C32EconGroup *g = &c32_econ_groups[r->grp_base + k];
+            fprintf(stderr,
+                    "{\"schema\":\"%s\",\"kind\":\"group\",\"request_id\":%llu,"
+                    "\"call_id\":%llu,\"expert\":%d,\"position\":%d,\"width\":%d,"
+                    "\"status\":\"%s\",\"timing_ns\":",
+                    C32_03A_NATIVE_SCHEMA, (unsigned long long)g->request_id,
+                    (unsigned long long)g->call_id, g->expert, g->position, g->width,
+                    g->status == 1 ? "canonical" :
+                    g->status == 2 ? "cooperative_completed" : "not_observed");
+            if (g->status == 1)
+                fprintf(stderr, "[%llu,%llu]}\n", (unsigned long long)g->span.start_ns,
+                        (unsigned long long)g->span.end_ns);
+            else fprintf(stderr, "null}\n");
+        }
+        for (unsigned k = 0; k < r->cand_recorded; k++) {
+            const C32EconCand *c = &c32_econ_cands[r->cand_base + k];
+            fprintf(stderr,
+                    "{\"schema\":\"%s\",\"kind\":\"candidate\",\"request_id\":%llu,"
+                    "\"call_id\":%llu,\"e1\":%d,\"e2\":%d,\"n1\":%d,\"n2\":%d,"
+                    "\"position\":%d,\"selected\":%s}\n",
+                    C32_03A_NATIVE_SCHEMA, (unsigned long long)c->request_id,
+                    (unsigned long long)c->call_id, c->e1, c->e2, c->n1, c->n2,
+                    c->position,
+                    (r->selected_e1 == c->e1 && r->selected_e2 == c->e2) ? "true" : "false");
+        }
+    }
+    fprintf(stderr,
+            "{\"schema\":\"%s\",\"kind\":\"prefill\",\"request_id\":%llu,"
+            "\"prefill_wall_ns\":[%llu,%llu],\"grouped_calls\":%u,"
+            "\"recorded_calls\":%u,\"dropped_calls\":%u,"
+            "\"groups_total\":%u,\"groups_recorded\":%u,\"groups_dropped\":%u,"
+            "\"candidates_total\":%u,\"candidates_recorded\":%u,"
+            "\"candidates_dropped\":%u,\"complete\":%s}\n",
+            C32_03A_NATIVE_SCHEMA, (unsigned long long)c32_econ_request_id,
+            (unsigned long long)c32_econ_prefill_start_ns,
+            (unsigned long long)c32_econ_prefill_end_ns,
+            c32_econ_call_total, c32_econ_call_count, c32_econ_call_dropped,
+            c32_econ_group_total, c32_econ_group_count, c32_econ_group_dropped,
+            c32_econ_cand_total, c32_econ_cand_count, c32_econ_cand_dropped,
+            (!c32_econ_prefill_incomplete && !c32_econ_call_dropped &&
+             !c32_econ_group_dropped && !c32_econ_cand_dropped &&
+             c32_econ_prefill_end_ns > c32_econ_prefill_start_ns) ? "true" : "false");
 }
 static void c32_econ_emit_prefill(void) {
     for (unsigned i = 0; i < c32_econ_call_count; i++) {
@@ -8345,6 +8461,7 @@ static void c32_econ_emit_prefill(void) {
             (unsigned long long)c32_econ_prefill_routed_rows,
             (!c32_econ_prefill_incomplete && !c32_econ_call_dropped &&
              c32_econ_prefill_end_ns > c32_econ_prefill_start_ns) ? "true" : "false");
+    c32_03a_emit();
     fflush(stderr);
     c32_econ_prefill_reported = 1;
 }
@@ -9184,6 +9301,45 @@ static C31PairSelection c31_select_adjacent_pair(Model *m, int layer, int D, int
     return selected;
 }
 
+/* C32-03A-R1: observation-only structural registration.  Records every
+ * nonempty expert group and every adjacent shape-compatible candidate of
+ * this grouped call using the engine's own predicate.  Reads cnt and the
+ * layer geometry; changes no selection, admission, cache or accumulation. */
+static void c32_econ_register_structure(C32EconRecord *r, Model *m, int layer,
+                                        int D, int I, const int *cnt) {
+    const GqExp *gx = m->gqx ? &m->gqx[layer] : NULL;
+    r->grp_base = c32_econ_group_count;
+    r->cand_base = c32_econ_cand_count;
+    int previous = -1, previous_n = 0, position = 0;
+    for (int e = 0; e < m->c.n_experts; e++) {
+        int n = cnt[e + 1] - cnt[e];
+        if (!n) continue;
+        r->grp_expected++;
+        c32_econ_group_total++;
+        if (c32_econ_group_count < C32_03A_GROUP_CAPACITY) {
+            C32EconGroup *g = &c32_econ_groups[c32_econ_group_count++];
+            memset(g, 0, sizeof *g);
+            g->request_id = r->request_id; g->call_id = r->call_id;
+            g->expert = e; g->position = position; g->width = n;
+            r->grp_recorded++;
+        } else c32_econ_group_dropped++;
+        if (previous >= 0 && c31_adjacent_shape_compatible(gx, D, I, previous_n, n)) {
+            r->cand_expected++;
+            c32_econ_cand_total++;
+            if (c32_econ_cand_count < C32_03A_CAND_CAPACITY) {
+                C32EconCand *c = &c32_econ_cands[c32_econ_cand_count++];
+                c->request_id = r->request_id; c->call_id = r->call_id;
+                c->e1 = previous; c->e2 = e; c->n1 = previous_n; c->n2 = n;
+                c->position = position - 1;
+                r->cand_recorded++;
+            } else c32_econ_cand_dropped++;
+        }
+        previous = e;
+        previous_n = n;
+        position++;
+    }
+}
+
 /* Recoverable experimental variant of slot_ensure_allocated. The canonical
  * slot_ensure_allocated keeps its fatal OOM behavior for every other caller.
  * Only called under g_pilot_mx for a slot this operation just reserved. */
@@ -9812,6 +9968,7 @@ static void moe_gq_run(Model *m, int layer, const float *x, int S, float *out, c
         c31_selection = c31_select_adjacent_pair(m, layer, D, I, cnt, 0);
         c32_econ_end(&econ->selection);
     }
+    if (econ) c32_econ_register_structure(econ, m, layer, D, I, cnt);
     if (econ) {
         econ->candidate_count = c31_selection.candidates;
         if (c31_selection.e1 >= 0) {
@@ -9859,8 +10016,12 @@ static void moe_gq_run(Model *m, int layer, const float *x, int S, float *out, c
                 else c31_diag.completed_later++;
             }
         }
-        if (c31_completed && (e == c31_e1 || e == c31_e2)) continue;
+        if (c31_completed && (e == c31_e1 || e == c31_e2)) {
+            if (econ) c32_econ_group_cooperative(econ, e);
+            continue;
+        }
         int n = cnt[e + 1] - cnt[e]; if (!n) continue;
+        const uint64_t c32_03a_t0 = econ ? c32_econ_now_ns() : 0;
         const int *tl = tok + cnt[e]; const float *wl = wt + cnt[e];
         int econ_side = -1;
         if (econ && !c31_adjacent && e == c31_selection.e1) {
@@ -10093,6 +10254,7 @@ static void moe_gq_run(Model *m, int layer, const float *x, int S, float *out, c
         if (econ_side >= 0) c32_econ_start(&econ->canonical_owner_release[econ_side]);
         slot_release(sl);
         if (econ_side >= 0) c32_econ_end(&econ->canonical_owner_release[econ_side]);
+        if (econ) c32_econ_group_done(econ, e, c32_03a_t0, c32_econ_now_ns());
         if (econ && e == c31_selection.e2) {
             c32_econ_end(&econ->pair_wall);
             if (econ->following_groups > 0)

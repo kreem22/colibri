@@ -7917,3 +7917,13 @@ The E3A preflight implementation was committed as `ad2f6e239bb84658819424205f0b8
 - Model-free negative controls on disposable artifacts: original-path vs isolated-path mismatch reproduced for all four arms; original ledger rejected in new context; non-fresh state refused; substituted executable refused; substituted backend changes digest; missing authority refused; preparation-only gates report `may_launch=false`, `process_created=false`, zero launches. No model process exists.
 - Publication: record `docs/experiments/C30E_E3B1C_R2_WORKING.md`, handover checkpoint, additive tool and sanitized evidence in `docs/experiments/evidence/C30E_E3B1C_R2/`; prior R1 negative evidence preserved and committed; no credentials, raw environments, private model paths or authority files committed. Protected source and accepted implementations unchanged. Final Arm A binding computed only after publication and reported in the STOP response; no HEAD advance thereafter. Authority NOT GRANTED; refreshes admission reported separately.
 - **Actual Colibri launches: ZERO. STOP for independent review and external PRODUCTION authority. No Arm A execution, no subsequent arms, no self-acceptance, no E4/E5/C31.**
+
+## C32-03A-R1 — Native cost observer integration and evidence integrity closure (2026-12-21)
+
+* Baseline `7815dbabac38378e6d79dada428891affa44c6a1`; branch `exp/c31-01-cooperative-prefill`. Review-Status: PENDING (stop for C32-03A-Q).
+* F01: opt-in native producer in `c/qwen36.c` under `COLI_C32_ECON_OBS=1` (schema `colibri-c32-03a-native-v1`); consumer `c/campaigns/c32_03a/native_records.py`; model-free native harness `c/tests/qual_c32_03a_native.c` via `c/tests/run_c32_03a_native.sh`.
+* F02/F03/F04: exact parent-child reconciliation, sequential timing with union-based coverage, overflow yields `partial_diagnostic`.
+* F05: claims narrowed; unqualified: real model, Metal, multithreaded production timing, overhead.
+* F06: C32-03B proposal revised (`docs/experiments/C32_03A_CAMPAIGN.md`); not executed.
+* F07 deficiency recorded: published commit `7815dbab` lacks the mandatory provenance trailers (only Co-authored-by) and a handover update. History is not rewritten; all R1 commits carry the full trailers.
+* Evidence: `docs/experiments/evidence/C32-03A-R1/` with `SHA256SUMS`. Zero inference launches, zero Metal dispatches.

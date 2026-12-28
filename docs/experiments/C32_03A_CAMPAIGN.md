@@ -1,98 +1,77 @@
 # C32-03A — Proposed Minimum C32-03B Measurement Campaign (prepared, not executed)
 
-Assignment: C32-03A
-Baseline: `e14a528d3136538e43b812ebb24c63da2fc8e470`
-Branch: `exp/c31-01-cooperative-prefill`
+Assignment: C32-03A (revised by C32-03A-R1)
+Baseline: `7815dbabac38378e6d79dada428891affa44c6a1`
 Mode: proposed only; no model launch, no Metal dispatch, no C32-03B execution
 Review-Status: PENDING
 
-This document proposes the smallest useful future campaign. It has not
-been executed and is not authorized.
+This is a proposal. It is not executed and not authorized.
 
-## 1. Campaign question set
+## 1. What canonical-only per-group timing can and cannot show
 
-1. How much canonical prefill elapsed time belongs to
-   candidate-associated expert groups?
-2. Are the currently selected pairs relatively expensive or
-   inexpensive?
-3. Could cost-aware selection under the existing one-attempt-per-call
-   constraint materially increase affected elapsed-time coverage?
-4. Which additional observations are required to estimate dynamic
-   eligibility?
-5. What measurement overhead or observer interference would
-   invalidate the result?
+Can support:
 
-## 2. Canonical-only observation first
+* Selected versus unselected structural candidate cost comparison
+  (every nonempty group executes canonically and is timed).
+* Conditional cost-weighted opportunity bounds under the existing
+  one-attempt-per-call policy, conditional on admission being granted.
 
-Canonical-only cost observation (per expert-group wall times and the
-whole-prefill wall, from the existing C32 economic observer records)
-answers question 1: it attributes elapsed time to candidate-associated
-groups without any cooperative execution. It does not answer
-questions 2-4, because unselected candidates are never executed and
-their cost is unknown.
+Cannot establish:
 
-## 3. Minimum useful request population
+* Dynamic admission (free slots, in-flight loads, busy slots, victim
+  feasibility) for unattempted candidates.
+* Actual cooperative profitability for any unattempted candidate;
+  cooperative cost is never measured when the canonical path runs.
 
-* Requests: 12 (same population convention as the accepted C32-01B
-  screening: 12 requests per arm).
-* Arms: 2 (observer-enabled, observer-control).
-* Total model requests: 24 (2 arms x 12 requests).
+Any statement about those requires a separate, separately authorized
+cooperative measurement and is out of scope here.
 
-Exact proposed budgets:
+## 2. Requests versus model launches
 
-* Model launches: 24 (2 arms x 12 requests), zero retries.
-* Inference requests: 24.
-* Observer-enabled condition: the C32-03A observation records must be
-  produced (candidate-to-group association, per-group wall times,
-  structural candidate enumeration from the source-path inventory).
-* Control condition: same requests without the new observation
-  records; existing C32 observer records remain available for
-  comparison.
-* Model-free qualification is already complete (33/33 tests); this
-  campaign adds live observation only and requires separate
-  authorization.
+A request is one prefill observed by the native record stream. A model
+launch is one process start with a model load. These are not equated.
+One launch can serve multiple sequential requests if the engine
+architecture supports it (the observer resets per request via
+`c32_econ_request_begin`); this must be confirmed by the C32-03A-Q
+reviewer before launch. Absent that confirmation, assume one launch per
+request.
 
-## 4. Required observations
+## 3. Minimum useful campaign
 
-* Per expert-group wall times for every nonempty expert of every
-  grouped call (canonical execution boundaries).
-* Whole-prefill wall per request.
-* Structural candidate enumeration per grouped call (adjacent pairs
-  passing the shape gate; first latched as selected).
-* Selected-pair cost (sum of the selected pair's member group walls)
-  and the selected-pair reduction versus the canonical execution.
-* Candidate-associated group share of the whole-prefill elapsed time.
-* Dynamic eligibility observations: cache residency/hit/miss/load
-  facts per expert, refusal reason codes, and the one-attempt-per-call
-  attempt status. These are required before any eligibility or
-  profitability conclusion.
+* Arm: single observer-enabled canonical arm
+  (`COLI_C32_ECON_OBS=1`, cooperation as in the accepted default). The
+  native model-free harness already shows disabled-path output equality;
+  an observer-disabled control is only needed to bound observer
+  overhead and is optional for the cost-share questions.
+* Requests: 12 distinct prompts (accepted C32-01B screening population
+  size), zero retries.
+* Launches: 12 if one request per launch; fewer only with the
+  architectural confirmation in section 2. Optional overhead control:
+  +12 observer-disabled requests/launches, only if overhead is itself
+  a decision criterion.
+* Budget cap: at most 12 launches (24 only if the optional control is
+  authorized). Metal dispatches: only those of the normal inference
+  path, none beyond it.
 
-## 5. Stopping criteria
+## 4. Required records and stopping criteria
 
-* The campaign stops when all 24 requests are complete or a request
-  fails, with the failure recorded (preserve negative evidence).
-* A request is usable only if its prefill record is complete
-  (`complete: true`, `dropped_calls == 0`) and all observed group
-  records reconcile with the structural inventory.
-* Analysis is published only if the structural path inventory still
-  validates at the campaign revision.
+* Native `colibri-c32-03a-native-v1` stream per request, consumed by
+  `native_records.py` with strict reconciliation.
+* A request is usable only if the observation is `complete`
+  (no overflow, no missing intervals); otherwise it is diagnostic and
+  excluded from economic results, and reported as such.
+* Stop on first failed request, preserving negative evidence.
+* Publish only if the structural path inventory still validates.
 
-## 6. Expected discriminatory value
+## 5. Decision value
 
-* Coverage: the share of whole-prefill elapsed time belonging to
-  candidate-associated groups.
-* Selected-pair relative cost: whether selected pairs are expensive
-  or inexpensive relative to unselected candidate opportunities.
-* Potential coverage increase under the one-attempt-per-call constraint:
-  a bound from the per-call maximum candidate cost (overlap-safe).
+* Share of prefill elapsed time in candidate-associated groups.
+* Selected versus unselected candidate cost distribution.
+* Conditional opportunity upper bound if cost-aware selection were
+  admitted under the one-attempt policy.
 
-## 7. Limitations and uncertainty
+## 6. Limitations
 
-* Canonical-only observation does not establish dynamic eligibility
-  or profitability of any cooperative attempt.
-* Timing on one host does not establish cross-host invariance.
-* Observer overhead and interference are unknown until a live
-  observer-enabled versus control comparison is measured; any
-  overhead difference invalidates the result.
-* This campaign is proposed only; no execution without independent
-  qualification and separate authorization.
+* Single host; observer overhead unmeasured unless the optional
+  control is run; results are conditional on admission.
+* No go/no-go on cooperation profitability can come from this campaign.

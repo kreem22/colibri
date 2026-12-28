@@ -719,6 +719,9 @@ static void test_r5_temporal_eviction_transition(void) {
     free(x); free(reference); free(canonical);
 }
 
+#ifdef C32_ECON_MAIN_NAME
+#define main C32_ECON_MAIN_NAME
+#endif
 int main(void) {
     printf("{\"kind\":\"c32_econ_qualification\",\"capacity\":%d}\n",
            C32_ECON_CALL_CAPACITY);

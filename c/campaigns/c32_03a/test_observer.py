@@ -32,7 +32,7 @@ FIXTURES = os.path.join(PACKAGE_DIR, "fixtures")
 STRUCTURAL = os.path.join(FIXTURES, "structural.json")
 OBSERVED = os.path.join(FIXTURES, "observed.json")
 
-BASELINE = "e14a528d3136538e43b812ebb24c63da2fc8e470"
+BASELINE = "7815dbabac38378e6d79dada428891affa44c6a1"
 BRANCH = "exp/c31-01-cooperative-prefill"
 
 

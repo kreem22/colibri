@@ -116,3 +116,22 @@ identity mismatch, invalid interval, interval escape) raise
 * Existing native evidence (C32-01B observer.json records, accepted
   C32-02A-R5 / C32-02B-R1 evidence) is read-only input and is
   preserved unchanged.
+
+## R1 addendum — native record interface and completeness lifecycle
+
+Schema `colibri-c32-03a-native-v1` (JSONL on stderr, only when
+`COLI_C32_ECON_OBS=1`). Kinds: `call` (request_id, call_id, layer,
+routed rows, nonempty_groups, candidate_count, groups/candidates
+recorded and expected, wall interval), `group` (identity, canonical
+position, width, status 0 not observed / 1 canonical / 2 cooperative
+completed, canonical interval), `candidate` (adjacent expert pair,
+member groups, selected flag, attempt status), `prefill` (request wall,
+totals, drop counters). Consumer: `native_records.py`.
+
+Completeness: an observation is `complete` only if reconciliation is
+exact (requests, calls, groups, no orphans, unique identities), no
+capacity overflow occurred, every group has a canonical interval and the
+source reports completeness. Otherwise `analyze()` yields
+`status: partial_diagnostic`, `complete_economic_results: false`, and no
+economic keys. Elapsed coverage is an interval union clipped to the
+prefill and never exceeds 100%; summed work is reported separately.
