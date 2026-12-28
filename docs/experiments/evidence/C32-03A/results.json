@@ -1,0 +1,196 @@
+{
+  "analytics_version": "c32-03a-r1",
+  "assignment": "C32-03A",
+  "baseline": "e14a528d3136538e43b812ebb24c63da2fc8e470",
+  "branch": "exp/c31-01-cooperative-prefill",
+  "candidate_associated_coverage": {
+    "1": {
+      "candidate_associated_wall_ns": 48000,
+      "class": "measured",
+      "prefill_wall_ns": 99000,
+      "share": 0.48484848484848486
+    },
+    "2": {
+      "candidate_associated_wall_ns": 80000,
+      "class": "measured",
+      "prefill_wall_ns": 100000,
+      "share": 0.8
+    }
+  },
+  "candidate_cost_distribution": {
+    "class": "measured",
+    "distinct_group_total_wall_ns": 128000,
+    "selected": {
+      "class": "measured",
+      "count": 2,
+      "max_cost_ns": 50000,
+      "mean_cost_ns": 28500.0,
+      "min_cost_ns": 7000,
+      "total_cost_ns": 57000
+    },
+    "unselected": {
+      "class": "measured",
+      "count": 5,
+      "max_cost_ns": 55000,
+      "mean_cost_ns": 30000.0,
+      "min_cost_ns": 6000,
+      "total_cost_ns": 150000
+    }
+  },
+  "groups": [
+    {
+      "call_id": 1,
+      "class": "measured",
+      "expert": 0,
+      "position": 0,
+      "request_id": 1,
+      "share": 0.07692307692307693,
+      "wall_ns": 4000,
+      "width": 8
+    },
+    {
+      "call_id": 1,
+      "class": "measured",
+      "expert": 1,
+      "position": 1,
+      "request_id": 1,
+      "share": 0.057692307692307696,
+      "wall_ns": 3000,
+      "width": 12
+    },
+    {
+      "call_id": 1,
+      "class": "measured",
+      "expert": 2,
+      "position": 2,
+      "request_id": 1,
+      "share": 0.057692307692307696,
+      "wall_ns": 3000,
+      "width": 8
+    },
+    {
+      "call_id": 1,
+      "class": "measured",
+      "expert": 3,
+      "position": 3,
+      "request_id": 1,
+      "share": 0.34615384615384615,
+      "wall_ns": 18000,
+      "width": 16
+    },
+    {
+      "call_id": 1,
+      "class": "measured",
+      "expert": 4,
+      "position": 4,
+      "request_id": 1,
+      "share": 0.38461538461538464,
+      "wall_ns": 20000,
+      "width": 8
+    },
+    {
+      "call_id": 2,
+      "class": "measured",
+      "expert": 0,
+      "position": 0,
+      "request_id": 1,
+      "share": 0.019230769230769232,
+      "wall_ns": 1000,
+      "width": 4
+    },
+    {
+      "call_id": 2,
+      "class": "measured",
+      "expert": 1,
+      "position": 1,
+      "request_id": 1,
+      "share": 0.019230769230769232,
+      "wall_ns": 1000,
+      "width": 4
+    },
+    {
+      "call_id": 2,
+      "class": "measured",
+      "expert": 2,
+      "position": 2,
+      "request_id": 1,
+      "share": 0.038461538461538464,
+      "wall_ns": 2000,
+      "width": 4
+    },
+    {
+      "call_id": 1,
+      "class": "measured",
+      "expert": 0,
+      "position": 0,
+      "request_id": 2,
+      "share": 0.0625,
+      "wall_ns": 5000,
+      "width": 8
+    },
+    {
+      "call_id": 1,
+      "class": "measured",
+      "expert": 1,
+      "position": 1,
+      "request_id": 2,
+      "share": 0.5625,
+      "wall_ns": 45000,
+      "width": 16
+    },
+    {
+      "call_id": 1,
+      "class": "measured",
+      "expert": 2,
+      "position": 2,
+      "request_id": 2,
+      "share": 0.125,
+      "wall_ns": 10000,
+      "width": 8
+    },
+    {
+      "call_id": 1,
+      "class": "measured",
+      "expert": 3,
+      "position": 3,
+      "request_id": 2,
+      "share": 0.25,
+      "wall_ns": 20000,
+      "width": 8
+    }
+  ],
+  "offline": true,
+  "opportunity_bounds": {
+    "class": "measured",
+    "distinct_candidate_group_bound": 9,
+    "per_call": [
+      {
+        "best_candidate_cost_ns": 38000,
+        "call_id": 1,
+        "candidate_count": 4,
+        "class": "measured",
+        "request_id": 1,
+        "selected_candidate": true
+      },
+      {
+        "best_candidate_cost_ns": 0,
+        "call_id": 2,
+        "candidate_count": 0,
+        "class": "unknown",
+        "request_id": 1,
+        "selected_candidate": false
+      },
+      {
+        "best_candidate_cost_ns": 55000,
+        "call_id": 1,
+        "candidate_count": 3,
+        "class": "measured",
+        "request_id": 2,
+        "selected_candidate": true
+      }
+    ],
+    "total_potential_ns": 93000
+  },
+  "schema": "colibri-c32-03a-analysis-v1",
+  "status": "complete"
+}

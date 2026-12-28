@@ -1,0 +1,439 @@
+{
+  "schema": "colibri-c32-03a-structural-paths-v1",
+  "note": "C32-03A structural source-path inventory for the canonical Qwen grouped MoE execution path and the structural cooperation policy. Each entry names an engine source file, a 1-based line anchor and a symbol expected near that line; the offline validator revalidates every entry against the current source and fails loudly on drift. Semantics follow direct source reading at the accepted baseline e14a528d3136538e43b812ebb24c63da2fc8e470.",
+  "engine_file": "c/qwen36.c",
+  "entries": [
+    {
+      "id": "moe-gq-run-def",
+      "topic": "Grouped expert execution entry point",
+      "function": "moe_gq_run (definition)",
+      "line": 9734,
+      "symbol": "moe_gq_run",
+      "semantics": "Entry point for one grouped MoE call: route counting, expert scratch, selection hooks, canonical expert loop, canonical continuation and grouped-call wall close."
+    },
+    {
+      "id": "moe-gq-run-decl",
+      "topic": "Grouped expert execution declaration",
+      "function": "moe_gq_run (declaration)",
+      "line": 7297,
+      "symbol": "moe_gq_run",
+      "semantics": "Forward declaration; confirms the signature used by canonical and cooperative arms."
+    },
+    {
+      "id": "route-counts",
+      "topic": "Route counting into cnt",
+      "function": "moe_gq_run",
+      "line": 9758,
+      "symbol": "cnt",
+      "semantics": "cnt[idx[r]+1]++ counts routed rows per expert; cnt is then prefix-summed."
+    },
+    {
+      "id": "prefix-sums",
+      "topic": "Prefix sum for group start offsets",
+      "function": "moe_gq_run",
+      "line": 9759,
+      "symbol": "cnt",
+      "semantics": "cnt[e+1] += cnt[e] converts row counts into group start offsets."
+    },
+    {
+      "id": "routed-rows",
+      "topic": "Routed row accounting",
+      "function": "moe_gq_run",
+      "line": 9761,
+      "symbol": "routed_rows",
+      "semantics": "routed_rows accumulates cnt[E]; per-call routed row total."
+    },
+    {
+      "id": "nonempty-count",
+      "topic": "Nonempty group enumeration",
+      "function": "moe_gq_run",
+      "line": 9763,
+      "symbol": "nonempty_groups",
+      "semantics": "Counts experts with cnt[e+1] > cnt[e] into the nonempty sequence; the structural unit of expert-group coverage."
+    },
+    {
+      "id": "tok-wt-fill",
+      "topic": "Token/weight fill",
+      "function": "moe_gq_run",
+      "line": 9766,
+      "symbol": "tok",
+      "semantics": "fill/ tok/ wt distribute routed rows to per-expert row slots."
+    },
+    {
+      "id": "opportunity-observe",
+      "topic": "Read-only opportunity snapshot",
+      "function": "c31_opportunity_observe (call site)",
+      "line": 9768,
+      "symbol": "c31_opportunity_observe",
+      "semantics": "Snapshots cache/group state for the opportunity analysis; read-only evidence, never a scheduling input."
+    },
+    {
+      "id": "expert-scratch-alloc",
+      "topic": "Expert scratch allocation",
+      "function": "moe_gq_run",
+      "line": 9769,
+      "symbol": "X",
+      "semantics": "Allocates per-expert scratch buffers X, G, U, Y (float) and AQ, HQ (int8) plus AS; OOM aborts the process."
+    },
+    {
+      "id": "adjacent-selection-hook",
+      "topic": "Structural adjacent-pair discovery call site",
+      "function": "c31_select_adjacent_pair (call site)",
+      "line": 9797,
+      "symbol": "c31_select_adjacent_pair",
+      "semantics": "Inside the selection span; runs the adjacent-pair selector when the adjacent mode is active."
+    },
+    {
+      "id": "attempt-hook",
+      "topic": "One-attempt-per-grouped-call enforcement call site",
+      "function": "c31_acquire_pair_attempt_at (call site)",
+      "line": 9841,
+      "symbol": "c31_acquire_pair_attempt_at",
+      "semantics": "Single acquisition site inside the grouped loop at the selected first expert; c31_attempted latches so at most one cooperative attempt occurs per grouped call."
+    },
+    {
+      "id": "canonical-hold",
+      "topic": "Canonical expert cache hold",
+      "function": "expert_hold_observed (definition)",
+      "line": 6549,
+      "symbol": "expert_hold_observed",
+      "semantics": "Holds the expert cache slot for the canonical expert loop."
+    },
+    {
+      "id": "ordered-accumulation",
+      "topic": "Ordered output accumulation",
+      "function": "c31_expert_body (loop site)",
+      "line": 9665,
+      "symbol": "ordered_accumulation",
+      "semantics": "After the join, outputs are accumulated sequentially (e1 rows then e2 rows) preserving canonical ordering semantics."
+    },
+    {
+      "id": "canonical-owner-release",
+      "topic": "Canonical ownership release",
+      "function": "c31_owned_release_all (loop site)",
+      "line": 10093,
+      "symbol": "slot_release",
+      "semantics": "Releases canonical slot ownership per expert after compute."
+    },
+    {
+      "id": "canonical-continuation",
+      "topic": "Canonical continuation span",
+      "function": "c32_econ_start (canonical_continuation site)",
+      "line": 10099,
+      "symbol": "canonical_continuation",
+      "semantics": "canonical_continuation span opens after the pair when following_groups>0 and covers the sequential tail of the grouped call."
+    },
+    {
+      "id": "grouped-call-wall-end",
+      "topic": "Grouped call wall close",
+      "function": "c32_econ_end (grouped_call_wall site)",
+      "line": 10132,
+      "symbol": "grouped_call_wall",
+      "semantics": "grouped_call_wall end closes the moe_gq_run wall; required positive interval for complete call records."
+    },
+    {
+      "id": "first-nonempty-pair",
+      "topic": "Legacy first nonempty pair",
+      "function": "c31_first_nonempty_pair (definition)",
+      "line": 8884,
+      "symbol": "c31_first_nonempty_pair",
+      "semantics": "Finds the first nonempty adjacent pair without shape checks; used by acquisition preconditions, not by adjacent selection."
+    },
+    {
+      "id": "adjacent-shape-compatible",
+      "topic": "Structural pair shape gate",
+      "function": "c31_adjacent_shape_compatible (definition)",
+      "line": 9117,
+      "symbol": "c31_adjacent_shape_compatible",
+      "semantics": "Requires both widths in [8,16] rows, hg/hu IQ2_XXS, hd IQ3_XXS, D>0 I>0 D%16==0 I%16==0 and gq_int_ok for all three weight representations."
+    },
+    {
+      "id": "select-adjacent-pair",
+      "topic": "Candidate enumeration and first-candidate latching",
+      "function": "c31_select_adjacent_pair (definition)",
+      "line": 9126,
+      "symbol": "c31_select_adjacent_pair",
+      "semantics": "Enumerates adjacent nonempty expert-ID pairs compatible in shape; latches the FIRST compatible pair only; computes selected e1/e2, widths, position, preceding_groups and following_groups."
+    },
+    {
+      "id": "acquire-pair-attempt-at",
+      "topic": "Cooperative attempt entry and refusal ladder",
+      "function": "c31_acquire_pair_attempt_at (definition)",
+      "line": 9390,
+      "symbol": "c31_acquire_pair_attempt_at",
+      "semantics": "Refuses outside prefill, under profilers/verbose capture, under Metal, under i8/tier/hybrid/ILV modes, on quantization or representation mismatch, on widths outside [8,16], on D/I alignment, on nested/dynamic/under-threaded OMP, and on scratch above 64MB; the cooperative path is CPU-only."
+    },
+    {
+      "id": "admission-locked",
+      "topic": "Admission predicate",
+      "function": "c31_admission_locked (definition)",
+      "line": 9317,
+      "symbol": "c31_admission_locked",
+      "semantics": "Slot-state predicate for admission: busy/queued/in-flight checks and LRU victim feasibility for both experts."
+    },
+    {
+      "id": "pair-ready-locked",
+      "topic": "Readiness verification",
+      "function": "c31_pair_ready_locked (definition)",
+      "line": 9373,
+      "symbol": "c31_pair_ready_locked",
+      "semantics": "Final verification that both weight sets are resident and valid before any compute."
+    },
+    {
+      "id": "owned-release-all",
+      "topic": "Ownership and cleanup",
+      "function": "c31_owned_release_all (definition)",
+      "line": 9286,
+      "symbol": "c31_owned_release_all",
+      "semantics": "Releases held slots and scratch under ownership_release; canonical_owner_release covers the canonical-arm handoff bookkeeping."
+    },
+    {
+      "id": "slot-index",
+      "topic": "Cache slot lookup",
+      "function": "slot_indexed (definition)",
+      "line": 2205,
+      "symbol": "slot_indexed",
+      "semantics": "Index lookup for an expert's cache slot within a layer."
+    },
+    {
+      "id": "cache-publish",
+      "topic": "Cache publish",
+      "function": "cache_publish (definition)",
+      "line": 2231,
+      "symbol": "cache_publish",
+      "semantics": "Publishes a newly loaded expert into its cache slot."
+    },
+    {
+      "id": "slot-victim",
+      "topic": "Cache victim selection",
+      "function": "slot_victim (definition)",
+      "line": 2257,
+      "symbol": "slot_victim",
+      "semantics": "LRU victim selection for cache eviction."
+    },
+    {
+      "id": "cache-commit",
+      "topic": "Cache commit after load",
+      "function": "c31_cache_commit (definition)",
+      "line": 8870,
+      "symbol": "c31_cache_commit",
+      "semantics": "Commits a pair's cache slot state after load."
+    },
+    {
+      "id": "scratch-alloc",
+      "topic": "Cooperative scratch allocation",
+      "function": "c31_scratch_alloc (definition)",
+      "line": 8728,
+      "symbol": "c31_scratch_alloc",
+      "semantics": "Per-attempt activation scratch for a and b buffers; capacity-bounded (<=64MB refusal)."
+    },
+    {
+      "id": "scratch-free",
+      "topic": "Cooperative scratch release",
+      "function": "c31_scratch_free (definition)",
+      "line": 8698,
+      "symbol": "c31_scratch_free",
+      "semantics": "Releases cooperative scratch buffers."
+    },
+    {
+      "id": "expert-body",
+      "topic": "Per-expert compute body",
+      "function": "c31_expert_body (definition)",
+      "line": 8757,
+      "symbol": "c31_expert_body",
+      "semantics": "Single-expert routed compute used by canonical, helper and caller paths."
+    },
+    {
+      "id": "helper-once",
+      "topic": "Helper thread body",
+      "function": "c31_helper_once (definition)",
+      "line": 8803,
+      "symbol": "c31_helper_once",
+      "semantics": "One helper pthread body runs c31_expert_body for the second selected expert."
+    },
+    {
+      "id": "econ-span-start",
+      "topic": "Span open helper",
+      "function": "c32_econ_start (definition)",
+      "line": 8185,
+      "symbol": "c32_econ_start",
+      "semantics": "Opens a C32EconSpan at CLOCK_MONOTONIC ns; all timing uses CLOCK_MONOTONIC in ns."
+    },
+    {
+      "id": "econ-span-end",
+      "topic": "Span close helper",
+      "function": "c32_econ_end (definition)",
+      "line": 8188,
+      "symbol": "c32_econ_end",
+      "semantics": "Closes a span with end_ns = now; span validity requires start_ns set and end_ns >= start_ns."
+    },
+    {
+      "id": "econ-call-begin",
+      "topic": "Per-call record open",
+      "function": "c32_econ_call_begin (definition)",
+      "line": 8204,
+      "symbol": "c32_econ_call_begin",
+      "semantics": "Opens one economic record per grouped call with layer, S, D, I and routed row/nonempty group counts; capacity 512."
+    },
+    {
+      "id": "econ-cache-result",
+      "topic": "Cache observation hook",
+      "function": "c32_econ_cache_result (definition)",
+      "line": 1580,
+      "symbol": "c32_econ_cache_result",
+      "semantics": "Records cache residency/hit/miss/load facts for an expert at the actual observation boundary."
+    },
+    {
+      "id": "econ-prefill-wall",
+      "topic": "Prefill wall timestamps",
+      "function": "c32_econ_prefill_start_ns (declaration)",
+      "line": 8143,
+      "symbol": "c32_econ_prefill_start_ns",
+      "semantics": "Prefill wall opens at prefill start and closes at prefill end; denominators for whole-prefill elapsed-time shares."
+    },
+    {
+      "id": "econ-emit",
+      "topic": "Record emission",
+      "function": "c32_econ_emit_prefill (definition)",
+      "line": 8225,
+      "symbol": "c32_econ_emit_prefill",
+      "semantics": "Validates span integrity and emits one c32_econ_call JSON line per grouped call plus one c32_econ_prefill line; incomplete records are refused, never silently repaired."
+    },
+    {
+      "id": "slot-index-lookup",
+      "topic": "Cache slot lookup",
+      "function": "slot_indexed (definition)",
+      "line": 2205,
+      "symbol": "slot_indexed",
+      "semantics": "Verified against c/qwen36.c at the accepted baseline."
+    },
+    {
+      "id": "cache-unindex",
+      "topic": "Slot unindex",
+      "function": "cache_unindex (definition)",
+      "line": 2218,
+      "symbol": "cache_unindex",
+      "semantics": "Verified against c/qwen36.c at the accepted baseline."
+    },
+    {
+      "id": "cache-hide",
+      "topic": "Slot removal from cache index",
+      "function": "cache_hide (definition)",
+      "line": 2226,
+      "symbol": "cache_hide",
+      "semantics": "Verified against c/qwen36.c at the accepted baseline."
+    },
+    {
+      "id": "cache-publish",
+      "topic": "Slot publication by expert id",
+      "function": "cache_publish (definition)",
+      "line": 2231,
+      "symbol": "cache_publish",
+      "semantics": "Verified against c/qwen36.c at the accepted baseline."
+    },
+    {
+      "id": "slot-hold",
+      "topic": "Slot busy hold",
+      "function": "slot_hold (definition)",
+      "line": 2243,
+      "symbol": "slot_hold",
+      "semantics": "Verified against c/qwen36.c at the accepted baseline."
+    },
+    {
+      "id": "slot-release",
+      "topic": "Slot busy release",
+      "function": "slot_release (definition)",
+      "line": 2244,
+      "symbol": "slot_release",
+      "semantics": "Verified against c/qwen36.c at the accepted baseline."
+    },
+    {
+      "id": "slot-busy",
+      "topic": "Slot busy predicate",
+      "function": "slot_busy (definition)",
+      "line": 2249,
+      "symbol": "slot_busy",
+      "semantics": "Verified against c/qwen36.c at the accepted baseline."
+    },
+    {
+      "id": "slot-victim",
+      "topic": "LRU victim selection",
+      "function": "slot_victim (definition)",
+      "line": 2257,
+      "symbol": "slot_victim",
+      "semantics": "Verified against c/qwen36.c at the accepted baseline."
+    },
+    {
+      "id": "expert-hold-observed",
+      "topic": "Lookup with hold (observed)",
+      "function": "expert_hold_observed (definition)",
+      "line": 6549,
+      "symbol": "expert_hold_observed",
+      "semantics": "Verified against c/qwen36.c at the accepted baseline."
+    },
+    {
+      "id": "c31-scratch-bytes",
+      "topic": "Scratch size computation",
+      "function": "c31_scratch_bytes (definition)",
+      "line": 8710,
+      "symbol": "c31_scratch_bytes",
+      "semantics": "Verified against c/qwen36.c at the accepted baseline."
+    },
+    {
+      "id": "ordered-accumulation",
+      "topic": "Ordered accumulation (guarded acquisition path)",
+      "function": "ordered_accumulation (span open)",
+      "line": 9665,
+      "symbol": "ordered_accumulation",
+      "semantics": "Verified against c/qwen36.c at the accepted baseline."
+    },
+    {
+      "id": "canonical-owner-release",
+      "topic": "Canonical ownership release (slot release site)",
+      "function": "slot_release (loop site)",
+      "line": 10093,
+      "symbol": "slot_release",
+      "semantics": "Verified against c/qwen36.c at the accepted baseline."
+    },
+    {
+      "id": "canonical-expert-loop",
+      "topic": "Canonical expert execution loop",
+      "function": "expert_hold_observed (loop site)",
+      "line": 9900,
+      "symbol": "expert_hold_observed",
+      "semantics": "Canonical expert loop hold site: expert_hold_observed for the canonical expert, with econ side for canonical_owner_release spans."
+    },
+    {
+      "id": "policy-gates",
+      "topic": "Policy gate evaluation",
+      "function": "c31_dry_mode/c31_acquire_mode/c31_pair_policy (definitions)",
+      "line": 8035,
+      "symbol": "c31_dry_mode",
+      "semantics": "Verified against c/qwen36.c at the accepted baseline."
+    },
+    {
+      "id": "cpp-create-join",
+      "topic": "pthread create/join macro indirection",
+      "function": "C31_PTHREAD_CREATE/C31_PTHREAD_JOIN (definitions)",
+      "line": 8837,
+      "symbol": "C31_PTHREAD_CREATE",
+      "semantics": "Verified against c/qwen36.c at the accepted baseline."
+    },
+    {
+      "id": "weight-representation-check-prefetch",
+      "topic": "Weight representation check (prefetch path)",
+      "function": "gq_slot_W (definition)",
+      "line": 8995,
+      "symbol": "gq_slot_W",
+      "semantics": "Verified against c/qwen36.c at the accepted baseline."
+    },
+    {
+      "id": "grouped-call-routing-scratch",
+      "topic": "Grouped-call routing scratch construction",
+      "function": "cnt (lines 9756-9767)",
+      "line": 9758,
+      "symbol": "cnt",
+      "semantics": "Verified against c/qwen36.c at the accepted baseline."
+    }
+  ]
+}

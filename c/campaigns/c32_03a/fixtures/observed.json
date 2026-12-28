@@ -1,0 +1,26 @@
+{
+  "schema": "colibri-c32-03a-observed-v1",
+  "requests": [
+    {"request_id": 1, "prefill_wall_ns": [1000, 100000]},
+    {"request_id": 2, "prefill_wall_ns": [100000, 200000]}
+  ],
+  "calls": [
+    {"request_id": 1, "call_id": 1, "grouped_call_wall_ns": [2000, 50000]},
+    {"request_id": 1, "call_id": 2, "grouped_call_wall_ns": [51000, 55000]},
+    {"request_id": 2, "call_id": 1, "grouped_call_wall_ns": [110000, 190000]}
+  ],
+  "experts": [
+    {"request_id": 1, "call_id": 1, "expert": 0, "position": 0, "width": 8, "timing_ns": [2000, 6000]},
+    {"request_id": 1, "call_id": 1, "expert": 1, "position": 1, "width": 12, "timing_ns": [6000, 9000]},
+    {"request_id": 1, "call_id": 1, "expert": 2, "position": 2, "width": 8, "timing_ns": [9000, 12000]},
+    {"request_id": 1, "call_id": 1, "expert": 3, "position": 3, "width": 16, "timing_ns": [12000, 30000]},
+    {"request_id": 1, "call_id": 1, "expert": 4, "position": 4, "width": 8, "timing_ns": [30000, 50000]},
+    {"request_id": 1, "call_id": 2, "expert": 0, "position": 0, "width": 4, "timing_ns": [51000, 52000]},
+    {"request_id": 1, "call_id": 2, "expert": 1, "position": 1, "width": 4, "timing_ns": [52000, 53000]},
+    {"request_id": 1, "call_id": 2, "expert": 2, "position": 2, "width": 4, "timing_ns": [53000, 55000]},
+    {"request_id": 2, "call_id": 1, "expert": 0, "position": 0, "width": 8, "timing_ns": [110000, 115000]},
+    {"request_id": 2, "call_id": 1, "expert": 1, "position": 1, "width": 16, "timing_ns": [115000, 160000]},
+    {"request_id": 2, "call_id": 1, "expert": 2, "position": 2, "width": 8, "timing_ns": [160000, 170000]},
+    {"request_id": 2, "call_id": 1, "expert": 3, "position": 3, "width": 8, "timing_ns": [170000, 190000]}
+  ]
+}

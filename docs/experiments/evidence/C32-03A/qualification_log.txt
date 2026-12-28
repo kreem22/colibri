@@ -1,0 +1,12 @@
+1. Command: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest c.campaigns.c32_03a.test_observer -v
+   Result: exit 0; 25 tests passed in 0.012s.
+2. Command: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest c.campaigns.c32_03a.test_offline_analysis -v
+   Result: exit 0; 8 tests passed in 0.005s.
+3. Command: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest c.campaigns.c32_03a.test_observer c.campaigns.c32_03a.test_offline_analysis
+   Result: exit 0; 33 tests passed in 0.012s.
+4. Command: PYTHONDONTWRITEBYTECODE=1 python3 c/campaigns/c32_03a/offline_analysis.py --out <path>
+   Result: exit 0; deterministic byte-identical regeneration.
+5. Structural path inventory validation: 54 entries validated against c/qwen36.c (symbol near line anchor).
+6. Negative controls: duplicate group identity, missing group identity, unknown call identity, expert interval escape of the grouped-call wall, zero-length expert interval, missing grouped-call wall, missing expert timing field, capacity overflow (max_records=0 and max_records=5), disabled observer. All refused as ObservationError as required.
+7. Accepted C32 evidence checksums: verified unchanged (C32-02B-R1 SHA256SUMS).
+8. Model launches: ZERO. Metal dispatches: ZERO.
