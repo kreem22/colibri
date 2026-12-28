@@ -1,0 +1,101 @@
+{
+  "cases": [
+    {
+      "candidates": 58,
+      "case": "512",
+      "complete_economic_results": true,
+      "fixture_class": "constructed_model_free",
+      "groups": 512,
+      "status": "complete"
+    },
+    {
+      "candidates": 57,
+      "case": "513",
+      "complete_economic_results": true,
+      "fixture_class": "constructed_model_free",
+      "groups": 513,
+      "status": "complete"
+    },
+    {
+      "candidates": 588,
+      "case": "5214",
+      "complete_economic_results": true,
+      "fixture_class": "constructed_model_free",
+      "groups": 5214,
+      "status": "complete"
+    },
+    {
+      "candidates": 868,
+      "case": "7835",
+      "complete_economic_results": true,
+      "fixture_class": "constructed_model_free",
+      "groups": 7835,
+      "status": "complete"
+    },
+    {
+      "candidates": 3712,
+      "case": "32768",
+      "complete_economic_results": true,
+      "fixture_class": "constructed_model_free",
+      "groups": 32768,
+      "status": "complete"
+    },
+    {
+      "candidates": 60,
+      "case": "540",
+      "complete_economic_results": true,
+      "fixture_class": "constructed_model_free",
+      "groups": 540,
+      "status": "complete"
+    },
+    {
+      "candidates": 1024,
+      "case": "512_calls",
+      "complete_economic_results": true,
+      "fixture_class": "constructed_model_free",
+      "groups": 8192,
+      "status": "complete"
+    },
+    {
+      "candidates": 1024,
+      "case": "513_calls_overflow",
+      "complete_economic_results": false,
+      "fixture_class": "constructed_model_free",
+      "groups": 8192,
+      "status": "partial_diagnostic"
+    },
+    {
+      "candidates": 32768,
+      "case": "32768_candidates_boundary",
+      "complete_economic_results": false,
+      "fixture_class": "constructed_model_free",
+      "groups": 32768,
+      "status": "partial_diagnostic"
+    },
+    {
+      "candidates": 32768,
+      "case": "32769_candidates_consumer_overflow",
+      "complete_economic_results": false,
+      "fixture_class": "constructed_model_free",
+      "groups": 32768,
+      "status": "partial_diagnostic"
+    },
+    {
+      "candidates": 3712,
+      "case": "32769_group_overflow",
+      "complete_economic_results": false,
+      "fixture_class": "constructed_model_free",
+      "groups": 32768,
+      "status": "partial_diagnostic"
+    }
+  ],
+  "contract": {
+    "capacities": {
+      "max_calls": 512,
+      "max_candidates": 32768,
+      "max_records": 32768
+    },
+    "schema": "colibri-c32-03a-capacity-contract-v1",
+    "source_file": "c/qwen36.c"
+  }
+}

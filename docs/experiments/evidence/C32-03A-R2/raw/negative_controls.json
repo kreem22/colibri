@@ -1,0 +1,77 @@
+{
+  "baseline_consumer_sha256": "548ac71e7b742e0d5423f3ff344f7fe4300be14cb1c0b5a110ed14842940d43d",
+  "baseline_revision": "a04826b6be95f6351653247019d754f5b3160b67",
+  "controls": [
+    {
+      "baseline": {
+        "economic_status": "complete",
+        "result": "accepted_complete"
+      },
+      "baseline_expectation": "complete",
+      "corrected": {
+        "message": "request 17: grouped_calls disagrees with recorded/dropped calls",
+        "result": "ObservationError"
+      },
+      "derived_from": "genuine native harness request 17 (canonical) / constructed multi-candidate extension",
+      "description": "declared grouped_calls disagrees with received call records",
+      "id": "NC1"
+    },
+    {
+      "baseline": {
+        "economic_status": "complete",
+        "result": "accepted_complete"
+      },
+      "baseline_expectation": "complete",
+      "corrected": {
+        "message": "request 17: groups_total disagrees with call groups_expected",
+        "result": "ObservationError"
+      },
+      "derived_from": "genuine native harness request 17 (canonical) / constructed multi-candidate extension",
+      "description": "request-level group/candidate totals disagree with call-level declarations",
+      "id": "NC2"
+    },
+    {
+      "baseline": {
+        "message": "'groups_expected'",
+        "result": "KeyError"
+      },
+      "baseline_expectation": "KeyError",
+      "corrected": {
+        "message": "line 1: call record missing mandatory field groups_expected",
+        "result": "ObservationError"
+      },
+      "derived_from": "genuine native harness request 17 (canonical) / constructed multi-candidate extension",
+      "description": "mandatory call field groups_expected missing",
+      "id": "NC3"
+    },
+    {
+      "baseline": {
+        "economic_status": "complete",
+        "result": "accepted_complete"
+      },
+      "baseline_expectation": "complete",
+      "corrected": {
+        "message": "call (17, 1): duplicate group identity or position",
+        "result": "ObservationError"
+      },
+      "derived_from": "genuine native harness request 17 (canonical) / constructed multi-candidate extension",
+      "description": "duplicate group position and candidate width mismatch in multi-candidate call",
+      "id": "NC4"
+    },
+    {
+      "baseline": {
+        "economic_status": "complete",
+        "result": "accepted_complete"
+      },
+      "baseline_expectation": "complete",
+      "corrected": {
+        "message": "call (17, 1): observer-only selection with non-canonical attempt",
+        "result": "ObservationError"
+      },
+      "derived_from": "genuine native harness request 17 (canonical) / constructed multi-candidate extension",
+      "description": "attempt=completed without cooperative_completed group status",
+      "id": "NC5"
+    }
+  ],
+  "schema": "colibri-c32-03a-r2-negative-controls-v1"
+}

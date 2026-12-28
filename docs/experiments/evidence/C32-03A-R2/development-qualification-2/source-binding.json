@@ -1,0 +1,70 @@
+{
+  "baseline": "a04826b6be95f6351653247019d754f5b3160b67",
+  "current_anchor_entries": 57,
+  "development_head": "a04826b6be95f6351653247019d754f5b3160b67",
+  "engine_sha256": "9bb0b872ad1013e7cd14f5ccbcef761b891107e9999f3e4d44f87b238784d1e4",
+  "harness_sha256": "1ca614d42d2a841d5323676519e7e9e6a8d90d2e948170fc8ee05dd4ea770125",
+  "historical_anchors_revalidated_current": 33,
+  "historical_replay": "e14a528d3136538e43b812ebb24c63da2fc8e470",
+  "inference_launches": 0,
+  "metal_dispatches": 0,
+  "source_sha256": {
+    "c/campaigns/c32_03a/CHANGE_SCOPE_LEDGER.md": "5df211de72c699a1a58984a4b399b16adac002e5a0dd75aa6f3021ef2b4d2611",
+    "c/campaigns/c32_03a/capacity_contract.json": "4361802da2f6a7b052b5fd6392dcbdd6287e33ecd415995037f2807d9489fa03",
+    "c/campaigns/c32_03a/native_records.py": "ebea9cc3c474358fb436af089e8a5d29c108d5f9ce5d32f907124a511f32d2ad",
+    "c/campaigns/c32_03a/observer.py": "d0d76afd4372acc3de6975fe33616343f925096445eadf09a9f63296a97bbb5e",
+    "c/campaigns/c32_03a/offline_analysis.py": "362f8f7ceb5ad68f2b057ed18fbd9da7e68f55f7bfce241e3b1a128149b0b830",
+    "c/campaigns/c32_03a/qualify_r2.py": "01ef6fd4bba740518dc5779570b3c6de23afa2af6fb8c819476565709ad1c94d",
+    "c/campaigns/c32_03a/structural_paths.json": "4ad9238760d26778deef63aa25aef5e2942f2802e2435dd03dd84849623a7406",
+    "c/campaigns/c32_03a/test_capacity_contract.py": "bbbe032ca1afb25c3e7de305f32d45f3649e7d049777d079959b9374b4f57ffd",
+    "c/campaigns/c32_03a/test_native.py": "4f564180bacf6fc26cd43c8ba068f8ce5640cf407f1ce3ff5f374b844e562355",
+    "c/campaigns/c32_03a/test_observer.py": "222d1eb5de05e18e4c57bfc4c1b1795d2da177af80f1db8ce9c41128cc533f6d",
+    "c/campaigns/c32_03a/test_offline_analysis.py": "4451cda546bf5e1e1b83ff67be5470aa0de0da0205739b32f97773351c4485c7",
+    "c/campaigns/c32_03a/test_r1_integrity.py": "1cfd6523fca71b809eabcd9f6f1143bb5b5c7d1a394bf8d68b49cd9a6b26decb",
+    "c/campaigns/c32_03a/test_r2_integrity.py": "e4110875fa106dc61e9c617868d9418a86b462a0983cfee586b04eaa7d52c3e0"
+  },
+  "suites": {
+    "current_c32_02a": {
+      "command": [
+        "/Users/creemac/mlx-env/bin/python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "c/campaigns/c32_02a",
+        "-p",
+        "test_*.py",
+        "-v"
+      ],
+      "exit": 0
+    },
+    "current_c32_03a": {
+      "command": [
+        "/Users/creemac/mlx-env/bin/python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "c/campaigns/c32_03a",
+        "-p",
+        "test_*.py",
+        "-v"
+      ],
+      "exit": 0
+    },
+    "historical_c32_02b": {
+      "command": [
+        "/Users/creemac/mlx-env/bin/python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "c/campaigns/c32_02b",
+        "-p",
+        "test_*.py",
+        "-v"
+      ],
+      "exit": 0
+    }
+  }
+}

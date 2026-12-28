@@ -1,0 +1,32 @@
+[
+  {
+    "baseline": "complete",
+    "corrected": "ObservationError: request 17: grouped_calls disagrees with recorded/dropped calls",
+    "description": "declared grouped_calls disagrees with received call records",
+    "id": "NC1"
+  },
+  {
+    "baseline": "complete",
+    "corrected": "ObservationError: request 17: groups_total disagrees with call groups_expected",
+    "description": "request-level groups_total disagrees with call-level declarations",
+    "id": "NC2"
+  },
+  {
+    "baseline": "KeyError",
+    "corrected": "ObservationError: line 1: call record missing mandatory field groups_expected",
+    "description": "mandatory call field groups_expected missing",
+    "id": "NC3"
+  },
+  {
+    "baseline": "complete",
+    "corrected": "ObservationError: call (17, 1): duplicate group identity or position",
+    "description": "duplicate group position in multi-candidate call",
+    "id": "NC4"
+  },
+  {
+    "baseline": "complete",
+    "corrected": "ObservationError: call (17, 1): observer-only selection with non-canonical attempt",
+    "description": "attempt=completed without cooperative_completed group status",
+    "id": "NC5"
+  }
+]

@@ -1,0 +1,201 @@
+[
+  {
+    "current_symbol_line": 9890,
+    "id": "grouped-run-entry",
+    "origin_anchor": 9734,
+    "symbol": "moe_gq_run"
+  },
+  {
+    "current_symbol_line": 7297,
+    "id": "grouped-run-decl",
+    "origin_anchor": 7297,
+    "symbol": "moe_gq_run"
+  },
+  {
+    "current_symbol_line": 9920,
+    "id": "nonempty-count",
+    "origin_anchor": 9763,
+    "symbol": "nonempty_groups"
+  },
+  {
+    "current_symbol_line": 9916,
+    "id": "routed-rows",
+    "origin_anchor": 9761,
+    "symbol": "routed_rows"
+  },
+  {
+    "current_symbol_line": 8568,
+    "id": "opportunity-observer",
+    "origin_anchor": 8451,
+    "symbol": "c31_opportunity_observe"
+  },
+  {
+    "current_symbol_line": 8479,
+    "id": "observer-readonly-contract",
+    "origin_anchor": 8362,
+    "symbol": "C31_OP_GROUP_LIMIT"
+  },
+  {
+    "current_symbol_line": 9953,
+    "id": "adjacent-selection-hook",
+    "origin_anchor": 9797,
+    "symbol": "c31_select_adjacent_pair"
+  },
+  {
+    "current_symbol_line": 9966,
+    "id": "observer-only-selection",
+    "origin_anchor": 9811,
+    "symbol": "selection_observer_only"
+  },
+  {
+    "current_symbol_line": 9243,
+    "id": "select-adjacent-pair",
+    "origin_anchor": 9126,
+    "symbol": "c31_select_adjacent_pair"
+  },
+  {
+    "current_symbol_line": 9234,
+    "id": "shape-compatibility",
+    "origin_anchor": 9117,
+    "symbol": "c31_adjacent_shape_compatible"
+  },
+  {
+    "current_symbol_line": 9001,
+    "id": "first-nonempty-pair",
+    "origin_anchor": 8884,
+    "symbol": "c31_first_nonempty_pair"
+  },
+  {
+    "current_symbol_line": 9998,
+    "id": "attempt-hook",
+    "origin_anchor": 9840,
+    "symbol": "c31_acquire_pair_attempt_at"
+  },
+  {
+    "current_symbol_line": 10001,
+    "id": "attempted-flag",
+    "origin_anchor": 9844,
+    "symbol": "c31_attempted"
+  },
+  {
+    "binding": "reviewed R1 observation-only wrapper; predicate/continue unchanged",
+    "current_symbol_line": 10019,
+    "id": "pair-skip",
+    "origin_anchor": 9862,
+    "symbol": "c31_completed"
+  },
+  {
+    "current_symbol_line": 10013,
+    "id": "canonical-continuation",
+    "origin_anchor": 9854,
+    "symbol": "canonical_continuation"
+  },
+  {
+    "current_symbol_line": 9546,
+    "id": "acquire-definition",
+    "origin_anchor": 9390,
+    "symbol": "c31_acquire_pair_attempt_at"
+  },
+  {
+    "current_symbol_line": 9575,
+    "id": "metal-refusal",
+    "origin_anchor": 9419,
+    "symbol": "q36_iq2_metal_enabled"
+  },
+  {
+    "current_symbol_line": 9621,
+    "id": "admission",
+    "origin_anchor": 9465,
+    "symbol": "g_pilot_mx"
+  },
+  {
+    "current_symbol_line": 9473,
+    "id": "admission-locked",
+    "origin_anchor": 9317,
+    "symbol": "c31_admission_locked"
+  },
+  {
+    "current_symbol_line": 9693,
+    "id": "slot-reservation",
+    "origin_anchor": 9537,
+    "symbol": "slot_victim"
+  },
+  {
+    "current_symbol_line": 9758,
+    "id": "pair-ready",
+    "origin_anchor": 9602,
+    "symbol": "c31_pair_ready_locked"
+  },
+  {
+    "current_symbol_line": 8845,
+    "id": "scratch-alloc",
+    "origin_anchor": 8728,
+    "symbol": "c31_scratch_alloc"
+  },
+  {
+    "current_symbol_line": 9782,
+    "id": "workforce-config",
+    "origin_anchor": 9626,
+    "symbol": "C31_OMP_SET_NUM_THREADS"
+  },
+  {
+    "current_symbol_line": 9790,
+    "id": "helper-creation",
+    "origin_anchor": 9631,
+    "symbol": "C31_PTHREAD_CREATE"
+  },
+  {
+    "current_symbol_line": 9800,
+    "id": "caller-body",
+    "origin_anchor": 9645,
+    "symbol": "c31_expert_body"
+  },
+  {
+    "current_symbol_line": 9805,
+    "id": "completion-join",
+    "origin_anchor": 9649,
+    "symbol": "pthread_join"
+  },
+  {
+    "current_symbol_line": 9821,
+    "id": "ordered-accumulation",
+    "origin_anchor": 9664,
+    "symbol": "ordered_accumulation"
+  },
+  {
+    "current_symbol_line": 9442,
+    "id": "ownership-release",
+    "origin_anchor": 9286,
+    "symbol": "c31_owned_release_all"
+  },
+  {
+    "current_symbol_line": 8874,
+    "id": "expert-body",
+    "origin_anchor": 8757,
+    "symbol": "c31_expert_body"
+  },
+  {
+    "current_symbol_line": 8116,
+    "id": "econ-capacity",
+    "origin_anchor": 8116,
+    "symbol": "C32_ECON_CALL_CAPACITY"
+  },
+  {
+    "current_symbol_line": 8232,
+    "id": "econ-call-begin",
+    "origin_anchor": 8204,
+    "symbol": "c32_econ_call_begin"
+  },
+  {
+    "current_symbol_line": 15805,
+    "id": "prefill-wall-open",
+    "origin_anchor": 15643,
+    "symbol": "c32_econ_prefill_start_ns"
+  },
+  {
+    "current_symbol_line": 15834,
+    "id": "prefill-wall-close",
+    "origin_anchor": 15672,
+    "symbol": "c32_econ_prefill_end_ns"
+  }
+]

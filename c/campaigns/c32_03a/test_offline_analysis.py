@@ -10,6 +10,7 @@ Covers:
 """
 import hashlib
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -93,21 +94,112 @@ class TestQ13DeterministicOfflineAnalysis(unittest.TestCase):
 
 
 class TestQ14PreservedAcceptedEvidence(unittest.TestCase):
+    """C32-03A-R2 F10: separate historical manifest verification against the
+    originating immutable revision, current preservation verification of
+    accepted immutable evidence, and intentionally evolving session
+    documentation.  Historical manifests and archived results are never
+    rewritten to obtain a passing test."""
+
+    # Intentionally evolving session documentation; not immutable evidence.
+    EVOLVING_DOCUMENTATION = frozenset(("docs/sessions/COLIBRI_SESSION_HANDOVER.md",))
+
+    @staticmethod
+    def _manifest(rel):
+        path = os.path.join(REPO, rel)
+        if not os.path.isfile(path):
+            return None
+        entries = []
+        with open(path, "r", encoding="utf-8") as handle:
+            for line in handle:
+                line = line.strip()
+                if line:
+                    digest, name = line.split(None, 1)
+                    entries.append((digest, name.strip().lstrip("*")))
+        return entries
+
+    def _verify_historical_manifest(self, manifest_rel, revision):
+        """Verify every manifest entry as a blob of the originating revision."""
+        entries = self._manifest(manifest_rel)
+        self.assertIsNotNone(entries, manifest_rel)
+        self.assertTrue(entries, manifest_rel)
+        historical = subprocess.run(
+            ["git", "-C", REPO, "show", "%s:%s" % (revision, manifest_rel)],
+            capture_output=True, check=True)
+        with open(os.path.join(REPO, manifest_rel), "rb") as handle:
+            self.assertEqual(handle.read(), historical.stdout,
+                             "historical manifest was rewritten: " + manifest_rel)
+        for digest, rel in entries:
+            blob = subprocess.run(
+                ["git", "-C", REPO, "show", "%s:%s" % (revision, rel)],
+                capture_output=True, check=True).stdout
+            self.assertEqual(hashlib.sha256(blob).hexdigest(), digest,
+                             "%s @ %s: %s" % (manifest_rel, revision, rel))
+
+    def _verify_current_immutable_entries(self, manifest_rel, base_dir="."):
+        entries = self._manifest(manifest_rel)
+        self.assertIsNotNone(entries, manifest_rel)
+        checked = 0
+        for digest, rel in entries:
+            full_rel = os.path.normpath(os.path.join(base_dir, rel))
+            if full_rel in self.EVOLVING_DOCUMENTATION:
+                self.assertIn(full_rel, self.EVOLVING_DOCUMENTATION)
+                continue
+            path = os.path.join(REPO, full_rel)
+            self.assertTrue(os.path.isfile(path), full_rel)
+            with open(path, "rb") as handle:
+                self.assertEqual(hashlib.sha256(handle.read()).hexdigest(),
+                                 digest, "%s: %s" % (manifest_rel, full_rel))
+            checked += 1
+        self.assertGreater(checked, 0, manifest_rel)
+
     def test_c32_02b_r1_evidence_checksums_verify(self):
-        sums_path = os.path.join(REPO, "docs", "experiments", "evidence",
-                                 "C32-02B-R1", "SHA256SUMS")
-        if not os.path.isfile(sums_path):
-            self.skipTest("C32-02B-R1 evidence not present")
-        with open(sums_path, "r", encoding="utf-8") as handle:
-            lines = [line.strip() for line in handle if line.strip()]
+        """Original Q14 test, corrected by separating historical-origin and
+        current-immutable authority; both checks run independently below."""
+        self.test_c32_02b_r1_historical_manifest_verifies_at_originating_revision()
+        self.test_c32_02b_r1_current_immutable_evidence_preserved()
+
+    def test_c32_02b_r1_historical_manifest_verifies_at_originating_revision(self):
+        # e14a528d is the revision that published the current immutable
+        # C32-02B-R1 manifest; 2ac50ad7 is the earlier R1 implementation
+        # revision whose own manifest is verified separately below.
+        self._verify_historical_manifest(
+            "docs/experiments/evidence/C32-02B-R1/SHA256SUMS",
+            "e14a528d3136538e43b812ebb24c63da2fc8e470")
+
+    def test_c32_02b_r1_earlier_implementation_manifest_verifies(self):
+        revision = "2ac50ad7256f90f7f00825d7a387089719436d10"
+        manifest = "docs/experiments/evidence/C32-02B-R1/SHA256SUMS"
+        lines = subprocess.run(
+            ["git", "-C", REPO, "show", "%s:%s" % (revision, manifest)],
+            capture_output=True, check=True).stdout.decode("utf-8").splitlines()
         for line in lines:
             digest, rel = line.split(None, 1)
-            rel = rel.strip().lstrip("*")
-            path = os.path.join(REPO, rel)
-            self.assertTrue(os.path.isfile(path), rel)
-            with open(path, "rb") as handle:
-                h = hashlib.sha256(handle.read()).hexdigest()
-            self.assertEqual(h, digest, rel)
+            blob = subprocess.run(
+                ["git", "-C", REPO, "show", "%s:%s" % (revision, rel.strip())],
+                capture_output=True, check=True).stdout
+            self.assertEqual(hashlib.sha256(blob).hexdigest(), digest,
+                             "%s @ %s: %s" % (manifest, revision, rel.strip()))
+
+    def test_c32_02b_r1_current_immutable_evidence_preserved(self):
+        entries = self._manifest("docs/experiments/evidence/C32-02B-R1/SHA256SUMS")
+        self.assertTrue(any(rel in self.EVOLVING_DOCUMENTATION for _d, rel in entries))
+        self._verify_current_immutable_entries(
+            "docs/experiments/evidence/C32-02B-R1/SHA256SUMS")
+
+    def test_c32_02b_historical_manifest_verifies_at_originating_revision(self):
+        self._verify_historical_manifest(
+            "docs/experiments/evidence/C32-02B/SHA256SUMS",
+            "166523e7dd0b88b21605505fd3327b79f0ae796a")
+
+    def test_c32_03a_r1_current_immutable_evidence_preserved(self):
+        self._verify_current_immutable_entries(
+            "docs/experiments/evidence/C32-03A-R1/SHA256SUMS",
+            base_dir="docs/experiments/evidence/C32-03A-R1")
+
+    def test_c32_02a_r5_published_immutable_evidence_preserved(self):
+        self._verify_current_immutable_entries(
+            "docs/experiments/evidence/C32-02A-R5/published/SHA256SUMS",
+            base_dir="docs/experiments/evidence/C32-02A-R5/published")
 
     def test_no_new_files_under_accepted_evidence_dirs(self):
         for root in ("docs/experiments/evidence/C32-02B",

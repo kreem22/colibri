@@ -1,0 +1,15 @@
+C32-01B A1 historical manifest OK entries= 26
+prefills= 12 calls= 480
+request 1 grouped_calls 40 nonempty_groups 7814 candidates 283
+request 2 grouped_calls 40 nonempty_groups 7812 candidates 271
+request 3 grouped_calls 40 nonempty_groups 7835 candidates 265
+request 4 grouped_calls 40 nonempty_groups 7738 candidates 256
+request 5 grouped_calls 40 nonempty_groups 5221 candidates 75
+request 6 grouped_calls 40 nonempty_groups 5214 candidates 73
+request 7 grouped_calls 40 nonempty_groups 7814 candidates 283
+request 8 grouped_calls 40 nonempty_groups 7812 candidates 271
+request 9 grouped_calls 40 nonempty_groups 7835 candidates 265
+request 10 grouped_calls 40 nonempty_groups 7738 candidates 256
+request 11 grouped_calls 40 nonempty_groups 5221 candidates 75
+request 12 grouped_calls 40 nonempty_groups 5214 candidates 73
+range groups 5214 7835

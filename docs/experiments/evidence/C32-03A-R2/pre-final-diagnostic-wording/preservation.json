@@ -1,0 +1,95 @@
+{
+  "baseline": "a04826b6be95f6351653247019d754f5b3160b67",
+  "manifests": [
+    {
+      "entries": 9,
+      "manifest": "c/campaigns/c32_02a/SHA256SUMS.corrected",
+      "scope": "current immutable bytes"
+    },
+    {
+      "entries": 114,
+      "manifest": "docs/experiments/evidence/C32-01B/SHA256SUMS.corrected",
+      "scope": "current immutable bytes"
+    },
+    {
+      "entries": 26,
+      "manifest": "docs/experiments/evidence/C32-01B/live/A0/SHA256SUMS",
+      "scope": "current immutable bytes"
+    },
+    {
+      "entries": 26,
+      "manifest": "docs/experiments/evidence/C32-01B/live/A1/SHA256SUMS",
+      "scope": "current immutable bytes"
+    },
+    {
+      "entries": 26,
+      "manifest": "docs/experiments/evidence/C32-01B/live/B0/SHA256SUMS",
+      "scope": "current immutable bytes"
+    },
+    {
+      "entries": 26,
+      "manifest": "docs/experiments/evidence/C32-01B/live/B1/SHA256SUMS",
+      "scope": "current immutable bytes"
+    },
+    {
+      "entries": 13,
+      "manifest": "docs/experiments/evidence/C32-02A-R3/SHA256SUMS",
+      "scope": "current immutable bytes"
+    },
+    {
+      "entries": 2,
+      "manifest": "docs/experiments/evidence/C32-02A-R3/published/SHA256SUMS",
+      "scope": "current immutable bytes"
+    },
+    {
+      "entries": 13,
+      "manifest": "docs/experiments/evidence/C32-02A-R4/SHA256SUMS",
+      "scope": "current immutable bytes"
+    },
+    {
+      "entries": 2,
+      "manifest": "docs/experiments/evidence/C32-02A-R4/published/SHA256SUMS",
+      "scope": "current immutable bytes"
+    },
+    {
+      "entries": 17,
+      "manifest": "docs/experiments/evidence/C32-02A-R5/SHA256SUMS",
+      "scope": "current immutable bytes"
+    },
+    {
+      "entries": 2,
+      "manifest": "docs/experiments/evidence/C32-02A-R5/published/SHA256SUMS",
+      "scope": "current immutable bytes"
+    },
+    {
+      "entries": 14,
+      "manifest": "docs/experiments/evidence/C32-03A-R1/SHA256SUMS",
+      "scope": "current immutable bytes"
+    },
+    {
+      "entries": 8,
+      "manifest": "docs/experiments/evidence/C32-02B/SHA256SUMS",
+      "revision": "166523e7dd0b88b21605505fd3327b79f0ae796a",
+      "scope": "origin revision including historical handover"
+    },
+    {
+      "entries": 7,
+      "manifest": "docs/experiments/evidence/C32-02B-R1/SHA256SUMS",
+      "revision": "e14a528d3136538e43b812ebb24c63da2fc8e470",
+      "scope": "origin revision including historical handover"
+    }
+  ],
+  "unchanged_paths": [
+    "c/campaigns/c32_02a",
+    "c/campaigns/c32_02b",
+    "c/qwen36.c",
+    "c/campaigns/c32_01b/runner.py",
+    "docs/experiments/evidence/C32-01B",
+    "docs/experiments/evidence/C32-02A-R3",
+    "docs/experiments/evidence/C32-02A-R4",
+    "docs/experiments/evidence/C32-02A-R5",
+    "docs/experiments/evidence/C32-02B",
+    "docs/experiments/evidence/C32-02B-R1",
+    "docs/experiments/evidence/C32-03A-R1"
+  ]
+}

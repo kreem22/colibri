@@ -1,0 +1,18 @@
+{
+  "native-asan-zc0.stdout.jsonl": {
+    "failures": 0,
+    "kind": "c32_03a_summary"
+  },
+  "native-asan-zc1.stdout.jsonl": {
+    "failures": 0,
+    "kind": "c32_03a_summary"
+  },
+  "native-normal-zc0.stdout.jsonl": {
+    "failures": 0,
+    "kind": "c32_03a_summary"
+  },
+  "native-normal-zc1.stdout.jsonl": {
+    "failures": 0,
+    "kind": "c32_03a_summary"
+  }
+}

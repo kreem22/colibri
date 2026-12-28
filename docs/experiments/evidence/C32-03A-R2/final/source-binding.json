@@ -1,0 +1,75 @@
+{
+  "baseline": "a04826b6be95f6351653247019d754f5b3160b67",
+  "current_anchor_entries": 57,
+  "development_head": "a04826b6be95f6351653247019d754f5b3160b67",
+  "documentation_sha256": {
+    "docs/experiments/C32_03A_CAMPAIGN.md": "f18011a74f06d09a8a76fefadee2768c007791c70e2b947d6dbc3f84a4ec233e",
+    "docs/experiments/evidence/C32-03A-R2/REPORT.md": "045211d99317beb60f62c874bc7d65a8a57e8e688004c5be362182083c4695ab",
+    "docs/sessions/COLIBRI_SESSION_HANDOVER.md": "c8fd4714ff4f03dc63681ac55244ee1463797ce8cdedad053d29b67d37992ac0"
+  },
+  "engine_sha256": "9bb0b872ad1013e7cd14f5ccbcef761b891107e9999f3e4d44f87b238784d1e4",
+  "harness_sha256": "1ca614d42d2a841d5323676519e7e9e6a8d90d2e948170fc8ee05dd4ea770125",
+  "historical_anchors_revalidated_current": 33,
+  "historical_replay": "e14a528d3136538e43b812ebb24c63da2fc8e470",
+  "inference_launches": 0,
+  "metal_dispatches": 0,
+  "source_sha256": {
+    "c/campaigns/c32_03a/CHANGE_SCOPE_LEDGER.md": "b4eca9071e6f844dc1b03a0f37403c2c5bd3e0c93c9811e17e45a59efec73572",
+    "c/campaigns/c32_03a/capacity_contract.json": "4361802da2f6a7b052b5fd6392dcbdd6287e33ecd415995037f2807d9489fa03",
+    "c/campaigns/c32_03a/native_records.py": "df90bad5ccf3b7546485177ae8ba1d46107f8d51a7c21e33c1e78b84194ccf3e",
+    "c/campaigns/c32_03a/observer.py": "d0d76afd4372acc3de6975fe33616343f925096445eadf09a9f63296a97bbb5e",
+    "c/campaigns/c32_03a/offline_analysis.py": "362f8f7ceb5ad68f2b057ed18fbd9da7e68f55f7bfce241e3b1a128149b0b830",
+    "c/campaigns/c32_03a/qualify_r2.py": "1a408c680f6dc4bf1d6302c27e58a0d1ace761c2b1c46b5542afe541f0b401d9",
+    "c/campaigns/c32_03a/structural_paths.json": "4ad9238760d26778deef63aa25aef5e2942f2802e2435dd03dd84849623a7406",
+    "c/campaigns/c32_03a/test_capacity_contract.py": "b95d5aaee46921bc9603939d5ad605d02535f64a916981e5fb508fe684750f37",
+    "c/campaigns/c32_03a/test_native.py": "4f564180bacf6fc26cd43c8ba068f8ce5640cf407f1ce3ff5f374b844e562355",
+    "c/campaigns/c32_03a/test_observer.py": "222d1eb5de05e18e4c57bfc4c1b1795d2da177af80f1db8ce9c41128cc533f6d",
+    "c/campaigns/c32_03a/test_offline_analysis.py": "4451cda546bf5e1e1b83ff67be5470aa0de0da0205739b32f97773351c4485c7",
+    "c/campaigns/c32_03a/test_r1_integrity.py": "1cfd6523fca71b809eabcd9f6f1143bb5b5c7d1a394bf8d68b49cd9a6b26decb",
+    "c/campaigns/c32_03a/test_r2_integrity.py": "302e462df45038f333c6a12116f2ed1351091539ad69070534361986e04cc700"
+  },
+  "suites": {
+    "current_c32_02a": {
+      "command": [
+        "/Users/creemac/mlx-env/bin/python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "c/campaigns/c32_02a",
+        "-p",
+        "test_*.py",
+        "-v"
+      ],
+      "exit": 0
+    },
+    "current_c32_03a": {
+      "command": [
+        "/Users/creemac/mlx-env/bin/python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "c/campaigns/c32_03a",
+        "-p",
+        "test_*.py",
+        "-v"
+      ],
+      "exit": 0
+    },
+    "historical_c32_02b": {
+      "command": [
+        "/Users/creemac/mlx-env/bin/python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "c/campaigns/c32_02b",
+        "-p",
+        "test_*.py",
+        "-v"
+      ],
+      "exit": 0
+    }
+  }
+}

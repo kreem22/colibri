@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 
 SCHEMA_STRUCTURAL = "colibri-c32-03a-structural-v1"
 SCHEMA_OBSERVED = "colibri-c32-03a-observed-v1"
@@ -43,8 +44,52 @@ CLASS_UNKNOWN = "unknown"
 
 EVIDENCE_CLASSES = (CLASS_MEASURED, CLASS_BOUNDED, CLASS_HYPOTHETICAL, CLASS_UNKNOWN)
 
-DEFAULT_MAX_RECORDS = 512
-DEFAULT_MAX_CANDIDATES = 512
+PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.abspath(os.path.join(PACKAGE_DIR, "..", "..", ".."))
+CAPACITY_CONTRACT_PATH = os.path.join(PACKAGE_DIR, "capacity_contract.json")
+
+
+def load_capacity_contract(repo=None):
+    """Load the single native/consumer capacity contract and verify every
+    declared value against its native C macro in c/qwen36.c."""
+    with open(CAPACITY_CONTRACT_PATH, "r", encoding="utf-8") as handle:
+        data = json.load(handle)
+    if (not isinstance(data, dict) or
+            data.get("schema") != "colibri-c32-03a-capacity-contract-v1" or
+            not isinstance(data.get("capacities"), dict) or
+            not isinstance(data.get("source_file"), str)):
+        raise ObservationError("invalid capacity contract schema")
+    caps = data["capacities"]
+    source = os.path.join(repo or REPO, data["source_file"])
+    if not os.path.isfile(source):
+        raise ObservationError("native source missing: %s" % source)
+    with open(source, "r", encoding="utf-8") as handle:
+        text = handle.read()
+    resolved = {}
+    for name in ("calls", "groups", "candidates"):
+        entry = caps.get(name)
+        if not isinstance(entry, dict) or not isinstance(entry.get("macro"), str):
+            raise ObservationError("capacity contract missing %s" % name)
+        macro = entry["macro"]
+        value = entry.get("value")
+        if type(value) is not int or value <= 0:
+            raise ObservationError("capacity %s must be a positive integer" % name)
+        match = re.search(r"^\s*#define\s+" + re.escape(macro) + r"\s+([0-9]+)\s*$",
+                          text, re.MULTILINE)
+        if match is None:
+            raise ObservationError("native macro %s not found" % macro)
+        native_value = int(match.group(1))
+        if native_value != value:
+            raise ObservationError(
+                "capacity %s: contract %d differs from native %s=%d"
+                % (name, value, macro, native_value))
+        field = entry.get("consumer_field", name)
+        if not isinstance(field, str) or not field:
+            raise ObservationError("capacity %s missing consumer_field" % name)
+        resolved[field] = value
+    return {"schema": data["schema"], "source_file": data["source_file"],
+            "capacities": resolved}
+
 
 # Shape gate for structural adjacent-pair compatibility (c31_adjacent_shape_compatible).
 MIN_PAIR_WIDTH = 8
@@ -53,6 +98,12 @@ MAX_PAIR_WIDTH = 16
 
 class ObservationError(RuntimeError):
     """Raised for malformed, incomplete or inconsistent observation data."""
+
+
+_CAPACITIES = load_capacity_contract()["capacities"]
+DEFAULT_MAX_CALLS = _CAPACITIES["max_calls"]
+DEFAULT_MAX_RECORDS = _CAPACITIES["max_records"]
+DEFAULT_MAX_CANDIDATES = _CAPACITIES["max_candidates"]
 
 
 def _is_int(value):
@@ -313,6 +364,8 @@ def validate_observed(observed, model, allow_concurrent=False):
     canonical sequential timing among siblings.  Returns ObsExpert objects.
     """
     call_map = model.call_map()
+    expert_index = {(c.request_id, c.call_id, e.expert): e
+                    for c in model.calls for e in c.experts}
     expected_requests = set(c.request_id for c in model.calls)
     request_spans = {}
     for raw in observed["requests"]:
@@ -363,12 +416,12 @@ def validate_observed(observed, model, allow_concurrent=False):
         _require(key in call_map,
                  "observed expert (%d,%d,%d) has no call in the structural model" % (rid, cid, expert))
         call = call_map[key]
-        spec = [e for e in call.experts if e.expert == expert]
-        _require(spec,
+        spec = expert_index.get((rid, cid, expert))
+        _require(spec is not None,
                  "observed expert %d is not a nonempty expert of call (%d,%d)" % (expert, rid, cid))
-        _require(spec[0].position == _int_field(raw, "position", "expert %d needs position" % expert),
+        _require(spec.position == _int_field(raw, "position", "expert %d needs position" % expert),
                  "expert %d position mismatch" % expert)
-        _require(spec[0].width == _int_field(raw, "width", "expert %d needs width" % expert),
+        _require(spec.width == _int_field(raw, "width", "expert %d needs width" % expert),
                  "expert %d width mismatch" % expert)
         status = raw.get("status", STATUS_CANONICAL)
         _require(status in (STATUS_CANONICAL, STATUS_NOT_CANONICAL),
@@ -376,14 +429,14 @@ def validate_observed(observed, model, allow_concurrent=False):
         if status == STATUS_NOT_CANONICAL:
             _require(raw.get("timing_ns") is None,
                      "expert %d: non-canonical group must not carry a canonical interval" % expert)
-            ex = ObsExpert(rid, cid, call.layer, expert, spec[0].position, spec[0].width,
+            ex = ObsExpert(rid, cid, call.layer, expert, spec.position, spec.width,
                            None, None)
         else:
             span = _get(raw, "timing_ns", "expert %d needs timing_ns" % expert)
             _require(isinstance(span, list) and len(span) == 2,
                      "expert %d needs a 2-element interval" % expert)
             _check_interval(span[0], span[1], True, "expert %d has invalid timing_ns" % expert)
-            ex = ObsExpert(rid, cid, call.layer, expert, spec[0].position, spec[0].width,
+            ex = ObsExpert(rid, cid, call.layer, expert, spec.position, spec.width,
                            span[0], span[1])
         obs_experts.append(ex)
         per_call.setdefault(key, []).append(ex)
@@ -472,10 +525,11 @@ def build_associations(model, groups):
 
 class ObserverConfig(object):
     def __init__(self, enabled=False, max_records=DEFAULT_MAX_RECORDS,
-                 max_candidates=DEFAULT_MAX_CANDIDATES):
+                 max_candidates=DEFAULT_MAX_CANDIDATES, max_calls=DEFAULT_MAX_CALLS):
         self.enabled = bool(enabled)
         self.max_records = max_records
         self.max_candidates = max_candidates
+        self.max_calls = max_calls
 
 
 class Observation(object):
@@ -536,9 +590,17 @@ class Observer(object):
     def observe_model(self, model, observed, allow_concurrent=False):
         if not self._enabled:
             raise ObservationError("observer is disabled")
+        for field, limit in _CAPACITIES.items():
+            value = getattr(self.config, field, None)
+            _require(_is_int(value) and 0 <= value <= limit,
+                     "%s must be an integer within [0, %d]" % (field, limit))
         obs_experts = validate_observed(observed, model, allow_concurrent=allow_concurrent)
         groups = [GroupRecord(ex) for ex in obs_experts]
         overflow = list(self._overflow)
+        if len(model.calls) > self.config.max_calls:
+            overflow.extend(sorted(
+                "call/%d/%d" % (c.request_id, c.call_id)
+                for c in model.calls[self.config.max_calls:]))
         if len(groups) > self.config.max_records:
             overflow.extend(sorted(
                 "%d/%d" % (g.request_id, g.expert)

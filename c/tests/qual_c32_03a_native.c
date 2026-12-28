@@ -36,6 +36,32 @@ static int c32_03a_width_sum(const C32EconRecord *r) {
     return sum;
 }
 
+/* Constructed buffer-pressure setup, not measured execution evidence.
+ * Register real native records for every occupied slot instead of the R1
+ * shortcut that advanced group_count without corresponding records/calls.
+ * These groups have not executed: retain status=not_observed and explicitly
+ * mark their calls incomplete. No model load or additional kernel execution. */
+static void c32_03a_fill_observation_buffer(unsigned target) {
+    Model fixture = M;
+    int cnt[257];
+    for (int i = 0; i <= 256; i++) cnt[i] = i;
+    while (c32_econ_group_count < target) {
+        unsigned remaining = target - c32_econ_group_count;
+        int n = remaining < 256 ? (int)remaining : 256;
+        fixture.c.n_experts = n;
+        C32EconRecord *r = c32_econ_call_begin(0, 1, HIDDEN, HIDDEN);
+        if (!r) { check(0, "c32_03a_pressure_call_capacity"); return; }
+        r->nonempty_groups = r->routed_rows = n;
+        r->selection_observer_only = 1;
+        r->incomplete = 1;
+        c32_econ_register_structure(r, &fixture, 0, HIDDEN, HIDDEN, cnt);
+        /* Registration alone can fit inside one timer tick. This is a
+         * constructed fixture envelope, not a measured execution interval. */
+        while (c32_econ_now_ns() <= r->grouped_call_wall.start_ns) {}
+        c32_econ_end(&r->grouped_call_wall);
+    }
+}
+
 static void test_c32_03a_native_records(void) {
     int idx[F03_ROWS * TOPK]; float val[F03_ROWS * TOPK];
     c32_build_route(idx, val);
@@ -142,15 +168,19 @@ static void test_c32_03a_native_records(void) {
     if (setup_gguf(9, all_ids, 9)) { check(0, "setup_gguf_failed"); return; }
     c32_observer_begin();
     c32_03a_scenario("group_overflow");
-    c32_econ_group_count = C32_03A_GROUP_CAPACITY - 4;
+    c32_03a_fill_observation_buffer(C32_03A_GROUP_CAPACITY - 4);
     float *ovf = calloc((size_t)F03_ROWS * HIDDEN, sizeof(float));
     moe_gq_run(&M, 0, x, F03_ROWS, ovf, idx, val);
     check(memcmp(ovf, reference, (size_t)F03_ROWS * HIDDEN * sizeof(float)) == 0,
           "c32_03a_native_overflow_output_byte_identical");
     check(c32_econ_group_dropped == 5, "c32_03a_native_overflow_counted");
-    if (c32_econ_call_count == 1)
-        check(c32_econ_calls[0].grp_expected == 9 && c32_econ_calls[0].grp_recorded == 4,
+    if (c32_econ_call_count > 0) {
+        const C32EconRecord *r = &c32_econ_calls[c32_econ_call_count - 1];
+        check(r->grp_expected == 9 && r->grp_recorded == 4,
               "c32_03a_native_overflow_call_expected_exceeds_recorded");
+        check(c32_econ_group_total == c32_econ_group_count + c32_econ_group_dropped,
+              "c32_03a_native_overflow_request_counters_reconcile");
+    }
     c32_econ_prefill_end_ns = c32_econ_now_ns();
     c32_econ_emit_prefill();
     teardown_gguf();

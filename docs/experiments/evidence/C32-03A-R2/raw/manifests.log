@@ -1,0 +1,7 @@
+HISTORICAL OK e14a528d3136538e43b812ebb24c63da2fc8e470 docs/experiments/evidence/C32-02B-R1/SHA256SUMS entries= 7
+HISTORICAL OK 2ac50ad7256f90f7f00825d7a387089719436d10 docs/experiments/evidence/C32-02B-R1/SHA256SUMS entries= 7
+HISTORICAL OK 166523e7dd0b88b21605505fd3327b79f0ae796a docs/experiments/evidence/C32-02B/SHA256SUMS entries= 8
+CURRENT IMMUTABLE OK docs/experiments/evidence/C32-02B-R1/SHA256SUMS verified= 6 evolving_excluded= ['docs/sessions/COLIBRI_SESSION_HANDOVER.md']
+CURRENT IMMUTABLE OK docs/experiments/evidence/C32-03A-R1/SHA256SUMS verified= 14 evolving_excluded= []
+CURRENT IMMUTABLE OK docs/experiments/evidence/C32-02A-R5/published/SHA256SUMS verified= 2 evolving_excluded= []
+STRUCTURAL ANCHORS OK 57

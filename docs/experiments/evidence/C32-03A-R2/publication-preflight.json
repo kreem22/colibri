@@ -1,0 +1,20 @@
+{
+  "baseline": "a04826b6be95f6351653247019d754f5b3160b67",
+  "fork_remote_heads": {
+    "refs/heads/exp/c31-01-cooperative-prefill": "a04826b6be95f6351653247019d754f5b3160b67",
+    "refs/heads/main": "0a5504a1dc64f86fcd0fe7db298b0448c730e7e6"
+  },
+  "isolated_branch": "exp/c32-03a-cost-observer",
+  "mode": {
+    "inference_launches": 0,
+    "metal_dispatches": 0
+  },
+  "original_head": "9c2c6644b1a9512e4fcaa5b6f16b80fa96882427",
+  "original_tracked_changes": false,
+  "original_untracked_paths": 1637,
+  "remotes": {
+    "fork": "https://github.com/kreem22/colibri.git",
+    "origin": "https://github.com/JustVugg/colibri"
+  },
+  "review_status": "PENDING"
+}

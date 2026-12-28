@@ -1,0 +1,83 @@
+{
+  "evidence_class": "historical measured C32-01B A1; NOT constructed fixtures",
+  "external_inventory_requests": 12,
+  "lifecycle_event_counts": {
+    "closed": 1,
+    "started": 1
+  },
+  "requests": [
+    {
+      "calls": 40,
+      "candidates": 283,
+      "groups": 7814,
+      "request_id": 1
+    },
+    {
+      "calls": 40,
+      "candidates": 271,
+      "groups": 7812,
+      "request_id": 2
+    },
+    {
+      "calls": 40,
+      "candidates": 265,
+      "groups": 7835,
+      "request_id": 3
+    },
+    {
+      "calls": 40,
+      "candidates": 256,
+      "groups": 7738,
+      "request_id": 4
+    },
+    {
+      "calls": 40,
+      "candidates": 75,
+      "groups": 5221,
+      "request_id": 5
+    },
+    {
+      "calls": 40,
+      "candidates": 73,
+      "groups": 5214,
+      "request_id": 6
+    },
+    {
+      "calls": 40,
+      "candidates": 283,
+      "groups": 7814,
+      "request_id": 7
+    },
+    {
+      "calls": 40,
+      "candidates": 271,
+      "groups": 7812,
+      "request_id": 8
+    },
+    {
+      "calls": 40,
+      "candidates": 265,
+      "groups": 7835,
+      "request_id": 9
+    },
+    {
+      "calls": 40,
+      "candidates": 256,
+      "groups": 7738,
+      "request_id": 10
+    },
+    {
+      "calls": 40,
+      "candidates": 75,
+      "groups": 5221,
+      "request_id": 11
+    },
+    {
+      "calls": 40,
+      "candidates": 73,
+      "groups": 5214,
+      "request_id": 12
+    }
+  ],
+  "runner_sha256": "0d79c8de94979cd4cd2da43de2b22514bbc025c0bbd6fcc7449e57b85b26d46f"
+}

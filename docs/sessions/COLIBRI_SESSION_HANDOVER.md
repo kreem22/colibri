@@ -1,5 +1,82 @@
 # Colibri session handover
 
+## C32-03A-R2 — Native observation integrity and production-scale readiness — review PENDING
+
+Strictly offline corrective engineering and model-free qualification; zero
+inference launches, zero Metal dispatches, no computational kernel, cache
+policy, cooperative execution or accumulation changes.
+
+- Entry: baseline and actual `fork/exp/c31-01-cooperative-prefill` remote
+  HEAD `a04826b6be95f6351653247019d754f5b3160b67`; protected fork main
+  `0a5504a1dc64f86fcd0fe7db298b0448c730e7e6`; original checkout
+  `9c2c6644b1a9512e4fcaa5b6f16b80fa96882427` untouched. All work in
+  `/Users/creemac/colibri/c32-02a-r3-isolated`.
+- F08: `c/campaigns/c32_03a/native_records.py` completeness authority
+  corrected. Strict mandatory fields/types, exact declared-grouped-call and
+  request/call/group/candidate totals and drop counters, exact identity
+  coverage, unique group identity/position, candidate membership/width/
+  adjacency/position/selected-pair consistency, and attempt/group status
+  consistency. Malformed records raise `ObservationError`; legitimately
+  incomplete observations remain diagnostic-only with `partial_diagnostic`
+  and no economic results. The archived R1 overflow shortcut declared
+  32,768 recorded groups but emitted four: it is now rejected, not repaired;
+  archives remain byte-identical. The harness pressure setup now registers
+  every occupied group slot under a real call, with unexecuted groups
+  explicitly `not_observed` and incomplete. Five independent R1
+  negative controls (NC1–NC5) reproduced against the exact baseline
+  consumer blob and then rejected by the corrected consumer.
+- F09: single authoritative native/consumer capacity contract
+  `c/campaigns/c32_03a/capacity_contract.json` (512 calls, 32,768 groups,
+  32,768 candidates), verified against the C macros in `c/qwen36.c` on
+  import; `ObserverConfig` defaults now match the producer, and
+  `validate_observed` uses an O(n) expert index. Constructed model-free
+  fixtures derived from genuine native harness records qualify 512, 513,
+  540, historical-scale 5,214/7,835 (C32-01B A1 measured range), exact
+  32,768 group / 512 call boundaries and their overflows. Exact 512/513
+  candidate populations also pass. At 32,768 candidates, group capacity
+  necessarily overflows first (`candidates <= groups - calls` for complete
+  data); exact candidate-capacity and +1 consumer overflow stay diagnostic.
+  The abstract schema's maximum complete 32,767-candidate fixture also
+  passes, explicitly not represented as a production-shaped Qwen request.
+  Constructed
+  fixtures are explicitly distinguished from measured production evidence.
+- F10: `test_c32_02b_r1_evidence_checksums_verify` corrected without
+  weakening preservation: historical manifest verification against
+  originating immutable revisions (`C32-02B-R1` `e14a528d`, `C32-02B`
+  `166523e7`, earlier R1 implementation `2ac50ad7`), current immutable
+  evidence preservation, and explicitly separated intentionally evolving
+  session documentation. No historical manifest or archived result rewritten.
+- F11: `docs/experiments/C32_03A_CAMPAIGN.md` revised to one persistent
+  launch for canonical observer-enabled arm and at most one additional
+  persistent launch for the observer-disabled control under separate
+  authorization, matched request populations/ordering, explicit canonical
+  configuration and verified observer-only selection, external campaign
+  inventory request-identity reconciliation, explicit observer-interference
+  and launch-to-launch variability limitations, no automatic retries or
+  extra launches. C32-03B NOT executed.
+- Qualification: **110/110 C32-03A tests**, **54/54 unchanged C32-02A
+  tests** on current source; **50/50 unchanged C32-02B tests** replayed
+  against their originating immutable revision `e14a528d`. Full bounded
+  qualification is repeated after these handover edits using
+  `c/campaigns/c32_03a/qualify_r2.py`; `final/` binds source and documentation
+  hashes. Four fresh normal/fail-fast ASan+UBSan native configurations
+  (`Q36_GQ_ZC=0,1`) have zero failed checks; leak detection is not qualified.
+  All 57 current source anchors validate; all 33 historical C32-02B
+  anchors are separately mapped/reviewed against current source without
+  editing its frozen inventory. Accepted manifests and frozen paths verify.
+- **Inherited limitation, not a passing current C32-02B suite:** invoking
+  its historical standalone suite directly against the R1/R2 engine's
+  current line numbers gives 33 errors and one CLI failure (16 pass).
+  This source/inventory mismatch already exists at `a04826b6`; accepted
+  C32-02B source/results/manifests are unchanged. The negative log is kept;
+  historical replay and current anchor revalidation are separate claims,
+  not a waiver or a silently repaired historical result.
+- Evidence: [`C32-03A-R2`](../experiments/evidence/C32-03A-R2/) with
+  `SHA256SUMS`, `REPORT.md`, create-only `qualify_r2.py` reproduction,
+  final negative-control/capacity results, historical replay and
+  preservation checks. Review-Status: PENDING; STOP for independent
+  C32-03A-Q review. No self-acceptance, no C32-03B execution.
+
 ## C32-02B-R1 — architectural disposition and economic bound correction — review PENDING
 
 Strictly offline corrective research on C32-02B; no inference launches, no

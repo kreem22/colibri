@@ -1,0 +1,60 @@
+test_grid_breakeven_rows_consistent (test_analysis.TestBreakEvenMath.test_grid_breakeven_rows_consistent) ... ok
+test_min_coverage_formula (test_analysis.TestBreakEvenMath.test_min_coverage_formula) ... ok
+test_zero_reduction_has_no_finite_break_even (test_analysis.TestBreakEvenMath.test_zero_reduction_has_no_finite_break_even) ... ok
+test_both_independent_counterexamples_reproduce (test_analysis.TestBreakEvenSensitivityCorrections.test_both_independent_counterexamples_reproduce) ... ok
+test_break_even_coverage_and_uniform_multiple (test_analysis.TestBreakEvenSensitivityCorrections.test_break_even_coverage_and_uniform_multiple) ... ok
+test_structural_group_ceiling_is_not_economic_bound (test_analysis.TestBreakEvenSensitivityCorrections.test_structural_group_ceiling_is_not_economic_bound) ... ok
+test_no_modifications_to_frozen_campaign_or_native_evidence (test_analysis.TestC3202ASuiteAndEvidenceUntouched.test_no_modifications_to_frozen_campaign_or_native_evidence) ... ok
+test_published_c32_02b_r0_evidence_remains_unchanged (test_analysis.TestC3202ASuiteAndEvidenceUntouched.test_published_c32_02b_r0_evidence_remains_unchanged) ... ok
+test_coverage_values_within_unit_interval (test_analysis.TestCoverageReconciliation.test_coverage_values_within_unit_interval) ... ok
+test_coverages_recompute_from_intermediates (test_analysis.TestCoverageReconciliation.test_coverages_recompute_from_intermediates) ... ok
+test_cli_returns_two_on_missing_evidence (test_analysis.TestDeterministicRegeneration.test_cli_returns_two_on_missing_evidence) ... C32-02B analysis incomplete: native evidence directory missing: /var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/tmpdx15qcm9/docs/experiments/evidence/C32-01B/live
+ok
+test_cli_writes_output_and_returns_zero (test_analysis.TestDeterministicRegeneration.test_cli_writes_output_and_returns_zero) ... ok
+test_two_runs_byte_identical (test_analysis.TestDeterministicRegeneration.test_two_runs_byte_identical) ... ok
+test_model_shares_are_dimensionless_fractions (test_analysis.TestDimensionalConsistency.test_model_shares_are_dimensionless_fractions) ... ok
+test_wall_totals_are_positive_integers (test_analysis.TestDimensionalConsistency.test_wall_totals_are_positive_integers) ... ok
+test_zero_cost_ceiling_equals_pair_wall_over_prefill_wall (test_analysis.TestDimensionalConsistency.test_zero_cost_ceiling_equals_pair_wall_over_prefill_wall) ... ok
+test_conflicting_authority_file_is_rejected (test_analysis.TestEvidenceAuthority.test_conflicting_authority_file_is_rejected) ... ok
+test_missing_input_is_rejected (test_analysis.TestEvidenceAuthority.test_missing_input_is_rejected) ... ok
+test_mutated_input_is_rejected (test_analysis.TestEvidenceAuthority.test_mutated_input_is_rejected) ... ok
+test_native_evidence_unchanged_after_full_run (test_analysis.TestEvidenceAuthority.test_native_evidence_unchanged_after_full_run) ... ok
+test_seven_inputs_verified (test_analysis.TestEvidenceAuthority.test_seven_inputs_verified) ... ok
+test_attempted_pairs_do_not_exceed_candidates (test_analysis.TestNoOverlapDoubleCounting.test_attempted_pairs_do_not_exceed_candidates) ... ok
+test_concurrent_body_spans_may_overlap_and_are_not_added (test_analysis.TestNoOverlapDoubleCounting.test_concurrent_body_spans_may_overlap_and_are_not_added) ... ok
+test_distinct_group_bound_is_min_of_two_candidates_and_groups (test_analysis.TestNoOverlapDoubleCounting.test_distinct_group_bound_is_min_of_two_candidates_and_groups) ... ok
+test_level_savings_are_never_summed (test_analysis.TestNoOverlapDoubleCounting.test_level_savings_are_never_summed) ... ok
+test_measured_pair_reduction_is_not_charged_observed_overhead_again (test_analysis.TestNoOverlapDoubleCounting.test_measured_pair_reduction_is_not_charged_observed_overhead_again) ... ok
+test_unverified_overhead_scaling_is_hypothetical (test_analysis.TestNoOverlapDoubleCounting.test_unverified_overhead_scaling_is_hypothetical) ... ok
+test_grid_heavy_stress_rows_do_not_meet_hurdle (test_analysis.TestOverheadDominated.test_grid_heavy_stress_rows_do_not_meet_hurdle) ... ok
+test_heavy_overhead_dominates (test_analysis.TestOverheadDominated.test_heavy_overhead_dominates) ... ok
+test_measured_fixed_overhead_is_small (test_analysis.TestOverheadDominated.test_measured_fixed_overhead_is_small) ... ok
+test_evidence_inventory_declares_missing_quantities (test_analysis.TestQuantitySeparation.test_evidence_inventory_declares_missing_quantities) ... ok
+test_experiment_is_live_and_unauthorized_not_offline_analysis (test_analysis.TestQuantitySeparation.test_experiment_is_live_and_unauthorized_not_offline_analysis) ... ok
+test_four_decision_scopes_are_distinct (test_analysis.TestQuantitySeparation.test_four_decision_scopes_are_distinct) ... ok
+test_grid_rows_carry_three_input_classes (test_analysis.TestQuantitySeparation.test_grid_rows_carry_three_input_classes) ... ok
+test_hypothetical_negative_result_cannot_establish_unconditional_no_go (test_analysis.TestQuantitySeparation.test_hypothetical_negative_result_cannot_establish_unconditional_no_go) ... ok
+test_hypothetical_positive_result_cannot_establish_unconditional_go (test_analysis.TestQuantitySeparation.test_hypothetical_positive_result_cannot_establish_unconditional_go) ... ok
+test_scenario_inputs_carry_valid_classes (test_analysis.TestQuantitySeparation.test_scenario_inputs_carry_valid_classes) ... ok
+test_structural_accounting_classes (test_analysis.TestQuantitySeparation.test_structural_accounting_classes) ... ok
+test_all_seven_values_match_accepted_exactly (test_analysis.TestReproductionOfAcceptedEconomics.test_all_seven_values_match_accepted_exactly) ... ok
+test_corrected_results_use_new_schema_version (test_analysis.TestReproductionOfAcceptedEconomics.test_corrected_results_use_new_schema_version) ... ok
+test_headline_constants_are_the_accepted_r5_values (test_analysis.TestReproductionOfAcceptedEconomics.test_headline_constants_are_the_accepted_r5_values) ... ok
+test_intermediate_reconciliation (test_analysis.TestReproductionOfAcceptedEconomics.test_intermediate_reconciliation) ... ok
+test_drifted_engine_source_is_rejected (test_analysis.TestStructuralPathValidation.test_drifted_engine_source_is_rejected) ... ok
+test_inventory_validated (test_analysis.TestStructuralPathValidation.test_inventory_validated) ... ok
+test_non_finite_rejected (test_analysis.TestUnsupportedExtrapolationRejection.test_non_finite_rejected) ... ok
+test_non_numeric_rejected (test_analysis.TestUnsupportedExtrapolationRejection.test_non_numeric_rejected) ... ok
+test_out_of_domain_rejected (test_analysis.TestUnsupportedExtrapolationRejection.test_out_of_domain_rejected) ... ok
+test_grid_zero_controls_present_and_nonpositive (test_analysis.TestZeroCoverageAndZeroBenefit.test_grid_zero_controls_present_and_nonpositive) ... ok
+test_zero_coverage_zero_overhead_zero_benefit (test_analysis.TestZeroCoverageAndZeroBenefit.test_zero_coverage_zero_overhead_zero_benefit) ... ok
+test_zero_reduction_zero_benefit (test_analysis.TestZeroCoverageAndZeroBenefit.test_zero_reduction_zero_benefit) ... ok
+
+----------------------------------------------------------------------
+Ran 50 tests in 0.191s
+
+OK
+{
+  "status": "complete"
+}
+disposition=INDETERMINATE written=/var/folders/fg/jzz5sdhx72j1b9stwwz3jkyh0000gn/T/tmpr0bgf28h/results.json

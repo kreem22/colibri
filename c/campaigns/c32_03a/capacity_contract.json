@@ -1,0 +1,31 @@
+{
+  "schema": "colibri-c32-03a-capacity-contract-v1",
+  "note": "Single authoritative capacity contract for the native C32-03A producer (c/qwen36.c) and its production consumer (c/campaigns/c32_03a). Each entry names the native C macro and the corresponding consumer ObserverConfig field. Any change to a native capacity must be accompanied by a matching contract change; test_capacity_contract.py rejects silent divergence.",
+  "native_schema": "colibri-c32-03a-native-v1",
+  "source_file": "c/qwen36.c",
+  "capacities": {
+    "calls": {
+      "macro": "C32_ECON_CALL_CAPACITY",
+      "value": 512,
+      "consumer_field": "max_calls"
+    },
+    "groups": {
+      "macro": "C32_03A_GROUP_CAPACITY",
+      "value": 32768,
+      "consumer_field": "max_records"
+    },
+    "candidates": {
+      "macro": "C32_03A_CAND_CAPACITY",
+      "value": 32768,
+      "consumer_field": "max_candidates"
+    }
+  },
+  "historical_scale_reference": {
+    "source": "C32-01B live A1 observer.json (accepted historical evidence; not a constructed fixture)",
+    "grouped_calls_per_request": 40,
+    "nonempty_groups_per_request_min": 5214,
+    "nonempty_groups_per_request_max": 7835,
+    "structural_candidates_per_request_min": 73,
+    "structural_candidates_per_request_max": 283
+  }
+}

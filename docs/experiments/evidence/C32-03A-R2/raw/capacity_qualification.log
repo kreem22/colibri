@@ -1,0 +1,12 @@
+capacity_contract: {'schema': 'colibri-c32-03a-capacity-contract-v1', 'source_file': 'c/qwen36.c', 'capacities': {'max_calls': 512, 'max_records': 32768, 'max_candidates': 32768}}
+structural_anchor_entries: 57
+512 obs.complete= True groups= 512 associations= 511 status= complete complete_economic_results= True
+513 obs.complete= True groups= 513 associations= 512 status= complete complete_economic_results= True
+540 obs.complete= True groups= 540 associations= 539 status= complete complete_economic_results= True
+5214 obs.complete= True groups= 5214 associations= 5213 status= complete complete_economic_results= True
+7835 obs.complete= True groups= 7835 associations= 7834 status= complete complete_economic_results= True
+32768_boundary obs.complete= True groups= 32768 associations= 32767 status= complete complete_economic_results= True
+32769_overflow obs.complete= False groups= 32768 associations= 0 status= partial_diagnostic complete_economic_results= False
+512_calls_boundary obs.complete= True groups= 8192 associations= 7680 status= complete complete_economic_results= True
+513_calls_overflow obs.complete= False groups= 8192 associations= 0 status= partial_diagnostic complete_economic_results= False
+candidate_overflow obs.complete= False groups= 512 associations= 0 status= partial_diagnostic complete_economic_results= False
