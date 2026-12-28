@@ -1,5 +1,67 @@
 # Colibri session handover
 
+## C32-02B — within-call cooperative coverage and economic ceiling — review PENDING
+
+Offline architectural research and economic analysis on the accepted C32-02A-R5
+baseline `9bff0e8a2c1a576be404d4867e2185e2a59a31ee`. Zero inference launches,
+zero Metal dispatches, no kernel/workforce/scheduler changes, no native
+evidence or protected-main modifications, no HY or C33 work.
+
+- Engineer: Qwen, model
+  `b24f1655-12d1-441e-b6ae-e8ab5cfc46b7/qwen/qwen4-35b-a3b`, GitHub Copilot
+  App harness. Resumed in the authorized isolated detached worktree
+  `/Users/creemac/colibri/c32-02a-r3-isolated`; original checkout
+  (`9c2c6644`) untouched.
+- Independent reviewer disposition recorded earlier this session: **C32-02A-R5
+  is ACCEPTED** for offline economic reconciliation and evidence integrity
+  (not runtime profitability or C32-01B screening acceptance).
+- Entry verification: worktree clean at the accepted baseline; remote
+  `fork/exp/c31-01-cooperative-prefill` at the same SHA; protected main
+  `0a5504a1dc64f86fcd0fe7db298b0448c730e7e6` unchanged.
+- All seven accepted headline economics values were independently reproduced
+  with **exact float equality** from the seven frozen native inputs before any
+  new analysis; the accepted C32-02A qualification suite (54 tests) was
+  re-run byte-unchanged and passes 54/54.
+- B01: 33-entry symbol+line-anchored structural inventory
+  (`c/campaigns/c32_02b/structural_paths.json`, validated programmatically)
+  establishes the one-attempt-per-grouped-call policy, the attempt latch, the
+  read-only observer contract, and the CPU-only gate. Measured: 400 grouped
+  calls, 340 selected pairs (85%); 1880 candidate instances (mean 4.70/call),
+  1540 never attempted; every-candidate group-coverage bound 5.56%.
+- B02: machine-readable evidence inventory (`results.json →
+  b02_evidence_inventory`) separates available quantities from six absent
+  quantity classes (per-group walls, unselected candidate widths, per-group
+  cache states, workloads, refusal codes, per-group row distributions); no
+  missing quantity was reconstructed from guesses.
+- B03: measured overhead decomposition over 340 completed pairs (fixed
+  per-attempt overhead ≈2.03% of pair wall; acquisition 4.89%; join 12.69%;
+  concurrent bodies never summed); conditional model
+  net = c×r − o with stated assumptions; 36-row scenario grid with input
+  classes; break-even coverage 4.567% at measured pair efficiency;
+  zero-cost current-policy ceiling 0.5167% is 1.94× short of the 1% hurdle;
+  best favorable hypothetical-coverage bound nets 0.780% < 1%.
+- B04: four-alternative register with sufficiency flags — none sufficient on
+  current evidence; multiple-pair/persistent-worker/dynamic-workforce/CPU–Metal
+  mechanisms remain separately authorized future work, none implemented.
+- B05 disposition: **NO-GO** on three bounded/measured grounds
+  (current-policy impossibility; selected-call hurdle miss 4.33%<5%;
+  measured-efficiency favorable bound below hurdle). The pipeline raises
+  `UnsupportedExtrapolation` rather than rest a disposition on
+  hypothetical-class grounds. A minimal discriminating experiment (observer-only
+  candidate widths + per-group walls, 2 arms × 12 requests) is **proposed but
+  NOT executed**, pending separate authorization.
+- Qualification: C32-02A suite 54/54 retained unchanged; new C32-02B suite
+  41/41 (`c/campaigns/c32_02b/test_analysis.py`) covering all eleven
+  section-9 requirements including deterministic byte-identical regeneration
+  and native-evidence preservation before/after.
+- Deliverables: research record
+  [`docs/experiments/C32_02B_RESEARCH.md`](../experiments/C32_02B_RESEARCH.md);
+  evidence [`docs/experiments/evidence/C32-02B/`](../experiments/evidence/C32-02B/)
+  (`REPORT.md`, `results.json`, `qualification_log.txt`, `SHA256SUMS`);
+  sources under `c/campaigns/c32_02b/`.
+- **STOP for C32-02B-Q independent architectural review. No self-acceptance.
+  No experimentation beyond the authorized offline scope.**
+
 ## C32-02A-R5 continuation — review PENDING
 
 This scoped continuation supersedes the historical resume card **only for the
@@ -57,9 +119,13 @@ history below are retained.
   defects, the frozen authority provenance, executed commands, negative
   controls and Q01–Q12 evidence. [Regeneration procedure](../../c/campaigns/c32_02a/README.md)
   documents the gate, authority anchoring and lifecycle.
-- Review remains **PENDING**, not independently accepted. Stop after R5
-  publication. Next: **independent review**. Retain the isolated worktree and
-  the original checkout; C32-02B remains unauthorized. No self-acceptance.
+- Review was **PENDING** at R5 publication. Subsequent **independent review
+  (independent reviewer, not the implementing engineer) disposition:
+  C32-02A-R5 is ACCEPTED for offline economic reconciliation and evidence
+  integrity.** This acceptance does **not** constitute runtime profitability
+  acceptance or C32-01B screening acceptance. The frozen native evidence
+  authority (`NATIVE_EVIDENCE_AUTHORITY.json`) is preserved. C32-02B was
+  authorized thereafter as a separately scoped assignment.
 
 ## C32-02A-R4 continuation — review PENDING (historical)
 

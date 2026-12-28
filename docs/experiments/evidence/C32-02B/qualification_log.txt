@@ -1,0 +1,24 @@
+=== C32-02B qualification: 2026-12-28T01:20:43Z ===
+
+--- C32-02A frozen suite (retained unchanged) ---
+Ran 54 tests in 3.254s
+
+OK
+PASS: native byte preservation 112/112; independent oracle; R2 negative controls; F05 demonstrated against R3 and closed; F05-A demonstrated against R4 and closed; F05-B demonstrated against R4 and closed by the frozen authority; authority provenance agrees; economics unchanged; deterministic reconciliation
+exit=0
+
+--- C32-02B suite ---
+Ran 41 tests in 0.124s
+OK
+
+--- C32-02B analysis run ---
+{
+  "status": "complete"
+}
+disposition=NO-GO written=/tmp/c32_02b_final.json
+exit=0
+status: complete
+authority: verified (7/7 inputs)
+structural paths validated: 33
+reproduction: pass
+disposition: NO-GO
