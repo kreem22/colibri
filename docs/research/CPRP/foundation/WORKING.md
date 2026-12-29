@@ -71,3 +71,13 @@ Zero inference launches / Metal dispatches / model downloads / engine edits.
 Preserve original checkout + historical evidence. Publish only via verified
 fast-forward to fork/exp/c31-01-cooperative-prefill. Stop for independent review.
 Do not begin CPRP-02 or dispatch teams.
+## R1 tracking note (publication-time)
+
+R1 published as `f879ababa` (verified fast-forward to fork/exp/c31-01-cooperative-prefill).
+DEV-30 R1 completion comment and Confluence page updates were attempted at publication
+time but the Atlassian MCP connection failed (all Jira/Confluence operations erroring;
+reads and writes alike). Per governance this failure is recorded rather than silently
+dropped: DEV-30 carries the CPRP-01-F completion + Confluence-link comments (10055,
+10056) but NOT yet the R1 report; Confluence pages still show the pre-R1 content.
+Both updates are pending connection recovery; the authoritative corrected content is
+this git revision (f879ababa) and qualification/QUALIFICATION.md R1 section.
