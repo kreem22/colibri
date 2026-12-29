@@ -22,7 +22,7 @@ computational atlas (revision-pinned dispatch chain for the canonical CPU IQ2
 profile), memory/state atlas (zero-copy expert residency, PILOT prefetch, KV and
 DeltaNet state, scratch lifetimes), evidence registry (C11–C32 + CPRP-01 archive
 with provenance labels and scoped-negative index), coverage matrix (14 directions
-× U1–U14), observation capability inventory, qualification record (3 internal
+× U1–U14), observation capability inventory, qualification record (2 internal
 findings raised and fixed; no self-acceptance).
 
 Next allowed action: CPRP-01-Q independent architectural review. No CPRP-02 work,

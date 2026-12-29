@@ -74,16 +74,18 @@ Independent recomputation of every derived figure:
 - Historical evidence untouched: no existing file under `docs/experiments/`, `docs/research/CPRP/CPRP-01/`, or evidence trees modified.
 - No CPRP-02 work; no research-team dispatch.
 
-## Cycle 6 — publication verification (to be completed at push time)
+## Cycle 6 — publication verification (executed)
 
-- [ ] `git diff --stat` against baseline shows only foundation files + 2 navigation files.
-- [ ] Commit created in isolated worktree; branch state recorded.
-- [ ] Fast-forward check: `git merge-base --is-ancestor fork/exp/c31-01-cooperative-prefill <new-commit>` must succeed (destination tip is an ancestor of the new commit).
-- [ ] Push to `fork/exp/c31-01-cooperative-prefill`; post-push remote SHA verified equal to local.
-- [ ] Original checkout and protected refs (`origin/main`, fork `main`) unchanged.
+- [x] `git diff --stat` against baseline: 17 files changed, 13,872 insertions(+), 1 deletion(-) — 15 new foundation files + roadmap (+4/−1: nav line + CPRP-01 status cell) + handover (+24: nav line + section). No engine/source/evidence-tree changes.
+- [x] Commit `5aad931be` (full: `5aad931befc70ee17c6e90793e3e9ecebcc151d3`), parent exactly `68e944f86502584ec38ea9ff20386ee6ae6fa440`.
+- [x] Fast-forward check: `git fetch fork` confirmed remote tip `68e944f86` unchanged since assignment entry; `git merge-base --is-ancestor fork/exp/c31-01-cooperative-prefill 5aad931be` → OK.
+- [x] Push: `68e944f86..5aad931be → exp/c31-01-cooperative-prefill` (plain push, fast-forward only).
+- [x] Post-push verification: `fork/exp/c31-01-cooperative-prefill` = `5aad931befc70ee17c6e90793e3e9ecebcc151d3` = local HEAD.
+- [x] Protected refs unchanged: `fork/main` = `0a5504a1dc64f86fcd0fe7db298b0448c730e7e6`, `origin/main` = `250de8cee0a18a2fb5c4fb6ce5cf5a0d8532b5ca` (both match roadmap §0 recorded values).
+- [x] Original checkout `/Users/creemac/colibri/colibri` untouched (no writes performed; its untracked files pre-date this assignment).
 
-Results appended below when executed.
+Note: the qualification-record update itself (Cycle 6 results) is committed as a follow-up commit on the same branch; it remains a fast-forward and touches only this file.
 
 ---
 
-**Qualification summary:** 6 required outcomes present; 3 findings raised in internal review (F1 anchor drift — fixed; F2 unit/computation errors — fixed; F3 none); all fixes re-verified; boundary compliance confirmed. This record is submitted for CPRP-01-Q independent review; no self-acceptance.
+**Qualification summary:** 6 required outcomes present; internal review raised 2 findings — F1 (anchor drift, fixed and re-verified) and F2 (KV unit/computation errors, fixed and re-verified); the provenance cycle (F3) found no violations; boundary compliance confirmed. This record is submitted for CPRP-01-Q independent review; no self-acceptance.
