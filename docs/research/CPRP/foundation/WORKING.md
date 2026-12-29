@@ -81,3 +81,12 @@ dropped: DEV-30 carries the CPRP-01-F completion + Confluence-link comments (100
 10056) but NOT yet the R1 report; Confluence pages still show the pre-R1 content.
 Both updates are pending connection recovery; the authoritative corrected content is
 this git revision (f879ababa) and qualification/QUALIFICATION.md R1 section.
+
+## R2 note
+
+R2 closed the four residual findings: cross-artifact reconciliation (CSV U7/U8,
+registry JSON, inventory JSON, IQ4_XS generic ARM path for layers 34/38/39),
+published-artifact validation against the raw inventory, fail-closed required
+evidence, and five negative controls (all REJECTED). Verifier: 60/60 normal,
+5/5 negative controls rejected. DEV-30/Confluence sync retried at publication
+time per assignment; pending status retained if Atlassian remains unavailable.

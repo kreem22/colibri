@@ -87,7 +87,7 @@ Companion: [computational atlas](computational-atlas.md) · [model inventory](mo
 
 ## 5. Representation changes (mapped vs copied vs converted)
 
-1. **Experts (target):** mapped, file types, no copy (`Q36_GQ_ZC` default on; no R16 form for IQ2/IQ3 types). Copied regime exists (`Q36_GQ_ZC=0`) and hybrid promote (`Q36_HYBRID_GB`, C14 default OFF).
+1. **Experts (target):** mapped, file types, no copy (`Q36_GQ_ZC` default on; **no R16 interleave occurs on ARM builds at all** — `GQ_R16_ON` is x86-only, R1 F01). Copied regime exists (`Q36_GQ_ZC=0`) and hybrid promote (`Q36_HYBRID_GB`, C14 default OFF).
 2. **Dense trunk + lm_head:** copied at load (GGUF bytes), then **converted to int8** (C9/C10 default) — file-type blocks freed. **R1 (F01): no R16 interleave on ARM builds** (`GQ_R16_ON`/`IDOT_R16` x86-only; `Q36_ILV16` has no effect on the target). `COLI_DENSE_IDOT=0`/`Q36_TRUNK_I8=0` keeps file blocks.
 3. **KV cache:** FP16 rounding at write (`kv16_round`) — representation change from FP32 activations; `Q36_KV=f32` keeps FP32.
 4. **Activations:** int8 quantization per call set (`gq_act_set`: per-32 group codes + scales + lane sums); C10b expert int8 (opt-in).

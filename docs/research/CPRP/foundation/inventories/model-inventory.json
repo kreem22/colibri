@@ -720,13 +720,12 @@
   "note": "pre-existing prefix-cache artifacts on disk (pfx_*.bin); evidence that prompt/prefix caching has been active on this host; contents not parsed"
  },
  "unavailable_information": [
-  "Tensor data contents (weights) \u2014 not read; header-only inspection",
-  "Route/expert-selection distributions for any workload \u2014 requires execution or existing traces",
-  "Runtime cache residency, eviction and prefetch behavior \u2014 requires execution or traces",
-  "KV/recurrent-state sizes at specific contexts \u2014 derivable only from engine source + config, not from the file",
-  "Tokenizer merge ranks beyond count (247587 merges present, contents sampled only)",
-  "chat_template full contents (present in metadata; not relevant to computational atlas)",
-  "MTP draft-layer (NextN) acceptance behavior \u2014 historical C25 evidence only"
+  "Tensor data contents (weights) \u2014 header-only inspection; no tensor bytes read",
+  "Full per-token top-8 route distributions \u2014 C32-01B live evidence provides pair-level selections and cache observations only (see c32_01b_live_evidence)",
+  "Runtime expert-cache residency/eviction/prefetch under the CURRENT canonical profile \u2014 C32-01B live evidence covers its own campaign configuration (cache=8/layer, ctx=80000, pilot=0) only",
+  "Actual KV/recurrent-state footprint at specific contexts \u2014 derivable only from engine source + config (C32-01B banner records KV float16 0.02 GiB at 1024 positions for its configuration)",
+  "Whether the NextN draft layer changes routing distributions \u2014 historical C25 evidence only",
+  "Full tokenizer merge table and chat template contents (present; sampled only)"
  ],
  "r1_corrections": {
   "F02": "quantization_mix.per_layer replaced by explicit per-block records for all 41 blocks (per_layer_records); ranges removed",

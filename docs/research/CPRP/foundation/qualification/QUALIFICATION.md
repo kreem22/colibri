@@ -111,3 +111,25 @@ Note: the qualification-record update itself (Cycle 6 results) is committed as a
 - **Reproducible model-free validation:** `tools/verify_foundation_r1.py` — 72/72 checks pass (byte reconciliation, per-layer completeness incl. 34–40, cross-artifact consistency, 12 architecture-predicate regex checks against checked-out source, C32-01B evidence presence, SHA-256 provenance). Run: `python3 docs/research/CPRP/foundation/tools/verify_foundation_r1.py docs/research/CPRP/foundation .`
 - **Coverage connection:** coverage matrix §D maps all 14 directions to their applicable S3 uncertainties; every U1–U14 appears at least once.
 - **Boundary compliance:** no inference launches, no Metal dispatches, no model downloads, no engine modifications; the only model-file access in R1 was `stat` (metadata). Original checkout untouched; historical evidence untouched.
+
+---
+
+# R2 — Final Publication and Qualification Consistency (CPRP-01-F-R2)
+
+**Baseline:** `2e210831f` · **JIRA:** DEV-30 · **Review-Status:** PENDING (CPRP-01-Q)
+**Scope:** only the four residual R2 findings; no research-scope expansion.
+
+## Findings closed
+
+| Finding | Correction | Verification |
+|---|---|---|
+| R2-1 — cross-artifact reconciliation | coverage-matrix.csv U7/U8 rows updated from stale INDETERMINATE/absent to PARTIAL with C32-01B anchors (matching the MD); evidence-registry.json gained the C32-01B-live entry and its unresolved list was reworded campaign-scoped; model-inventory.json unavailable_information list de-staled ("none inspected here" removed, C32-01B partial-evidence nuance added); memory atlas §5 item 1 reason corrected (no R16 interleave on ARM at all, not merely "no R16 form for IQ2/IQ3"); computational atlas now **explicitly identifies the IQ4_XS generic ARM unpack path for layers 34/38/39 down projections at every S** (the `gq_dot_iq4_xs` SB256 kernel is x86-dispatch-only), plus layer-39 IQ2_S S>1 generic path and layer-40 Q2_K/Q3_K generic path. | New F2 checks: CSV U7/U8 classification, registry JSON C32-01B entry + stale-phrase scan, inventory JSON stale-phrase scan, atlas IQ4_XS/IQ2_S/GQ_F8_ON claim checks — all PASS |
+| R2-2 — validate published artifacts against raw inventory | The verifier now cross-checks the PUBLISHED derived artifacts against recomputation from model-gguf-header.json: all five byte-accounting components (by published key), component_sum, all 41 published per-layer records (types + expert/dense/total bytes), the MD §5 component figures, and MD per-layer table block coverage 0..40. | 60/60 checks pass in normal mode |
+| R2-3 — fail closed on absent evidence | All `os.path.exists` skip-guards removed for required inputs: 8 foundation artifacts + 3 source files + 3 C32-01B evidence files are REQUIRED; absence is a FAIL, downstream checks short-circuit, and the run exits non-zero. The check count cannot silently shrink to success. | NC3 demonstrates the fail-closed path (missing evidence → required-file FAILs, exit 1) |
+| R2-4 — negative controls | `--negative-controls` mode seeds five defects into temp copies and asserts each is REJECTED by its targeted check: NC1 missing published per-layer inventory; NC2 incorrect published component total; NC3 missing historical evidence (fail closed); NC4a stale U7 classification; NC4b stale dispatch claims (x86-only/IQ4_XS corrections removed). | All five REJECTED — "suite has teeth" |
+
+## Verification results (this revision)
+
+- Normal run: **60/60 checks pass** (`python3 docs/research/CPRP/foundation/tools/verify_foundation_r1.py docs/research/CPRP/foundation .`).
+- Negative controls: **5/5 REJECTED** (`--negative-controls`).
+- Boundary compliance: no inference launches, no Metal dispatches, no downloads, no engine changes, no model-file access; original checkout and historical evidence untouched; research scope unchanged from R1.

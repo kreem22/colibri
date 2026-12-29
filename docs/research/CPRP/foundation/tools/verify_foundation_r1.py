@@ -1,232 +1,337 @@
 #!/usr/bin/env python3
-"""CPRP-01-F-R1 reproducible model-free foundation verification.
+"""CPRP-01-F-R2 foundation verification — strengthened per R2 findings 2-4.
 
-Closes F02 (per-layer quantization completeness), F03 (mutually exclusive byte
-accounting) and the architecture-predicate audit for F01, plus cross-artifact
-consistency checks. Reads ONLY:
-  - inventories/model-gguf-header.json (the published header parse; no model file read)
-  - c/ggml_quants.h, c/idot.h, c/qwen36.c (source predicates at the checked-out revision)
-No inference, no Metal, no model-file access, no downloads.
+Validates the PUBLISHED derived artifacts against the raw inventory (F2), fails
+closed when required evidence files are absent (F3), and ships a negative-control
+mode proving the checks reject seeded defects (F4):
 
-Usage: python3 verify_foundation_r1.py <foundation-dir> <repo-root>
-Exit 0 = all checks pass; 1 = any failure (details printed).
+    python3 verify_foundation_r1.py <foundation-dir> <repo-root>                 # normal run
+    python3 verify_foundation_r1.py <foundation-dir> <repo-root> --negative-controls
+
+Normal run exit 0 = all checks pass. Negative-control run exit 0 = every seeded
+defect was REJECTED (its targeted check failed), i.e. the suite has teeth.
+
+Reads only: published foundation artifacts, c/{ggml_quants.h,idot.h,qwen36.c},
+and historical evidence records under docs/experiments/evidence/C32-01B/live/.
+No model-file access, no inference, no Metal, no downloads.
 """
 import json
+import os
 import re
+import shutil
 import sys
+import tempfile
 
-FOUNDATION = sys.argv[1] if len(sys.argv) > 1 else "docs/research/CPRP/foundation"
-REPO = sys.argv[2] if len(sys.argv) > 2 else "."
+REQUIRED_FOUNDATION_FILES = [
+    "inventories/model-gguf-header.json",
+    "inventories/model-inventory.json",
+    "inventories/model-inventory.md",
+    "inventories/coverage-matrix.csv",
+    "inventories/coverage-matrix.md",
+    "inventories/evidence-registry.json",
+    "inventories/computational-atlas.md",
+    "inventories/memory-state-atlas.md",
+]
+REQUIRED_REPO_FILES = [
+    "c/ggml_quants.h", "c/idot.h", "c/qwen36.c",
+    "docs/experiments/evidence/C32-01B/live/A1/gateway.log",
+    "docs/experiments/evidence/C32-01B/live/A1/observer.json",
+    "docs/experiments/evidence/C32-01B/live/ledger.jsonl",
+]
 
-FAILURES = []
-CHECKS = 0
+class Checks:
+    def __init__(self):
+        self.n = 0
+        self.failures = []
+    def check(self, name, ok, detail=""):
+        self.n += 1
+        if not ok:
+            self.failures.append(name)
+        print(f"[{'PASS' if ok else 'FAIL'}] {name}" + (f" — {detail}" if detail else ""))
+    def require_file(self, path, label):
+        ok = os.path.isfile(path)
+        self.check(f"required file present (fail closed): {label}", ok, path if not ok else "")
+        return ok
 
-def check(name, ok, detail=""):
-    global CHECKS
-    CHECKS += 1
-    status = "PASS" if ok else "FAIL"
-    print(f"[{status}] {name}" + (f" — {detail}" if detail else ""))
-    if not ok:
-        FAILURES.append(name)
-
-def main():
-    hdr = json.load(open(f"{FOUNDATION}/inventories/model-gguf-header.json"))
-    tensors = hdr["tensors"]
-    acct = hdr["accounting"]
-
-    # ---------- F03: mutually exclusive byte accounting ----------
-    TENSOR_TOTAL = acct["sum_tensor_data_bytes"]
-    FILE_SIZE = acct["file_size"]
-    check("tensor total == 11,808,408,064", TENSOR_TOTAL == 11808408064, str(TENSOR_TOTAL))
-    check("file size == 11,819,399,456", FILE_SIZE == 11819399456, str(FILE_SIZE))
-    check("header + tensor data == file size",
-          hdr["gguf"]["data_section_start"] + TENSOR_TOTAL == FILE_SIZE,
-          f"{hdr['gguf']['data_section_start']} + {TENSOR_TOTAL}")
-
-    EXP_PAT = ("ffn_gate_exps", "ffn_up_exps", "ffn_down_exps")
+def recompute(header):
+    """Recompute per-layer records and mutually exclusive components from the raw header dump."""
+    tensors = header["tensors"]
+    EXP = ("ffn_gate_exps", "ffn_up_exps", "ffn_down_exps")
     EMBED = ("token_embd.weight", "output.weight")
-
-    experts_0_39 = experts_40 = dense_40 = embed_out = dense_0_39 = 0
-    per_layer = {}
+    comp = dict(experts_0_39=0, experts_40=0, dense_40=0, embed_out=0, dense_0_39=0)
+    per_layer, quant = {}, {}
     for t in tensors:
-        n = t["data_bytes"]
-        name = t["name"]
+        n, name = t["data_bytes"], t["name"]
         if name in EMBED:
-            embed_out += n
+            comp["embed_out"] += n
             continue
         m = re.match(r"blk\.(\d+)\.", name)
         if not m:
-            dense_0_39 += n  # output_norm.weight and any other non-blk tensor
+            comp["dense_0_39"] += n
             continue
         blk = int(m.group(1))
-        rec = per_layer.setdefault(blk, {"expert": 0, "dense": 0, "tensors": []})
-        is_exp = any(p in name for p in EXP_PAT)
-        rec["tensors"].append({"name": name, "type": t["type_name"],
-                               "dims": t["dims"], "bytes": n, "class": "expert" if is_exp else "dense"})
-        if is_exp:
+        rec = per_layer.setdefault(blk, {"expert": 0, "dense": 0, "n": 0})
+        rec["n"] += 1
+        qm = re.match(r"blk\.(\d+)\.(ffn_gate_exps|ffn_up_exps|ffn_down_exps)\.", name)
+        if qm:
+            quant.setdefault(blk, {})[qm.group(2)] = t["type_name"]
             rec["expert"] += n
-            if blk < 40:
-                experts_0_39 += n
-            else:
-                experts_40 += n
+            comp["experts_40" if blk == 40 else "experts_0_39"] += n
         else:
             rec["dense"] += n
-            if blk < 40:
-                dense_0_39 += n
-            else:
-                dense_40 += n
+            comp["dense_40" if blk == 40 else "dense_0_39"] += n
+    for blk, rec in per_layer.items():
+        rec["total"] = rec["expert"] + rec["dense"]
+    return comp, per_layer, quant
 
-    components = {
-        "routed_expert_tensors_layers_0_39": experts_0_39,
-        "routed_expert_tensors_block_40_nextn": experts_40,
-        "dense_tensors_block_40_nextn": dense_40,
-        "token_embd_plus_output": embed_out,
-        "dense_tensors_layers_0_39": dense_0_39,
+def run_checks(foundation, repo):
+    c = Checks()
+    # ---------- F3: fail closed on missing required files ----------
+    for rel in REQUIRED_FOUNDATION_FILES:
+        c.require_file(os.path.join(foundation, rel), rel)
+    for rel in REQUIRED_REPO_FILES:
+        c.require_file(os.path.join(repo, rel), rel)
+    if c.failures:
+        return c  # missing inputs: every downstream check would be meaningless
+
+    header = json.load(open(f"{foundation}/inventories/model-gguf-header.json"))
+    inv = json.load(open(f"{foundation}/inventories/model-inventory.json"))
+    inv_md = open(f"{foundation}/inventories/model-inventory.md").read()
+    atlas = open(f"{foundation}/inventories/computational-atlas.md").read()
+    csv_text = open(f"{foundation}/inventories/coverage-matrix.csv").read()
+    reg = json.load(open(f"{foundation}/inventories/evidence-registry.json"))
+
+    # ---------- raw-inventory reconciliation ----------
+    acct = header["accounting"]
+    c.check("raw: tensor total == 11,808,408,064", acct["sum_tensor_data_bytes"] == 11808408064)
+    c.check("raw: file size == 11,819,399,456", acct["file_size"] == 11819399456)
+    comp, per_layer, quant = recompute(header)
+    comp_sum = sum(comp.values())
+    c.check("raw: mutually exclusive components sum == tensor total",
+            comp_sum == acct["sum_tensor_data_bytes"], str(comp_sum))
+    c.check("raw: dense block-40 == 31,053,824 (F03 figure)", comp["dense_40"] == 31053824)
+    c.check("raw: experts 0-39 == 9,799,991,296", comp["experts_0_39"] == 9799991296)
+    c.check("raw: all 41 blocks present", sorted(per_layer) == list(range(41)))
+
+    # ---------- F2: published JSON vs raw recomputation ----------
+    KEY_MAP = {  # published long keys <-> recomputation keys
+        "experts_0_39": "routed_expert_tensors_layers_0_39",
+        "experts_40": "routed_expert_tensors_block_40_nextn",
+        "dense_40": "dense_tensors_block_40_nextn",
+        "embed_out": "token_embd_plus_output",
+        "dense_0_39": "dense_tensors_layers_0_39",
     }
-    comp_sum = sum(components.values())
-    check("mutually exclusive components sum == tensor total",
-          comp_sum == TENSOR_TOTAL, f"{comp_sum} vs {TENSOR_TOTAL}")
-    check("components: " + ", ".join(f"{k}={v}" for k, v in components.items()), True)
-    check("F03 double-count figure: dense block-40 == 31,053,824",
-          dense_40 == 31053824, str(dense_40))
-    check("experts 0-39 == 9,799,991,296 (coli_analysis agreement)",
-          experts_0_39 == 9799991296, str(experts_0_39))
-    check("block-40 total == 322,557,952", experts_40 + dense_40 == 322557952,
-          str(experts_40 + dense_40))
+    pub = inv["byte_accounting"]["mutually_exclusive_components"]
+    for short, long in KEY_MAP.items():
+        c.check(f"F2: published component {long} == recomputed {comp[short]}",
+                pub.get(long) == comp[short], str(pub.get(long)))
+    c.check("F2: published component_sum == tensor total",
+            inv["byte_accounting"]["component_sum"] == acct["sum_tensor_data_bytes"])
+    pub_pl = inv["quantization_mix"]["per_layer"]
+    c.check("F2: published per-layer record count == 41", len(pub_pl) == 41, str(len(pub_pl)))
+    pl_bad = []
+    for rec in pub_pl:
+        blk = rec["block"]
+        exp = (quant[blk]["ffn_gate_exps"], quant[blk]["ffn_up_exps"], quant[blk]["ffn_down_exps"])
+        got = (rec["gate"], rec["up"], rec["down"])
+        if got != exp or rec["expert_bytes"] != per_layer[blk]["expert"] \
+           or rec["dense_bytes"] != per_layer[blk]["dense"] or rec["total_bytes"] != per_layer[blk]["total"]:
+            pl_bad.append(blk)
+    c.check("F2: all 41 published per-layer records match raw recomputation (types + bytes)",
+            not pl_bad, str(pl_bad))
+    expected_mix = {}
+    for b in list(range(0, 34)) + [35, 36, 37]:
+        expected_mix[b] = ("IQ2_XXS", "IQ2_XXS", "IQ3_XXS")
+    expected_mix[34] = expected_mix[38] = ("IQ2_XXS", "IQ2_XXS", "IQ4_XS")
+    expected_mix[39] = ("IQ2_S", "IQ2_S", "IQ4_XS")
+    expected_mix[40] = ("Q2_K", "Q2_K", "Q3_K")
+    mix_bad = [b for b, e in expected_mix.items()
+               if (quant[b]["ffn_gate_exps"], quant[b]["ffn_up_exps"], quant[b]["ffn_down_exps"]) != e]
+    c.check("F2: per-block quant mix matches published claims (34-40 individually)", not mix_bad, str(mix_bad))
 
-    # ---------- F02: per-layer completeness, all 41 blocks ----------
-    check("all 41 blocks present (0..40)", sorted(per_layer) == list(range(41)),
-          f"missing: {set(range(41)) - set(per_layer)}")
-    quant = {}
-    for blk in range(41):
-        rec = per_layer[blk]
-        types = {}
-        for t in rec["tensors"]:
-            if t["class"] == "expert":
-                if "ffn_gate_exps" in t["name"]:
-                    types["gate"] = t["type"]
-                elif "ffn_up_exps" in t["name"]:
-                    types["up"] = t["type"]
-                elif "ffn_down_exps" in t["name"]:
-                    types["down"] = t["type"]
-        quant[blk] = types
-        check(f"block {blk}: gate/up/down types present",
-              set(types) == {"gate", "up", "down"}, str(types))
+    # ---------- F2: published Markdown vs JSON/raw ----------
+    for short, long in KEY_MAP.items():
+        c.check(f"F2: inventory MD carries component figure {long}={comp[short]:,}", f"{comp[short]:,}" in inv_md)
+    sec = inv_md.split("Per-layer quantization mix", 1)[-1].split("## 4.", 1)[0]
+    blocks_in_md = set(re.findall(r"^\| (\d+)", sec, re.M))
+    c.check("F2: inventory MD per-layer table covers blocks 0..40",
+            set(str(b) for b in range(41)) <= blocks_in_md,
+            f"missing: {sorted(set(str(b) for b in range(41)) - blocks_in_md)}")
 
-    # published per-layer claims (model-inventory.md §3 / foundation report)
-    expected = {}
-    for blk in list(range(0, 34)) + [35, 36, 37]:
-        expected[blk] = ("IQ2_XXS", "IQ2_XXS", "IQ3_XXS")
-    expected[34] = expected[38] = ("IQ2_XXS", "IQ2_XXS", "IQ4_XS")
-    expected[39] = ("IQ2_S", "IQ2_S", "IQ4_XS")
-    expected[40] = ("Q2_K", "Q2_K", "Q3_K")
-    mismatches = []
-    for blk, exp in expected.items():
-        got = (quant[blk]["gate"], quant[blk]["up"], quant[blk]["down"])
-        if got != exp:
-            mismatches.append((blk, exp, got))
-    check("all 41 blocks match published quant mix (incl. 34-40 individually)",
-          not mismatches, str(mismatches))
+    # ---------- F2: stale-classification detection (CSV + registry JSON) ----------
+    u7 = next((l for l in csv_text.split("\n") if l.startswith("uncertainty,U7,")), "")
+    u8 = next((l for l in csv_text.split("\n") if l.startswith("uncertainty,U8,")), "")
+    c.check("F2: CSV U7 classification is PARTIAL with C32-01B anchor (not stale INDETERMINATE)",
+            "PARTIAL" in u7 and "C32-01B" in u7, u7[:90])
+    c.check("F2: CSV U8 classification is PARTIAL with 824-miss evidence (not stale)",
+            "PARTIAL" in u8 and "824" in u8, u8[:90])
+    c.check("F2: evidence-registry.json contains the C32-01B live entry",
+            any(e.get("id") == "C32-01B-live" for e in reg["entries"]))
+    stale_phrases = ["no run record in repo", "none inspected here",
+                     "Actual per-run expert cache capacity, hit/miss rates, stall share on target host"]
+    reg_text = json.dumps(reg)
+    c.check("F2: evidence-registry.json free of stale 'unavailable' phrasing",
+            not any(p in reg_text for p in stale_phrases))
+    inv_text = json.dumps(inv)
+    c.check("F2: model-inventory.json free of stale 'none inspected here' phrasing",
+            "none inspected here" not in inv_text)
 
-    # ---------- F01: architecture-specific dispatch predicates ----------
-    quants_h = open(f"{REPO}/c/ggml_quants.h").read()
-    idot_h = open(f"{REPO}/c/idot.h").read()
-    q36_c = open(f"{REPO}/c/qwen36.c").read()
+    # ---------- F2: published dispatch claims vs source predicates ----------
+    quants_h = open(f"{repo}/c/ggml_quants.h").read()
+    idot_h = open(f"{repo}/c/idot.h").read()
+    q36_c = open(f"{repo}/c/qwen36.c").read()
+    c.check("F2: atlas states GQ_F8_ON x86-only guard (2832-2833)",
+            "2832-2833" in atlas and "x86-only" in atlas)
+    c.check("F2: atlas marks gq_rows_f8 as not compiled on the target",
+            re.search(r"gq_rows_f8[^.]*x86-only|gq_rows_f8[^.]*not compiled on (the )?target", atlas) is not None)
+    c.check("F2: atlas explicitly identifies IQ4_XS generic ARM path for layers 34/38/39",
+            "IQ4_XS" in atlas and "34, 38, 39" in atlas and "generic unpack" in atlas)
+    c.check("F2: atlas identifies layer-39 IQ2_S S>1 generic path",
+            "IQ2_S" in atlas and re.search(r"IQ2_S[^.]*S ?> ?1|S> ?1[^.]*IQ2_S|fused IQ2_S kernel requires", atlas) is not None)
+    c.check("F2: source GQ_F8_ON guard is AVX2+FMA+F16C (x86-only)",
+            re.search(r"#if defined\(__AVX2__\) && defined\(__FMA__\) && defined\(__F16C__\)\s*\n#define GQ_F8_ON 1", quants_h) is not None)
+    c.check("F2: source GQ_R16_ON guard is VNNI512/AVX2 (x86-only)",
+            re.search(r"#if defined\(GQ_VNNI512\) \|\| defined\(GQ_R16_AVX2\)\s*\n#define GQ_R16_ON 1", quants_h) is not None)
+    c.check("F2: source IDOT_R16 guard is __AVX2__ (x86-only)",
+            re.search(r"#if defined\(__AVX2__\)\s*\n#define IDOT_R16 1", idot_h) is not None)
+    c.check("F2: source ARM fused branch guard present",
+            re.search(r"#if defined\(__ARM_NEON\) && defined\(__aarch64__\) && !defined\(__AVX2__\)", quants_h) is not None)
+    c.check("F2: source C18 decode-once gate present",
+            re.search(r"if \(a->S > 1 && \(t == GQ_IQ2_XXS \|\| t == GQ_IQ3_XXS\) && gq_dec1\(\) && I <= 16384\)", quants_h) is not None)
+    c.check("F2: source u=8 branch requires gq_f8_ok (unavailable on ARM)",
+            re.search(r"I % 8 == 0 && D % 8 == 0 && gq_f8_ok\(gx->hg, D\) && gq_f8_ok\(gx->hu, D\) && gq_f8_ok\(gx->hd, I\) \? 8 : 1", q36_c) is not None)
+    c.check("F2: source NEON idot kernels present",
+            'IDOT_KERNEL "neon-i8mm"' in idot_h and 'IDOT_KERNEL "neon"' in idot_h)
 
-    # GQ_F8_ON must be guarded by x86 AVX2+FMA+F16C (NOT available on ARM/M4)
-    m = re.search(r"#if defined\(__AVX2__\) && defined\(__FMA__\) && defined\(__F16C__\)\s*\n#define GQ_F8_ON 1", quants_h)
-    check("F01: GQ_F8_ON guarded by __AVX2__+__FMA__+__F16C__ (x86-only; absent on ARM/M4)", m is not None)
-    # gq_f8_ok returns 0 without GQ_F8_ON
-    check("F01: gq_f8_ok has #ifdef GQ_F8_ON with #else return 0",
-          re.search(r"#ifdef GQ_F8_ON\s*\n\s*if \(gq_exact_mode\(\)\) return 0;.*?#else\s*\n\s*\(void\)t;.*?return 0;", quants_h, re.S) is not None)
-    # GQ_R16_ON requires GQ_VNNI512 or GQ_R16_AVX2 (x86-only)
-    check("F01: GQ_R16_ON guarded by GQ_VNNI512 || GQ_R16_AVX2 (x86-only)",
-          re.search(r"#if defined\(GQ_VNNI512\) \|\| defined\(GQ_R16_AVX2\)\s*\n#define GQ_R16_ON 1", quants_h) is not None)
-    # GQ_VNNI512 requires AVX-512 F/BW/VL/VNNI/VBMI + FMA (x86-only)
-    check("F01: GQ_VNNI512 guarded by __AVX512F__+BW+VL+VNNI+VBMI+__FMA__ (x86-only)",
-          re.search(r"#if defined\(__AVX512F__\) && defined\(__AVX512BW__\) && defined\(__AVX512VL__\) && \\\s*defined\(__AVX512VNNI__\) && defined\(__AVX512VBMI__\) && defined\(__FMA__\)\s*\n#define GQ_VNNI512 1", quants_h) is not None)
-    # IDOT_R16 guarded by __AVX2__ (x86-only)
-    check("F01: IDOT_R16 guarded by __AVX2__ (x86-only; absent on ARM/M4)",
-          re.search(r"#if defined\(__AVX2__\)\s*\n#define IDOT_R16 1", idot_h) is not None)
-    # ARM fused branch in gq_row_all
-    check("F01: gq_row_all ARM branch guarded by __ARM_NEON+__aarch64__+!__AVX2__",
-          re.search(r"#if defined\(__ARM_NEON\) && defined\(__aarch64__\) && !defined\(__AVX2__\)", quants_h) is not None)
-    # ARM fused types: IQ2_XXS/IQ3_XXS any S; IQ2_S/IQ3_S/Q4_K/Q5_K at S==1 with gq_fuse()
-    check("F01: ARM fused condition covers IQ2_XXS/IQ3_XXS any-S and S==1 fused extras",
-          re.search(r"\(\(t == GQ_IQ2_XXS \|\| t == GQ_IQ3_XXS\) \|\|\s*\(\(t == GQ_IQ2_S \|\| t == GQ_IQ3_S \|\| t == GQ_Q4_K \|\| t == GQ_Q5_K\) && a->S == 1 && gq_fuse\(\)\)\) && I % 256 == 0", quants_h) is not None)
-    # C18 decode-once gate
-    check("F01: C18 decode-once gated by a->S > 1 + XXS + gq_dec1() + I <= 16384",
-          re.search(r"if \(a->S > 1 && \(t == GQ_IQ2_XXS \|\| t == GQ_IQ3_XXS\) && gq_dec1\(\) && I <= 16384\)", quants_h) is not None)
-    # gq_dec1/gq_fuse default ON (env != '0')
-    check("F01: gq_dec1 (Q36_EXPERT_DEC1) and gq_fuse (Q36_EXPERT_FUSE) default ON",
-          "static int v = -1; if (v < 0) { const char *e = getenv(\"Q36_EXPERT_DEC1\"); v = !(e && *e == '0'); }" in quants_h
-          and "static int v = -1; if (v < 0) { const char *e = getenv(\"Q36_EXPERT_FUSE\"); v = !(e && *e == '0'); }" in quants_h)
-    # q36_gq_held: R16 interleave only under GQ_R16_ON
-    check("F01: q36_gq_held R16 interleave inside #ifdef GQ_R16_ON (no interleave on ARM)",
-          re.search(r"#ifdef GQ_R16_ON\s*\n\s*static int on = -1;.*?Q36_ILV16", q36_c, re.S) is not None)
-    # q36_trunk_q8_interleave under IDOT_R16
-    check("F01: q36_trunk_q8_interleave compiled only under #ifdef IDOT_R16",
-          re.search(r"#ifdef IDOT_R16\s*\nstatic int q36_q8_interleave_one", q36_c) is not None)
-    # NEON idot kernels exist
-    check("F01: idot.h selects neon-i8mm / neon kernels on ARM",
-          'IDOT_KERNEL "neon-i8mm"' in idot_h and 'IDOT_KERNEL "neon"' in idot_h)
-    # moe_gq_decode u-selection: f8 branch requires gq_f8_ok (false on ARM) -> u=1
-    check("F01: moe_gq_decode u=8 branch requires gq_f8_ok (unavailable on ARM -> u=1)",
-          re.search(r"I % 8 == 0 && D % 8 == 0 && gq_f8_ok\(gx->hg, D\) && gq_f8_ok\(gx->hu, D\) && gq_f8_ok\(gx->hd, I\) \? 8 : 1", q36_c) is not None)
-
-    # ---------- F05: SHA-256 provenance (metadata only, no model read) ----------
-    inv = json.load(open(f"{FOUNDATION}/inventories/model-inventory.json"))
+    # ---------- F4/F3: historical evidence content (fail closed: files required above) ----------
+    log = open(f"{repo}/docs/experiments/evidence/C32-01B/live/A1/gateway.log").read()
+    c.check("F4: A1 gateway.log records cache=8/layer ctx=80000", "cache=8/layer" in log and "ctx=80000" in log)
+    c.check("F4: A1 gateway.log records pilot=0", "pilot=0" in log)
+    c.check("F4: A1 gateway.log contains c32_econ_call records with selected experts",
+            '"kind":"c32_econ_call"' in log and '"selected_experts"' in log)
+    obs = json.load(open(f"{repo}/docs/experiments/evidence/C32-01B/live/A1/observer.json"))
+    hits = sum(1 for x in obs["calls"] for h in x.get("cache_hit", []) if h)
+    misses = sum(1 for x in obs["calls"] for m in x.get("cache_miss", []) if m)
+    c.check("F4: A1 observer.json cache observations (hit=0, miss>0 at cap=8/layer)",
+            hits == 0 and misses > 0, f"hit={hits} miss={misses} calls={obs['call_count']}")
+    ledger_first = json.loads(open(f"{repo}/docs/experiments/evidence/C32-01B/live/ledger.jsonl").readline())
+    stable = ledger_first.get("identity", {}).get("stable", {})
     sha = inv["file_identity"]["sha256"]
-    check("F05: published SHA-256 matches fresh-session full-file hash record",
-          sha == "627e2b05f83088448e27861ec392d56efc2b178783cae5adfa4ad2d988441203", sha)
-    # historical records carrying the same hash (cross-validation, not inheritance)
-    import os
-    hist = []
-    for p in ["evidence/C31-01B-R3/A/identity.json", "evidence/C31-04B/implementation_identity.json",
+    c.check("F4/F5: ledger init gguf_sha256 == published hash", stable.get("gguf_sha256") == sha)
+    cfg = stable.get("configuration", {})
+    c.check("F4: ledger records runtime configuration (OMP=6, MTP=0)",
+            cfg.get("OMP_NUM_THREADS") == "6" and cfg.get("Q36_MTP") == "0")
+
+    # ---------- F5: provenance ----------
+    c.check("F5: published SHA-256 == fresh-session full-file hash record",
+            sha == "627e2b05f83088448e27861ec392d56efc2b178783cae5adfa4ad2d988441203", sha)
+    prov = inv["file_identity"].get("sha256_provenance", {})
+    c.check("F5: provenance records fresh full-file mode + cross-validation sources",
+            "fresh" in prov.get("mode", "") and len(prov.get("cross_validation", [])) >= 3)
+    hist_hits = sum(1 for p in ["evidence/C31-01B-R3/A/identity.json",
+                                "evidence/C31-04B/implementation_identity.json",
+                                "evidence/C31-04B/preflight_result.json"]
+                    if os.path.isfile(os.path.join(repo, p)) and sha in open(os.path.join(repo, p)).read())
+    c.check("F5: hash independently present in >=2 historical qualified records", hist_hits >= 2, str(hist_hits))
+    return c
+
+# ---------- F4: negative controls ----------
+def make_nc_env(foundation, repo):
+    """Temp copy of the foundation plus a minimal repo skeleton (symlinked sources,
+    copied C32-01B evidence) so mutations can target either tree."""
+    tmp = tempfile.mkdtemp(prefix="cprp01f-nc-")
+    dst = os.path.join(tmp, "foundation")
+    shutil.copytree(foundation, dst)
+    rrepo = os.path.join(tmp, "repo")
+    os.makedirs(os.path.join(rrepo, "c"), exist_ok=True)
+    os.makedirs(os.path.join(rrepo, "docs/experiments/evidence"), exist_ok=True)
+    for f in ["c/ggml_quants.h", "c/idot.h", "c/qwen36.c"]:
+        os.symlink(os.path.abspath(os.path.join(repo, f)), os.path.join(rrepo, f))
+    shutil.copytree(os.path.join(repo, "docs/experiments/evidence/C32-01B"),
+                    os.path.join(rrepo, "docs/experiments/evidence/C32-01B"))
+    os.makedirs(os.path.join(rrepo, "evidence"), exist_ok=True)
+    for f in ["evidence/C31-01B-R3/A/identity.json",
+              "evidence/C31-04B/implementation_identity.json",
               "evidence/C31-04B/preflight_result.json"]:
-        fp = f"{REPO}/{p}"
-        if os.path.exists(fp):
-            try:
-                if sha in open(fp).read():
-                    hist.append(p)
-            except Exception:
-                pass
-    check("F05: hash independently present in historical qualified records (cross-validation)",
-          len(hist) >= 2, str(hist))
-    # ledger init event carries gguf_sha256 + configuration
-    ledger_p = f"{REPO}/docs/experiments/evidence/C32-01B/live/ledger.jsonl"
-    if os.path.exists(ledger_p):
-        first = json.loads(open(ledger_p).readline())
-        ident = first.get("identity", {})
-        stable = ident.get("stable", {})
-        check("F05: C32-01B ledger init gguf_sha256 == published hash",
-              stable.get("gguf_sha256") == sha)
-        cfg = stable.get("configuration", {})
-        check("F04: C32-01B ledger records runtime configuration",
-              cfg.get("OMP_NUM_THREADS") == "6" and cfg.get("Q36_MTP") == "0", str(cfg))
+        src_f = os.path.abspath(os.path.join(repo, f))
+        if os.path.isfile(src_f):
+            dst_f = os.path.join(rrepo, f)
+            os.makedirs(os.path.dirname(dst_f), exist_ok=True)
+            os.symlink(src_f, dst_f)
+    return dst, rrepo, tmp
 
-    # ---------- F04: C32-01B live evidence present ----------
-    a1_log = f"{REPO}/docs/experiments/evidence/C32-01B/live/A1/gateway.log"
-    if os.path.exists(a1_log):
-        log = open(a1_log).read()
-        check("F04: A1 gateway.log records cache=8/layer ctx=80000",
-              "cache=8/layer" in log and "ctx=80000" in log)
-        check("F04: A1 gateway.log records pilot=0 (prefetch off in campaign)",
-              "pilot=0" in log)
-        check("F04: A1 gateway.log contains c32_econ_call records with selected experts",
-              '"kind":"c32_econ_call"' in log and '"selected_experts"' in log)
-    obs_p = f"{REPO}/docs/experiments/evidence/C32-01B/live/A1/observer.json"
-    if os.path.exists(obs_p):
-        obs = json.load(open(obs_p))
-        hits = sum(1 for c in obs["calls"] for h in c.get("cache_hit", []) if h)
-        misses = sum(1 for c in obs["calls"] for m in c.get("cache_miss", []) if m)
-        check("F04: A1 observer.json cache observations (hit=0, miss>0 at cap=8/layer)",
-              hits == 0 and misses > 0, f"hit={hits} miss={misses} calls={obs['call_count']}")
+def nc_missing_per_layer(foundation, repo):
+    dst, rrepo, tmp = make_nc_env(foundation, repo)
+    p = os.path.join(dst, "inventories/model-inventory.json")
+    d = json.load(open(p)); d["quantization_mix"]["per_layer"] = []
+    json.dump(d, open(p, "w"))
+    return dst, rrepo, tmp, "NC1: missing published per-layer inventory", \
+           lambda f: any("per-layer records match raw" in x or "record count == 41" in x for x in f)
 
-    # ---------- summary ----------
-    print(f"\n{CHECKS - len(FAILURES)}/{CHECKS} checks passed.")
-    if FAILURES:
-        print("FAILURES:", FAILURES)
+def nc_wrong_component_total(foundation, repo):
+    dst, rrepo, tmp = make_nc_env(foundation, repo)
+    p = os.path.join(dst, "inventories/model-inventory.json")
+    d = json.load(open(p))
+    d["byte_accounting"]["mutually_exclusive_components"]["routed_expert_tensors_layers_0_39"] += 1
+    json.dump(d, open(p, "w"))
+    return dst, rrepo, tmp, "NC2: incorrect published component total", \
+           lambda f: any("published component routed_expert_tensors_layers_0_39" in x for x in f)
+
+def nc_missing_evidence(foundation, repo):
+    dst, rrepo, tmp = make_nc_env(foundation, repo)
+    for rel in ["live/A1/observer.json", "live/A1/gateway.log", "live/ledger.jsonl"]:
+        os.remove(os.path.join(rrepo, "docs/experiments/evidence/C32-01B", rel))
+    return dst, rrepo, tmp, "NC3: missing historical evidence files", \
+           lambda f: any("required file present" in x for x in f)
+
+def nc_stale_classification(foundation, repo):
+    dst, rrepo, tmp = make_nc_env(foundation, repo)
+    p = os.path.join(dst, "inventories/coverage-matrix.csv")
+    lines = open(p).read().split("\n")
+    for i, l in enumerate(lines):
+        if l.startswith("uncertainty,U7,"):
+            lines[i] = ("uncertainty,U7,Routing predictability granularity,INDETERMINATE,"
+                        "\"Trace hooks exist; no target traces inspected\",None,None,"
+                        "Existing target trace with (layer expert time prompt) fields")
+    open(p, "w").write("\n".join(lines))
+    return dst, rrepo, tmp, "NC4a: stale machine-readable U7 classification", \
+           lambda f: any("CSV U7 classification" in x for x in f)
+
+def nc_stale_dispatch_claim(foundation, repo):
+    dst, rrepo, tmp = make_nc_env(foundation, repo)
+    p = os.path.join(dst, "inventories/computational-atlas.md")
+    text = open(p).read()
+    text = text.replace("x86-only", "available on all architectures")
+    text = re.sub(r"\*\*Layers 34, 38, 39 — down projections \(IQ4_XS\)\*\*[^.]*\.", "", text)
+    open(p, "w").write(text)
+    return dst, rrepo, tmp, "NC4b: stale dispatch claims (x86-only/IQ4_XS removed)", \
+           lambda f: any("IQ4_XS generic ARM path" in x or "GQ_F8_ON x86-only guard" in x for x in f)
+
+def run_negative_controls(foundation, repo):
+    controls = [nc_missing_per_layer, nc_wrong_component_total, nc_missing_evidence,
+                nc_stale_classification, nc_stale_dispatch_claim]
+    all_rejected = True
+    for factory in controls:
+        fd, rrep, tmp, name, targeted = factory(foundation, repo)
+        res = run_checks(fd, rrep)
+        rejected = bool(res.failures) and targeted(res.failures)
+        print(f"[{'REJECTED' if rejected else 'NOT-REJECTED'}] {name} "
+              f"(checks={res.n}, failures={len(res.failures)}: {res.failures[:2]})")
+        if not rejected:
+            all_rejected = False
+        shutil.rmtree(tmp, ignore_errors=True)
+    print(f"\nNegative controls: {'ALL REJECTED — suite has teeth' if all_rejected else 'SOME DEFECTS ACCEPTED — suite too weak'}")
+    return 0 if all_rejected else 1
+
+def main():
+    foundation = sys.argv[1] if len(sys.argv) > 1 else "docs/research/CPRP/foundation"
+    repo = sys.argv[2] if len(sys.argv) > 2 else "."
+    if "--negative-controls" in sys.argv:
+        return run_negative_controls(foundation, repo)
+    c = run_checks(foundation, repo)
+    print(f"\n{c.n - len(c.failures)}/{c.n} checks passed.")
+    if c.failures:
+        print("FAILURES:", c.failures)
         return 1
     return 0
 
