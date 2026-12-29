@@ -1,5 +1,5 @@
 {
- "document": "CPRP-01-F target model inventory (machine-readable)",
+ "document": "CPRP-01-F target model inventory (machine-readable) \u2014 R1 corrected",
  "revision_pin": "68e944f86502584ec38ea9ff20386ee6ae6fa440",
  "generated_by": "docs/research/CPRP/foundation/tools/gguf_header_inspect.py (header-only parse, model-free)",
  "method": "GGUF header (KV metadata + tensor info table) parsed read-only; no tensor data read; no inference, Metal dispatch or download",
@@ -12,7 +12,18 @@
   "colibri_sidecar_dir": "/Users/creemac/.lmstudio/models/unsloth/Qwen3.6-35B-A3B-MTP-GGUF/Qwen3.6-35B-A3B-UD-IQ2_XXS.colibri",
   "colibri_mode": "link",
   "colibri_arch": "qwen35moe",
-  "coli_analysis_signature": "v14|config:1912:1794059607134176549|Qwen3.6-35B-A3B-UD-IQ2_XXS.gguf:11819399456:1794059242405331163|gguf.json:215:1794059607174400078"
+  "coli_analysis_signature": "v14|config:1912:1794059607134176549|Qwen3.6-35B-A3B-UD-IQ2_XXS.gguf:11819399456:1794059242405331163|gguf.json:215:1794059607174400078",
+  "sha256_provenance": {
+   "mode": "fresh full-file hash computed during the CPRP-01-F session (shasum -a 256 over all 11,819,399,456 bytes; not inherited)",
+   "cross_validation": [
+    "evidence/C31-01B-R3/A/identity.json (gguf_sha256)",
+    "evidence/C31-04B/implementation_identity.json (gguf_sha256)",
+    "evidence/C31-04B/preflight_result.json (gguf_sha256)",
+    "docs/experiments/evidence/C32-01B/live/ledger.jsonl init event (identity.stable.gguf_sha256)"
+   ],
+   "distinction": "full-file hashing (one read of all bytes) is separate from the header-only tensor-table inspection (first ~11 MB); no tensor data read by the inspector",
+   "current_validity": "stat (size 11,819,399,456 B, mtime epoch 1794059242) unchanged since hashing; hash remains valid without re-reading"
+  }
  },
  "gguf_format": {
   "version": 3,
@@ -143,38 +154,417 @@
   "pattern": "3 linear-attention (DeltaNet/GLA) then 1 full attention, repeated 10x; block 40 is the NextN/MTP draft layer (full attention)"
  },
  "quantization_mix": {
-  "note": "Unsloth UD dynamic quantization; per-layer expert tensor types from tensor info table",
+  "note": "Unsloth UD dynamic quantization; explicit per-block records below (F02); verify with tools/verify_foundation_r1.py",
   "per_layer": [
    {
-    "layers": [
-     0,
-     33
-    ],
-    "gate_up": "IQ2_XXS",
-    "down": "IQ3_XXS"
+    "block": 0,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ3_XXS",
+    "expert_bytes": 241172480,
+    "dense_bytes": 29262592,
+    "total_bytes": 270435072,
+    "n_tensors": 19
    },
    {
-    "layers": [
-     34,
-     38
-    ],
-    "gate_up": "IQ2_XXS",
-    "down": "IQ4_XS"
+    "block": 1,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ3_XXS",
+    "expert_bytes": 241172480,
+    "dense_bytes": 29262592,
+    "total_bytes": 270435072,
+    "n_tensors": 19
    },
    {
-    "layers": [
-     39
-    ],
-    "gate_up": "IQ2_S",
-    "down": "IQ4_XS"
+    "block": 2,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ3_XXS",
+    "expert_bytes": 241172480,
+    "dense_bytes": 29262592,
+    "total_bytes": 270435072,
+    "n_tensors": 19
    },
    {
-    "layers": [
-     40
-    ],
-    "gate_up": "Q2_K",
+    "block": 3,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ3_XXS",
+    "expert_bytes": 241172480,
+    "dense_bytes": 23169024,
+    "total_bytes": 264341504,
+    "n_tensors": 16
+   },
+   {
+    "block": 4,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ3_XXS",
+    "expert_bytes": 241172480,
+    "dense_bytes": 29262592,
+    "total_bytes": 270435072,
+    "n_tensors": 19
+   },
+   {
+    "block": 5,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ3_XXS",
+    "expert_bytes": 241172480,
+    "dense_bytes": 29262592,
+    "total_bytes": 270435072,
+    "n_tensors": 19
+   },
+   {
+    "block": 6,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ3_XXS",
+    "expert_bytes": 241172480,
+    "dense_bytes": 29262592,
+    "total_bytes": 270435072,
+    "n_tensors": 19
+   },
+   {
+    "block": 7,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ3_XXS",
+    "expert_bytes": 241172480,
+    "dense_bytes": 23169024,
+    "total_bytes": 264341504,
+    "n_tensors": 16
+   },
+   {
+    "block": 8,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ3_XXS",
+    "expert_bytes": 241172480,
+    "dense_bytes": 29262592,
+    "total_bytes": 270435072,
+    "n_tensors": 19
+   },
+   {
+    "block": 9,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ3_XXS",
+    "expert_bytes": 241172480,
+    "dense_bytes": 29262592,
+    "total_bytes": 270435072,
+    "n_tensors": 19
+   },
+   {
+    "block": 10,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ3_XXS",
+    "expert_bytes": 241172480,
+    "dense_bytes": 29262592,
+    "total_bytes": 270435072,
+    "n_tensors": 19
+   },
+   {
+    "block": 11,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ3_XXS",
+    "expert_bytes": 241172480,
+    "dense_bytes": 23169024,
+    "total_bytes": 264341504,
+    "n_tensors": 16
+   },
+   {
+    "block": 12,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ3_XXS",
+    "expert_bytes": 241172480,
+    "dense_bytes": 29262592,
+    "total_bytes": 270435072,
+    "n_tensors": 19
+   },
+   {
+    "block": 13,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ3_XXS",
+    "expert_bytes": 241172480,
+    "dense_bytes": 29262592,
+    "total_bytes": 270435072,
+    "n_tensors": 19
+   },
+   {
+    "block": 14,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ3_XXS",
+    "expert_bytes": 241172480,
+    "dense_bytes": 29262592,
+    "total_bytes": 270435072,
+    "n_tensors": 19
+   },
+   {
+    "block": 15,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ3_XXS",
+    "expert_bytes": 241172480,
+    "dense_bytes": 23169024,
+    "total_bytes": 264341504,
+    "n_tensors": 16
+   },
+   {
+    "block": 16,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ3_XXS",
+    "expert_bytes": 241172480,
+    "dense_bytes": 29262592,
+    "total_bytes": 270435072,
+    "n_tensors": 19
+   },
+   {
+    "block": 17,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ3_XXS",
+    "expert_bytes": 241172480,
+    "dense_bytes": 29262592,
+    "total_bytes": 270435072,
+    "n_tensors": 19
+   },
+   {
+    "block": 18,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ3_XXS",
+    "expert_bytes": 241172480,
+    "dense_bytes": 29262592,
+    "total_bytes": 270435072,
+    "n_tensors": 19
+   },
+   {
+    "block": 19,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ3_XXS",
+    "expert_bytes": 241172480,
+    "dense_bytes": 23169024,
+    "total_bytes": 264341504,
+    "n_tensors": 16
+   },
+   {
+    "block": 20,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ3_XXS",
+    "expert_bytes": 241172480,
+    "dense_bytes": 29262592,
+    "total_bytes": 270435072,
+    "n_tensors": 19
+   },
+   {
+    "block": 21,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ3_XXS",
+    "expert_bytes": 241172480,
+    "dense_bytes": 29262592,
+    "total_bytes": 270435072,
+    "n_tensors": 19
+   },
+   {
+    "block": 22,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ3_XXS",
+    "expert_bytes": 241172480,
+    "dense_bytes": 29262592,
+    "total_bytes": 270435072,
+    "n_tensors": 19
+   },
+   {
+    "block": 23,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ3_XXS",
+    "expert_bytes": 241172480,
+    "dense_bytes": 23169024,
+    "total_bytes": 264341504,
+    "n_tensors": 16
+   },
+   {
+    "block": 24,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ3_XXS",
+    "expert_bytes": 241172480,
+    "dense_bytes": 29262592,
+    "total_bytes": 270435072,
+    "n_tensors": 19
+   },
+   {
+    "block": 25,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ3_XXS",
+    "expert_bytes": 241172480,
+    "dense_bytes": 29262592,
+    "total_bytes": 270435072,
+    "n_tensors": 19
+   },
+   {
+    "block": 26,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ3_XXS",
+    "expert_bytes": 241172480,
+    "dense_bytes": 29262592,
+    "total_bytes": 270435072,
+    "n_tensors": 19
+   },
+   {
+    "block": 27,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ3_XXS",
+    "expert_bytes": 241172480,
+    "dense_bytes": 23169024,
+    "total_bytes": 264341504,
+    "n_tensors": 16
+   },
+   {
+    "block": 28,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ3_XXS",
+    "expert_bytes": 241172480,
+    "dense_bytes": 29262592,
+    "total_bytes": 270435072,
+    "n_tensors": 19
+   },
+   {
+    "block": 29,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ3_XXS",
+    "expert_bytes": 241172480,
+    "dense_bytes": 29262592,
+    "total_bytes": 270435072,
+    "n_tensors": 19
+   },
+   {
+    "block": 30,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ3_XXS",
+    "expert_bytes": 241172480,
+    "dense_bytes": 29262592,
+    "total_bytes": 270435072,
+    "n_tensors": 19
+   },
+   {
+    "block": 31,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ3_XXS",
+    "expert_bytes": 241172480,
+    "dense_bytes": 23169024,
+    "total_bytes": 264341504,
+    "n_tensors": 16
+   },
+   {
+    "block": 32,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ3_XXS",
+    "expert_bytes": 241172480,
+    "dense_bytes": 29262592,
+    "total_bytes": 270435072,
+    "n_tensors": 19
+   },
+   {
+    "block": 33,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ3_XXS",
+    "expert_bytes": 241172480,
+    "dense_bytes": 29262592,
+    "total_bytes": 270435072,
+    "n_tensors": 19
+   },
+   {
+    "block": 34,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ4_XS",
+    "expert_bytes": 281018368,
+    "dense_bytes": 29262592,
+    "total_bytes": 310280960,
+    "n_tensors": 19
+   },
+   {
+    "block": 35,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ3_XXS",
+    "expert_bytes": 241172480,
+    "dense_bytes": 23169024,
+    "total_bytes": 264341504,
+    "n_tensors": 16
+   },
+   {
+    "block": 36,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ3_XXS",
+    "expert_bytes": 241172480,
+    "dense_bytes": 29262592,
+    "total_bytes": 270435072,
+    "n_tensors": 19
+   },
+   {
+    "block": 37,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ3_XXS",
+    "expert_bytes": 241172480,
+    "dense_bytes": 29262592,
+    "total_bytes": 270435072,
+    "n_tensors": 19
+   },
+   {
+    "block": 38,
+    "gate": "IQ2_XXS",
+    "up": "IQ2_XXS",
+    "down": "IQ4_XS",
+    "expert_bytes": 281018368,
+    "dense_bytes": 29262592,
+    "total_bytes": 310280960,
+    "n_tensors": 19
+   },
+   {
+    "block": 39,
+    "gate": "IQ2_S",
+    "up": "IQ2_S",
+    "down": "IQ4_XS",
+    "expert_bytes": 314572800,
+    "dense_bytes": 27322368,
+    "total_bytes": 341895168,
+    "n_tensors": 16
+   },
+   {
+    "block": 40,
+    "gate": "Q2_K",
+    "up": "Q2_K",
     "down": "Q3_K",
-    "note": "NextN layer"
+    "expert_bytes": 291504128,
+    "dense_bytes": 31053824,
+    "total_bytes": 322557952,
+    "n_tensors": 20
    }
   ],
   "dense_trunk": {
@@ -254,15 +644,19 @@
  },
  "byte_accounting": {
   "file_size_bytes": 11819399456,
-  "header_bytes": 10991364,
+  "header_bytes": 10991392,
   "tensor_data_bytes": 11808408064,
+  "mutually_exclusive_components": {
+   "routed_expert_tensors_layers_0_39": 9799991296,
+   "routed_expert_tensors_block_40_nextn": 291504128,
+   "dense_tensors_block_40_nextn": 31053824,
+   "token_embd_plus_output": 572129280,
+   "dense_tensors_layers_0_39": 1113729536
+  },
+  "component_sum": 11808408064,
+  "reconciliation": "components sum exactly to tensor_data_bytes (verified by tools/verify_foundation_r1.py)",
   "routed_expert_tensor_bytes_all_41_layers": 10091495424,
-  "routed_expert_tensor_bytes_layers_0_39": 9799991296,
-  "embed_plus_output_bytes": 572129280,
-  "dense_non_expert_non_embed_bytes": 1144783360,
   "per_expert_bytes_typical": 942080,
-  "per_layer_bytes_typical_linear": 270427750.4,
-  "per_layer_bytes_typical_full_attn": 264346009.6,
   "expert_bytes_by_layer_gguf": {
    "0": 241172480,
    "1": 241172480,
@@ -333,5 +727,35 @@
   "Tokenizer merge ranks beyond count (247587 merges present, contents sampled only)",
   "chat_template full contents (present in metadata; not relevant to computational atlas)",
   "MTP draft-layer (NextN) acceptance behavior \u2014 historical C25 evidence only"
- ]
+ ],
+ "r1_corrections": {
+  "F02": "quantization_mix.per_layer replaced by explicit per-block records for all 41 blocks (per_layer_records); ranges removed",
+  "F03": "byte_accounting replaced by mutually exclusive components; prior scheme double-counted block-40 dense tensors (31,053,824 B) in the markdown table",
+  "F05": "sha256_provenance added: fresh full-file hash + independent cross-validation in historical qualified records"
+ },
+ "c32_01b_live_evidence": {
+  "source": "docs/experiments/evidence/C32-01B/live/ (accepted historical evidence; C32-01B campaign)",
+  "engine_banner": "cache=8/layer bits=4 ctx=80000 pilot=0 wide=1 hot=0 smooth=0.30 conf=0.92 (all arms A0/A1/B0/B1; also C31-01B-R3 A/B, C31-02B LAUNCH)",
+  "ledger_configuration": {
+   "COLI_KV_SLOTS": "1",
+   "COLI_LOOKUP": "1",
+   "COLI_LOOKUP_DRAFTS": "5",
+   "COLI_PROMPT_CACHE": "0",
+   "COLI_SPEC_GATE": "1",
+   "COLI_TIMERS": "0",
+   "OMP_NUM_THREADS": "6",
+   "Q36_MTP": "0"
+  },
+  "a1_observations": {
+   "grouped_calls": 480,
+   "prefill_requests": 12,
+   "cache_observed": 824,
+   "cache_hit": 0,
+   "cache_miss": 824,
+   "cache_load": 824,
+   "distinct_layer_expert_selections": 242,
+   "note": "at cap=8/layer every observed selected-pair expert access was a miss+load"
+  },
+  "applicability": "historical campaign configuration (experimental engine build), not the current canonical profile; target model + host"
+ }
 }

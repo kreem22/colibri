@@ -47,7 +47,7 @@
 - Cache counters: `m->hits/miss/clock/t_disk`; `m->ehit[layer][expert]` touch bitmap (`6441-6471`); `m->freq` frequency table; `m->seen` resident-collecting; `is_pinned`/`is_queued` tables; CACHE_ROUTE/ROUTE_AGREE meters (`RouteStats`, `2006-2011`).
 - Prefill capture: `C30E_PREFILL_CAPTURE`/`C30E_PREFILL_SELECT` (activations, routes, batch metadata at a selected row, `12450-12462`).
 - Prefix reuse taxonomy: `prefix_reuse_source` ∈ {live_state, pin_snapshot, disk_snapshot, none}; `prefix_reuse_miss` ∈ {disabled, tainted_state, no_live_state, prompt_not_longer, divergent_prefix, state_not_reusable, ring_window_unavailable, logprobs_requires_full_prompt, no_matching_disk_snapshot} (`c/tools/serve_observer.py:36-43`).
-- **Establishes:** when a run is instrumented: chosen experts/weights/margins, touch/frequency/pin/queue state, prefix-reuse outcomes. **Does not establish:** historical route distributions (no target traces inspected in this assignment; none found in repo evidence trees during this pass — UNAVAILABLE unless a qualified campaign produced them).
+- **Establishes:** when a run is instrumented: chosen experts/weights/margins, touch/frequency/pin/queue state, prefix-reuse outcomes. **R1 (F04) correction — target traces DO exist:** the C32-01B live campaign (`docs/experiments/evidence/C32-01B/live/`, accepted historical evidence) contains exactly this class of data for its configuration: A1 `observer.json` with 480 grouped calls / 12 prefill requests, per-call selected expert identities and widths (242 distinct (layer, expert) selections), and cache observations (0 hits / 824 misses / 824 loads at cap=8/layer). What remains unavailable: full per-token top-8 route distributions and current-canonical-profile traces.
 
 ### 1.7 serve_observer.py (passive session recorder)
 
@@ -65,8 +65,8 @@
 
 | Question | Why unavailable | Cheapest future acquisition (proposal only, not authorized here) |
 |---|---|---|
-| Actual expert-cache capacity/hit-miss/stall share on this host | No run record in repo; counters exist but require a live run | One qualified canonical-profile run with `COLI_TIMERS=1` + ehit/hits/miss readout |
-| Real route distributions / prefetch precision-recall | Trace hooks exist; no target traces found | Bounded trace capture under existing C30E conventions |
+| Actual expert-cache capacity/hit-miss/stall share on this host | **R1 (F04): historical caps ARE recorded** — C32-01B live evidence: cache=8/layer, 0 hits / 824 misses / 824 loads (A1 observer.json, campaign configuration) | Current-canonical-profile run with `COLI_TIMERS=1` + ehit/hits/miss readout for present-day behavior |
+| Real route distributions / prefetch precision-recall | Pair-level selections + cache observations exist (C32-01B A1, R1 F04); full per-token top-8 census and current-profile traces do not | Predictability analysis on existing C32-01B selections; bounded trace capture under existing C30E conventions for more |
 | DRAM/SSD/cache traffic, true critical path | No hardware counters in engine; "unassigned capacity" is not a stall claim | Platform counter profiling (separately authorized; may serialize passes) |
 | M4 SME availability/conversion cost | No SME code or toolchain probe in baseline | Toolchain/feature check (model-free) then synthetic kernel comparison (authorized later) |
 | Metal path real-model behavior | Gate default off; E3B1C stopped at prelaunch | The held C32-03B/E3B1C-style campaign (owner authorization required) |

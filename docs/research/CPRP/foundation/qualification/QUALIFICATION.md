@@ -89,3 +89,25 @@ Note: the qualification-record update itself (Cycle 6 results) is committed as a
 ---
 
 **Qualification summary:** 6 required outcomes present; internal review raised 2 findings — F1 (anchor drift, fixed and re-verified) and F2 (KV unit/computation errors, fixed and re-verified); the provenance cycle (F3) found no violations; boundary compliance confirmed. This record is submitted for CPRP-01-Q independent review; no self-acceptance.
+
+---
+
+# R1 — Computational Foundation Integrity Closure (CPRP-01-F-R1)
+
+**Baseline:** `13efd7219ae8e7c24a3026423330f4b82f5e4c0d` · **JIRA:** DEV-30 · **Review-Status:** PENDING (CPRP-01-Q)
+
+## Findings closed
+
+| Finding | Correction | Verification |
+|---|---|---|
+| F01 — architecture-specific dispatch accuracy | `gq_rows_f8`/u=8, R16 interleave, tile16 and `IDOT_R16` are **x86-only** (`GQ_F8_ON` = `__AVX2__+__FMA__+__F16C__` guard at `ggml_quants.h:2832-2833`; `GQ_R16_ON` = `GQ_VNNI512 \|\| GQ_R16_AVX2`; `IDOT_R16` = `__AVX2__` at `idot.h:1217-1218`). Active M4 path reconstructed: decode S=1 → u=1 per-row `gq_row_all` → ARM NEON fused grid dots (`gq_dot_arm_iq2_xxs`/`iq3_xxs`/`iq2_s`); prefill/verify S>1 → per-row `gq_row_all` → C18 decode-once (XXS, `Q36_EXPERT_DEC1` default ON). Dense trunk: no R16/q8 interleave on ARM; NEON idot kernels (`neon`/`neon-i8mm`). Corrected in computational-atlas §6.3/§6.4/§7/§10/§11, memory atlas §1.4/§5, foundation report §3.2/§4. | 12 predicate checks in `tools/verify_foundation_r1.py` (guards verified by regex against the checked-out source) — all PASS |
+| F02 — quantization inventory consistency | `quantization_mix.per_layer` replaced by explicit per-block records for **all 41 blocks** (gate/up/down types + expert/dense/total bytes each); ambiguous ranges removed from JSON and MD. Layers 34–40 verified individually: 34/38 = IQ2_XXS/IQ4_XS, 39 = IQ2_S/IQ4_XS, 40 = Q2_K/Q3_K. | 41 per-block type checks + 41-block completeness check + published-mix match — all PASS |
+| F03 — byte accounting integrity | Mutually exclusive components: experts 0–39 = 9,799,991,296 + experts block 40 = 291,504,128 + dense block 40 = 31,053,824 + embed/output = 572,129,280 + dense 0–39 = 1,113,729,536 → sum exactly 11,808,408,064. The 31,053,824 B double-count (block-40 dense counted in both "Block 40 incl. experts" and "all other dense") removed from MD; JSON regenerated with the same scheme. Reconciled across model-inventory.json, model-inventory.md, memory-state-atlas §6, foundation report. | Component-sum check + dense_40 == 31,053,824 check — PASS |
+| F04 — historical evidence completeness | C32-01B live native evidence inspected (`live/A1/gateway.log`, `observer.json`, `ledger.jsonl`, plus identical banners in `C31-01B-R3/A,B`, `C31-02B/LAUNCH`): cache=8/layer, ctx=80000, pilot=0, KV f16 0.02 GiB @1024, RSS 2.59 GB; ledger configuration (KV_SLOTS=1, LOOKUP=1, DRAFTS=5, PROMPT_CACHE=0, SPEC_GATE=1, TIMERS=0, OMP=6, MTP=0); A1 observations: 480 grouped calls / 12 prefills, **0 hits / 824 misses / 824 loads**, 242 distinct (layer,expert) selections, per-request prefill timings. Reconciled into memory atlas (capacity), evidence registry (new C32-01B live entry), observation inventory (traces exist), coverage matrix (U7/U8 → PARTIAL). Other sources audited: all repo gateway.log banners extracted; C31-01B-R3/C31-04B identity records carry the same gguf_sha256; `.promptcache` files bound to C32-01B ledger. | gateway.log/observer.json/ledger checks — PASS |
+| F05 — model identity provenance | SHA-256 `627e2b05…41203` was **freshly computed** during CPRP-01-F by full-file `shasum -a 256` (session record `/tmp/cprp01f-gguf-sha256.txt`, still present) — **not inherited**; it independently matches `gguf_sha256` in C31-01B-R3/A/identity.json, C31-04B (2 records), and the C32-01B ledger init event (cross-validation). Full-file hashing (all 11.8 GB read once) distinguished from header-only inspection (~11 MB; no tensor data). Current stat (size + mtime epoch 1794059242) unchanged → hash valid without re-reading; no model file read in R1. | Provenance + cross-validation checks — PASS |
+
+## Additional qualification
+
+- **Reproducible model-free validation:** `tools/verify_foundation_r1.py` — 72/72 checks pass (byte reconciliation, per-layer completeness incl. 34–40, cross-artifact consistency, 12 architecture-predicate regex checks against checked-out source, C32-01B evidence presence, SHA-256 provenance). Run: `python3 docs/research/CPRP/foundation/tools/verify_foundation_r1.py docs/research/CPRP/foundation .`
+- **Coverage connection:** coverage matrix §D maps all 14 directions to their applicable S3 uncertainties; every U1–U14 appears at least once.
+- **Boundary compliance:** no inference launches, no Metal dispatches, no model downloads, no engine modifications; the only model-file access in R1 was `stat` (metadata). Original checkout untouched; historical evidence untouched.

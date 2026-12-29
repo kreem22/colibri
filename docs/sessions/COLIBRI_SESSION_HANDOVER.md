@@ -28,6 +28,34 @@ findings raised and fixed; no self-acceptance).
 Next allowed action: CPRP-01-Q independent architectural review. No CPRP-02 work,
 no research-team dispatch, no implementation.
 
+### CPRP-01-F-R1 — Computational Foundation Integrity Closure — review PENDING
+
+Correction assignment against the foundation above (baseline `13efd7219`, the
+published foundation tip). Five findings closed, all model-free:
+
+- **F01:** `gq_rows_f8`/u=8, R16 interleave, tile16 and `IDOT_R16` are x86-only
+  (`GQ_F8_ON` = AVX2+FMA+F16C guard, `ggml_quants.h:2832-2833`; `GQ_R16_ON` =
+  VNNI512/AVX2; `IDOT_R16` = AVX2). Active M4 path reconstructed: decode = per-row
+  ARM NEON fused grid dots; prefill/verify = C18 decode-once; dense trunk = NEON
+  idot, no interleave. Corrected throughout the atlases.
+- **F02:** explicit per-block quantization records for all 41 blocks (34–40
+  verified individually); ambiguous ranges removed.
+- **F03:** mutually exclusive byte accounting; the 31,053,824 B block-40 dense
+  double-count removed; components sum exactly to 11,808,408,064.
+- **F04:** C32-01B live native evidence reconciled (`live/A1/gateway.log` etc.):
+  cache=8/layer, ctx=80000, pilot=0, 0 hits / 824 misses / 824 loads, ledger
+  configuration + campaign identity; U7/U8 upgraded to PARTIAL; "cap UNAVAILABLE"
+  claims corrected to campaign-scoped.
+- **F05:** model SHA-256 provenance: freshly computed full-file hash (not
+  inherited), independently matching C31-01B-R3/C31-04B/C32-01B ledger records;
+  full-file hashing distinguished from header-only inspection; no model re-read
+  (stat-only validity check).
+
+Reproducible verification: `tools/verify_foundation_r1.py` — 72/72 checks pass.
+Coverage matrix §D maps all 14 directions to their S3 uncertainties (U1–U14 all
+covered). Next allowed action: CPRP-01-Q independent review; no CPRP-02, no
+team dispatch.
+
 ## C32-03A-R2 — Native observation integrity and production-scale readiness — review PENDING
 
 Strictly offline corrective engineering and model-free qualification; zero

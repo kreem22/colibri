@@ -23,7 +23,7 @@ Companion: [computational atlas](computational-atlas.md) · [model inventory](mo
 - Ownership/locking: global `g_pilot_mx` mutex around lookup/publish/evict; `slot_hold`/`slot_release` atomic busy counts (`2249-2255`) — a held slot is never evicted mid-compute; release-without-hold aborts.
 - Eviction (`slot_victim`, `2257-2268`): least-recently-used (`used = ++m->clock`), skipping loading (`eid < 0`), busy, and pinned slots (pinned only as last resort, `allow_pinned`); Vulkan-tier-held experts go first (`vkt_ram_first`). Demand path waits (1 ms sleeps) when every slot is held/loading (`6500-6520`) — the old "steal slot mid-load" corruption fallback was deleted (comment `6502-6516`).
 - Miss path (`expert_fetch_observed`, `6473-6543`): hit → clock update; queued (`is_queued`) → sleep+retry; miss → `cache_hide` → `load_expert_merged` (t_disk accumulated under lock) → `cache_publish` → pin per `is_pinned` table. Counters: `m->hits`, `m->miss`, `m->clock`, `m->t_disk`; per-(layer,expert) touch bitmap `m->ehit` (`6441-6471`, double-checked publish under mutex).
-- Capacity resolution (`qwen36_cap_for_ram`, `6007-6021`): budget = RAM override or `resident_gb + avail_gb·0.88`; per-slot estimate `hidden·inter·(is_int4?1.5:3.0) + (2·inter+hidden)·4` bytes; `cap = room / slot_gb / layers`, clamped [1, n_experts]. "Auto" sentinel resolved in `model_init_range`; pure/testable (`2185-2197`). **Actual cap for a given host run is not recorded in the repo** — UNAVAILABLE without a run or existing logs.
+- Capacity resolution (`qwen36_cap_for_ram`, `6007-6021`): budget = RAM override or `resident_gb + avail_gb·0.88`; per-slot estimate `hidden·inter·(is_int4?1.5:3.0) + (2·inter+hidden)·4` bytes; `cap = room / slot_gb / layers`, clamped [1, n_experts]. "Auto" sentinel resolved in `model_init_range`; pure/testable (`2185-2197`). **R1 (F04) correction — historical caps ARE recorded:** the C32-01B live campaign (accepted historical evidence, `docs/experiments/evidence/C32-01B/live/`) records `cache=8/layer` for all four arms (A0/A1/B0/B1; identical banner in `C31-01B-R3/A,B` and `C31-02B/LAUNCH`) with the RAM plan log "0 expert cache slots/layer, below one token's route; starting at 8" — i.e. the budget derived 0–2 slots and the engine floored at 8. What remains unavailable is the cap under the *current* canonical profile (those runs used the campaign's own configuration: ctx=80000, pilot=0, OMP=6, MTP=0, KV_SLOTS=1, LOOKUP=1, PROMPT_CACHE=0).
 - Hot pinning (`pin_hot_experts`, `6585-6640`): after `WARMUP` tokens (default 5, `5960`), pin top-frequency experts per layer (`is_pinned`, resident `pinned=1`); modes: fixed `hot_n`, dynamic (≥100 → fraction of layer total), hybrid (`Q36_HYBRID_GB` top routed GGUF experts copied into RAM per layer, C14 default OFF, `5950`, `2075`). Hybrid promote uses `q36_hybrid_promote` for mmap slots.
 - Frequency counters `m->freq[layer][expert]` updated in routing (`10437-10440`, `10534-10537`); `m->seen` for resident-collecting mode (`COLIBRI_RESIDENT`).
 
@@ -36,8 +36,8 @@ Companion: [computational atlas](computational-atlas.md) · [model inventory](mo
 
 ### 1.4 Dense trunk, embedding, lm_head residency
 
-- Dense GGUF matrices: loaded to `w->gq` (file type), optionally R16-interleaved at load (`q36_gq_held`, `4414`), then **converted to int8 per-row scales by default** (C9/C10, `4660-4697`; lm_head always, trunk unless `Q36_TRUNK_I8=0`); file blocks freed. Representation change = requantization (amax/127, clamp ±127), not bit-copy (source comment).
-- int8 rows optionally interleaved by 16 in place (`q36_trunk_q8_interleave`, `3684`; `Q36_ILV16` default on) for `matmul_q_idot_r16`.
+- Dense GGUF matrices: loaded to `w->gq` (file type). **R1 (F01): no R16 interleave occurs on ARM builds** — `q36_gq_held`'s interleave branch is inside `#ifdef GQ_R16_ON` (x86-only, `4414`), so `Q36_ILV16` has no effect on the target; the matrix stays in its file type until the int8 conversion. Then **converted to int8 per-row scales by default** (C9/C10, `4660-4697`; lm_head always, trunk unless `Q36_TRUNK_I8=0`); file blocks freed. Representation change = requantization (amax/127, clamp ±127), not bit-copy (source comment).
+- int8 rows interleaved by 16 in place (`q36_trunk_q8_interleave`, `3684`; `Q36_ILV16`) for `matmul_q_idot_r16`: **compiled only under `#ifdef IDOT_R16` (x86-only, `idot.h:1217-1218`)** — not performed on the target; the trunk uses per-row `matmul_q_idot` with the NEON int8 kernels (`neon`/`neon-i8mm`). (R1 correction.)
 - Embedding: `token_embd` kept in file type Q4_K (`embed_gq`, `embed_type`, `embed_rb`, `embed_gs`); per-row decode on demand (`q36_embed_row`, `12602`). Alternative regimes: f16 table (`COLI_DENSE_BITS=16`), native checkpoint rows (`embed_native`), f32 copy — inactive for target GGUF path.
 - lm_head: `output.weight` Q4_K → int8 (C9): 286,064,640 B Q4_K → 508 MB int8 (derived from comment `4655-4658`; comment's "286 MB out, 508 MB in" is historical measurement context, the byte figures are arithmetic).
 - DeltaNet dense weights (`dn_qkv`, `dn_z` QW; `dn_b/a/conv/dtbias/alog/norm` float; `dn_out` QW): loaded per `load_tq`/`load_norm_n` rules — same int8 conversion regime applies to QW matrices (dn_qkv/dn_z are Q5_K-class in file → int8-converted by default).
@@ -88,24 +88,24 @@ Companion: [computational atlas](computational-atlas.md) · [model inventory](mo
 ## 5. Representation changes (mapped vs copied vs converted)
 
 1. **Experts (target):** mapped, file types, no copy (`Q36_GQ_ZC` default on; no R16 form for IQ2/IQ3 types). Copied regime exists (`Q36_GQ_ZC=0`) and hybrid promote (`Q36_HYBRID_GB`, C14 default OFF).
-2. **Dense trunk + lm_head:** copied at load (GGUF bytes), R16-interleaved (Q36_ILV16), then **converted to int8** (C9/C10 default) — file-type blocks freed. `COLI_DENSE_IDOT=0`/`Q36_TRUNK_I8=0` keeps file blocks.
+2. **Dense trunk + lm_head:** copied at load (GGUF bytes), then **converted to int8** (C9/C10 default) — file-type blocks freed. **R1 (F01): no R16 interleave on ARM builds** (`GQ_R16_ON`/`IDOT_R16` x86-only; `Q36_ILV16` has no effect on the target). `COLI_DENSE_IDOT=0`/`Q36_TRUNK_I8=0` keeps file blocks.
 3. **KV cache:** FP16 rounding at write (`kv16_round`) — representation change from FP32 activations; `Q36_KV=f32` keeps FP32.
 4. **Activations:** int8 quantization per call set (`gq_act_set`: per-32 group codes + scales + lane sums); C10b expert int8 (opt-in).
 5. **Embedding:** file type Q4_K, decoded per row (no conversion regime for target).
 6. **MTP slab:** copied or zero-copy mapped (`Q36_MTP_ZC`).
 
-## 6. Accounting cross-checks (derived, exact)
+## 6. Accounting cross-checks (derived, exact — R1 F03 mutually exclusive)
 
 - File 11,819,399,456 B = header 10,991,392 + tensor data 11,808,408,064 (gap-free, tail 0 — inventory §5).
-- Routed experts layers 0–39: 9,799,991,296 B (83.0% of tensor data) — equals `.coli_analysis.json` `expert_bytes` exactly.
-- Per-expert typical 942,080 B; per-layer typical 257.9 MiB (linear) / 252.1 MiB (full-attn).
-- Full residency of all 10,240 experts (layers 0–39) would be 9.80 GB — exceeds the 16 GiB host's practical budget alongside KV/state/dense; **actual configured cap UNAVAILABLE** (no run record in repo).
+- Mutually exclusive components (R1, F03): experts layers 0–39 = 9,799,991,296 B (83.0%) + experts block 40 = 291,504,128 B + dense block 40 = 31,053,824 B + embed/output = 572,129,280 B + dense layers 0–39 = 1,113,729,536 B → **sum exactly 11,808,408,064** (verified by `tools/verify_foundation_r1.py`). The previously published table double-counted block 40's dense tensors (31,053,824 B).
+- Routed experts layers 0–39 equal `.coli_analysis.json` `expert_bytes` exactly; per-expert typical 942,080 B; per-layer typical 257.9 MiB (linear) / 252.1 MiB (full-attn).
+- Full residency of all 10,240 experts (layers 0–39) would be 9.80 GB — exceeds the 16 GiB host's practical budget alongside KV/state/dense. **Historical caps ARE recorded (R1, F04):** C32-01B live evidence records `cache=8/layer` (all arms; RAM plan "0 expert cache slots/layer … starting at 8"), with A1 observer data showing **0 hits / 824 misses / 824 loads** across 824 observed selected-pair accesses at that cap. The cap under the *current* canonical profile remains unrecorded.
 - DeltaNet state 60 MiB + conv rings 2.8 MiB (FP32, derived).
-- KV at 262,144 ctx: 5.0 GiB FP16 (derived); at 66,000 positions: 1.26 GiB FP16 (derived).
+- KV at 262,144 ctx: 5.0 GiB FP16 (derived); at 66,000 positions: 1.26 GiB FP16 (derived). C32-01B banner records KV float16, 0.02 GiB at 1024 positions for its configuration (historical).
 
 ## 7. Explicitly unavailable (this atlas)
 
-- Actual per-run expert cache capacity, hit/miss rates, stall times — require execution or existing qualified traces (none inspected here; see evidence registry for what historical records do/don't establish).
+- Expert cache capacity, hit/miss rates and stall times under the *current* canonical profile — the C32-01B live evidence (R1, F04: cache=8/layer, 0 hits / 824 misses / 824 loads across 824 observed accesses) covers its own campaign configuration (ctx=80000, pilot=0, experimental engine build) only; current-profile behavior requires a new qualified run.
 - OS page-cache behavior under the zero-copy regime (resident set, eviction pressure) — kernel-level, not observable from source.
 - Real route distributions, prefix hit rates, reuse distances — workload-dependent.
 - Thermal/sustained-clock effects; P/E-core placement (engine does not control affinity; C30a descriptive only).

@@ -22,6 +22,8 @@
 
 File-integrity checks: tensor offsets are gap-free (0 gaps), last tensor ends exactly at EOF (0 tail bytes), and per-tensor byte sums reconcile to the file size exactly (§5).
 
+**SHA-256 provenance (R1, F05):** the hash was **freshly computed** during the CPRP-01-F session by full-file `shasum -a 256` over all 11,819,399,456 bytes (not inherited); it **independently matches** the `gguf_sha256` recorded in historical qualified evidence (`evidence/C31-01B-R3/A/identity.json`, `evidence/C31-04B/implementation_identity.json`, `evidence/C31-04B/preflight_result.json`, and the `C32-01B/live/ledger.jsonl` init event) — cross-validation, not inheritance. Full-file hashing (one read of every byte) is a separate operation from the header-only tensor-table inspection used for this inventory (first ~11 MB; no tensor data read). Current `stat` (size 11,819,399,456 B, mtime epoch 1794059242) is unchanged since hashing, so the recorded hash remains valid without re-reading the file.
+
 ## 2. Architecture metadata (from GGUF KV, cross-checked against sidecar `config.json`)
 
 | Field | GGUF value | HF config cross-check |
@@ -70,16 +72,55 @@ The roadmap's documented shape (40 layers, 30 DeltaNet / 10 full attention, 256 
 
 Full type histogram (bytes): IQ2_XXS 5,398,069,248 (78 tensors) · IQ3_XXS 3,802,136,576 (37) · Q5_K 764,149,760 (180) · Q4_K 572,129,280 (2) · IQ4_XS 427,819,008 (3) · Q6_K 264,929,280 (76) · Q2_K 176,160,768 (2) · IQ2_S 171,966,464 (2) · Q3_K 115,343,360 (1) · F32 104,624,640 (368) · Q8_0 10,027,008 (2) · BF16 1,052,672 (2).
 
-### Per-layer quantization mix (UD dynamic)
+### Per-layer quantization mix (UD dynamic) — explicit per-block records (R1, F02)
 
-| Layers | gate/up experts | down experts |
-|---|---|---|
-| 0–33, 35–37 | IQ2_XXS | IQ3_XXS |
-| 34, 38 | IQ2_XXS | IQ4_XS |
-| 39 | IQ2_S | IQ4_XS |
-| 40 (NextN) | Q2_K | Q3_K |
+Every block verified individually from the tensor table (machine-readable: `per_layer_records` in model-inventory.json; reproducible via `tools/verify_foundation_r1.py`):
 
-Consequences for later phases (facts, not optimizations): the target's expert tensor mix is **not uniform IQ2_XXS** — the down projections are mostly IQ3_XXS, and five layers deviate. Any per-byte or per-kernel analysis must use the per-layer table above, not a single-type assumption. Block geometry: IQ2_XXS = 66 B / 256 weights; IQ3_XXS = 98 B / 256; IQ4_XS = 136 B / 256; Q2_K = 84 B / 256; Q3_K = 110 B / 256 (type table at `c/ggml_quants.h:99-135`, baseline).
+| Block | gate | up | down | expert bytes | dense bytes | total bytes |
+|---|---|---|---|---|---|---|
+| 0 | IQ2_XXS | IQ2_XXS | IQ3_XXS | 241,172,480 | 29,262,592 | 270,435,072 |
+| 1 | IQ2_XXS | IQ2_XXS | IQ3_XXS | 241,172,480 | 29,262,592 | 270,435,072 |
+| 2 | IQ2_XXS | IQ2_XXS | IQ3_XXS | 241,172,480 | 29,262,592 | 270,435,072 |
+| 3 | IQ2_XXS | IQ2_XXS | IQ3_XXS | 241,172,480 | 23,169,024 | 264,341,504 |
+| 4 | IQ2_XXS | IQ2_XXS | IQ3_XXS | 241,172,480 | 29,262,592 | 270,435,072 |
+| 5 | IQ2_XXS | IQ2_XXS | IQ3_XXS | 241,172,480 | 29,262,592 | 270,435,072 |
+| 6 | IQ2_XXS | IQ2_XXS | IQ3_XXS | 241,172,480 | 29,262,592 | 270,435,072 |
+| 7 | IQ2_XXS | IQ2_XXS | IQ3_XXS | 241,172,480 | 23,169,024 | 264,341,504 |
+| 8 | IQ2_XXS | IQ2_XXS | IQ3_XXS | 241,172,480 | 29,262,592 | 270,435,072 |
+| 9 | IQ2_XXS | IQ2_XXS | IQ3_XXS | 241,172,480 | 29,262,592 | 270,435,072 |
+| 10 | IQ2_XXS | IQ2_XXS | IQ3_XXS | 241,172,480 | 29,262,592 | 270,435,072 |
+| 11 | IQ2_XXS | IQ2_XXS | IQ3_XXS | 241,172,480 | 23,169,024 | 264,341,504 |
+| 12 | IQ2_XXS | IQ2_XXS | IQ3_XXS | 241,172,480 | 29,262,592 | 270,435,072 |
+| 13 | IQ2_XXS | IQ2_XXS | IQ3_XXS | 241,172,480 | 29,262,592 | 270,435,072 |
+| 14 | IQ2_XXS | IQ2_XXS | IQ3_XXS | 241,172,480 | 29,262,592 | 270,435,072 |
+| 15 | IQ2_XXS | IQ2_XXS | IQ3_XXS | 241,172,480 | 23,169,024 | 264,341,504 |
+| 16 | IQ2_XXS | IQ2_XXS | IQ3_XXS | 241,172,480 | 29,262,592 | 270,435,072 |
+| 17 | IQ2_XXS | IQ2_XXS | IQ3_XXS | 241,172,480 | 29,262,592 | 270,435,072 |
+| 18 | IQ2_XXS | IQ2_XXS | IQ3_XXS | 241,172,480 | 29,262,592 | 270,435,072 |
+| 19 | IQ2_XXS | IQ2_XXS | IQ3_XXS | 241,172,480 | 23,169,024 | 264,341,504 |
+| 20 | IQ2_XXS | IQ2_XXS | IQ3_XXS | 241,172,480 | 29,262,592 | 270,435,072 |
+| 21 | IQ2_XXS | IQ2_XXS | IQ3_XXS | 241,172,480 | 29,262,592 | 270,435,072 |
+| 22 | IQ2_XXS | IQ2_XXS | IQ3_XXS | 241,172,480 | 29,262,592 | 270,435,072 |
+| 23 | IQ2_XXS | IQ2_XXS | IQ3_XXS | 241,172,480 | 23,169,024 | 264,341,504 |
+| 24 | IQ2_XXS | IQ2_XXS | IQ3_XXS | 241,172,480 | 29,262,592 | 270,435,072 |
+| 25 | IQ2_XXS | IQ2_XXS | IQ3_XXS | 241,172,480 | 29,262,592 | 270,435,072 |
+| 26 | IQ2_XXS | IQ2_XXS | IQ3_XXS | 241,172,480 | 29,262,592 | 270,435,072 |
+| 27 | IQ2_XXS | IQ2_XXS | IQ3_XXS | 241,172,480 | 23,169,024 | 264,341,504 |
+| 28 | IQ2_XXS | IQ2_XXS | IQ3_XXS | 241,172,480 | 29,262,592 | 270,435,072 |
+| 29 | IQ2_XXS | IQ2_XXS | IQ3_XXS | 241,172,480 | 29,262,592 | 270,435,072 |
+| 30 | IQ2_XXS | IQ2_XXS | IQ3_XXS | 241,172,480 | 29,262,592 | 270,435,072 |
+| 31 | IQ2_XXS | IQ2_XXS | IQ3_XXS | 241,172,480 | 23,169,024 | 264,341,504 |
+| 32 | IQ2_XXS | IQ2_XXS | IQ3_XXS | 241,172,480 | 29,262,592 | 270,435,072 |
+| 33 | IQ2_XXS | IQ2_XXS | IQ3_XXS | 241,172,480 | 29,262,592 | 270,435,072 |
+| 34 | IQ2_XXS | IQ2_XXS | IQ4_XS | 281,018,368 | 29,262,592 | 310,280,960 |
+| 35 | IQ2_XXS | IQ2_XXS | IQ3_XXS | 241,172,480 | 23,169,024 | 264,341,504 |
+| 36 | IQ2_XXS | IQ2_XXS | IQ3_XXS | 241,172,480 | 29,262,592 | 270,435,072 |
+| 37 | IQ2_XXS | IQ2_XXS | IQ3_XXS | 241,172,480 | 29,262,592 | 270,435,072 |
+| 38 | IQ2_XXS | IQ2_XXS | IQ4_XS | 281,018,368 | 29,262,592 | 310,280,960 |
+| 39 | IQ2_S | IQ2_S | IQ4_XS | 314,572,800 | 27,322,368 | 341,895,168 |
+| 40 (NextN) | Q2_K | Q2_K | Q3_K | 291,504,128 | 31,053,824 | 322,557,952 |
+
+Consequences for later phases (facts, not optimizations): the target's expert tensor mix is **not uniform IQ2_XXS** — the down projections are mostly IQ3_XXS, and five layers deviate (34/38 down IQ4_XS; 39 gate/up IQ2_S + down IQ4_XS; 40 NextN Q2_K/Q3_K). Any per-byte or per-kernel analysis must use the per-block records above, not a single-type assumption. Block geometry: IQ2_XXS = 66 B / 256 weights; IQ3_XXS = 98 B / 256; IQ4_XS = 136 B / 256; IQ2_S = 82 B / 256; Q2_K = 84 B / 256; Q3_K = 110 B / 256 (type table at `c/ggml_quants.h:99-135`, baseline).
 
 ## 4. Layer topology
 
@@ -87,17 +128,20 @@ Consequences for later phases (facts, not optimizations): the target's expert te
 - Block 40: NextN/MTP draft layer (full attention + its own MoE + `eh_proj`, `enorm`, `hnorm`, `shared_head_norm`).
 - Linear-layer QKV is fused: `attn_qkv` [2048, 8192] = 2048 (Q: 16 heads × 128) + 2048 (K: 16 × 128) + 4096 (V: 32 × 128); `ssm.inner_size` 4096 = 32 V-heads × 128; `ssm_out` [4096, 2048] and `attn_gate` [2048, 4096] form the gated output projection.
 
-## 5. Byte accounting (reconciles exactly)
+## 5. Byte accounting (R1, F03 — mutually exclusive components, reconciles exactly)
 
 | Component | Bytes | % of tensor data |
 |---|---|---|
 | Routed expert tensors, layers 0–39 | 9,799,991,296 | 83.0% |
-| Block 40 (NextN layer, incl. its experts) | 322,557,952 | 2.7% |
+| Routed expert tensors, block 40 (NextN) | 291,504,128 | 2.5% |
+| Dense tensors, block 40 (NextN, non-expert) | 31,053,824 | 0.3% |
 | `token_embd` + `output` (Q4_K) | 572,129,280 | 4.8% |
-| All other dense tensors | 1,144,783,360 | 9.7% |
+| Dense tensors, layers 0–39 (non-expert, non-embed) | 1,113,729,536 | 9.4% |
 | **Tensor data total** | **11,808,408,064** | 100% |
-| Header (KV + tensor table) | 10,991,392 | — |
+| Header (KV + tensor table, incl. alignment padding) | 10,991,392 | — |
 | **File total** | **11,819,399,456** | — |
+
+**R1 correction (F03):** the previously published table double-counted block 40's dense tensors (31,053,824 B) — the old "Block 40 (incl. its experts)" row overlapped the old "all other dense tensors" row, which was computed as total − all-41-layer experts − embeddings and therefore still contained block 40's dense portion. The components above are mutually exclusive and sum exactly to the tensor data total (verified by `tools/verify_foundation_r1.py`).
 
 Cross-checks performed:
 - Sum of per-tensor byte sizes = tensor data total (exact).
@@ -105,18 +149,19 @@ Cross-checks performed:
 - Per-expert typical bytes 942,080 (gate 270,336 + up 270,336 IQ2_XXS + down 401,408 IQ3_XXS) matches `.coli_analysis.json` `typical_expert_bytes`.
 - `.coli_analysis.json` `per_cap_bytes` 38,281,216 = per-expert sum across layers 0–39; × 256 = `expert_bytes`. Consistent.
 
-## 6. Sidecar and cache state observed on this host (facts, not behavior)
+## 6. Sidecar, cache state and historical live evidence on this host (facts, not behavior)
 
 - `.colibri/` sidecar: `gguf.json` (link mode), `config.json`, `tokenizer*.json`, `.coli_analysis.json` (v14 signature, mtime 2026-11-08).
-- `.colibri/.promptcache/`: 8 `pfx_*.bin` files, 2,879,649,172 bytes total (mtimes 2026-12-11 and 2026-12-21). Pre-existing prefix-cache artifacts; contents not parsed in this assignment. Relevant to Direction 11 / U9 as evidence that prefix caching has been active on this host.
+- `.colibri/.promptcache/`: 8 `pfx_*.bin` files, 2,879,649,172 bytes total (mtimes 2026-12-11 and 2026-12-21). Pre-existing prefix-cache artifacts; contents not parsed in this assignment. Relevant to Direction 11 / U9 as evidence that prefix caching has been active on this host. **R1 (F04):** these same 8 files (with SHA-256 identities) are bound to the C32-01B campaign in `docs/experiments/evidence/C32-01B/live/ledger.jsonl` (`prompt_cache_files`), tying the on-disk artifacts to that qualified campaign.
+- **R1 (F04) — C32-01B live evidence (accepted historical):** `docs/experiments/evidence/C32-01B/live/` records real target-model runs: engine banner `cache=8/layer bits=4 ctx=80000 pilot=0 wide=1 hot=0 smooth=0.30 conf=0.92` (all arms; identical banner in `C31-01B-R3/A,B` and `C31-02B/LAUNCH`), ledger configuration (`COLI_KV_SLOTS=1`, `COLI_LOOKUP=1`, `COLI_LOOKUP_DRAFTS=5`, `COLI_PROMPT_CACHE=0`, `COLI_SPEC_GATE=1`, `COLI_TIMERS=0`, `OMP_NUM_THREADS=6`, `Q36_MTP=0`), A1 `observer.json` with 480 grouped calls over 12 prefill requests — **cache observations: 824 observed accesses, 0 hits, 824 misses, 824 loads** at cap=8/layer — 242 distinct (layer, expert) selections, per-call selected expert identities/widths, and per-request `prefill_moe_s` timings. Applicability: historical campaign configuration (experimental engine build), not the current canonical profile — but target-model, target-host evidence that the memory atlas and coverage matrix must cite rather than declare capacity "unavailable".
 
 ## 7. Explicitly unavailable information
 
 - Tensor data contents (weights) — header-only inspection; no tensor bytes read.
-- Route/expert-selection distributions — require execution or existing traces (none inspected here).
-- Runtime expert-cache residency/eviction/prefetch behavior — execution or traces.
-- Actual KV/recurrent-state footprint at specific contexts — derivable only from engine source + config, not from the model file.
+- Full per-token top-8 route distributions — not present in inspected records; the C32-01B live evidence (§6) provides per-grouped-call selected-pair identities/widths and cache observations for 12 prefill requests, which is partial, not a complete route census.
+- Runtime expert-cache residency/eviction/prefetch behavior under the *current* canonical profile — the C32-01B live evidence (§6) covers its own campaign configuration (cache=8/layer, pilot=0, ctx=80000) only.
+- Actual KV/recurrent-state footprint at specific contexts — derivable only from engine source + config, not from the model file (C32-01B banner records KV float16, 0.02 GiB at 1024 positions for its configuration).
 - Whether the NextN draft layer changes routing distributions — historical C25 evidence only.
 - Full tokenizer merge table and chat template contents (present; sampled only; not needed for the atlas).
 
-Nothing in this inventory was measured by executing the model. All numbers derive from the file header, sidecar metadata, and arithmetic on them.
+Nothing in this inventory was measured by executing the model. All numbers derive from the file header, sidecar metadata, arithmetic on them, and cited historical evidence.

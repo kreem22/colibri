@@ -40,8 +40,8 @@ Machine-readable companion: [coverage-matrix.csv](coverage-matrix.csv)
 | U4 | SME workload shape / break-even | UNEXPLORED | Dispatch predicates mapped (atlas §3, §6); shapes from inventory | Operand-shape enumeration + dispatch predicates + batch sizes (1–3 h, source+metadata) |
 | U5 | Hidden materialization on actual target path | RESOLVED-BY-ATLAS (this foundation) | Atlas §5-§7: decode path shares `pax` activation (archive finding 3); prefill gathers rows into X scratch; C18 decodes row once for S>1; dense int8-converted at load | Hardware cache-line transfers / critical-path costs remain experiment-only |
 | U6 | Active-weight volume vs critical-path latency | PARTIAL | Byte accounting exact (inventory §5); 9 ms = INT4 packed-volume floor, NOT SSD latency (archive finding 5) | Parametric per-token byte inventory vs provenance-checked timing records; actual DRAM/SSD traffic experiment-only |
-| U7 | MoE routing predictability at correct granularity | INDETERMINATE | No target router traces inspected here; trace hooks exist (`C30E_ROUTER_TRACE`, `ROUTE_DEBUG`) | Existing target trace with (layer, expert, time, prompt) fields; else evidence unavailable within model-free scope |
-| U8 | Expert locality reusable across layers/requests under 16 GB | PARTIAL | Cache identity/eviction semantics mapped (memory atlas §1.2); per-layer ownership explicit | Reuse-distance analysis on existing traces; else map-only (done) + oracle bounds need traces |
+| U7 | MoE routing predictability at correct granularity | PARTIAL (R1, F04) | **C32-01B A1 live evidence**: 242 distinct (layer, expert) selections + per-call selected identities/widths across 12 prefill requests (`observer.json`); trace hooks exist (`C30E_ROUTER_TRACE`, `ROUTE_DEBUG`) | Predictability analysis on the existing C32-01B selections (pair-level, campaign config); full per-token top-8 census still requires a new instrumented run |
+| U8 | Expert locality reusable across layers/requests under 16 GB | PARTIAL (R1, F04) | Cache identity/eviction semantics mapped (memory atlas §1.2); **C32-01B A1: cache=8/layer, 0 hits / 824 misses / 824 loads across 824 observed accesses** — direct evidence of miss-dominated behavior at that cap | Reuse-distance analysis on the existing C32-01B selections at cap=8; current-profile and larger-cap behavior require a new qualified run |
 | U9 | Exact prefix reuse of hybrid state | PARTIAL | `kv_prefix.h` record+invariant; Q36Seq per-conversation state; C13/C20 accepted for tested cases | Workload prefix-identity analysis (privacy-safe); snapshot/restore cost accounting |
 | U10 | Exact transformations vs approximation | PARTIAL | `gq_act_set` sharing mapped (atlas §6.3); archive finding 3 supersedes "sharing absent"; int8 requantization = approximation (load_tq C9/C10) | Dependency/equivalence proof per dispatch; approximation quality budgets are owner decisions |
 | U11 | Speculation economics independent of C25 MTP | PARTIAL | C25 negative scoped; MTP head + verify scaffolding mapped (atlas §9) | C25 cost/state accounting decomposition (source + existing logs, 2–4 h); cheap-proposer ideas unexamined |
@@ -53,6 +53,29 @@ Machine-readable companion: [coverage-matrix.csv](coverage-matrix.csv)
 
 1. **Existing ≠ profitable.** Directions 04/05/11 have qualified mechanisms with unqualified economics; the archive's supersession findings (README 1–6) must be read before proposing anything in those areas.
 2. **Negatives are scoped.** C14/C15-rowblock/C19/C25/C26/C27/C28/C29/C31/C32-02B each close a *tested regime*, not a direction (evidence registry §7).
-3. **Indeterminate cells are not zero.** U7/U13 and Directions 02/10/13 lack identifiable evidence from source/history alone; per roadmap §4.2 they must not be filled with invented probabilities.
+3. **Indeterminate cells are not zero.** Direction 02/10/13 lack identifiable evidence from source/history alone; per roadmap §4.2 they must not be filled with invented probabilities. (R1: U7/U8 upgraded from indeterminate/absent to PARTIAL via the C32-01B live evidence; U13 remains indeterminate.)
 4. **Anchor drift.** Line numbers are baseline-pinned; historical C32-02B standalone anchor tests already fail on newer engine line numbers (roadmap §0) — teams must re-anchor, never rewrite historical manifests.
 5. **This matrix is a coverage map, not a ranking.** No probability or priority scores are assigned (roadmap §4.3: weights not owner-approved).
+
+## D. Direction ↔ uncertainty mapping (R1 — explicit connection)
+
+Which S3 uncertainties bear on each research direction. "—" = no S3 uncertainty directly bears on the direction's core question.
+
+| Dir | Primary uncertainties | Supporting uncertainties |
+|---|---|---|
+| 01 (SME/Accelerate) | U3 (SME legality/conversion), U4 (SME shape/break-even) | U6 (byte vs critical path) |
+| 02 (CPU/GPU split) | U13 (overlap vs shared bandwidth), U14 (supported placement) | U5 (materialization) |
+| 03 (speculative verify) | U11 (speculation economics), U12 (verification batching) | U9 (hybrid-state reuse) |
+| 04 (expert prefetch) | U7 (routing predictability), U8 (locality/eviction) | U6 (byte vs critical path) |
+| 05 (storage layout/I-O) | U6 (active-weight volume vs latency), U8 (locality/eviction) | U5 (materialization) |
+| 06 (KV/state efficiency) | U9 (exact prefix/hybrid state) | U6, U10 (exact vs approximate) |
+| 07 (T-MAC/low-bit math) | U1 (activation LUT vs fused dot), U2 (codebook reuse/layout) | U10 |
+| 08 (Metal 4 fusion) | U13 (overlap vs bandwidth), U14 (supported placement) | U5, U6 |
+| 09 (pair selection C32-03B) | U7 (routing predictability) | U8, U13 |
+| 10 (broader cooperation) | U13 (overlap vs shared bandwidth) | U7, U8 |
+| 11 (work elimination/reuse) | U9 (exact prefix/hybrid state), U10 (exact vs approximation) | U8 |
+| 12 (architecture/sparsity) | U10 (exact vs approximation) | — |
+| 13 (ANE/heterogeneous) | U14 (supported accelerators/placement), U13 | — |
+| 14 (phase-aware planner) | U4 (shape/break-even), U13 (overlap) | U6, U7, U8, U11 |
+
+Every uncertainty U1–U14 appears at least once: U1→07 · U2→07 · U3→01 · U4→01,14 · U5→02,05,08 · U6→01,04,05,06,08,14 · U7→04,09,10,14 · U8→04,05,06,09,10,11,14 · U9→03,06,11 · U10→06,07,11,12 · U11→03,14 · U12→03 · U13→02,08,09,10,13,14 · U14→02,08,13.

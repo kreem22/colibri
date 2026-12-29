@@ -12,7 +12,7 @@ This master changes how we select future research, not what historical evidence 
 
 Exploratory inputs and corrections: [CPRP-01 research archive](../research/CPRP/CPRP-01/README.md). Independent review is pending; this does not constitute formal CPRP-01 completion.
 
-Computational foundation: [CPRP-01-F foundation](../research/CPRP/foundation/README.md) (baseline `68e944f86`, JIRA DEV-30) — model inventory, computational/memory-state atlases, evidence registry, 14×14 coverage matrix, observation capability inventory. Model-free; Review-Status PENDING; supports CPRP-01-Q, does not replace it.
+Computational foundation: [CPRP-01-F foundation](../research/CPRP/foundation/README.md) (baseline `68e944f86`, JIRA DEV-30) — model inventory, computational/memory-state atlases, evidence registry, 14×14 coverage matrix, observation capability inventory. Model-free; Review-Status PENDING; supports CPRP-01-Q, does not replace it. **R1 integrity closure** (baseline `13efd7219`): five review findings closed — ARM dispatch accuracy (x86-only paths corrected), explicit per-block quantization records (41 blocks), mutually exclusive byte accounting (31,053,824 B double-count removed), C32-01B live evidence reconciled (cache=8/layer, 0 hits / 824 misses / 824 loads), SHA-256 provenance (fresh hash + historical cross-validation); reproducible verification `tools/verify_foundation_r1.py` 72/72.
 
 | Predecessor / authority | Purpose |
 |---|---|

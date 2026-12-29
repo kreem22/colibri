@@ -100,30 +100,45 @@ Shared expert: `qwen_shared_experts_cpu` (`c/qwen36.c:7160-7215`) for CPU paths 
 
 ### 6.3 `moe_gq_decode` (`c/qwen36.c:7742`) — S=1 fast path
 
-Eligibility (`7744`): `cache[layer].cap >= K && K <= 64 && gq_int_ok(hg,D) && gq_int_ok(hu,D) && gq_int_ok(hd,I)`; row grouping `u`: 16 if interleaved (target: no — IQ2/IQ3 types have no R16 form), else 8 if `I%8==0 && D%8==0 && gq_f8_ok` for all three (target: yes — IQ2_XXS and IQ3_XXS both `gq_f8_ok` at I=512/D=2048, `ggml_quants.h:3178-3190`), else 1.
+Eligibility (`7744`): `cache[layer].cap >= K && K <= 64 && gq_int_ok(hg,D) && gq_int_ok(hu,D) && gq_int_ok(hd,I)`; row grouping `u`: 16 if interleaved (target: no — no R16 interleave occurs on ARM builds, see §6.4), else 8 if `I%8==0 && D%8==0 && gq_f8_ok` for all three types. **R1 (F01) correction: on the ARM/M4 target `gq_f8_ok()` returns 0** — `GQ_F8_ON` is defined only under `#if defined(__AVX2__) && defined(__FMA__) && defined(__F16C__)` (`ggml_quants.h:2832-2833`, x86-only; the surrounding comment's throughput figures are i5-13500/Zen 4 measurements) — so the u=8 `gq_rows_f8` grouping is **not compiled and not reachable on the target**. The active target grouping is **u=1**: `gq_rows_u` executes its per-row loop → one `gq_row_all` call per output row (the ARM fused grid dot, §6.4). The u=8 path exists only in x86-64-v3 builds.
 
 Flow:
 1. Hold all K experts (`expert_hold` × n, ledger `XDEC_MOE_HOLD`); verify slot identity unchanged (`7766-7773`).
 2. Shared static scratch `GU/H/Y` (cap = max(2I, D)·64) + int8 scratch `AQ8/HQ8` (`7779-7789`).
 3. C10b int8 path (`Q36_EXP_I8`): per-expert int8 copies (`q36_slot_i8`, `7721-7739`) + `dense_act_i8` + `dot_i8i8` — **opt-in, not canonical**.
 4. Default: `gq_act_set(pax, x, 1, D)` — activation quantized **once**, shared by all K experts' gate/up (`7812`).
-5. Metal gate/up attempt (`metal_gu` requires `hg==hu==IQ2_XXS` + registered zero-copy experts; **off on target**) → CPU OpenMP over `n·2·gI` row groups → `gq_rows_u` (`7710-7718`): `gq_rows_f8` (8 rows × 4 activation rows tiles) or `gq_row_all` (`7836-7852`, ledger `XDEC_MOE_GU`).
+5. Metal gate/up attempt (`metal_gu` requires `hg==hu==IQ2_XXS` + registered zero-copy experts; **off on target**) → CPU OpenMP over `n·2·gI` row groups (gI = I/u = 512 on target) → `gq_rows_u` (`7710-7718`): on the target **u=1 → one `gq_row_all` per output row** → ARM NEON fused grid dot (`7836-7852`, ledger `XDEC_MOE_GU`). (`gq_rows_f8` is the u=8 x86-only alternative — not compiled on ARM.)
 6. SiLU + per-expert scales (`7855-7862`).
 7. Down: `gq_act_set(pah, H, n, I)` — all n experts' hidden rows quantized in one call (`7924`); CPU OpenMP over `n·gD` rows → `gq_rows_u` per row (`7960-7975`, ledger `XDEC_MOE_DOWN`). Metal down structurally ineligible for this checkpoint (down is IQ3_XXS/IQ4_XS/Q3_K, never IQ2 — recorded as fallback reason `Q36_IQ2_FB_DOWN`, `7918-7920`).
 8. Accumulation in **expert-id order** (insertion sort, `7985-7993`) — "same sums, same bits" as the general path.
 
-### 6.4 Kernel layer (`c/ggml_quants.h`)
+### 6.4 Kernel layer (`c/ggml_quants.h`) — R1 (F01) architecture audit
 
-- `gq_act_set` (`1370`): int8 per-32-group quantization of activation rows (q int8[I], d f32[I/32], s i32[I/16], l4 lane sums); `gq_act_gather` (`1387`) copies rows for grouped MoE.
-- `gq_row_all` (`2030`): one weight row × all activation rows. **ARM fused dispatch** (`2058-2100`): `(IQ2_XXS|IQ3_XXS)` at any S, or `(IQ2_S|IQ3_S|Q4_K|Q5_K)` at S==1 with `gq_fuse()`, when `I%256==0`:
-  - **C18 decode-once** (`Q36_EXPERT_DEC1`, default ON per handover:577): S>1 XXS types, I≤16384 → decode the weight row once into stack scratch (`dw` int8[I], `ds` f32[I/32]), then dot every activation row; bits equal the fused kernel's.
-  - Fused grid dots: `gq_dot_arm_iq2_xxs` / `iq3_xxs` / `iq2_s` / `q4_k` / `q5_k` / `iq3_s` (`1994-1997` macro-generated, `gq_arm_sb_*` sub-block decoders).
-  - Historical C22/C24 numbers quoted in the source comment: generic unpack 13-18/23 GFLOPS vs fused 29.5/24.2 (C22) and 40-42/47-52 (C24, bit-exact); from S=4 `gq_rows_f8` is faster and keeps every other S.
-- `gq_rows_f8` (`3193`): 8 weight rows × 4 activation rows tiles for grid types (`gq_f8_*` kernels); `GQ_F8_ON` build-gated, disabled in exact mode.
-- `gq_matmul_act` (`3255`): y = W·x on quantized activations; R16 interleaved groups first (G = O/16 groups, one at a time for hybrid-core affinity), then f8, then `gq_row_all` tail.
-- `gq_matmul2_act` (`3354`): fused gate+up pair over one activation.
-- `gq_tile16_pack`/`gq_tile16_ok` (`3226-3253`, `GQ_TILE16_BIAS` build): 16 file rows unpacked once for prompt rows of non-R16 grid types — comment records "46% of Flint's prompt on the CPU" spent decoding grid types (historical, different host).
-- R16 interleaved forms (`137-155`): Q2_0, Q4_K, Q5_K, Q6_K, Q3_K, IQ4_XS, Q8_0, Q4_0, IQ4_NL — **no R16 form for IQ2_XXS/IQ3_XXS/IQ2_S/IQ1_*/TQ/MXFP4/NVFP4**.
+**Build-flag architecture map (verified predicates):**
+
+| Feature | Guard | Availability on ARM/M4 target |
+|---|---|---|
+| `GQ_F8_ON` (`gq_rows_f8`, `gq_f8_ok`) | `__AVX2__ && __FMA__ && __F16C__` (`2832-2833`) | **NO — x86-64-v3 only** |
+| `GQ_R16_ON` (R16 interleaved kernels) | `GQ_VNNI512 \|\| GQ_R16_AVX2` (`2810-2812`); `GQ_VNNI512` = AVX-512 F/BW/VL/VNNI/VBMI + FMA (`38-40`) | **NO — x86 only** |
+| `GQ_TILE16_BIAS` (tile16 prompt path) | VNNI512 branch (`2534`) or AVX2 branch (`2789`) | **NO — x86 only** |
+| ARM fused grid dots + C18 decode-once | `__ARM_NEON && __aarch64__ && !__AVX2__` (`2057+`) | **YES — active target path** |
+| `IDOT_R16` (int8 row interleave) | `__AVX2__` (`idot.h:1217-1218`) | **NO — x86 only** |
+| idot int8 kernels | NEON `sdot`/i8mm `smmla` (`idot.h:64-67, 436+`) | **YES** — `neon` or `neon-i8mm` per build target features |
+| `GQ_VNNI512` q2_0/row_512 dots | AVX-512 set (`38-40`) | NO — x86 only |
+
+Kernel inventory (with corrected availability):
+
+- `gq_act_set` (`1370`): int8 per-32-group quantization of activation rows (q int8[I], d f32[I/32], s i32[I/16], l4 lane sums) — architecture-independent. `gq_act_gather` (`1387`) copies rows for grouped MoE.
+- `gq_row_all` (`2030`): one weight row × all activation rows. **ARM fused dispatch** (`2058-2100`, the active target path): `(IQ2_XXS|IQ3_XXS)` at any S, or `(IQ2_S|IQ3_S|Q4_K|Q5_K)` at S==1 with `gq_fuse()`, when `I%256==0`:
+  - **C18 decode-once** (`Q36_EXPERT_DEC1`, default ON per handover:577; runtime gate `gq_dec1()` `1308`): S>1 XXS types, I≤16384 → decode the weight row once into stack scratch (`dw` int8[I], `ds` f32[I/32]), then dot every activation row; bits equal the fused kernel's. **This is the active prefill/verify expert kernel on the target** (via the `gq_matmul_act`/`gq_matmul2_act` per-row tails).
+  - Fused grid dots: `gq_dot_arm_iq2_xxs` / `iq3_xxs` / `iq2_s` / `q4_k` / `q5_k` / `iq3_s` (`1994-1997` macro-generated, `gq_arm_sb_*` sub-block decoders). **Decode (S=1) target kernels: `gq_dot_arm_iq2_xxs` (gate/up, layers 0–38), `gq_dot_arm_iq3_xxs` (down), `gq_dot_arm_iq2_s` (layer 39 gate/up, S==1 + `Q36_EXPERT_FUSE` default ON).** Block 40's Q2_K/Q3_K expert types are not in the ARM fused list — they take the generic unpack path (relevant only when MTP drafts are enabled; canonical profile keeps MTP off).
+  - Historical C22/C24 numbers quoted in the source comment: generic unpack 13-18/23 GFLOPS vs fused 29.5/24.2 (C22) and 40-42/47-52 (C24, bit-exact) — **ARM measurements** (the S==1-only restriction for IQ2_S/IQ3_S/Q4_K/Q5_K comes from these results). The comment's "from S=4 the generic path rides gq_rows_f8" applies to x86 builds only; on ARM the S>1 generic path is the per-row unpack dot, and XXS types instead take C18 decode-once.
+- `gq_rows_f8` (`3193`): 8 weight rows × 4 activation rows tiles — **x86-only** (`GQ_F8_ON`); not compiled on the target. (R1 correction: the original atlas presented this as the active decode grouping.)
+- `gq_matmul_act` (`3255`): y = W·x on quantized activations. On ARM: R16 branch (`#ifdef GQ_R16_ON`) and f8 branch (`#ifdef GQ_F8_ON`) are both compiled out → **per-output-row tail loop over `gq_row_all`** (`~3345-3351`) → ARM fused dispatch / C18 decode-once.
+- `gq_matmul2_act` (`3354`): fused gate+up pair over one activation block; same ARM tail behavior (per-row `gq_row_all` for y1 and y2).
+- `gq_tile16_pack`/`gq_tile16_ok` (`3226-3253`): **x86-only** (`GQ_TILE16_BIAS` under VNNI512/AVX2 guards); the "46% of Flint's prompt" comment is an x86 measurement. Not compiled on the target.
+- R16 interleaved forms (`137-155`): the type enum is architecture-independent, but **the R16 kernels (`GQ_R16_ON`) are x86-only** — on ARM, `q36_gq_held` (`qwen36.c:4414-4427`) returns the file's type unchanged (`#ifdef GQ_R16_ON` compiled out), so **no R16 interleave occurs at load time on the target**, for any type. (R1 correction: the original atlas implied Q36_ILV16 drives interleave on the target.)
+- `gq_dot_q8_0` and the generic per-type dots: available on ARM (used for types outside the fused list, e.g. block 40's Q2_K/Q3_K when MTP is enabled).
 
 ## 7. Dense trunk (`matmul_d`, `c/qwen36.c:3570`)
 
@@ -134,11 +149,11 @@ Dispatch order:
 4. **int8/int4** (`w->q`/`w->q4`): `dense_idot_on()` → activation int8 (`dense_act_i8`) → `matmul_i4p_grouped_idot` (int4 planar) / `matmul_q_idot_r16` (interleaved int8, `IDOT_R16`) / `matmul_q_idot`; else `matmul_q_batch` (S>1, `dense_batch_on()`) or per-row `matmul_q`.
 5. f32: `matmul`.
 
-**Load-time representation changes** (`load_tq`, `c/qwen36.c:4605`):
-- Dense GGUF matrices are read into `w->gq` (file type), optionally R16-interleaved at load (`q36_gq_held`, `4414-4427`: `Q36_ILV16` default on, type has R16 form, rows%16==0, cols%blck==0).
+**Load-time representation changes** (`load_tq`, `c/qwen36.c:4605`) — R1 (F01) corrected for the ARM target:
+- Dense GGUF matrices are read into `w->gq` (file type). **No R16 interleave occurs on ARM builds** (`q36_gq_held`'s interleave branch is inside `#ifdef GQ_R16_ON`, x86-only) — the matrix stays in its file type until the int8 conversion below. (The original atlas's "optionally R16-interleaved at load, Q36_ILV16 default on" applies to x86 builds only.)
 - **C9/C10 int8 conversion (default ON for target)**: lm_head always; whole trunk unless `Q36_TRUNK_I8=0` (`4660-4697`): dequantize each row → per-row int8 scale amax/127 clamped ±127 → `w->q`/`w->sc`, file blocks freed. Source comment: "measured +30% on the M4" (historical); lm_head GEMV "~19 ms of a 21 ms row on Q4_K" (historical); head 286 MB Q4_K → 508 MB int8. **Requantization, not bit-copy** — outputs re-baselined once per source comment.
-- `q36_trunk_q8_interleave` (`3684`): int8 rows interleaved by 16 in place for `matmul_q_idot_r16` ("a prompt's rows about twice as fast", historical comment); skipped under device tiers.
-- `idot.h` (`c/idot.h`, included `c/qwen36.c:822`): integer dot kernels for the dense trunk (`COLI_DENSE_IDOT`, `COLI_DENSE_BITS`); its K1c AMX path is Intel-x86-only (roadmap §2 confirms not an Apple implementation).
+- `q36_trunk_q8_interleave` (`3684`): **compiled only under `#ifdef IDOT_R16` (x86-only, `idot.h:1217-1218`)** — not performed on the target; the trunk's int8 rows stay row-major and `matmul_q_idot_r16` is unavailable. (R1 correction: the original atlas presented the interleave as a target-path step.)
+- `idot.h` (`c/idot.h`, included `c/qwen36.c:822`): integer dot kernels for the dense trunk (`COLI_DENSE_IDOT`, `COLI_DENSE_BITS`). **ARM paths exist and are active**: `IDOT_KERNEL` selects `"neon-i8mm"` (with `__ARM_FEATURE_MATMUL_INT8`) or `"neon"` (`idot.h:64-67`), with sdot/smmla tiled kernels (`436+`). Its K1c AMX path is Intel-x86-only (roadmap §2 confirms not an Apple implementation).
 - `expert_ffn.h` (`c/expert_ffn.h`, included `c/qwen36.c:821`): planar int4 scalar fallback kernel + layer runner for container (non-GGUF) models; **not the target path** (archive README finding 1).
 
 ## 8. Output projection / logits
@@ -159,7 +174,7 @@ Final RMS norm (`m->final_norm`) → lm_head: `qt_lmhead_matmul` (device; inacti
 | `COLI_METAL_IQ2_ZC_REG` | unset → off | Register zero-copy gate/up ranges for Metal (`5438+`) |
 | `Q36_GQ_ZC` | unset → **on** | Zero-copy mmap experts; OS page cache is the expert cache (`5380-5384`) |
 | `Q36_ZC_VERBOSE` | off | Print mapping (`5404`) |
-| `Q36_ILV16` | on | R16 interleave of held types (`4414-4427`) |
+| `Q36_ILV16` | on (x86 builds) | R16 interleave of held types — **no effect on ARM builds** (`GQ_R16_ON`/`IDOT_R16` are x86-only; `4414-4427`, `3683`) |
 | `Q36_TRUNK_I8` | on | Dense trunk GGUF→int8 conversion (`4660`) |
 | `COLI_DENSE_IDOT` / `COLI_DENSE_BITS` | build-dependent | int8 idot regime for dense (`idot.h`) |
 | `Q36_EXP_I8` | off | C10b expert int8 idot path (`7721+`) |
@@ -188,10 +203,10 @@ Final RMS norm (`m->final_norm`) → lm_head: `qt_lmhead_matmul` (device; inacti
 
 1. CPU-only: no CUDA/Vulkan tier (`use_gq` branch), no Metal IQ2 (env off), no DeltaNet GPU (`Q36_DN_GPU` off).
 2. Experts: zero-copy mmap reads (`Q36_GQ_ZC` default on); slots hold no weight bytes for non-interleaved types (`slot_ensure_allocated`, `6031-6046`); OS page cache is the de-facto expert cache.
-3. Expert held types = file types (IQ2_XXS gate/up, IQ3_XXS down for most layers; no R16 interleave for these types).
-4. Dense trunk: int8 per-row-scale conversion at load (C9/C10 default), idot kernels; lm_head int8.
+3. Expert held types = file types (IQ2_XXS gate/up, IQ3_XXS down for most layers). **No R16 interleave occurs on ARM builds at all** (`GQ_R16_ON` x86-only) — R1 correction.
+4. Dense trunk: int8 per-row-scale conversion at load (C9/C10 default), **ARM NEON idot kernels** (`neon`/`neon-i8mm`); no R16/q8 interleave on ARM (`IDOT_R16` x86-only) — R1 correction; lm_head int8.
 5. Attention: C15 SGEMM prefill default ON (tolerance contract, not bit-exact); scalar reference decode; KV FP16 default.
-6. MoE decode: `moe_gq_decode` with u=8 `gq_rows_f8` grouping; activation quantized once per expert call set; accumulation in expert-id order.
+6. MoE decode: `moe_gq_decode` with **u=1 per-row `gq_row_all` → ARM fused grid dots** (`gq_dot_arm_iq2_xxs`/`iq3_xxs`/`iq2_s`); `gq_rows_f8`/u=8 is x86-only and unreachable — R1 correction. Activation quantized once per expert call set; accumulation in expert-id order. Prefill/verify: per-row `gq_row_all` → **C18 decode-once** for XXS types (S>1, `Q36_EXPERT_DEC1` default ON).
 7. MTP off; prompt lookup per experiment config.
 8. OpenMP 6 workers (canonical); P/E-core placement not controlled by the engine (historical C30a: worker topology descriptive only).
 
