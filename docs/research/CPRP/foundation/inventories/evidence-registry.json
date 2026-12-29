@@ -1,0 +1,71 @@
+{
+ "document": "CPRP-01-F historical evidence registry (machine-readable)",
+ "revision_pin": "68e944f86502584ec38ea9ff20386ee6ae6fa440",
+ "provenance_labels": {
+  "M": "measured on target-class host under stated config (historical)",
+  "H": "historical record quoted from handover/source comments, not re-measured",
+  "D": "derived arithmetic",
+  "U": "unresolved / unavailable"
+ },
+ "rule": "No historical assumption is presented as a current measurement. Superseded claims listed with supersession source.",
+ "authorities": {
+  "handover": "docs/sessions/COLIBRI_SESSION_HANDOVER.md (C-series table lines 570-592)",
+  "frozen_predecessor_plan": "501bf3ba (immutable link in roadmap section 0)",
+  "evidence_trees": "docs/experiments/evidence/",
+  "cprp01_archive": "docs/research/CPRP/CPRP-01/ (README findings supersede parts of S1/S2/S3)"
+ },
+ "entries": [
+  {"id": "C11", "type": "kernel-programme", "provenance": ["M", "H"], "summary": "Fused ARM IQ2/IQ3 kernels; MoE block ~42.7->~28.4 ms; decode ~14.43-14.59 tok/s tested workload", "anchor": "handover:570", "applicability": "Baseline fused-kernel set the target still runs; per-phase verdicts delegated to original plans"},
+  {"id": "C12", "type": "instrumentation", "provenance": ["M", "H"], "summary": "Stage timing; long-context prefill superlinear, attention major long-context cost", "anchor": "handover:571", "applicability": "Measurement methodology: pilot workloads not interchangeable; ~30% prefill drift; paired comparison essential"},
+  {"id": "C13", "type": "accepted", "provenance": ["M", "H"], "summary": "Exact prefix/state reuse qualified for tested cases (disk restore, live reuse, divergence, cross-process, pruning, mux)", "anchor": "handover:572", "applicability": "Direction 11 / U9 prior art; real-workload hit rates unresolved"},
+  {"id": "C14", "type": "negative", "provenance": ["M", "H"], "summary": "Q36_HYBRID_GB RAM copies + mmap cold experts: no demonstrated steady-state TTFT win; default OFF", "anchor": "handover:573", "applicability": "Hybrid promote exists in source; do not adopt by default"},
+  {"id": "C15", "type": "accepted-and-rejected", "provenance": ["M", "H"], "summary": "Row-blocked attention rejected (~7.5% slower); Accelerate SGEMM prefill adopted 2026-11-15 (TTFT -37..-48% at 16K/24K); tolerance contract, not bit-exact", "anchor": "handover:574; qwen36.c:2505-2523", "applicability": "Active default on target; C27/C28 negatives do not touch prefill SGEMM"},
+  {"id": "C16/C21", "type": "comparison", "provenance": ["M", "H"], "summary": "Q4_K_M / UD-IQ3_XXS comparisons; superseded by C23", "anchor": "handover:575", "applicability": "Single examples did not establish quality dominance"},
+  {"id": "C17", "type": "exploration", "provenance": ["H"], "summary": "Dense 27B + Metal exploration; separate model/workload", "anchor": "handover:576", "applicability": "Not proof of 35B MoE benefit"},
+  {"id": "C18", "type": "accepted", "provenance": ["M", "H"], "summary": "Decode-once ARM grid dots default ON; 12/12 hashes identical; MoE -33..-49%; 12K TTFT ~-19% mean", "anchor": "handover:577; ggml_quants.h:2072-2100", "applicability": "Active on target; part of canonical decode kernel set"},
+  {"id": "C19", "type": "parked", "provenance": ["H"], "summary": "C18 Optima producer/consumer workforce ~0.1% lever; not adopted", "anchor": "handover:578", "applicability": "Do not prioritize without new measured opportunity"},
+  {"id": "C20", "type": "accepted", "provenance": ["M", "H"], "summary": "CPU disk prompt cache KV_SLOTS=2; 0.21-0.50 s restore vs ~100-110 s cold; matched outputs", "anchor": "handover:579", "applicability": "Prefix-cache economics prior art; on-disk .promptcache artifacts exist on this host"},
+  {"id": "C22", "type": "kernel-programme", "provenance": ["M", "H"], "summary": "Fused S=1 IQ2_S/IQ3_S; GFLOPS 29.5/24.2 vs generic 13-18/23 at S=1", "anchor": "handover:580; ggml_quants.h:2058-2066", "applicability": "Target layer-39 gate/up IQ2_S covered at S=1; S>1 uses gq_rows_f8"},
+  {"id": "C23/C24", "type": "accepted", "provenance": ["M", "H"], "summary": "Graded evaluation + fused S=1 Q4_K/Q5_K (Q36_EXPERT_FUSE default ON); user closed container decision 2026-11-18: IQ2_XXS; decode ~10.3/8.9/6.6 tok/s tri-batch", "anchor": "handover:581", "applicability": "Target quant was the closed decision; Q4_K/Q5_K fused kernels apply to dense trunk types, not experts"},
+  {"id": "C25", "type": "negative", "provenance": ["M", "H"], "summary": "MTP negative on IQ2: 11.28 off vs 9.70 on tok/s (~14% slower) despite 92.4% acceptance; DeltaNet prefill stage profile (102.3 s of 344.2 s)", "anchor": "handover:582", "applicability": "High acceptance != profitability; MTP head exists but canonical off; stage profile historical single-workload"},
+  {"id": "C26", "type": "negative-screen", "provenance": ["M", "H"], "summary": "IQ2 profile + microbench: no new kernel justified; prefill expert matmul 85.7% of MoE diagnostic; decode 7.34 tok/s ~10.95K", "anchor": "handover:583", "applicability": "85.7% is historical diagnostic share on one workload; use as [H] only"},
+  {"id": "C27", "type": "negative", "provenance": ["M", "H"], "summary": "Accelerate SGEMV decode attention negative at long context (0.99/1.13/0.75x at 12K/24K/49K)", "anchor": "handover:584", "applicability": "Ruled out in tested regime only; C15 prefill SGEMM unaffected"},
+  {"id": "C28", "type": "negative", "provenance": ["M", "H"], "summary": "Handwritten NEON fp16 KV dot/AXPY bit-exact but 0.96/0.87/0.93x long context", "anchor": "handover:585", "applicability": "KV micro-optimization ruled out in tested regime; compiler already vectorizes"},
+  {"id": "C29", "type": "inconclusive", "provenance": ["M", "H"], "summary": "GQA tile-2 microbench exact (1.01/1.06/1.13x); serving A/B inconclusive (thermal drift); Q36_ATTN_GQA_TILE=2 opt-in, default OFF", "anchor": "handover:586; qwen36.c:2498-2503", "applicability": "Decode attention tile exists, not canonical"},
+  {"id": "C30a", "type": "descriptive", "provenance": ["M", "H"], "summary": "Worker topology auto/6/4/5 OMP descriptive only; canonical OMP=6 unchanged", "anchor": "handover:587", "applicability": "Worker count is convention, not proven optimum; P/E placement uncontrolled"},
+  {"id": "C30b", "type": "instrumentation", "provenance": ["H"], "summary": "Opt-in Q36_EXEC_PROFILE=1 per-region wall/team/workers/body/unassigned capacity", "anchor": "handover:588; qwen36.c:800+", "applicability": "No causal stall claims from unassigned capacity"},
+  {"id": "C30c", "type": "investigation", "provenance": ["H"], "summary": "Source-derived task/dependency map; 70-task catalogue; mmap expert holds != physical residency", "anchor": "handover:589", "applicability": "Starting inventory for CPRP-02 critical-path modeling; re-verify at baseline"},
+  {"id": "C30d", "type": "instrumentation", "provenance": ["M", "H"], "summary": "Instrumentation/accounting corrected, runtime-qualified in historical r2 scope", "anchor": "handover:590", "applicability": "No scheduler/allocation/kernel/numerical change"},
+  {"id": "C30E", "type": "infrastructure", "provenance": ["H"], "summary": "Unified CPU+Metal CCTV; E1 capability qualification; E2 series integrity closures; E3B1C four-arm campaign STOPPED at prelaunch (not executed)", "anchor": "handover:591, 7887, 7981-7991; docs/experiments/evidence/C30E_*", "applicability": "Primary existing observation capability; no real-model prefill/Metal-path/multithreaded-timing/observer-overhead qualification; compute participation not inferable from flags"},
+  {"id": "C31-01A", "type": "infrastructure", "provenance": ["H"], "summary": "Transient cooperative-pair experiment in moe_gq_run grouped loop; COLI_C31_DRY canonical off; 11 model-free scenarios x sanitizers pass; no real-model measurement", "anchor": "C31_01A_HANDOVER.md", "applicability": "Code remains behind canonical-off switch; C31-01B was the measurement step"},
+  {"id": "C31-programme", "type": "negative-parked", "provenance": ["H"], "summary": "Selected-pair policy economically NO-GO within tested scope and 1% direct-savings hurdle", "anchor": "roadmap section 0; C31_*_HANDOVER.md at repo root", "applicability": "Directions 09/10 inherit scopes"},
+  {"id": "C32-01A/B", "type": "infrastructure", "provenance": ["M", "H"], "summary": "Profitability screen integrity closure; identity enforcement; observer-interference policy (>=1% shift blocks affirmative verdict); A1 measured range 540", "anchor": "C32_01A_R1_HANDOVER.md; evidence/C32-01A-R5A, C32-01B; handover:38", "applicability": "Screening methodology prior art"},
+  {"id": "C32-02A-R5", "type": "accepted", "provenance": ["M", "H"], "summary": "Native evidence integrity and offline economics; independently accepted within qualification scope; 54/54 suite", "anchor": "evidence/C32-02A-R5/REPORT.md", "applicability": "Accepted economics baseline for cooperation questions"},
+  {"id": "C32-02B", "type": "negative", "provenance": ["M", "H"], "summary": "Within-call cooperative coverage: observed selected-pair NO-GO in scope + 1% hurdle; broader cooperation INDETERMINATE", "anchor": "handover:144-203; evidence/C32-02B/", "applicability": "Does not invalidate all broader cooperation; sensitivities hypothetical"},
+  {"id": "C32-02B-R1", "type": "corrective", "provenance": ["H"], "summary": "Architectural disposition + economic bound correction; offline; schema v2; 41 prior analyses re-validated; review PENDING", "anchor": "handover:84-141; evidence/C32-02B-R1/", "applicability": "Bound corrections apply to cooperation economics"},
+  {"id": "C32-03A-R2", "type": "infrastructure-accepted", "provenance": ["H"], "summary": "Native cost observer integration; 110/110 + 54/54 + 50/50 tests; 57 current + 33 historical anchors validate; accepted within model-free scope only; review PENDING", "anchor": "handover:7-82; evidence/C32-03A-R2/", "applicability": "Observation infrastructure qualified model-free; real-model/Metal/timing/overhead unqualified; C32-03B on hold, proposed only"},
+  {"id": "CPRP-01-archive", "type": "exploratory", "provenance": ["H"], "summary": "S1/S2/S2-correction/S3 archive with six independent-review supersession findings; not formal CPRP-01 completion", "anchor": "docs/research/CPRP/CPRP-01/README.md", "applicability": "U1-U14 register input to coverage matrix; proposals are not authorized experiments; subjective probabilities unqualified"}
+ ],
+ "negative_index": [
+  {"id": "C14", "scope": "no demonstrated steady-state TTFT win under pressure", "reopen": "new co-tenant pressure evidence"},
+  {"id": "C15-rowblock", "scope": "~7.5% slower than scalar (bit-exact)", "reopen": "fundamentally different tiling"},
+  {"id": "C19", "scope": "~0.1% lever", "reopen": "new measured opportunity"},
+  {"id": "C25", "scope": "~14% slower despite 92.4% acceptance", "reopen": "different drafter/verifier economics (U11)"},
+  {"id": "C26", "scope": "no kernel advantage in tested shapes", "reopen": "distinct algorithm/regime"},
+  {"id": "C27", "scope": "0.99/1.13/0.75x at 12K/24K/49K", "reopen": "different regime, not blind rerun"},
+  {"id": "C28", "scope": "0.96/0.87/0.93x long context", "reopen": "compiler already vectorizes"},
+  {"id": "C29-serving", "scope": "inconclusive (thermal drift)", "reopen": "controlled serving A/B"},
+  {"id": "C32-02B-pair", "scope": "NO-GO within scope + 1% hurdle", "reopen": "broader cooperation INDETERMINATE, not closed"},
+  {"id": "C31-pair", "scope": "economically NO-GO in tested scope", "reopen": "C32-03B held proposal only"}
+ ],
+ "unresolved": [
+  "Actual per-run expert cache capacity / hit-miss / stall share on target host",
+  "Real route distributions, prefix hit rates, reuse distances under actual capacity",
+  "CPU/GPU/ANE contention, P/E-core placement, thermal sustainability",
+  "M4 SME support in deployed toolchain; conversion costs",
+  "IQ2 table feasibility / exact numerical behavior of T-MAC-style alternatives",
+  "Speculative verification/state-rollback economics on hybrid model",
+  "Observer overhead and real-model prefill/Metal-path qualification for C32-03A",
+  "Whether C18/C22/C24 fused kernels are selected for every target shape"
+ ]
+}

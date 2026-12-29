@@ -4,6 +4,30 @@
 
 **Exploratory research:** [CPRP-01 archive](../research/CPRP/CPRP-01/README.md) preserves original reports and subsequent corrections. Independent review is pending; formal CPRP-01 completion is not claimed.
 
+**Computational foundation:** [CPRP-01-F foundation](../research/CPRP/foundation/README.md) (baseline `68e944f86`, JIRA DEV-30) delivers the target model inventory, computational and memory/state atlases, historical evidence registry, 14×14 coverage matrix and observation capability inventory. Model-free; Review-Status PENDING; not formal CPRP-01 completion or acceptance.
+
+## CPRP-01-F — Common Computational Foundation — review PENDING
+
+Research foundation and evidence engineering for the independent CPRP research
+teams; facts, not optimizations. Baseline `68e944f86502584ec38ea9ff20386ee6ae6fa440`
+(tip of `fork/exp/c31-01-cooperative-prefill` at assignment entry); work performed
+in an isolated detached worktree; original checkout and historical evidence
+untouched. Zero inference launches, zero Metal dispatches, zero model downloads,
+no engine or kernel modifications; GGUF inspection was header-only (read-only).
+
+Deliverables under [docs/research/CPRP/foundation/](../research/CPRP/foundation/README.md):
+consolidated report, model inventory (GGUF v3 header parse: 753 tensors, exact
+byte reconciliation, SHA-256 identity, per-layer UD quant mix, 41st NextN block),
+computational atlas (revision-pinned dispatch chain for the canonical CPU IQ2
+profile), memory/state atlas (zero-copy expert residency, PILOT prefetch, KV and
+DeltaNet state, scratch lifetimes), evidence registry (C11–C32 + CPRP-01 archive
+with provenance labels and scoped-negative index), coverage matrix (14 directions
+× U1–U14), observation capability inventory, qualification record (3 internal
+findings raised and fixed; no self-acceptance).
+
+Next allowed action: CPRP-01-Q independent architectural review. No CPRP-02 work,
+no research-team dispatch, no implementation.
+
 ## C32-03A-R2 — Native observation integrity and production-scale readiness — review PENDING
 
 Strictly offline corrective engineering and model-free qualification; zero

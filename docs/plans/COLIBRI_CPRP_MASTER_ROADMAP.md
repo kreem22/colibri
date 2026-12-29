@@ -12,6 +12,8 @@ This master changes how we select future research, not what historical evidence 
 
 Exploratory inputs and corrections: [CPRP-01 research archive](../research/CPRP/CPRP-01/README.md). Independent review is pending; this does not constitute formal CPRP-01 completion.
 
+Computational foundation: [CPRP-01-F foundation](../research/CPRP/foundation/README.md) (baseline `68e944f86`, JIRA DEV-30) — model inventory, computational/memory-state atlases, evidence registry, 14×14 coverage matrix, observation capability inventory. Model-free; Review-Status PENDING; supports CPRP-01-Q, does not replace it.
+
 | Predecessor / authority | Purpose |
 |---|---|
 | [Canonical session handover](../sessions/COLIBRI_SESSION_HANDOVER.md) | Resume state, engineering protocol, acceptance and historical decisions |
@@ -229,7 +231,7 @@ Estimate expected value of a research action based on outcomes, probability/unce
 
 | Assignment | Scope / independently checkable exit | Status |
 |---|---|---|
-| CPRP-01 | Broad shallow source + historical evidence inventory across Directions 01–14; actual revision-specific symbols/locations; existing/partial/new/unknown classification; missed external ideas; preserve historical outcomes; machine-readable registry, references, unknowns and cheapest discriminating screens. | NOT STARTED |
+| CPRP-01 | Broad shallow source + historical evidence inventory across Directions 01–14; actual revision-specific symbols/locations; existing/partial/new/unknown classification; missed external ideas; preserve historical outcomes; machine-readable registry, references, unknowns and cheapest discriminating screens. | FOUNDATION DELIVERED (CPRP-01-F, baseline `68e944f86`, [foundation](../research/CPRP/foundation/README.md), JIRA DEV-30); Review-Status PENDING — CPRP-01-Q independent review not started |
 | CPRP-01-Q | Independent review of completeness, source anchors, baseline correctness, novelty claims and scope. | PENDING |
 | CPRP-02 | Hardware/workload computational cost model: M4 constraints, existing trace/input inventory, resource and critical-path model, measured vs assumed constants, reproducible dimension/unit checks, theoretical bounds. No fresh live calibration. | NOT STARTED |
 | CPRP-02-Q | Independent oracle reproduction, dimension/bound/overlap negative controls and measurement-authority audit. | PENDING |
