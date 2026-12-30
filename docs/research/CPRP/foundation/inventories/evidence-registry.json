@@ -132,7 +132,7 @@
    ],
    "summary": "Fused S=1 IQ2_S/IQ3_S; GFLOPS 29.5/24.2 vs generic 13-18/23 at S=1",
    "anchor": "handover:580; ggml_quants.h:2058-2066",
-   "applicability": "Target layer-39 gate/up IQ2_S covered at S=1; S>1 uses gq_rows_f8"
+   "applicability": "Target layer-39 gate/up IQ2_S covered by the fused ARM IQ2_S kernel at S=1; S>1 uses the generic ARM unpack + gq_dot_i8 path; gq_rows_f8 is x86-only"
   },
   {
    "id": "C23/C24",

@@ -90,3 +90,11 @@ published-artifact validation against the raw inventory, fail-closed required
 evidence, and five negative controls (all REJECTED). Verifier: 60/60 normal,
 5/5 negative controls rejected. DEV-30/Confluence sync retried at publication
 time per assignment; pending status retained if Atlassian remains unavailable.
+
+## R3 note
+
+R3 closed F01 cross-artifact consistency and F02 exact published block identity.
+C22 now distinguishes the S=1 fused ARM IQ2_S path from S>1 generic ARM unpack;
+`gq_rows_f8` is explicitly x86-only. The foundation report U7 classification is
+PARTIAL with C32-01B evidence. The verifier enforces exactly one record per block
+0–40 and has 7 negative controls. Normal: 64/64; negative controls: 7/7 rejected.

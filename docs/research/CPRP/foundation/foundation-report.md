@@ -60,7 +60,7 @@ Registry of 30+ entries with provenance labels [M]/[H]/[D]/[U]: C11–C31 progra
 
 ### 3.5 Coverage (outcome 5)
 
-14 directions × 14 uncertainties classified EXISTING/PARTIAL/UNEXPLORED/INDETERMINATE with anchors, existing optimizations, evidence, and missing information. Notable: U5 (materialization) largely resolved by the atlases; Directions 04/05/11 have qualified mechanisms with unqualified economics; 02/10/13 and U7/U13 are indeterminate from source/history alone. No rankings or probabilities assigned (roadmap §4.3).
+14 directions × 14 uncertainties classified EXISTING/PARTIAL/UNEXPLORED/INDETERMINATE with anchors, existing optimizations, evidence, and missing information. Notable: U5 (materialization) largely resolved by the atlases; Directions 04/05/11 have qualified mechanisms with unqualified economics; 02/10/13 and U13 are indeterminate from source/history alone. U7 (routing predictability granularity) is upgraded to PARTIAL by C32-01B live evidence (242 distinct layer/expert selections across 12 prefill requests); the full per-token top-8 census remains unavailable. No rankings or probabilities assigned (roadmap §4.3).
 
 ### 3.6 Observation capability (outcome 6)
 

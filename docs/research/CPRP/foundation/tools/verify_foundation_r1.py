@@ -129,6 +129,10 @@ def run_checks(foundation, repo):
             inv["byte_accounting"]["component_sum"] == acct["sum_tensor_data_bytes"])
     pub_pl = inv["quantization_mix"]["per_layer"]
     c.check("F2: published per-layer record count == 41", len(pub_pl) == 41, str(len(pub_pl)))
+    pub_ids = [rec["block"] for rec in pub_pl]
+    c.check("F2: published per-layer inventory has exactly one record for each block 0..40",
+            len(pub_ids) == 41 and sorted(pub_ids) == list(range(41)) and len(set(pub_ids)) == 41,
+            f"ids={pub_ids}")
     pl_bad = []
     for rec in pub_pl:
         blk = rec["block"]
@@ -175,6 +179,21 @@ def run_checks(foundation, repo):
     inv_text = json.dumps(inv)
     c.check("F2: model-inventory.json free of stale 'none inspected here' phrasing",
             "none inspected here" not in inv_text)
+    reg_md = open(f"{foundation}/inventories/evidence-registry.md").read()
+    report = open(f"{foundation}/foundation-report.md").read()
+    c22_entries = [e for e in reg["entries"] if e.get("id") == "C22"]
+    c22_json_ok = bool(c22_entries) and all(
+        "gq_rows_f8 is x86-only" in e.get("applicability", "") and
+        "generic ARM unpack" in e.get("applicability", "")
+        for e in c22_entries
+    )
+    c.check("F2: evidence-registry.json C22 rejects gq_rows_f8 for ARM S>1",
+            c22_json_ok)
+    c.check("F2: evidence-registry.md C22 matches the ARM-generic S>1 claim",
+            "C22" in reg_md and "generic ARM unpack" in reg_md and "gq_rows_f8 is x86-only" in reg_md)
+    c.check("F2: foundation-report.md U7 is PARTIAL with C32-01B evidence",
+            "U7 (routing predictability granularity) is upgraded to PARTIAL" in report and
+            "C32-01B live evidence" in report)
 
     # ---------- F2: published dispatch claims vs source predicates ----------
     quants_h = open(f"{repo}/c/ggml_quants.h").read()
@@ -307,9 +326,39 @@ def nc_stale_dispatch_claim(foundation, repo):
     return dst, rrepo, tmp, "NC4b: stale dispatch claims (x86-only/IQ4_XS removed)", \
            lambda f: any("IQ4_XS generic ARM path" in x or "GQ_F8_ON x86-only guard" in x for x in f)
 
+def nc_duplicate_block_39(foundation, repo):
+    dst, rrepo, tmp = make_nc_env(foundation, repo)
+    p = os.path.join(dst, "inventories/model-inventory.json")
+    d = json.load(open(p))
+    records = d["quantization_mix"]["per_layer"]
+    block38 = next(rec for rec in records if rec["block"] == 38)
+    records[:] = [dict(block38) if rec["block"] == 39 else rec for rec in records]
+    json.dump(d, open(p, "w"))
+    return dst, rrepo, tmp, "NC5: block 39 replaced by duplicate block 38", \
+           lambda f: any("exactly one record for each block 0..40" in x for x in f)
+
+def nc_erroneous_c22_arm_claim(foundation, repo):
+    dst, rrepo, tmp = make_nc_env(foundation, repo)
+    p = os.path.join(dst, "inventories/evidence-registry.json")
+    d = json.load(open(p))
+    for entry in d["entries"]:
+        if entry.get("id") == "C22":
+            entry["applicability"] = "Target layer-39 gate/up IQ2_S covered at S=1; S>1 uses gq_rows_f8"
+    json.dump(d, open(p, "w"))
+    md = os.path.join(dst, "inventories/evidence-registry.md")
+    text = open(md).read()
+    text = text.replace(
+        "S>1 uses the generic ARM unpack + `gq_dot_i8` path. gq_rows_f8 is x86-only",
+        "S>1 uses gq_rows_f8"
+    )
+    open(md, "w").write(text)
+    return dst, rrepo, tmp, "NC6: erroneous C22 ARM dispatch claim restored", \
+           lambda f: any("evidence-registry.json C22" in x or "evidence-registry.md C22" in x for x in f)
+
 def run_negative_controls(foundation, repo):
     controls = [nc_missing_per_layer, nc_wrong_component_total, nc_missing_evidence,
-                nc_stale_classification, nc_stale_dispatch_claim]
+                nc_stale_classification, nc_stale_dispatch_claim,
+                nc_duplicate_block_39, nc_erroneous_c22_arm_claim]
     all_rejected = True
     for factory in controls:
         fd, rrep, tmp, name, targeted = factory(foundation, repo)

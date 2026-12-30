@@ -133,3 +133,19 @@ Note: the qualification-record update itself (Cycle 6 results) is committed as a
 - Normal run: **60/60 checks pass** (`python3 docs/research/CPRP/foundation/tools/verify_foundation_r1.py docs/research/CPRP/foundation .`).
 - Negative controls: **5/5 REJECTED** (`--negative-controls`).
 - Boundary compliance: no inference launches, no Metal dispatches, no downloads, no engine changes, no model-file access; original checkout and historical evidence untouched; research scope unchanged from R1.
+
+---
+
+# R3 — Final Foundation Integrity Closure (CPRP-01-F-R3)
+
+**Baseline:** `f036935e601983f4ce63f0ffd4e2758796a9c892` · **JIRA:** DEV-30 · **Review-Status:** PENDING (CPRP-01-Q)
+**Scope:** only F01 cross-artifact consistency and F02 published block identity validation.
+
+## Findings closed
+
+| Finding | Correction | Verification |
+|---|---|---|
+| F01 — cross-artifact consistency | Corrected the C22 evidence-registry applicability to distinguish the S=1 fused ARM IQ2_S path from S>1 generic ARM unpack and mark `gq_rows_f8` x86-only. Corrected the stale U7 statement in `foundation-report.md` to PARTIAL with C32-01B live evidence. Reconciled C22 claims in the JSON and Markdown evidence registry and U7 claims in the foundation report and coverage matrix. | Cross-artifact C22 and U7 checks — PASS |
+| F02 — published block identity validation | Added an exact block-ID check requiring 41 unique published records covering IDs 0 through 40 exactly once. Added negative controls for a duplicate block 38 replacing block 39 and for restoration of the erroneous C22 `gq_rows_f8` ARM S>1 claim. | Normal suite plus 7 negative controls — all pass |
+
+**R3 boundary:** no historical evidence regenerated, model rehashed, or engine source modified. No inference or Metal dispatch performed.
